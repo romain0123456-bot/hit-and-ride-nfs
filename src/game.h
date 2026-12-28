@@ -7,6 +7,7 @@
 #include "effects.h"
 #include "person.h"
 #include <atomic>
+#include <mutex>
 #include <set>
 #include "name.h"
 struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0; int pad=0; };
@@ -71,8 +72,8 @@ private:
     float toastT=0, toastLen=1, deltaT=0, delta=0, split[2]={0,0}, best0=0; bool haveDelta=false, record=false, loud=false;
     std::string toast; std::vector<float> lapList; std::vector<Sprite> glow; Show show; std::vector<Light> lamps; std::function<void()> then; float2 mouse; bool click=false, hot=false; Person person;
     int want=0; float rolled=0, revs=0, blip=0, since=9, bar[6]={}; std::vector<Look> shedLooks;
-    std::shared_ptr<World> next; std::atomic<bool> ready{false}; std::atomic<float> prog{0}; std::atomic<const char*> step{""};
-    std::atomic<int> radioJob{0};
+    std::shared_ptr<World> next; std::mutex nextMu; int nextTrack=-1, nextTod=-1; std::atomic<bool> ready{false}; std::atomic<float> prog{0}; std::atomic<const char*> step{""};
+    std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx);
     void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();

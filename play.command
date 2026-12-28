@@ -10,15 +10,15 @@ fi
 if [ ! -x rash ] || [ -n "$(find src third_party -newer rash -name '*.[hmc]*' ! -name '*.metal' | head -1)" ]; then echo "Building..."; ./build.sh || exit 1; fi
 cat <<'KEYS'
 
-  HIT & RIDE
+  UNDERGROUND MOTO v2.1.0
 
-  Menus     arrow keys to choose, ENTER to select, ESC to go back
-  Ride      UP throttle     DOWN brake, then reverse     LEFT / RIGHT steer
-  Fight     SPACE hit       X kick       N nitro
-  Other     C camera        R back on the road       M music       ESC pause
-  Screen    F window or full screen
-  After     V watch the best moments of your race again
-  Pad       Xbox, DualShock 4 and DualSense work as soon as they are connected
+  Menus     Arrow keys to choose, ENTER to select, ESC to go back
+  Ride      UP throttle     DOWN front brake     SPACE/B rear brake     SHIFT clutch (wheelie)
+  Gearbox   X / Z shift up / down (Manual & Drag)     N nitro (NOS)
+  City GPS  TAB full World Map & GPS     ENTER / H enter Shop or Biker Pub
+  Radio     J / K switch FM station     M mute     T Night/Sunset/Day
+  Other     C camera     R reset     F fullscreen     ESC pause
+  Pad       DualSense, DualShock 4 & Xbox work automatically (L1 clutch, B/Circle rear brake)
 
 KEYS
 exec ./rash

@@ -157,11 +157,15 @@ void Game::setTod(int t_){
 void Game::ask(int i,int timeOfDay,bool models){
     if(asked==i&&askedTod==timeOfDay&&!models) return;
     asked=i; askedTod=timeOfDay; ready=false; prog=0;
+    const int myJob=++worldJob;
     const TrackDef def=trackAtTime(trackList()[size_t(i)],timeOfDay);
     auto job=^{
         if(models){ step="Loading motorcycles & garage"; prog=.05f; R.loadModels(); }
-        auto w=R.build(def,[&](float f,const char*s){ prog=.20f+f*.80f; step=s; });
-        next=w; ready=true;
+        auto w=R.build(def,[&](float f,const char*s){ if(worldJob.load()==myJob){ prog=.20f+f*.80f; step=s; } });
+        if(worldJob.load()==myJob){
+            std::lock_guard<std::mutex> lk(nextMu);
+            next=w; nextTrack=i; nextTod=timeOfDay; ready=true;
+        }
     };
     if(wait) job(); else dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),job);
 }
@@ -217,6 +221,7 @@ void Game::attract(float from){
     race.startMode(R.w->trk,MODE_CIRCUIT,COP(),0,vehicles(),sd,0,0); race.laps=0; race.clock=5;
     float s=from>=0?from:BEST[std::clamp(R.w->trk.def.biome,0,3)];
     for(int i=0;i<int(race.b.size());i++){ Body&b=race.b[i]; float q=s+(i?6+i*7.5f:0); b.gear=4; b.prog=q; race.place(b,q,i?(i%2?1.9f:-1.9f):.9f,33); b.hp=1; b.safe=i?1:1e9f; race.mind[i].rest=1+i*.7f; }
+    was=race; view=race;
     cam=POSTER; rig={}; lastShot=-1; slowT=0; cut=true;
 }
 
@@ -258,6 +263,7 @@ void Game::ride(){
     save.n["track"]=float(pick); save.n["mode"]=float(useMode); save.store();
     tv.clear(); tvFull=false; tail=0; tape=nullptr;
     if(!roam){ tape=std::make_shared<Tape>(); tape->roll(race,paintNow(bike)); }
+    was=race; view=race;
     unsaved.clear(); steps=0;
     radioToastT=3.2f;
 }
@@ -330,16 +336,35 @@ void Game::update(float dt,const Keys&k){
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB));
     struct Ear{ Game&g; float dt; bool soft; ~Ear(){ if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut); } } ear{*this,dt,rideOverlay};
     if(ready){
-        ready=false; R.w=next; next=nullptr; loaded=asked; loadedTod=askedTod;
-        if(launchPending){ launchPending=false; go([&]{ ride(); }); }
-        else if(page==LOADING) go([&]{ attract(); });
-        else if(page==SHED){ shed(shopKind); }
-        else attract();
-        dim=1;
+        std::shared_ptr<World> w; int lt=asked, ltod=askedTod;
+        { std::lock_guard<std::mutex> lk(nextMu); w=std::move(next); lt=nextTrack; ltod=nextTod; ready=false; }
+        if(w){
+            if(launchPending){
+                launchPending=false;
+                // Keep previous World alive until the wipe midpoint so race.trk NEVER dangles!
+                auto swapAndRide=[this,w,lt,ltod]{
+                    R.w=w; loaded=lt; loadedTod=ltod;
+                    ride(); dim=0;
+                };
+                if(wipe<0) go(swapAndRide);
+                else swapAndRide();
+            } else if(page==LOADING){
+                auto swapAndAttract=[this,w,lt,ltod]{
+                    R.w=w; loaded=lt; loadedTod=ltod;
+                    attract(); dim=1;
+                };
+                if(wipe<0) go(swapAndAttract);
+                else swapAndAttract();
+            } else if(page==SHED){
+                R.w=w; loaded=lt; loadedTod=ltod; shed(shopKind); dim=1;
+            } else {
+                R.w=w; loaded=lt; loadedTod=ltod; attract(); dim=1;
+            }
+        }
     }
     if(wipe>=0){ float w0=wipe; wipe+=dt/.75f; if(w0<.5f&&wipe>=.5f&&then){ auto f=then; then=nullptr; f(); } if(wipe>=1) wipe=-1; }
     dim+=((page==HOME&&(loaded!=pick||loadedTod!=tod)?.85f:0.f)-dim)*(1-expf(-dt*7));
-    if(page==LOADING) return;
+    if(page==LOADING||!R.w) return;
     if(page==HOME&&!busy) homePage(k,dt);
     if(page==SHED){ shedPage(k,dt,busy); return; }
     if(page==RIDE&&(panel==WORLDMAP||panel==PUB)){ if(!busy) panelKeys(k); return; }
@@ -348,8 +373,8 @@ void Game::update(float dt,const Keys&k){
         const int N=11;
         if(hit(K_UP,13)){ item=(item+N-1)%N; sound.play(Sound::CLICK); }
         if(hit(K_DOWN,1)){ item=(item+1)%N; sound.play(Sound::CLICK); }
-        if(hit(K_LEFT,0)&&item==3){ setTod(tod+TOD_COUNT-1); sound.play(Sound::CLICK); }
-        if(hit(K_RIGHT,2)&&item==3){ setTod(tod+1); sound.play(Sound::CLICK); }
+        if(hit(K_LEFT,0)&&item==3){ setTod(tod+TOD_COUNT-1); launchPending=true; sound.play(Sound::CLICK); }
+        if(hit(K_RIGHT,2)&&item==3){ setTod(tod+1); launchPending=true; sound.play(Sound::CLICK); }
         if(hit(K_LEFT,0)&&item==4){ setRadio(radioIdx-1,true); }
         if(hit(K_RIGHT,2)&&item==4){ setRadio(radioIdx+1,true); }
         if((hit(K_LEFT,0)||hit(K_RIGHT,2))&&item==5){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
@@ -371,7 +396,7 @@ void Game::update(float dt,const Keys&k){
     }
     if(page==RIDE&&!busy&&hit(K_ESC)){ page=PAUSED; item=0; return; }
     if(page==RIDE&&!busy&&hit(K_TAB)){ open(WORLDMAP); return; }
-    if(page==PAUSED) return;
+    if(page==PAUSED||!race.trk||race.b.empty()) return;
 
     // Driving inputs: Throttle, separated Front/Rear Brakes, Clutch (Wheelie), Manual/Drag Gears, NOS, POI Entry & Outrun Challenge
     auto dn=[&](int a,int b){ return k.down.count(a)||k.down.count(b)?1.f:0.f; };
@@ -643,7 +668,7 @@ void Game::homePage(const Keys&k,float dt){
     if(hit(K_DOWN,1)){ homeRow=(homeRow+1)%ROWS; sound.play(Sound::CLICK); }
     if(hit(K_LEFT,0)) homeAction(homeRow,-1);
     if(hit(K_RIGHT,2)) homeAction(homeRow,1);
-    if((pick!=loaded||tod!=loadedTod)&&(pick!=asked||tod!=askedTod)&&(asked==loaded||ready)) ask(pick,tod);
+    if((pick!=loaded||tod!=loadedTod)&&(pick!=asked||tod!=askedTod)&&((asked==loaded&&askedTod==loadedTod)||ready)) ask(pick,tod);
     if(hit(K_ESC)){ open(LEAVE); return; }
     if(hit(K_ENTER,K_SPACE)) homeAction(homeRow,0);
 }
@@ -781,6 +806,7 @@ void Game::shed(int kind){
     garageTab=(kind>=0&&kind<=2)?kind:0; garageRow=0;
     race.startMode(R.w->trk,MODE_ROAM,BIKES(),0,0,1,0,0); race.laps=0; race.clock=1;
     for(int i=0;i<BIKES();i++) race.b[i].bike=i;
+    was=race; view=race;
     want=bike; rolled=want-.55f; since=0; blip=0; revs=.12f; for(float&x:bar) x=0; toastT=0; cut=true;
 }
 void Game::shedPage(const Keys&k,float dt,bool busy){
