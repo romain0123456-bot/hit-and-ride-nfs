@@ -104,7 +104,9 @@ void Game::enterPoi(int poiIdx){
     const auto&P=cityPoiList();
     if(poiIdx<0||poiIdx>=int(P.size())) return;
     const CityPoi&p=P[size_t(poiIdx)];
-    if(page==RIDE&&R.w&&R.w->trk.def.biome==CITY&&!race.b.empty()) returnS=race.b[0].s;
+    if(page==RIDE&&R.w&&R.w->trk.def.biome==CITY&&!race.b.empty()){
+        returnS=race.b[0].s; returnX=race.b[0].x; returnZ=race.b[0].z; returnYaw=race.b[0].yaw; hasReturnPos=true;
+    }
     if(gpsPoi==poiIdx) gpsPoi=-1;
     if(p.kind==POI_SHOP_PAINT||p.kind==POI_SHOP_TUNE||p.kind==POI_SHOP_NEON){
         if(!garageUnlocked()){
@@ -248,11 +250,15 @@ void Game::ride(){
     }
     if(useMode==MODE_ROAM){
         nRiders=5;                                       // player + 4 roaming crew riders around the city!
-        if(returnS>=0.f&&R.w->trk.def.biome==CITY){ atS=returnS; returnS=-1.f; }
+        if(returnS>=0.f&&R.w->trk.def.biome==CITY&&!hasReturnPos){ atS=returnS; returnS=-1.f; }
     } else if(useMode==MODE_DRAG||useMode==MODE_OUTRUN){ nRiders=2; }
     const float waitT=(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:(useMode==MODE_DRAG?4.2f:5.4f);
     race.manualGear=manualGear;
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
+    if(useMode==MODE_ROAM&&R.w->trk.def.biome==CITY&&hasReturnPos&&!race.b.empty()){
+        race.placeAt(race.b[0],returnX,returnZ,returnYaw,0.f);
+        hasReturnPos=false; returnS=-1.f;
+    }
     roam=race.roam;
     if(useMode==MODE_ROAM){ race.clock=race.b[0].lapT0=3; tally("free"); autoSetGps(); }
     else if(useMode==MODE_OUTRUN){ race.clock=race.b[0].lapT0=1; }
@@ -534,23 +540,25 @@ void Game::happened(const Event&e){
 
 void Game::watch(float dt){
     const Body&b=race.b[0]; const Track&T=R.w->trk; const float v=b.speed;
+    const bool open=race.openCity();
     if(b.place!=placeWas){ if(placeWas&&race.clock>1) placeT=0; placeWas=b.place; }
-    float need=0; int dir=0; bool must=false; if(v>14&&b.state==RIDING&&race.mode!=MODE_DRAG) for(float m=6;m<v*3.4f+20;m+=4){ float lim=T.val(T.vmax,b.s+m), cv=T.val(T.curv,b.s+m); if(fabsf(cv)<.0045f||lim>v*1.02f) continue; float slow=std::max(0.f,v*v-lim*lim)/(2*7.5f), hurry=slow/std::max(m,1.f); if(hurry>need||!dir){ need=std::max(need,hurry); if(!dir) dir=cv>0?1:-1; } must|=slow>m*.80f&&v>lim*1.10f; }
+    float need=0; int dir=0; bool must=false;
+    if(!open&&v>14&&b.state==RIDING&&race.mode!=MODE_DRAG) for(float m=6;m<v*3.4f+20;m+=4){ float lim=T.val(T.vmax,b.s+m), cv=T.val(T.curv,b.s+m); if(fabsf(cv)<.0045f||lim>v*1.02f) continue; float slow=std::max(0.f,v*v-lim*lim)/(2*7.5f), hurry=slow/std::max(m,1.f); if(hurry>need||!dir){ need=std::max(need,hurry); if(!dir) dir=cv>0?1:-1; } must|=slow>m*.80f&&v>lim*1.10f; }
     if(dir){ bend=dir; bendT=std::min(1.f,bendT+dt*7); hard=must; } else bendT=std::max(0.f,bendT-dt*4);
     const float e=remainderf(b.yaw-T.dir(T.wrap(int(b.s/T.ds))),6.2831853f);
-    lostT=b.state==RIDING&&fabsf(b.d)>T.def.half+2.5f&&fabsf(v)<7?lostT+dt:0;
-    wrongT=(!race.roam&&b.state==RIDING&&fabsf(e)>2.1f&&v>3)?wrongT+dt:0;          // Free Ride allows cruising both ways around Neon Bay City!
-    // Detect nearby City Shops, Biker Pubs, and Story Mission Meetup in Neon Bay City
+    lostT=open?(b.state==RIDING&&cityGrid().distFromAsphalt(b.x,b.z)>6.5f&&fabsf(v)<4.f?lostT+dt:0.f):(b.state==RIDING&&fabsf(b.d)>T.def.half+2.5f&&fabsf(v)<7?lostT+dt:0);
+    wrongT=(!race.roam&&b.state==RIDING&&fabsf(e)>2.1f&&v>3)?wrongT+dt:0;
+    // Detect nearby City Shops, Biker Pubs, and Story Mission Meetup in true 2D Open-World Neon Bay City!
     nearPoi=-1;
     if(T.def.biome==CITY&&race.mode==MODE_ROAM&&b.state==RIDING){
-        const auto&PL=cityPoiList(); float bestD=58.f;
+        const auto&PL=cityPoiList(); float bestD=46.f;
         for(int i=0;i<int(PL.size());i++){
-            const float d=fabsf(race.gap(PL[size_t(i)].frac*T.len,b.s));
+            const float d=hypotf(b.x-PL[size_t(i)].wx,b.z-PL[size_t(i)].wz);
             if(d<bestD){ bestD=d; nearPoi=i; }
         }
     }
     if(T.def.biome==CITY&&race.clock>4.f&&toastT<=0.f){
-        const std::string dist=cityDistrictName(b.s/std::max(1.f,T.len));
+        const std::string dist=cityGrid().districtName(b.x,b.z);
         if(dist!=lastDistrict){
             if(!lastDistrict.empty()) say("DISTRICT  ·  "+dist,2.0f);
             lastDistrict=dist;
@@ -563,32 +571,31 @@ void Game::startLamps(const Race&race){ glow.clear(); lamps.clear(); if((page!=R
 
 void Game::poiBeacons(){
     if(page!=RIDE||!R.w||R.w->trk.def.biome!=CITY||race.mode!=MODE_ROAM||race.b.empty()) return;
-    const Track&T=R.w->trk; const auto&PL=cityPoiList();
+    const CityGrid& G=cityGrid(); const auto&PL=cityPoiList();
+    const float px=race.b[0].x, pz=race.b[0].z;
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
-        const float s=p.frac*T.len, dist=fabsf(race.gap(s,race.b[0].s));
-        if(dist>460.f) continue;
-        const int si=T.wrap(int(s/T.ds));
-        const float curb=float(p.side)*(T.def.half+1.25f);
-        const float3 c=T.at(s,curb);
+        const float dist=hypotf(p.wx-px,p.wz-pz);
+        if(dist>560.f) continue;
+        const float gy=G.elevation(p.wx,p.wz)+.16f;
         const float pulse=.85f+.15f*sinf(t*4.6f+float(i)*1.3f);
         const bool isGps=(i==gpsPoi), isNear=(i==nearPoi);
         const float boost=(isGps||isNear)?1.6f:1.0f;
         const float3 col=p.colour*pulse*boost;
-        // Glowing vertical neon street marker outside each Shop / Biker Pub / Mission Meetup
+        // Glowing vertical neon street beacon right outside each Shop / Biker Pub / Mission Meetup!
         for(int k=0;k<3;k++){
-            const float h=1.2f+float(k)*1.9f;
-            const float r=(isGps?1.45f:1.05f)*(1.f+float(k)*.12f);
-            float3 pos=v3(c.x,T.y[si]+h,c.z);
+            const float h=1.2f+float(k)*2.1f;
+            const float r=(isGps?1.55f:1.10f)*(1.f+float(k)*.12f);
+            float3 pos=v3(p.wx,gy+h,p.wz);
             glow.push_back({make_float4(pos,r),make_float4(col*1.8f,1),simd_make_float4(0,1,0,0)});
             glow.push_back({make_float4(pos,r*.32f),make_float4(col*6.5f+v3(.6f,.6f,.6f),1),simd_make_float4(0,1,0,0)});
         }
         if(isGps){
-            float3 top=v3(c.x,T.y[si]+9.6f,c.z);
-            glow.push_back({make_float4(top,2.4f),make_float4(col*2.2f,1),simd_make_float4(0,1,0,0)});
+            float3 top=v3(p.wx,gy+12.f,p.wz);
+            glow.push_back({make_float4(top,2.6f),make_float4(col*2.2f,1),simd_make_float4(0,1,0,0)});
         }
-        if(dist<190.f){
-            lamps.push_back({make_float4(v3(c.x,T.y[si]+3.4f,c.z),isGps?26.f:18.f),make_float4(col*(isGps?18.f:11.f),0),simd_make_float4(0,0,0,-1)});
+        if(dist<210.f){
+            lamps.push_back({make_float4(v3(p.wx,gy+3.4f,p.wz),isGps?28.f:18.f),make_float4(col*(isGps?18.f:11.f),0),simd_make_float4(0,0,0,-1)});
         }
     }
 }
@@ -609,7 +616,7 @@ void Game::homeAction(int r, int dir){
             launchMission(0);
         } else if(st==1){
             // Chapter 2: Ride in Neon Bay City to a Biker Pub to join a gang & unlock Shops!
-            pick=0; gameMode=MODE_ROAM; roam=true; gpsPoi=3; returnS=-1.f;
+            pick=0; gameMode=MODE_ROAM; roam=true; gpsPoi=3; returnS=-1.f; hasReturnPos=false;
             save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
             say("GPS -> REDLINE TAVERN · JOIN A BIKER GANG!",3.2f,true);
             if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
@@ -617,7 +624,7 @@ void Game::homeAction(int r, int dir){
         } else if(activeMission>=0&&activeMission<int(missionList().size())&&!missionDone(activeMission)){
             launchMission(activeMission);
         } else {
-            pick=0; gameMode=MODE_ROAM; roam=true; returnS=-1.f;
+            pick=0; gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
             if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
             else { launchPending=true; ask(pick,tod,false); }
         }
@@ -625,7 +632,7 @@ void Game::homeAction(int r, int dir){
         // FREE RIDE — EXPLORE NEON BAY CITY (or left/right to cruise any road freely)
         if(dir!=0){ pick=(pick+nTracks+dir)%nTracks; sound.play(Sound::CLICK); return; }
         if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
-        gameMode=MODE_ROAM; roam=true; returnS=-1.f;
+        gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
         save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
         if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
         else { launchPending=true; ask(pick,tod,false); say("LOADING "+trackList()[size_t(pick)].name,2.4f); }
@@ -638,7 +645,7 @@ void Game::homeAction(int r, int dir){
             sound.play(Sound::CLICK);
         } else {
             if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
-            returnS=-1.f;
+            returnS=-1.f; hasReturnPos=false;
             if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
             else { launchPending=true; ask(pick,tod,false); say("LOADING "+trackList()[size_t(pick)].name,2.4f); }
         }
@@ -749,7 +756,7 @@ void Game::panelKeys(const Keys&k){
             panel=NOTHING; sound.play(Sound::CHIME,.8f);
             say("GPS -> "+std::string(p.name)+" ("+p.district+")",2.6f,true);
             if(page==HOME){
-                pick=0; gameMode=MODE_ROAM; roam=true; returnS=-1.f;
+                pick=0; gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
                 save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
                 if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
                 else { launchPending=true; ask(pick,tod,false); }

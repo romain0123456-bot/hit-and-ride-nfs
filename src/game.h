@@ -39,6 +39,7 @@ struct Game {
     int pubCrew=-1;                           // which gang pub the player entered (0..3)
     int gpsPoi=-1, nearPoi=-1, mapSel=0;      // active GPS destination POI, nearby POI while riding, selected POI on full map
     float returnS=-1.f;                       // resume position in Neon Bay City when exiting a Shop/Pub
+    float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
     int garageTab=0, garageRow=0, missionScroll=0, lastCashGain=0, lastRepGain=0;
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
     float radioToastT=0;

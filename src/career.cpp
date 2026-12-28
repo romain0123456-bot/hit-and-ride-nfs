@@ -213,17 +213,17 @@ const std::vector<RadioStation>& radioList(){
 
 const std::vector<CityPoi>& cityPoiList(){
     static const std::vector<CityPoi> L={
-        // 3 Customisation Shops (customising bikes is ONLY possible inside these city shops!)
-        {"shop_paint", "BODY & PAINT SHOP",     "HARBOUR BOULEVARD", "12 Underground paint finishes & motorcycle dealership", POI_SHOP_PAINT, 0, 0.095f,  1, 0x00E5FF, v3(.05f,.88f,1.f)},
-        {"shop_tune",  "APEX PERFORMANCE SHOP", "DOWNTOWN CORE",     "Engine/ECU, Turbo/NOS, Brakes, Tires & Weight tuning", POI_SHOP_TUNE,  1, 0.440f, -1, 0x28F068, v3(.15f,1.f,.38f)},
-        {"shop_neon",  "NEON & VISUALS SHOP",   "NEON MARKET",       "3D Underglow Neon kits & custom NOS exhaust flames",   POI_SHOP_NEON,  2, 0.640f,  1, 0xFF28B8, v3(1.f,.14f,.72f)},
-        // 4 Biker Gang Pubs (ride here & enter to join a biker gang!)
-        {"pub_redline","REDLINE TAVERN (PUB)",  "OLD TOWN",          "Join REDLINE SYNDICATE (+15% Cash & unlocks shops)",    POI_PUB, CREW_REDLINE,  0.220f,  1, 0xFF2820, v3(1.f,.16f,.12f)},
-        {"pub_apex",   "APEX LOUNGE (PUB)",     "DOWNTOWN CORE",     "Join MIDNIGHT APEX (+15% NOS & unlocks shops)",         POI_PUB, CREW_APEX,     0.360f, -1, 0x00B8FF, v3(.08f,.74f,1.f)},
-        {"pub_phantom","PHANTOM CLUB (PUB)",    "NEON MARKET",       "Join NEON PHANTOMS (+20% REP & unlocks shops)",         POI_PUB, CREW_PHANTOMS, 0.570f, -1, 0xD828FF, v3(.84f,.18f,1.f)},
-        {"pub_jackals","JACKALS BAR (PUB)",     "PORT DOCKS",        "Join IRON JACKALS (+12% Launch/Drag & unlocks shops)",  POI_PUB, CREW_JACKALS,  0.775f,  1, 0xFFB000, v3(1.f,.68f,.05f)},
-        // Story Mission street meetup spot
-        {"mis_spot",   "STORY MISSION MEETUP",  "HARBOUR BOULEVARD", "Launch your current Underground Story Mission",         POI_MISSION, 0,         0.020f, -1, 0xFFE030, v3(1.f,.88f,.18f)},
+        // 3 Customisation Shops across Harbour Blvd, Downtown Core & Neon Market (customising bikes is ONLY possible inside these city shops!)
+        {"shop_paint", "BODY & PAINT SHOP",     "HARBOUR BOULEVARD", "12 Underground paint finishes & motorcycle dealership", POI_SHOP_PAINT, 0, 0.095f,  1,  480.f, -469.f, 0x00E5FF, v3(.05f,.88f,1.f)},
+        {"shop_tune",  "APEX PERFORMANCE SHOP", "DOWNTOWN CORE",     "Engine/ECU, Turbo/NOS, Brakes, Tires & Weight tuning", POI_SHOP_TUNE,  1, 0.440f, -1,  160.f,  251.f, 0x28F068, v3(.15f,1.f,.38f)},
+        {"shop_neon",  "NEON & VISUALS SHOP",   "NEON MARKET",       "3D Underglow Neon kits & custom NOS exhaust flames",   POI_SHOP_NEON,  2, 0.640f,  1, -160.f,  491.f, 0xFF28B8, v3(1.f,.14f,.72f)},
+        // 4 Biker Gang Pubs across Old Town, Downtown Core, Neon Market & Port Docks (ride here & enter to join a biker gang!)
+        {"pub_redline","REDLINE TAVERN (PUB)",  "OLD TOWN",          "Join REDLINE SYNDICATE (+15% Cash & unlocks shops)",    POI_PUB, CREW_REDLINE,  0.220f,  1, -480.f, -229.f, 0xFF2820, v3(1.f,.16f,.12f)},
+        {"pub_apex",   "APEX LOUNGE (PUB)",     "DOWNTOWN CORE",     "Join MIDNIGHT APEX (+15% NOS & unlocks shops)",         POI_PUB, CREW_APEX,     0.360f, -1,  -11.f,  120.f, 0x00B8FF, v3(.08f,.74f,1.f)},
+        {"pub_phantom","PHANTOM CLUB (PUB)",    "NEON MARKET",       "Join NEON PHANTOMS (+20% REP & unlocks shops)",         POI_PUB, CREW_PHANTOMS, 0.570f, -1, -480.f,  469.f, 0xD828FF, v3(.84f,.18f,1.f)},
+        {"pub_jackals","JACKALS BAR (PUB)",     "PORT DOCKS",        "Join IRON JACKALS (+12% Launch/Drag & unlocks shops)",  POI_PUB, CREW_JACKALS,  0.775f,  1, -949.f,  120.f, 0xFFB000, v3(1.f,.68f,.05f)},
+        // Story Mission street meetup spot on Harbour Boulevard
+        {"mis_spot",   "STORY MISSION MEETUP",  "HARBOUR BOULEVARD", "Launch your current Underground Story Mission",         POI_MISSION, 0,         0.020f, -1,  160.f, -469.f, 0xFFE030, v3(1.f,.88f,.18f)},
     };
     return L;
 }

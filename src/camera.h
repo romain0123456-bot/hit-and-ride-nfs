@@ -7,7 +7,7 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     const Track&T=*r.trk; const Body&b=r.b[who]; float3 pos=v3(b.x,b.y,b.z), f=v3(sinf(b.yaw),0,cosf(b.yaw)), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)); Camera c; float v=b.speed; auto k=[&](float rate){ return m.fresh||dt<=0?1.f:1-expf(-dt*rate); };
     if(mode!=CRASH&&m.crash){ m.crash=false; m.back=1; m.off=m.eye-pos; m.yaw=atan2f(m.look.x-m.eye.x,m.look.z-m.eye.z); }
     if(mode==CHASE){
-        float ahead=remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
+        float ahead=r.openCity()?0.f:remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
         m.yaw=m.fresh?b.yaw:remainderf(m.yaw+remainderf(b.yaw+ahead*.10f-m.yaw,6.2831853f)*k(9),6.2831853f); float3 g=v3(sinf(m.yaw),0,cosf(m.yaw)), gr=v3(cosf(m.yaw),0,-sinf(m.yaw)); m.fov+=(56+v*.30f+b.throttle*2+(b.nitro>0?11:0)-m.fov)*k(b.nitro>0?5:3); m.roll+=(-b.lean*.07f-m.roll)*k(6); m.h+=(b.grade-m.h)*k(4);
         float back=3.75f+std::max(v,0.f)*.010f+(b.nitro>0?.45f:0); float3 want=-g*back+v3(0,1.62f+v*.002f-sinf(m.h)*back*.8f,0)-gr*(b.lean*.20f); m.off+=(want-m.off)*k(12); c.eye=pos+m.off; c.at=pos+g*7+v3(0,1.02f+sinf(m.h)*5,0)+gr*(b.lean*.95f); c.fov=m.fov; c.roll=m.roll;
         float sh=(v*v*.0000011f+(b.shake+(b.nitro>0?.35f:0))*.016f); c.eye+=v3(vnoise(t*11,1)-.5f,vnoise(t*13,2)-.5f,vnoise(t*12,3)-.5f)*sh*2; }
@@ -32,7 +32,7 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         float3 g=m.aim+to/d*want; g.y=m.aim.y+1.05f; float q=k(d>6.4f?14:3.5f); e.x+=(g.x-e.x)*q; e.z+=(g.z-e.z)*q; e.y+=(g.y-e.y)*k(3); m.eye=e; c.eye=e; c.at=m.aim; m.fov+=(54-m.fov)*k(3); c.fov=m.fov; c.roll=0; }
     else if(m.back>0){ m.back=std::max(0.f,m.back-dt/.8f); float u=m.back*m.back*(3-2*m.back); c.at+=(m.look-c.at)*u; }
     if(mode!=ROADSIDE){ float gh=std::max(T.map(c.eye.x,c.eye.z),T.roadDist(c.eye.x,c.eye.z)<T.def.half+3?T.ground(c.eye.x,c.eye.z):-99.f)+.40f; if(c.eye.y<gh) c.eye.y=gh; }
-    if(T.def.biome==CITY){ auto q=T.project(c.eye.x,c.eye.z,b.hint); float lim=T.def.half+VERGE+3.4f; if(fabsf(q.d)>lim){ float3 a=T.at(q.s,q.d>0?lim:-lim); c.eye.x=a.x; c.eye.z=a.z; } }      // never inside a house
+    if(T.def.biome==CITY){ float cx=c.eye.x, cz=c.eye.z; cityGrid().clampCamera(cx,cz); c.eye.x=cx; c.eye.z=cz; }      // never inside any of the 30 city building blocks
     m.fresh=false; if(mode!=CRASH) m.eye=c.eye; m.look=c.at; return c;
 }
 // the bike page: from the front left of the first bike in the queue, slowly swinging, with room for the writing on the left of the picture

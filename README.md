@@ -2,30 +2,32 @@
 
 A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-## What's Inside (v2.1.0)
+## What's Inside (v2.2.0)
 
+- **True Open-World Metropolis (`NEON BAY CITY` — 6 Parallel Avenues × 7 Cross-Streets, ~20 km of Interconnected Streets):**
+  - Not a closed circuit! Ride freely in 360° across **6 East-West Avenues** (*Harbour Blvd*, *Old Town Ave*, *Midtown Blvd*, *Downtown Grand Ave*, *Neon Market St*, *North Ring Expwy*) and **7 North-South Cross-Streets** (*West Docks Way*, *Jackals St*, *Market West Ave*, *Central Plaza Blvd*, *Apex Tower St*, *Old Quay Rd*, *East Bayside Blvd*).
+  - **42 traffic-lit intersections with zebra crosswalks**, **30 solid city blocks** with 4-sided storefronts, neon blade signs, Downtown skyscrapers with glowing crowns, Neon Market lantern alleys, Harbourfront Ferris wheel & container port, plus **2D street-grid traffic** and roaming biker gangs on every avenue.
+  - Plus 3 surrounding roads (*Bayview Coast*, *Red Mesa Canyon*, *Glacier Touge*) playable at **Night**, **Sunset**, or **Day**.
 - **True Story Mode + Free Ride + Dedicated Save (`underground_save.txt`):**
   - Start on the smallest bike (`NINETEEN 500`, 500cc single-cylinder, `$0`, `$500` cash, solo rider).
-  - Clear **Prologue Mission 1**, then ride to one of the **4 Biker Gang Pubs** on the city map to join a gang (`+$1,500` bonus) and **unlock the 3 City Customisation Shops**.
+  - Clear **Prologue Mission 1**, then ride through the open city to one of the **4 Biker Gang Pubs** to join a gang (`+$1,500` bonus) and **unlock the 3 City Customisation Shops**.
   - Earn Cash (`$`) & REP across **16 Night, Sunset & Day missions** to tune your bike and buy bigger machines (`SCAPEGOAT 700`, `BACKTALK 900`, `HEARSE 1800`, `ICEPICK 1000`).
-  - **Free Ride — Explore City** is always 1 click away from the Home Menu for open two-way cruising, plus explicit **Save Career** buttons in Home, Settings, and Pause.
-- **Open-City Metropolis (`NEON BAY CITY` — 8.97 km, 16.8 m 4-lane boulevards, 6 districts):**
-  - Open urban sidewalks on straights, denser cross-streets, two-way Free Ride cruising (no wrong-way barrier), and live glowing 3D neon street beacons outside every Shop, Biker Pub, and Mission meetup.
-  - Plus 3 surrounding roads (*Bayview Coast*, *Red Mesa Canyon*, *Glacier Touge*) playable at **Night**, **Sunset**, or **Day**.
+  - **Free Ride — Explore City** is always 1 click away from the Home Menu, plus explicit **Save Career** buttons in Home, Settings, and Pause.
 - **Physical City Shops (Shop-Only Customisation!) & 4 Biker Gang Pubs:**
   - **Body & Paint Shop** (*Harbour Blvd*) — 12 Underground paints & motorcycle dealership.
   - **Apex Performance Shop** (*Downtown Core*) — Engine/ECU, Turbo/NOS, Brakes, Tires & Weight upgrades (Stages 0–3).
   - **Neon & Visuals Shop** (*Neon Market*) — Real 3D Neon Underglow lighting (8 colours) & 4 NOS exhaust flames.
-  - **4 Biker Gang Pubs** (*Redline Tavern*, *Apex Lounge*, *Phantom Club*, *Jackals Bar*) — Ride to any Pub and enter it to join that gang and activate its passive perk.
-- **Expandable Full-Screen World Map & Live GPS Guidance (`TAB`):**
-  - Open the full interactive city map at any time (`TAB` while riding or from Home / Pause), browse all 3 Shops, 4 Biker Pubs & Story Mission markers, click or select any destination (`ENTER`) to plot a **live GPS route** on both the Full Map and Minimap, with distance & directional cues (`AHEAD >>>` / `<<< TURN AROUND`) and arrival entry prompts.
+  - **4 Biker Gang Pubs** (*Redline Tavern* in Old Town, *Apex Lounge* in Downtown Core, *Phantom Club* in Neon Market, *Jackals Bar* in Port Docks) — Ride to any Pub and enter it to join that gang and activate its passive perk.
+- **Expandable Full-Screen Street-Grid World Map & 2D Turn-by-Turn GPS (`TAB`):**
+  - Open the full interactive 6×7 city map at any time (`TAB` while riding or from Home / Pause), showing all 30 district-shaded blocks, 13 named streets, Harbour Bay, all 3 Shops, 4 Biker Pubs & Story Mission markers.
+  - Select any destination (`ENTER` or click) to compute a **42-node Dijkstra shortest-path 2D GPS route** drawn live on both the Full Map and Minimap, complete with exact road distance, live street name, and turn-by-turn guidance (`TURN LEFT IN 140 M -> CENTRAL PLAZA BLVD`).
 - **Motorcycle Analog + Digital Instrument Cluster:**
   - Circular analog Tachometer with bike-accurate redline ticks, sweeping needle, shift light LED, digital RPM readout, large digital `KM/H`, Gear & `MANUAL`/`AUTO` badge, live `F-BRK` / `R-BRK` / `CLUTCH` telemetry bars, live `WHEELIE XX°` badge, and NOS bottles.
 - **Separated Front & Rear Brakes, Clutch-Kick Wheelies & Manual/Auto Gearbox:**
   - Independent **Front Brake** (`Down` / `S` or `L2` / `LT`) and **Rear Brake** (`Space` / `B` or `Circle` / `B`) with trail-braking turn-in and zero unrealistic low-speed stoppies.
   - **Clutch (`Shift` or `L1` / `LB`):** hold to disconnect drive and free-rev the engine; release while revving to pop a real 3D **wheelie** around the rear axle, balance with throttle, and bring the nose down cleanly with the rear brake.
   - Toggle **Transmission (`AUTOMATIC` / `MANUAL`)** anytime in Settings or Pause.
-- **Persistent In-Game FM Radio:** 5 procedurally synthesized FM stations (including `99.9 FM UNDERGROUND — MIDNIGHT SHIFT` at 128 BPM) + Radio Off (`J` / `K` or `D-Pad L/R`).
+- **Persistent In-Game FM Radio:** 5 procedurally synthesized FM stations (including `101.9 FM UNDERGROUND BEATS` at 128 BPM) + Radio Off (`J` / `K` or `D-Pad L/R`).
 
 ## Build & Play
 
@@ -41,7 +43,7 @@ cd hit-and-ride-nfs
 Already cloned? Update and rebuild in one command:
 
 ```bash
-cd hit-and-ride-nfs && git pull && ./play.command
+cd hit-and-ride-nfs && git pull && rm -rf build rash && ./play.command
 ```
 
 To build a standalone `.dmg` locally on your Mac:
@@ -61,7 +63,7 @@ linux/play.sh
 
 ```bash
 clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquote src \
-  tools/nfstest.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
+  tools/nfstest.cpp src/citygrid.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
   src/items.cpp src/crash.cpp src/music.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
 ```
 

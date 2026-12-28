@@ -8,6 +8,7 @@
 #include "flora.h"
 #include "pickups.h"
 #include "race.h"
+#include "citygrid.h"
 #include "ui.h"
 #include <map>
 #include <memory>
@@ -16,7 +17,7 @@ struct Look { float3 paint=v3(.50f,.016f,.012f), suit=v3(.42f,.012f,.010f), trim
 // eyes = we look out of the helmet of "who", so it is not drawn; bare = parked bikes without riders; only the one called who has its lamps on
 struct View { const Race*race=nullptr; const std::vector<Look>*looks=nullptr; Camera cam; int who=0; float t=0, blur=0, black=0, rain=0; bool cut=false, bare=false, eyes=false; const std::vector<Sprite>*sprites=nullptr; const std::vector<Light>*lights=nullptr; };
 struct World {                    // everything that belongs to one track
-    Track trk; Props props; FloraSet flora; std::vector<FloraDraw> floraDraws; id<MTLTexture> ground[8],land,landNrm,info,hill,sky,env,envD; id<MTLBuffer> roadVB,roadIB,lampB,lampCells; std::vector<int> roadAt[2]; float sunRot=0; float3 sunDir, sunSky;
+    Track trk; Props props; FloraSet flora; std::vector<FloraDraw> floraDraws; id<MTLTexture> ground[8],land,landNrm,info,hill,sky,env,envD; id<MTLBuffer> roadVB,roadIB,gridVB,gridIB,lampB,lampCells; std::vector<int> roadAt[2]; std::vector<GridRoadChunk> gridChunks; float sunRot=0; float3 sunDir, sunSky;
 };
 struct Renderer {
     id<MTLDevice> dev; id<MTLCommandQueue> q; int OW=0,OH=0,W=0,H=0,MW=0,MH=0; UI ui; Models models; CarModels cars; PickupModels things; std::shared_ptr<World> w; float ss=.6f, ssMin=.42f, ssMax=.67f; float gpuMs=0; int drawing=0; float apart[2]={0,0};   // for films: 1 = only the triangles, 2 = every flat tree in orange; bikes come apart from second .. to second ..   ss = how much smaller the picture is before upscaling

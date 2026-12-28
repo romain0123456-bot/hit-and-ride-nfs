@@ -1,9 +1,10 @@
 // Automated headless verification suite for Underground Moto (NFSU2 motorcycle conversion).
 // Build & run on Linux:
 //   clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquote src \
-//     tools/nfstest.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
+//     tools/nfstest.cpp src/citygrid.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
 //     src/items.cpp src/crash.cpp src/music.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
 #include "race.h"
+#include "citygrid.h"
 #include "person.h"
 #include "music.h"
 #include <cstdio>
@@ -33,8 +34,8 @@ int main() {
 
     Track cityNight;
     cityNight.build(trackAtTime(tracks[0], TOD_NIGHT), "", nullptr);
-    printf("[1] NEON BAY CITY length = %.0f m, n = %d\n", cityNight.len, cityNight.n);
-    CHECK(cityNight.len >= 7500.f && cityNight.len <= 10500.f, "unexpected city length %.1f", cityNight.len);
+    printf("[1] NEON BAY CITY street race route length = %.0f m, n = %d\n", cityNight.len, cityNight.n);
+    CHECK(cityNight.len >= 5500.f && cityNight.len <= 10500.f, "unexpected city length %.1f", cityNight.len);
     for (int i = 0; i < cityNight.n; i++) {
         CHECK(std::isfinite(cityNight.p[i].x) && std::isfinite(cityNight.p[i].y) && std::isfinite(cityNight.y[i]),
               "non-finite track point at %d", i);
@@ -164,29 +165,28 @@ int main() {
 
     // ---------------------------------------------------------------- 5. Free Roam -> Seamless Street Outrun + Dedicated Outrun Mode
     {
-        // 5a. Free Roam seamless street duel
+        // 5a. Free Roam seamless street duel (in true 2D open-world Neon Bay City!)
         Race r;
         r.mine = 4;
         r.playerTune = maxed;
         r.playerCrew = CREW_APEX;
         r.startMode(cityNight, MODE_ROAM, 6, 0.f, 8, 5, 0.f, 0.f);
-        CHECK(r.roam && r.mode == MODE_ROAM, "Free Roam mode flags mismatch");
-        r.place(r.b[0], 500.f, 0.f, 35.f);
-        r.place(r.b[1], 520.f, 1.8f, 35.f);
-        r.b[0].prog = 500.f; r.b[1].prog = 520.f;
+        CHECK(r.roam && r.mode == MODE_ROAM && r.openCity(), "Free Roam mode flags mismatch");
+        r.placeAt(r.b[0], -200.f, -480.f, 1.5708f, 35.f);
+        r.placeAt(r.b[1], -178.f, -480.f, 1.5708f, 35.f);
         r.events.clear();
-        r.step(r.autopilot(0, 0.f, 45.f));
+        { Input in{}; in.manual = true; in.throttle = 0.8f; r.step(in); }
         CHECK(r.nearRival == 1, "Free Roam did not detect nearby crew rival (nearRival=%d)", r.nearRival);
         bool started = r.challengeOutrun(r.nearRival, 200.f);
         CHECK(started && r.mode == MODE_ROAM && r.outrunRival == 1,
               "challengeOutrun() failed (started=%d mode=%d rival=%d)", started, r.mode, r.outrunRival);
-        r.place(r.b[0], 900.f, 0.f, 55.f);
-        r.place(r.b[1], 680.f, 0.f, 30.f);
-        r.b[0].prog = 900.f; r.b[1].prog = 680.f;
+        r.placeAt(r.b[0], 140.f, -480.f, 1.5708f, 55.f);
+        r.placeAt(r.b[1], -90.f, -480.f, 1.5708f, 30.f);
         bool wonEv = false;
         for (int i = 0; i < 60; i++) {
             r.events.clear();
-            r.step(r.autopilot(0, 99, 99));
+            Input in{}; in.manual = true; in.throttle = 1.f;
+            r.step(in);
             for (const auto& e : r.events) if (e.kind == OUTRUN_WIN) wonEv = true;
             if (wonEv) break;
         }
@@ -219,16 +219,16 @@ int main() {
         r.startMode(cityNight, MODE_ROAM, 4, 0.f, 6, 3, 0.f, 0.f);
         r.b[0].tanks = 0;
         r.nosCharge = 85.f; // 0..100% scale
-        // Put car 0 just ahead in adjacent lane so player passes within ~2 m at 38 m/s
-        r.place(r.b[0], 300.f, -0.5f, 38.f);
-        r.car[0].s = 320.f; r.car[0].d = 1.6f; r.car[0].way = 1; r.car[0].v = 12.f; r.car[0].want = 12.f;
-        r.car[0].stop = 0;
+        // Put car 0 just ahead in adjacent lane on Harbour Blvd so player passes within ~2 m at 38 m/s in 2D open-world traffic
+        r.placeAt(r.b[0], -200.f, -480.f, 1.5708f, 38.f);
+        r.carNav[0] = {0, 0, 1, -172.f, 2.05f, 0.f};
+        r.car[0].x = -172.f; r.car[0].z = -482.05f; r.car[0].yaw = 1.5708f; r.car[0].v = 12.f; r.car[0].want = 12.f; r.car[0].stop = 0; r.car[0].hurt = 0;
         int nmEv = 0, refillEv = 0;
         for (int i = 0; i < 180; i++) {
             r.events.clear();
             Input in{};
+            in.manual = true;
             in.throttle = 1.f;
-            in.steer = std::clamp((-0.5f - r.b[0].d) * 0.4f, -0.5f, 0.5f);
             r.step(in);
             for (const auto& e : r.events) {
                 if (e.kind == NEAR_MISS) nmEv++;
@@ -387,6 +387,86 @@ int main() {
             printf("[9d] Gearbox check: manual held G1 then shifted 1->2->3->2; auto reached G%d\n", rAuto.b[0].gear);
             CHECK(rAuto.b[0].gear >= 2, "Automatic gearbox failed to upshift (gear=%d)", rAuto.b[0].gear);
         }
+    }
+
+    // ---------------------------------------------------------------- 10. True Open-World 6x7 Neon Bay City (Parallel Streets, 30 Solid Blocks, Downtown Core, 2D Dijkstra GPS)
+    {
+        const CityGrid& G = cityGrid();
+        // 10a. All 42 intersections must be 100% drivable asphalt (no collision); all 30 block interiors must collide!
+        for (int r = 0; r < CityGrid::NZ; r++) for (int c = 0; c < CityGrid::NX; c++) {
+            float ix = G.xAt[c], iz = G.zAt[r];
+            float2 bn; float pen = 0.f;
+            CHECK(!G.collide(ix, iz, 0.65f, bn, pen), "Intersection (%d,%d) falsely collided!", c, r);
+            CHECK(G.distFromAsphalt(ix, iz) <= 0.f, "Intersection (%d,%d) not asphalt (fa=%.2f)", c, r, G.distFromAsphalt(ix, iz));
+        }
+        int solidBlocks = 0;
+        for (int r = 0; r < CityGrid::NZ - 1; r++) for (int c = 0; c < CityGrid::NX - 1; c++) {
+            float x0, x1, z0, z1; G.blockBounds(c, r, x0, x1, z0, z1, 0.f);
+            float mx = (x0 + x1) * .5f, mz = (z0 + z1) * .5f;
+            float2 bn; float pen = 0.f;
+            if (G.collide(mx, mz, 0.65f, bn, pen) && pen > 10.f) solidBlocks++;
+        }
+        CHECK(solidBlocks == 30, "Expected 30 solid city blocks, got %d", solidBlocks);
+
+        // 10b. City road mesh builds 36 EW + 35 NS + 42 intersections = 113 finite chunks
+        std::vector<Vtx> gv; std::vector<uint32_t> gix; std::vector<GridRoadChunk> chunks;
+        buildCityRoadMesh(cityNight.def.half, gv, gix, chunks);
+        CHECK(chunks.size() == 113 && !gv.empty() && !gix.empty(), "Expected 113 city road chunks, got %zu", chunks.size());
+        bool meshFinite = true;
+        for (size_t i = 0; i < gv.size(); i += 17)
+            if (!std::isfinite(gv[i].p.x) || !std::isfinite(gv[i].p.y) || !std::isfinite(gv[i].p.z)) meshFinite = false;
+        CHECK(meshFinite, "City road mesh contains non-finite vertex");
+
+        // 10c. All 8 POIs sit on valid drivable streets & outside solid buildings
+        for (const auto& p : cityPoiList()) {
+            float tx = p.wx, tz = p.wz; float2 bn; float pen = 0.f;
+            CHECK(G.distFromAsphalt(p.wx, p.wz) < 4.5f, "POI %s too far from street (%.2f)", p.name, G.distFromAsphalt(p.wx, p.wz));
+            CHECK(!G.collide(tx, tz, 0.2f, bn, pen), "POI %s collides with building!", p.name);
+        }
+
+        // 10d. 42-node Dijkstra 2D GPS routing from Harbour Blvd -> Downtown Core Performance Shop & Neon Market Shop
+        const auto& PL = cityPoiList();
+        auto rDowntown = G.route(-140.f, -480.f, 1.5708f, PL[1].wx, PL[1].wz);
+        auto rMarket   = G.route(-140.f, -480.f, 1.5708f, PL[2].wx, PL[2].wz);
+        printf("[10d] 2D GPS Harbour->Downtown: %.0f m (%zu pts) cue='%s'\n",
+               rDowntown.distance, rDowntown.pts.size(), rDowntown.nextCue.c_str());
+        printf("[10d] 2D GPS Harbour->NeonMarket: %.0f m (%zu pts) cue='%s'\n",
+               rMarket.distance, rMarket.pts.size(), rMarket.nextCue.c_str());
+        CHECK(rDowntown.pts.size() >= 3 && rDowntown.distance > 900.f && rDowntown.distance < 1300.f && !rDowntown.nextCue.empty(),
+              "Dijkstra GPS Harbour->Downtown invalid (dist=%.0f pts=%zu)", rDowntown.distance, rDowntown.pts.size());
+        CHECK(rMarket.pts.size() >= 3 && rMarket.distance > 1100.f && rMarket.distance < 1500.f && !rMarket.nextCue.empty(),
+              "Dijkstra GPS Harbour->NeonMarket invalid (dist=%.0f pts=%zu)", rMarket.distance, rMarket.pts.size());
+
+        // 10e. TRUE 360-DEGREE OPEN-WORLD RIDE: Leave Harbour Blvd, turn North onto Central Plaza Blvd, ride deep into Downtown Core with ZERO resets!
+        Race r;
+        r.mine = STARTER_BIKE;
+        r.startMode(cityNight, MODE_ROAM, 5, 0.f, 10, 42, 0.f, 0.f);
+        r.placeAt(r.b[0], 0.f, -460.f, 0.f, 18.f); // Turned North onto Central Plaza Blvd (x=0, facing +Z)
+        r.b[0].gear = 2;
+        int resets = 0;
+        float maxZ = -480.f, maxOff = 0.f;
+        for (int i = 0; i < 24 * 120; i++) {
+            r.events.clear();
+            Input in{};
+            in.manual = true;
+            in.throttle = 0.9f;
+            // Gently keep centered on Central Plaza Blvd (x = 0, yaw = 0)
+            float errX = -r.b[0].x;
+            float wantYaw = std::clamp(errX * 0.04f, -0.25f, 0.25f);
+            in.steer = std::clamp(remainderf(wantYaw - r.b[0].yaw, 6.2831853f) * 2.5f, -0.6f, 0.6f);
+            r.step(in);
+            for (const auto& e : r.events) if (e.kind == RESET && e.rider == 0) resets++;
+            maxZ = std::max(maxZ, r.b[0].z);
+            maxOff = std::max(maxOff, r.b[0].off);
+            if (r.b[0].z > 250.f) break;
+        }
+        std::string arrivedDist = G.districtName(r.b[0].x, r.b[0].z);
+        printf("[10e] Open-World Cross-City Ride: x=%.1f z=%.1f district='%s' resets=%d maxOff=%.3f\n",
+               r.b[0].x, r.b[0].z, arrivedDist.c_str(), resets, maxOff);
+        CHECK(resets == 0, "Open-world ride triggered %d unwanted circuit resets!", resets);
+        CHECK(maxZ > 240.f, "Bike failed to cross Midtown into Downtown Core (maxZ=%.1f)", maxZ);
+        CHECK(maxOff < 0.10f, "Central Plaza Blvd should be pure asphalt (maxOff=%.3f)", maxOff);
+        CHECK(arrivedDist == "DOWNTOWN CORE", "Expected DOWNTOWN CORE, got '%s'", arrivedDist.c_str());
     }
 
     if (failures == 0) {

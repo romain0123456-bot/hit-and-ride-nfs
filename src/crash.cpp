@@ -1,5 +1,6 @@
 // Coming off: the rider becomes fifteen joints held together by sticks, the bike slides on alone; then he gets up and runs back to it.
 #include "race.h"
+#include "citygrid.h"
 #include "math.h"
 #include <array>
 static float mix(float a,float b,float k){ return a+(b-a)*k; }
@@ -101,10 +102,19 @@ void Race::dollStep(int i,bool pull){
 void Race::tumble(int i){
     Body&k=b[i]; const Track&T=*trk; Doll&D=doll[i]; k.stateT+=DT; k.sore=std::max(0.f,k.sore-DT); k.throttle=mix(k.throttle,0,ease(6)); k.rpm=mix(k.rpm,k.state==FALL?.30f:.12f,ease(3)); k.brake=0; k.steer=mix(k.steer,k.tip*.6f,ease(3)); k.shake=0; k.pitch=mix(k.pitch,0,ease(4));
     float sp=hypotf(k.bvx,k.bvz); if(sp>.02f){ float ahead=((k.x-D.p[PEL].x)*k.bvx+(k.z-D.p[PEL].z)*k.bvz)/sp, cut=std::min(sp,(6.f+.30f*sp+(k.off>.5f?4.f:0.f))*std::clamp(1+ahead*.07f,.30f,2.6f)*DT); k.bvx*=1-cut/sp; k.bvz*=1-cut/sp; k.x+=k.bvx*DT; k.z+=k.bvz*DT; k.yaw=remainderf(k.yaw+k.bspin*std::min(1.f,sp/6)*DT,6.2831853f); k.bspin*=expf(-.7f*DT); if(sp<16){ const float e=remainderf(T.dir(std::max(0,k.hint))-k.yaw,6.2831853f); k.bspin+=(e*2.4f-k.bspin)*ease(2.6f*(1-sp/16)); } } k.speed=sp; k.lat=0;
-    auto n=T.project(k.x,k.z,k.hint); int side=n.d>0; float bar=T.bar()-((side?1:-1)*k.tip*cosf(k.yaw-T.dir(n.i))>0?1.85f:.55f); if(fabsf(n.d)>bar&&fabsf(n.d)<bar+2.5f&&(T.rail[n.i]>>side&1)){ float sg=side?1:-1; float2 rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x)*sg; float push=fabsf(n.d)-bar, vn=k.bvx*rt.x+k.bvz*rt.y; k.x-=rt.x*push; k.z-=rt.y*push; n.d=sg*bar; if(vn>0){ k.bvx-=rt.x*vn*1.35f; k.bvz-=rt.y*vn*1.35f; if(vn>1.5f){ k.bspin+=(rnd()-.5f)*vn*.9f; events.push_back({HIT_RAIL,i,std::min(1.f,vn/10)}); } } }
-    k.d=n.d; k.hint=n.i; k.off=sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); count(i,n.s);
+    auto n=T.project(k.x,k.z,k.hint); int side=n.d>0;
+    if(T.def.biome==CITY){
+        float2 bn; float pen;
+        if(cityGrid().collide(k.x,k.z,.70f,bn,pen)){
+            float vn=-(k.bvx*bn.x+k.bvz*bn.y);
+            if(vn>0){ k.bvx+=bn.x*vn*1.35f; k.bvz+=bn.y*vn*1.35f; if(vn>1.5f){ k.bspin+=(rnd()-.5f)*vn*.8f; events.push_back({HIT_RAIL,i,std::min(1.f,vn/10)}); } }
+        }
+    } else {
+        float bar=T.bar()-((side?1:-1)*k.tip*cosf(k.yaw-T.dir(n.i))>0?1.85f:.55f); if(fabsf(n.d)>bar&&fabsf(n.d)<bar+2.5f&&(T.rail[n.i]>>side&1)){ float sg=side?1:-1; float2 rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x)*sg; float push=fabsf(n.d)-bar, vn=k.bvx*rt.x+k.bvz*rt.y; k.x-=rt.x*push; k.z-=rt.y*push; n.d=sg*bar; if(vn>0){ k.bvx-=rt.x*vn*1.35f; k.bvz-=rt.y*vn*1.35f; if(vn>1.5f){ k.bspin+=(rnd()-.5f)*vn*.9f; events.push_back({HIT_RAIL,i,std::min(1.f,vn/10)}); } } }
+    }
+    k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?sstep(.45f,3.f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); count(i,n.s);
     if(k.state!=MOUNT) k.lean=mix(k.lean,k.tip*1.44f,ease(6)); { float2 h=simd_make_float2(sinf(k.yaw),cosf(k.yaw))*.7f; float hf=T.ground(k.x+h.x,k.z+h.y,T.project(k.x+h.x,k.z+h.y,n.i)), hr=T.ground(k.x-h.x,k.z-h.y,T.project(k.x-h.x,k.z-h.y,n.i)), sl=sinf(k.lean); k.y=mix(k.y,(hf+hr)/2+.29f*sl*sl*sl*sl*sl*sl,ease(30)); k.grade=mix(k.grade,atan2f(hf-hr,1.4f),ease(14)); }
-    const bool gone=k.y<.3f||fabsf(k.d)>60||D.p[PEL].y<.2f;
+    const bool gone=k.y<.3f||(!openCity()&&fabsf(k.d)>60)||D.p[PEL].y<.2f;
     if(k.state==FALL){ dollStep(i,true); if((D.quiet>.14f&&k.stateT>.8f&&sp<4)||k.stateT>6.5f){ k.state=LIE; k.stateT=0; } }
     else if(k.state==LIE){ dollStep(i,true); if(k.stateT>.22f){ k.state=RUN; k.stateT=0; for(int j=0;j<15;j++) D.q[j]=D.p[j];
             float3 rt=D.p[HR]-D.p[HL], up=D.p[NECK]-D.p[PEL], belly=normalize(cross(rt,up)); k.landed=belly.y>.25f; if(k.landed) up=-up; k.fyaw=atan2f(up.x,up.z); k.fx=D.p[PEL].x+sinf(k.fyaw)*(k.landed?.28f:.20f); k.fz=D.p[PEL].z+cosf(k.fyaw)*(k.landed?.28f:.20f); k.frun=0; k.fph=0; } }      // landed: 1 = he lies on his back
@@ -112,9 +122,9 @@ void Race::tumble(int i){
         const float3 f=v3(sinf(k.yaw),0,cosf(k.yaw)), a=v3(f.z,0,-f.x)*k.tip; const float mx=k.fx-k.x, mz=k.fz-k.z, la=mx*a.x+mz*a.z, al=mx*f.x+mz*f.z; float gl=1.45f, gz=-.05f; const bool behind=la<1.18f&&fabsf(al)<6; if(behind){ gz=al>.3f?1.75f:-1.60f; gl=fabsf(al)<1.35f&&la<.5f?std::min(la,-.45f):1.25f; } float dx=k.x+a.x*gl+f.x*gz-k.fx, dz=k.z+a.z*gl+f.z*gz-k.fz; const float d=hypotf(dx,dz);
         if(k.stateT>UP_T*.78f){ const float want=atan2f(dx,dz), e=remainderf(want-k.fyaw,6.2831853f), turn=std::clamp(e*7.f,-lerpf(5.5f,3.6f,sstep(1,5,k.frun)),lerpf(5.5f,3.6f,sstep(1,5,k.frun))); k.fyaw=remainderf(k.fyaw+turn*DT,6.2831853f); const float most=std::min(i?6.4f:6.8f,behind?std::max(3.0f,d*1.8f):.55f+sqrtf(2*3.4f*std::max(0.f,d-.10f)))*std::clamp(1.25f*cosf(e),.05f,1.f); k.frun+=std::clamp(most-k.frun,-9.f*DT,5.2f*DT); k.frun=std::max(k.frun,.12f); k.fx+=sinf(k.fyaw)*k.frun*DT; k.fz+=cosf(k.fyaw)*k.frun*DT; k.fph=fmodf(k.fph+6.2831853f*std::max(k.frun,fabsf(turn)*.16f)/strideOf(k.frun)*DT,6.2831853f); }
         onFoot(k,D.q,D.p,nullptr); if((d<.16f&&!behind&&k.stateT>UP_T)||k.stateT>14){ k.state=MOUNT; k.stateT=0; for(int j=0;j<15;j++) D.q[j]=D.p[j]; k.bvx=k.bvz=0; } }
-    else if(k.state==MOUNT){ const float l=smooth((k.stateT-.22f)/(LIFT_T-.24f)); k.lean=k.tip*1.44f*(1-l); k.yaw=remainderf(k.yaw+remainderf(T.dir(n.i)-k.yaw,6.2831853f)*ease(2.6f*l),6.2831853f); onFoot(k,D.q,D.p,nullptr);
+    else if(k.state==MOUNT){ const float l=smooth((k.stateT-.22f)/(LIFT_T-.24f)); k.lean=k.tip*1.44f*(1-l); if(!openCity()) k.yaw=remainderf(k.yaw+remainderf(T.dir(n.i)-k.yaw,6.2831853f)*ease(2.6f*l),6.2831853f); onFoot(k,D.q,D.p,nullptr);
         if(k.stateT>=MOUNT_T){ k.state=RIDING; k.stateT=0; k.lean=0; k.speed=2.4f; k.gear=1; k.hp=.65f; k.safe=3; k.cool=.6f; k.steer=0; k.vy=0; k.landed=0; events.push_back({BACK,i,1}); } }
-    if(gone){ k.state=RIDING; place(k,k.s,std::clamp(k.d,-2.f,2.f),10); k.safe=3; events.push_back({RESET,i,1}); } }
+    if(gone){ k.state=RIDING; if(openCity()){ placeAt(k,-140.f,-480.f,1.5708f,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
 
 // ================================================================ one moment on disk: everything needed to draw it again
 void Race::write(FILE*f,const std::vector<Event>&ev) const {

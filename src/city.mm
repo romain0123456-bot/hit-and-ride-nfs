@@ -5,6 +5,7 @@
 #endif
 #include "name.h"
 #include "props.h"
+#include "citygrid.h"
 #include "math.h"
 #include <algorithm>
 static const float WALK=4.2f;                                                             // pavement between the verge and the house fronts
@@ -100,48 +101,290 @@ static void barriers(const Track&T,int c,Geo&P,Geo&E){                          
 static void lamp(Geo&P,std::vector<Light>&L,float3 p,float3 in,float reach,float3 col,float power){ float yw=yawOf(in); u8x4 k={44,50,48,255}; const float H=8.6f; tube(P,{p-v3(0,.3f,0),p+v3(0,1.1f,0)},.13f,.12f,10,k,DM); tube(P,{p+v3(0,1.1f,0),p+v3(0,H-1,0),p+in*.25f+v3(0,H-.35f,0),p+in*.9f+v3(0,H,0),p+in*reach+v3(0,H+.12f,0)},.075f,.045f,10,k,DM); float3 h=p+in*(reach+.30f)+v3(0,H+.12f,0); box(P,h,v3(.95f,.10f,.34f),yw,k,DM); box(P,h-v3(0,.065f,0),v3(.74f,.04f,.24f),yw,pack(col,255),{0,60,150,255}); L.push_back({make_float4(h-v3(0,.25f,0),28),make_float4(col*power,0),make_float4(0,-1,0,.10f)}); }
 
 void buildCity(const Track&T,CityGeo&O){
-    const int C=(T.n+99)/100, BC=20, BN=BC*BC; for(auto*v:{&O.plain,&O.signs,&O.front,&O.neon}) v->assign(C,{}); for(auto*v:{&O.bPlain,&O.bFront,&O.bNeon}) v->assign(BN,{}); const float E=T.def.half+VERGE, F0=E+WALK; const int sd0=T.def.seed; Occ occ; const float3 SOD=v3(1,.66f,.36f);
-    auto R=[&](int k,int s){ return h01(k*3+s*1009,s*17+sd0*5+k); }; auto blk=[&](float3 p){ int i=std::clamp(int((p.x+2560)/256),0,BC-1),j=std::clamp(int((p.z+2560)/256),0,BC-1); return j*BC+i; }; auto rightAt=[&](int i){ float th=T.dir(i); return v3(cosf(th),0,-sinf(th)); }; auto mark=[&](float3 c,float3 n,float w,float dep){ overRect(c,along(n),n,w,dep,[&](float3 p){ *occ.at(p.x,p.z)=1; return true; }); }; auto fits=[&](float3 c,float3 n,float w,float dep,float off){ return overRect(c,along(n),n,w-.4f,dep,[&](float3 p){ return !*occ.at(p.x,p.z)&&T.roadDist(p.x,p.z)>off&&T.map(p.x,p.z)>3; }); };
-    auto frac=[&](float s){ return s/T.len; }; float2 dc=simd_make_float2(0,0); int dn=0; for(int i=int(T.n*.34f);i<int(T.n*.55f);i+=10){ dc+=T.p[i]; dn++; } dc/=dn;
-    // side streets first: dense urban cross-street corridors with traffic lights & storefronts
-    struct Side { float3 o,d; float len; int strip; }; std::vector<Side> side; for(int sd=-1;sd<=1;sd+=2){ float s=55+45*R(sd+5,1); int k=0; while(s<T.len-60){ k++; int i=int(s); float mx=0; for(int q=-14;q<=14;q++) mx=std::max(mx,fabsf(T.curv[T.wrap(i+q)])); if(mx>1/320.f){ s+=9; continue; } float3 r=rightAt(i)*sd, o=T.at(s,sd*F0); if(o.z<-490){ s+=40; continue; } o.y=T.y[i]; float L=0; while(L<190){ float3 p=o+r*(L+26); if(T.roadDist(p.x,p.z)<F0+24||T.map(p.x,p.z)<3||*occ.at(p.x,p.z)) break; L+=6; } if(L<42){ s+=22; continue; } side.push_back({o,r,L,i/100}); mark(o+r*L,r,16,L); s+=76+72*R(k,2+sd); } }
-    // houses along the lap
-    for(int sd=-1;sd<=1;sd+=2){ float s=4, lastL=-99; int k=0; while(s<T.len-6){ k++; int seed=k*2+(sd>0)+sd0*37, dt=district(frac(s)); Spec sp=specFor(dt,seed); float w=dt==1?11+9*R(k,20+sd):dt==3?9.5f+8*R(k,20+sd):dt==4?20+18*R(k,20+sd):20+16*R(k,20+sd), dep=dt==2?26:16+8*R(k,23+sd); int i=int(s); float mx=0; for(int q=0;q<int(w);q+=2) mx=std::max(mx,fabsf(T.curv[T.wrap(i+q)])); if(mx>1/120.f) w=std::min(w,12.f); if(s+w>T.len-2) break; bool ok=false; float3 c,n; for(int tr=0;tr<9&&!ok;tr++){ float m=s+w/2; int mi=T.wrap(int(m)); n=rightAt(mi)*float(-sd); c=T.at(m,sd*(F0+tr*1.2f)); c.y=T.y[mi]+.16f; if(c.z<-506) break; ok=fits(c,n,w,dep,F0-1.0f); if(!ok&&tr==4&&w>12) w*=.7f; }
-            if(!ok){ s+=3; continue; } mark(c,n,w,dep); int st=int(s+w/2)/100%C; if(sp.style==2&&dt==2&&R(k,26)<.5f){ Spec pod=sp; pod.nf=2+int(R(k,27)*2); house(O.front[st],O.plain[st],c,n,w,dep,pod,true); float3 up=c-n*4+v3(0,heightOf(pod)-.5f,0); sp.gk=0; sp.gh=1; house(O.front[st],O.plain[st],up,n,w*.78f,dep*.72f,sp,true,.2f); } else house(O.front[st],O.plain[st],c,n,w,dep,sp,true);
-            if(sp.gk==1) shopfront(O.plain[st],O.neon[st],O.lamps,c,n,w,sp,dt==3||(dt==1&&R(k,28)<.5f),lastL,s); else if(s-lastL>16&&sp.gk==2){ lastL=s; O.lamps.push_back({make_float4(c+n*1.6f+v3(0,3.4f,0),11),make_float4(v3(1,.76f,.48f)*34,0),make_float4(0,-1,0,-1)}); }
-            if(sp.style==0&&sp.mat==0&&dt==1&&w>10&&R(k,29)<.62f) escape(O.plain[st],c,n,(R(k,30)-.5f)*(w-6),sp);
-            if(sp.style==0&&sp.mat!=0){ float bw=w/baysOf(w,sp); for(int f=0;f<std::min(sp.nf,9);f++)for(int b=0;b<baysOf(w,sp);b++) if(h01(k*91+b*7,f*13+sd)<(dt==3?.36f:.12f)){ float3 p=c+along(n)*((b+.5f)*bw-w/2)+n*.24f+v3(0,sp.gh+f*sp.fh+.12f,0); O.things["ac"].push_back({make_float4(p,.95f),make_float4(yawOf(along(n))+float(M_PI),0,0,h01(b,f+k))}); } }
-            if(dt==2||dt==0){ if(sp.style==2&&R(k,37)<.62f){ int ci=int(R(k,38)*9); u8x4 col=pack(NEON[ci].l,255); float3 t=along(n); float H=heightOf(sp)+(dt==2?6:0); for(int e=-1;e<=1;e+=2) box(O.plain[st],c+t*(e*(w/2+.06f))+n*.10f+v3(0,sp.gh+(H-sp.gh)*.30f+3,0),v3(.16f,(H-sp.gh)*.60f,.16f),yawOf(t),col,{0,60,34,255}); box(O.plain[st],c+n*.80f+v3(0,6.3f,0),v3(w+.4f,.12f,.12f),yawOf(t),col,{0,60,40,255}); O.lamps.push_back({make_float4(c+n*2.2f+v3(0,5.6f,0),14),make_float4(NEON[ci].l*70,0),make_float4(0,-1,0,-1)}); } if(R(k,31)<.50f){ float bw=std::min(w-1.5f,10.f),bh=bw/2; int id=int(R(k,32)*8); float y=sp.gh+3.6f+R(k,33)*7+bh/2; float3 q=c+n*.42f+v3(0,y,0); box(O.plain[st],q-n*.16f,v3(bw+.4f,bh+.4f,.3f),yawOf(along(n)),DARK,DM); board(O.neon[st],q,bw,bh,along(n),v3(0,1,0),bigR(id),{2,uint8_t(R(k,34)*255),26,0}); O.lamps.push_back({make_float4(c+n*4+v3(0,y-bh*.4f,0),20),make_float4(v3(1,.62f,.42f)*110,0),make_float4(0,-1,0,-1)}); } }
-            else if(R(k,31)<.12f){ int id=int(R(k,32)*8); float bw=std::min(w,9.f),bh=bw/2; float3 q=c-n*2.2f+v3(0,heightOf(sp)+1.6f+bh/2,0); board(O.neon[st],q,bw,bh,along(n),v3(0,1,0),bigR(id),{2,uint8_t(R(k,34)*255),22,0}); box(O.plain[st],q-n*.25f,v3(bw+.3f,bh+.3f,.2f),yawOf(along(n)),DARK,DM); for(int z=-1;z<=1;z++) box(O.plain[st],q+along(n)*(z*bw*.4f)-n*.5f-v3(0,bh/2+.8f,0),v3(.16f,2.6f,.16f),0,DARK,DM); }
-            s+=w+(R(k,35)<(dt==1||dt==3?.10f:.30f)?2.5f+4*R(k,36):.05f); } }
-    // side streets: more houses, their own lamps, something parked
-    int sk=0; for(auto&a:side){ sk++; int bk=blk(a.o+a.d*(a.len/2)); float3 r=along(-a.d); int dt=district(frac(a.strip*100.f)); for(int sd=-1;sd<=1;sd+=2){ float x=2; int k=0; float ll=-99; while(x<a.len-6){ k++; Spec sp=specFor(dt,sk*50+k*2+(sd>0)+900); float w=std::min(a.len-x,10+9*R(sk*20+k,40+sd)), dep=15+5*R(k,41); if(w<8) break; float3 n=r*float(-sd), c=a.o+a.d*(x+w/2)+r*(sd*6.4f); c.y=T.map(c.x,c.z)+.1f; if(!fits(c,n,w,dep,F0)){ x+=4; continue; } mark(c,n,w,dep); house(O.bFront[bk],O.bPlain[bk],c,n,w,dep,sp,x<90); if(sp.gk==1&&x<90) shopfront(O.bPlain[bk],O.bNeon[bk],O.lamps,c,n,w,sp,dt==3,ll,x); x+=w+.1f; } }
-        for(float x=16;x<a.len;x+=30){ float3 p=a.o+a.d*x+r*((int(x/30)&1)?5.0f:-5.0f); p.y=T.map(p.x,p.z); lamp(O.bPlain[bk],O.lamps,p,r*((int(x/30)&1)?-1.f:1.f),1.6f,SOD,430); }
-        for(int k=0;k<int(a.len/9);k++) if(R(sk*30+k,45)<.5f){ float sd=R(sk*30+k,46)<.5f?-1:1; float3 p=a.o+a.d*(9+k*8.5f)+r*(sd*3.6f); p.y=T.map(p.x,p.z)-.02f; O.things["car"].push_back({make_float4(p,1),make_float4(atan2f(a.d.x,a.d.z)+(sd>0?float(M_PI):0),0,0,R(k,47))}); }
-        { float3 p=a.o-a.d*2.2f+r*6.2f; Geo&P=O.plain[a.strip%C]; tube(P,{p-v3(0,.3f,0),p+v3(0,4.6f,0)},.07f,.06f,8,DARK,DM); box(P,p+v3(0,4.1f,0)-r*.22f,v3(.34f,1.02f,.30f),yawOf(r),{20,22,20,255},DM); for(int z=0;z<3;z++) box(P,p+v3(0,4.42f-z*.32f,0)-r*.22f,v3(.20f,.20f,.34f),yawOf(r),z==0?u8x4{255,40,20,255}:z==1?u8x4{90,60,10,255}:u8x4{10,60,30,255},{0,60,uint8_t(z==0?60:0),uint8_t(z==0?255:0)}); } }
-    // the rest of the town, lower the further out, tallest round the middle
-    int far=0; for(float gz=-470;gz<1660;gz+=33)for(float gx=-1850;gx<1850;gx+=33){ int k=int((gx+1850)/33)+int((gz+470)/33)*131; float x=gx+(R(k,50)-.5f)*7,z=gz+(R(k,51)-.5f)*7, dr=1e9f; float rr=T.roadDist(x,z); dr=rr; float cx=(x-dc.x),cz=(z-dc.y), r2=cx*cx+cz*cz, core=expf(-r2/(2*320.f*320)); float outer=hypotf(x,z-220); if(outer>1340&&R(k,52)<sstep(1340,1920,outer)) continue; float w=20+9*R(k,53),dep=20+9*R(k,54); float3 n=v3(-.04f,0,-1); n=normalize(n); if(R(k,55)<.5f) n=along(n); float3 c=v3(x,0,z)+n*(dep/2); if(T.map(x,z)<4) continue; c.y=T.map(x,z)+.1f; if(!fits(c,n,w,dep,F0+15)) continue; mark(c,n,w,dep); Spec s=specFor(core>.25f?2:R(k,56)<.5f?3:1,k+4000); float want=16+20*R(k,57)+(40+150*R(k,58)*R(k,58))*core*1.1f; s.nf=std::clamp(int((want-s.gh)/s.fh),2,60); s.gk=0; int b=blk(c); house(O.bFront[b],O.bPlain[b],c,n,w,dep,s,false,12); far++; float H=heightOf(s);
-        if(want>95&&R(k,59)<.6f){ u8x4 col=pack(NEON[int(R(k,60)*9)].l,255); float3 t=along(n), m=c-n*(dep/2); for(int e=0;e<4;e++){ float3 q=m+t*((e&1?1:-1)*w/2)+n*((e>>1?1:-1)*dep/2); if(R(k,61)<.4f) box(O.bPlain[b],q+v3(0,H/2,0),v3(.5f,H,.5f),yawOf(t),col,{0,60,36,255}); } box(O.bPlain[b],m+v3(0,H+.4f,0),v3(w+.3f,1.0f,dep+.3f),yawOf(t),col,{0,60,42,255}); } if(want>70){ float3 m=c-n*(dep/2)+v3(0,H+4,0); box(O.bPlain[b],m,v3(.25f,9,.25f),0,DARK,DM); box(O.bPlain[b],m+v3(0,4.6f,0),v3(.7f,.7f,.7f),0,{255,24,12,255},{0,60,255,255}); } }
-    // across the water: another shore, all towers
-    for(int k=0;k<620;k++){ float x=-2500+5000*R(k,70), row=R(k,71), z=-1640-560*row; float env=.25f+.75f*powf(vnoise(x*.0021f+4,3),1.4f)*1.5f, h=(34+210*R(k,72)*R(k,72)*env)*(.7f+.6f*row); float w=22+16*R(k,73); Spec s=specFor(R(k,74)<.6f?2:R(k,74)<.8f?3:0,k+9000); s.nf=std::clamp(int(h/s.fh),4,70); s.gk=0; float3 c=v3(x,2.5f,z),n=normalize(v3((R(k,75)-.5f)*.5f,0,1)); int b=std::clamp(int((x+2560)/256),0,BC-1); house(O.bFront[b],O.bPlain[b],c,n,w,24,s,false,6); float H=heightOf(s); float3 t=along(n),m=c-n*12; if(h>70&&R(k,76)<.55f){ u8x4 col=pack(NEON[int(R(k,77)*9)].l,255); box(O.bPlain[b],m+v3(0,H+1,0),v3(w+.6f,2.2f,24.6f),yawOf(t),col,{0,60,60,255}); if(R(k,78)<.35f) box(O.bPlain[b],c+n*.3f+v3(0,H*.55f,0),v3(1.4f,H*.8f,.6f),yawOf(t),col,{0,60,60,255}); } if(h>120) box(O.bPlain[b],m+v3(0,H+12,0),v3(2.2f,2.2f,2.2f),0,{255,24,12,255},{0,60,255,255}); if(row<.12f&&R(k,79)<.5f) box(O.bPlain[b],c+n*30+v3(0,2,0),v3(60,1.2f,1.2f),0,pack(v3(1,.70f,.38f),255),{0,60,60,255}); }
+    const CityGrid& G=cityGrid();
+    const int C=(T.n+99)/100, BC=20, BN=BC*BC;
+    for(auto*v:{&O.plain,&O.signs,&O.front,&O.neon}) v->assign(C,{});
+    for(auto*v:{&O.bPlain,&O.bFront,&O.bNeon}) v->assign(BN,{});
+    const int sd0=T.def.seed;
+    const float3 SOD=v3(1,.66f,.36f), COOL=v3(1,.82f,.58f);
+    auto R=[&](int k,int s){ return h01(k*3+s*1009,s*17+sd0*5+k); };
+    auto blk=[&](float3 p){ int i=std::clamp(int((p.x+2560)/256),0,BC-1), j=std::clamp(int((p.z+2560)/256),0,BC-1); return j*BC+i; };
+
+    int bldCount=0;
+    // Helper: fill a straight building frontage from (ax,az) to (bx,bz) with outward street normal n
+    auto buildFrontage=[&](float ax,float az,float bx,float bz,float3 n,int dt,int seedBase,bool isMain){
+        const float dx=bx-ax, dz=bz-az, totalLen=hypotf(dx,dz);
+        if(totalLen<18.f) return;
+        const float ux=dx/totalLen, uz=dz/totalLen;
+        float pos=2.5f, lastL=-99.f;
+        int k=0;
+        const int specDt = (dt==5)?0:dt;
+        while(pos<totalLen-14.f){
+            k++;
+            const int seed=seedBase*41+k*7+sd0*19;
+            Spec sp=specFor(specDt,seed,dt==2);
+            float w = (dt==2)?(22.f+14.f*R(seed,1)):(dt==3)?(16.f+12.f*R(seed,1)):(dt==4)?(24.f+16.f*R(seed,1)):(18.f+14.f*R(seed,1));
+            if(pos+w>totalLen-2.f) w=totalLen-2.f-pos;
+            if(w<11.f) break;
+            float dep = (dt==2)?26.f:(18.f+7.f*R(seed,2));
+            const float mid=pos+w*.5f;
+            float3 c=v3(ax+ux*mid, G.elevation(ax+ux*mid,az+uz*mid)+.18f, az+uz*mid);
+            int bk=blk(c);
+            if(sp.style==2&&dt==2&&R(seed,3)<.55f){
+                Spec pod=sp; pod.nf=2+int(R(seed,4)*2);
+                house(O.bFront[bk],O.bPlain[bk],c,n,w,dep,pod,true);
+                float3 up=c-n*4.f+v3(0,heightOf(pod)-.5f,0);
+                sp.gk=0; sp.gh=1;
+                house(O.bFront[bk],O.bPlain[bk],up,n,w*.76f,dep*.72f,sp,false,.2f);
+            } else {
+                house(O.bFront[bk],O.bPlain[bk],c,n,w,dep,sp,true);
+            }
+            bldCount++;
+            if(sp.gk==1 && (isMain || R(seed,5)<.72f)){
+                shopfront(O.bPlain[bk],O.bNeon[bk],O.lamps,c,n,w,sp,dt==3||(dt==1&&R(seed,6)<.45f),lastL,mid);
+            } else if(mid-lastL>22.f && sp.gk==2){
+                lastL=mid;
+                O.lamps.push_back({make_float4(c+n*1.8f+v3(0,3.6f,0),12),make_float4(v3(1,.78f,.52f)*36,0),make_float4(0,-1,0,-1)});
+            }
+            if(sp.style==0&&sp.mat==0&&dt==1&&w>12.f&&R(seed,7)<.45f)
+                escape(O.bPlain[bk],c,n,(R(seed,8)-.5f)*(w-6.f),sp);
+            if((dt==2||dt==0||dt==5)&&sp.style==2&&R(seed,9)<.55f){
+                int ci=int(R(seed,10)*9); u8x4 col=pack(NEON[ci].l,255);
+                float3 t=along(n); float H=heightOf(sp)+(dt==2?4.f:0.f);
+                for(int e=-1;e<=1;e+=2) box(O.bPlain[bk],c+t*(e*(w/2+.06f))+n*.10f+v3(0,sp.gh+(H-sp.gh)*.32f+2.5f,0),v3(.16f,(H-sp.gh)*.58f,.16f),yawOf(t),col,{0,60,34,255});
+                box(O.bPlain[bk],c+n*.75f+v3(0,6.2f,0),v3(w+.3f,.12f,.12f),yawOf(t),col,{0,60,40,255});
+            }
+            if((dt==2||dt==3||dt==0)&&R(seed,11)<.28f){
+                float bw=std::min(w-2.f,10.f), bh=bw*.5f; int id=int(R(seed,12)*8);
+                float y=sp.gh+4.0f+R(seed,13)*6.f+bh*.5f;
+                float3 q=c+n*.42f+v3(0,y,0);
+                box(O.bPlain[bk],q-n*.16f,v3(bw+.4f,bh+.4f,.3f),yawOf(along(n)),DARK,DM);
+                board(O.bNeon[bk],q,bw,bh,along(n),v3(0,1,0),bigR(id),{2,uint8_t(R(seed,14)*255),26,0});
+            }
+            pos += w + (R(seed,15)<.22f ? 1.8f+2.5f*R(seed,16) : 0.25f);
+        }
+    };
+
+    // 1. ALL 30 SOLID OPEN-WORLD CITY BLOCKS (6 cols x 5 rows) — 4-sided street frontages + interior skyline towers!
+    for(int row=0;row<CityGrid::NZ-1;row++){
+        for(int col=0;col<CityGrid::NX-1;col++){
+            float x0,x1,z0,z1;
+            G.blockBounds(col,row,x0,x1,z0,z1,0.f);
+            const float cx=(x0+x1)*.5f, cz=(z0+z1)*.5f;
+            const int dt=G.districtId(cx,cz);
+            const int bId=row*10+col+1;
+            // 4 outer street facades facing South (-Z), North (+Z), West (-X), East (+X)
+            buildFrontage(x0,z0,x1,z0,v3(0,0,-1),dt,bId*4+0,row==0||row==2||row==3);
+            buildFrontage(x1,z1,x0,z1,v3(0,0, 1),dt,bId*4+1,row==1||row==2||row==3);
+            buildFrontage(x0,z1,x0,z0,v3(-1,0,0),dt,bId*4+2,col==3||col==4);
+            buildFrontage(x1,z0,x1,z1,v3( 1,0,0),dt,bId*4+3,col==2||col==3);
+
+            // Interior skyline core towers inside the block (giving every district its iconic silhouette)
+            for(int iz=0;iz<2;iz++) for(int ix=0;ix<3;ix++){
+                const int tk=bId*17+iz*5+ix;
+                const float tx=lerpf(x0+48.f,x1-48.f,(ix+.5f)/3.f)+(R(tk,20)-.5f)*14.f;
+                const float tz=lerpf(z0+44.f,z1-44.f,(iz+.5f)/2.f)+(R(tk,21)-.5f)*12.f;
+                const float tw=28.f+16.f*R(tk,22), td=26.f+14.f*R(tk,23);
+                const float dCore=hypotf(tx-120.f,tz-240.f);
+                const float core=expf(-(dCore*dCore)/(2.f*420.f*420.f));
+                Spec s=specFor(core>.32f?2:(dt==5?0:dt),tk+3000);
+                float want = 22.f+24.f*R(tk,24) + (45.f+155.f*R(tk,25)*R(tk,25))*core;
+                if(dt==4) want=std::min(want,42.f);
+                s.nf=std::clamp(int((want-s.gh)/s.fh),3,56); s.gk=0;
+                float3 n=(tk&1)?v3(0,0,-1):v3(1,0,0);
+                float3 c=v3(tx,G.elevation(tx,tz)+.15f,tz)+n*(td*.5f);
+                int bk=blk(c);
+                house(O.bFront[bk],O.bPlain[bk],c,n,tw,td,s,false,10);
+                bldCount++;
+                float H=heightOf(s);
+                float3 t=along(n), m=c-n*(td*.5f);
+                if(want>72.f && R(tk,26)<.65f){
+                    u8x4 colN=pack(NEON[int(R(tk,27)*9)].l,255);
+                    box(O.bPlain[bk],m+v3(0,H+.45f,0),v3(tw+.4f,1.1f,td+.4f),yawOf(t),colN,{0,60,44,255});
+                    if(R(tk,28)<.45f) for(int e=0;e<4;e++){
+                        float3 q=m+t*((e&1?1:-1)*tw*.5f)+n*((e>>1?1:-1)*td*.5f);
+                        box(O.bPlain[bk],q+v3(0,H*.5f,0),v3(.48f,H,.48f),yawOf(t),colN,{0,60,36,255});
+                    }
+                }
+                if(want>65.f){
+                    float3 top=m+v3(0,H+4.5f,0);
+                    box(O.bPlain[bk],top,v3(.28f,9.f,.28f),0,DARK,DM);
+                    box(O.bPlain[bk],top+v3(0,4.8f,0),v3(.75f,.75f,.75f),0,{255,24,12,255},{0,60,255,255});
+                }
+            }
+        }
+    }
+
+    // 2. OUTER CITY PERIMETER FRONTAGES (North of North Ring, West of West Docks, East of East Bayside — South Harbour stays open to the bay!)
+    for(int c=0;c<CityGrid::NX-1;c++){
+        float x0=G.xAt[c]+G.xHalf[c]+WALK, x1=G.xAt[c+1]-G.xHalf[c+1]-WALK;
+        float zN=G.zAt[CityGrid::NZ-1]+G.zHalf[CityGrid::NZ-1]+WALK;
+        buildFrontage(x0,zN,x1,zN,v3(0,0,-1),G.districtId((x0+x1)*.5f,zN),700+c,false);
+    }
+    for(int r=0;r<CityGrid::NZ-1;r++){
+        float z0=G.zAt[r]+G.zHalf[r]+WALK, z1=G.zAt[r+1]-G.zHalf[r+1]-WALK;
+        float xW=G.xAt[0]-G.xHalf[0]-WALK, xE=G.xAt[CityGrid::NX-1]+G.xHalf[CityGrid::NX-1]+WALK;
+        buildFrontage(xW,z0,xW,z1,v3(1,0,0),G.districtId(xW,(z0+z1)*.5f),740+r,false);
+        buildFrontage(xE,z1,xE,z0,v3(-1,0,0),G.districtId(xE,(z0+z1)*.5f),780+r,false);
+    }
+
+    // 3. STREETLAMPS & SIDEWALK FURNITURE ALONG ALL 6 E-W AVENUES AND 7 N-S CROSS-STREETS
+    for(int r=0;r<CityGrid::NZ;r++){
+        const float z=G.zAt[r], hw=G.zHalf[r];
+        for(int c=0;c<CityGrid::NX-1;c++){
+            float xA=G.xAt[c]+G.xHalf[c]+22.f, xB=G.xAt[c+1]-G.xHalf[c+1]-22.f;
+            int idx=0;
+            for(float x=xA;x<=xB;x+=46.f,idx++){
+                float sd=(idx&1)?1.f:-1.f;
+                float zp=z+sd*(hw+2.0f);
+                float3 p=v3(x,G.elevation(x,zp)+.16f,zp);
+                int bk=blk(p);
+                int dt=G.districtId(x,z);
+                lamp(O.bPlain[bk],O.lamps,p,v3(0,0,-sd),2.4f,dt==2?COOL:SOD,560);
+                // Curb props on sidewalks
+                float h=R(r*100+c*17+idx,81);
+                if(h<.42f){
+                    float3 sp=v3(x+14.f,G.elevation(x+14.f,zp)+.16f,z+sd*(hw+2.6f));
+                    const char* w=h<.08f?"hydrant":h<.18f?"planter":h<.30f?"can":"box";
+                    O.things[w].push_back({make_float4(sp,1),make_float4(sd>0?0:float(M_PI),0,0,R(idx,83))});
+                }
+            }
+        }
+    }
+    for(int c=0;c<CityGrid::NX;c++){
+        const float x=G.xAt[c], hw=G.xHalf[c];
+        for(int r=0;r<CityGrid::NZ-1;r++){
+            float zA=G.zAt[r]+G.zHalf[r]+22.f, zB=G.zAt[r+1]-G.zHalf[r+1]-22.f;
+            int idx=0;
+            for(float z=zA;z<=zB;z+=48.f,idx++){
+                float sd=(idx&1)?1.f:-1.f;
+                float xp=x+sd*(hw+2.0f);
+                float3 p=v3(xp,G.elevation(xp,z)+.16f,z);
+                int bk=blk(p);
+                int dt=G.districtId(x,z);
+                lamp(O.bPlain[bk],O.lamps,p,v3(-sd,0,0),2.4f,dt==2?COOL:SOD,540);
+            }
+        }
+    }
+
+    // 4. ALL 42 INTERSECTIONS: TRAFFIC LIGHTS + WHITE ZEBRA CROSSWALKS
+    const u8x4 STRIPE={215,212,205,255};
+    for(int r=0;r<CityGrid::NZ;r++){
+        for(int c=0;c<CityGrid::NX;c++){
+            const float ix=G.xAt[c], iz=G.zAt[r], hx=G.xHalf[c], hz=G.zHalf[r];
+            const float y0=G.elevation(ix,iz);
+            int bk=blk(v3(ix,y0,iz));
+            Geo& P=O.bPlain[bk];
+            // 2 diagonal traffic-light masts per intersection (clean framing without visual clutter)
+            for(int d=0;d<2;d++){
+                float sx=d?1.f:-1.f, sz=d?1.f:-1.f;
+                float px=ix+sx*(hx+1.45f), pz=iz+sz*(hz+1.45f);
+                float3 base=v3(px,G.elevation(px,pz)+.16f,pz);
+                tube(P,{base-v3(0,.3f,0),base+v3(0,5.2f,0)},.085f,.070f,8,DARK,DM);
+                // Cantilever arm reaching over the street
+                float3 armDir=v3(-sx,0,0);
+                tube(P,{base+v3(0,4.9f,0),base+v3(0,4.9f,0)+armDir*4.2f},.065f,.05f,6,DARK,DM);
+                float3 head=base+v3(0,4.55f,0)+armDir*3.4f;
+                box(P,head,v3(.36f,1.08f,.32f),0,{20,22,20,255},DM);
+                bool green=((r+c+d)&1)==0;
+                for(int z=0;z<3;z++){
+                    u8x4 lc=(z==0)?(green?u8x4{70,18,12,255}:u8x4{255,36,18,255}):(z==1)?u8x4{85,55,10,255}:(green?u8x4{24,255,90,255}:u8x4{12,55,26,255});
+                    uint8_t em=(z==0&&!green)||(z==2&&green)?255:0;
+                    box(P,head+v3(0,.32f-z*.32f,0),v3(.22f,.20f,.36f),0,lc,{0,60,uint8_t(em?80:0),em});
+                }
+            }
+            // Crisp zebra crosswalk strips at all valid entering street arms
+            const float cwY=0.052f;
+            if(c>0) for(float oz=-hz+1.4f;oz<=hz-1.4f;oz+=1.9f){ float x=ix-hx-2.6f,z=iz+oz; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(2.8f,.02f,.72f),0,STRIPE,{0,210,0,0}); }
+            if(c+1<CityGrid::NX) for(float oz=-hz+1.4f;oz<=hz-1.4f;oz+=1.9f){ float x=ix+hx+2.6f,z=iz+oz; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(2.8f,.02f,.72f),0,STRIPE,{0,210,0,0}); }
+            if(r>0) for(float ox=-hx+1.4f;ox<=hx-1.4f;ox+=1.9f){ float x=ix+ox,z=iz-hz-2.6f; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(.72f,.02f,2.8f),0,STRIPE,{0,210,0,0}); }
+            if(r+1<CityGrid::NZ) for(float ox=-hx+1.4f;ox<=hx-1.4f;ox+=1.9f){ float x=ix+ox,z=iz+hz+2.6f; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(.72f,.02f,2.8f),0,STRIPE,{0,210,0,0}); }
+        }
+    }
+
+    // 5. NEON MARKET LANTERN STRINGS (spanning across Neon Market St z = 480)
+    for(int c=1;c<4;c++){
+        float x0=G.xAt[c]+G.xHalf[c]+18.f, x1=G.xAt[c+1]-G.xHalf[c+1]-18.f;
+        const float z=G.zAt[4], hw=G.zHalf[4]+WALK-.2f;
+        for(float x=x0;x<x1;x+=18.f){
+            float y=G.elevation(x,z)+7.8f;
+            int bk=blk(v3(x,y,z)); Geo& P=O.bPlain[bk];
+            float3 a=v3(x,y,z-hw), b=v3(x,y,z+hw);
+            std::vector<float3> w;
+            for(int j=0;j<=12;j++){ float t=j/12.f; float3 p=a+(b-a)*t; p.y-=1.0f*4*t*(1-t); w.push_back(p); }
+            tube(P,w,.014f,.014f,5,{16,16,17,255},{0,170,0,100});
+            for(int j=2;j<=10;j+=2){
+                u8x4 col=(j+int(x))%4==0?pack(v3(1,.55f,.08f),255):pack(v3(1,.10f,.02f),255);
+                lathe(P,w[j]-v3(0,.78f,0),{simd_make_float2(.10f,0),simd_make_float2(.24f,.08f),simd_make_float2(.33f,.30f),simd_make_float2(.24f,.52f),simd_make_float2(.10f,.60f)},10,[&](int){return col;},{0,70,56,255});
+            }
+            if(int(x)%36<18) O.lamps.push_back({make_float4(v3(x,y-1.6f,z),16),make_float4(v3(1,.24f,.07f)*85,0),make_float4(0,-1,0,-1)});
+        }
+    }
+
+    // 6. OVERHEAD AVENUE SIGN GANTRIES ON MAJOR BOULEVARDS
+    struct GantryPos { float x,z,hw; bool isEW; int way; };
+    const GantryPos gpos[6]={
+        {-160,-480,8.4f,true,0}, {480,-480,8.4f,true,1},
+        {-160, 240,8.4f,true,1}, {480, 240,8.4f,true,2},
+        {   0,-120,8.4f,false,1},{  0, 360,8.4f,false,3}
+    };
+    for(const auto& gp:gpos){
+        float y=G.elevation(gp.x,gp.z);
+        int bk=blk(v3(gp.x,y,gp.z));
+        Geo& P=O.bPlain[bk]; Geo& E=O.bNeon[bk];
+        float yw=gp.isEW?1.5708f:0.f;
+        float3 r=gp.isEW?v3(0,0,1):v3(1,0,0), f=gp.isEW?v3(1,0,0):v3(0,0,1);
+        float3 p=v3(gp.x,y,gp.z);
+        for(int s=-1;s<=1;s+=2) box(P,p+r*(s*(gp.hw+2.4f))+v3(0,3.5f,0),v3(.30f,7.4f,.30f),yw,STEEL,SM);
+        for(float h:{6.2f,7.0f}) box(P,p+v3(0,h,0),v3(2*(gp.hw+2.4f),.16f,.16f),yw,STEEL,SM);
+        for(int s=-1;s<=1;s+=2){
+            box(P,p+r*(s*3.0f)+v3(0,6.6f,0)-f*.16f,v3(4.8f,2.4f,.08f),yw,DARK,DM);
+            board(E,p+r*(s*3.0f)+v3(0,6.6f,0)-f*.22f,4.7f,2.35f,r,v3(0,1,0),wayR((gp.way+(s>0))%4),{0,3,7,0});
+            board(E,p+r*(s*3.0f)+v3(0,6.6f,0)+f*.22f,4.7f,2.35f,-r,v3(0,1,0),wayR((gp.way+(s>0))%4),{0,3,7,0});
+        }
+    }
+
+    // 7. ACROSS THE WATER: DISTANT BAY SKYLINE TOWERS
+    for(int k=0;k<520;k++){
+        float x=-2500+5000*R(k,70), row=R(k,71), z=-1640-560*row;
+        float env=.25f+.75f*powf(vnoise(x*.0021f+4,3),1.4f)*1.5f, h=(34+210*R(k,72)*R(k,72)*env)*(.7f+.6f*row);
+        float w=22+16*R(k,73); Spec s=specFor(R(k,74)<.6f?2:R(k,74)<.8f?3:0,k+9000);
+        s.nf=std::clamp(int(h/s.fh),4,70); s.gk=0;
+        float3 c=v3(x,2.5f,z), n=normalize(v3((R(k,75)-.5f)*.5f,0,1));
+        int b=std::clamp(int((x+2560)/256),0,BC-1);
+        house(O.bFront[b],O.bPlain[b],c,n,w,24,s,false,6);
+        float H=heightOf(s); float3 t=along(n), m=c-n*12;
+        if(h>70&&R(k,76)<.55f){ u8x4 col=pack(NEON[int(R(k,77)*9)].l,255); box(O.bPlain[b],m+v3(0,H+1,0),v3(w+.6f,2.2f,24.6f),yawOf(t),col,{0,60,60,255}); }
+        if(h>120) box(O.bPlain[b],m+v3(0,H+12,0),v3(2.2f,2.2f,2.2f),0,{255,24,12,255},{0,60,255,255});
+    }
     for(int b=0;b<BC;b++) box(O.bPlain[b],v3(-2560+256*(b+.5f),-1.5f,-1930),v3(257,8,640),0,{40,40,42,255},{0,200,0,0});
-    // the quay on our side
-    for(int b=0;b<BC;b++){ float x=-2560+256*(b+.5f); box(O.bPlain[BC*8+b],v3(x,2.4f,-547.2f),v3(257,8.6f,2.6f),0,{104,102,98,255},{0,170,0,0}); for(int k=0;k<32;k++) box(O.bPlain[BC*8+b],v3(x-128+k*8,2.0f,-548.6f),v3(.5f,3.4f,.5f),0,{24,23,22,255},{0,210,0,0}); }
-    for(int k=0;k<40;k++){ float x=-560+k*30; float3 p=v3(x,T.map(x,-541),-541.5f); if(T.roadDist(p.x,p.z)<F0+2||T.map(x,-541)<4) continue; int b=blk(p); lamp(O.bPlain[b],O.lamps,p,v3(0,0,1),1.2f,v3(1,.72f,.42f),300); for(int z=0;z<15;z++){ float3 q=p+v3(z*2.f,0,-2.2f); box(O.bPlain[b],q+v3(0,.55f,0),v3(.06f,1.1f,.06f),0,STEEL,SM); } for(float h:{1.08f,.6f}) box(O.bPlain[b],p+v3(15,h,-2.2f),v3(30,.05f,.05f),0,STEEL,SM); }
-    // the big wheel
-    { const float RW=25; float3 at=T.at(255,F0+17); at.y=T.map(at.x,at.z)+RW+4.5f; O.wheelAt=at; Geo&W=O.wheel; const int K=24; for(int r=0;r<2;r++) for(int z=-1;z<=1;z+=2){ float q=r?RW-2.2f:RW; for(int k=0;k<K*3;k++){ float a=k*6.2831853f/(K*3),b=(k+1)*6.2831853f/(K*3); float3 A=v3(cosf(a)*q,sinf(a)*q,z*1.1f),B=v3(cosf(b)*q,sinf(b)*q,z*1.1f); tube(W,{A,B},.10f,.10f,6,{190,190,196,255},{120,110,0,0}); if(!r) tube(W,{A+v3(0,0,z*.16f),B+v3(0,0,z*.16f)},.07f,.07f,5,pack(NEON[(k/6)%2?1:0].l,255),{0,60,150,255}); } }
-        for(int k=0;k<K;k++){ float a=k*6.2831853f/K; float3 e=v3(cosf(a)*RW,sinf(a)*RW,0); for(int z=-1;z<=1;z+=2){ tube(W,{v3(0,0,z*1.6f),e+v3(0,0,z*1.1f)},.05f,.05f,5,{190,190,196,255},{120,110,0,0}); tube(W,{e*.12f+v3(0,0,z*1.75f),e*.90f+v3(0,0,z*1.30f)},.05f,.05f,4,pack(NEON[k%3==0?6:k%3==1?0:1].l,255),{0,60,110,255}); } lathe(W,e-v3(0,1.5f,0),{simd_make_float2(.1f,2.0f),simd_make_float2(1.05f,1.75f),simd_make_float2(1.2f,.9f),simd_make_float2(1.0f,.15f),simd_make_float2(.1f,0)},10,[&](int i){ return i==1?u8x4{255,226,176,255}:u8x4{uint8_t(k&1?180:40),50,uint8_t(k&1?40:120),255}; },{0,80,30,0}); } lathe(W,v3(0,0,0),{simd_make_float2(0,-1.2f),simd_make_float2(1.6f,-1.2f),simd_make_float2(1.6f,1.2f),simd_make_float2(0,1.2f)},20,[&](int){return u8x4{255,240,210,255};},{0,60,40,255});
-        float ax=.72f; float3 dirW=v3(sinf(ax),0,cosf(ax)); int b=blk(at); for(int z=-1;z<=1;z+=2)for(int x=-1;x<=1;x+=2){ float3 top=at+dirW*(z*2.1f), f=at+dirW*(z*4.5f)+v3(cosf(ax),0,-sinf(ax))*(x*9.f); f.y=T.map(at.x,at.z)-1; tube(O.bPlain[b],{f,top},.42f,.28f,10,{200,200,206,255},{100,110,0,0}); } O.lamps.push_back({make_float4(at-v3(0,RW-3,0),30),make_float4(v3(1,.45f,.75f)*420,0),make_float4(0,-1,0,-1)}); }
-    // cranes at the docks
-    for(int k=0;k<5;k++){ float x=k<3?1260+k*95:-1260-(k-3)*110; float3 p=v3(x,6,-528); int b=blk(p); Geo&P=O.bPlain[b]; u8x4 red={150,46,22,255}; for(int a=0;a<4;a++) box(P,p+v3(a&1?9:-9,18,a>>1?8:-8),v3(1.3f,38,1.3f),0,red,{60,150,0,0}); for(int a=0;a<2;a++) box(P,p+v3(a?9:-9,36,-10),v3(1.5f,2.2f,64),0,red,{60,150,0,0}); box(P,p+v3(0,36,4),v3(19,2,2),0,red,{60,150,0,0}); box(P,p+v3(0,40,8),v3(6,5,9),0,{200,196,188,255},{0,170,0,0}); for(int q=0;q<2;q++) box(P,p+v3(0,38,q?-41:21),v3(1.1f,1.1f,1.1f),0,{255,24,12,255},{0,60,255,255}); for(int q=0;q<3;q++) box(P,p+v3(-9+q*9,34,-10+q*8),v3(1.4f,.3f,.8f),0,{255,238,210,255},{0,60,150,255}); }
-    // along the lap: lamps, lantern strings, the railway overhead, direction signs, things on the pavement
-    const float r0=T.roof0,r1=T.roof1, l0=T.len*.185f,l1=T.len*.265f; for(int i=9,k=0;i<T.n;i+=18,k++){ if(i>r0&&i<r1) continue; float sd=k&1?1:-1; float3 p=T.at(i*T.ds,sd*(T.def.half+2.05f)); p.y=T.y[i]+.14f; lamp(O.plain[i/100],O.lamps,p,rightAt(i)*-sd,2.3f,district(frac(i))==2?v3(1,.80f,.56f):SOD,620); }
-    for(int i=int(l0),k=0;i<l1;i+=11,k++){ float3 a=T.at(i*T.ds,-(F0-.1f)),b=T.at(i*T.ds,F0-.1f); a.y=b.y=T.y[i]+7.6f+.5f*(k&1); Geo&P=O.plain[i/100]; std::vector<float3> w; for(int j=0;j<=16;j++){ float t=j/16.f; float3 x=a+(b-a)*t; x.y-=1.1f*4*t*(1-t); w.push_back(x); } tube(P,w,.012f,.012f,5,{16,16,17,255},{0,170,0,100}); for(int j=2;j<=14;j+=2){ u8x4 col=(j/2+k)%4==0?pack(v3(1,.55f,.08f),255):pack(v3(1,.10f,.02f),255); lathe(P,w[j]-v3(0,.78f,0),{simd_make_float2(.10f,0),simd_make_float2(.24f,.08f),simd_make_float2(.33f,.30f),simd_make_float2(.24f,.52f),simd_make_float2(.10f,.60f)},12,[&](int){return col;},{0,70,uint8_t(44+h01(i,j)*24),255}); } if(k%2==0) O.lamps.push_back({make_float4((a+b)/2-v3(0,1.4f,0),15),make_float4(v3(1,.24f,.07f)*80,0),make_float4(0,-1,0,-1)}); }
-    { const float Y=7.7f, HW=5.6f; u8x4 grn={52,66,60,255}, con={120,118,112,255}; for(int i=int(r0)/2*2,k=0;i<r1;i+=2,k++){ Geo&P=O.plain[i/100]; auto at=[&](int j,float d,float y){ float3 p=T.at(j*T.ds,d); p.y=T.y[T.wrap(j)]+y; return p; }; int j=i+2; float yw=T.dir(i+1); for(int s=-1;s<=1;s+=2){ quad(P,at(i,s*HW,Y),at(j,s*HW,Y),at(i,s*HW,Y+1.5f),at(j,s*HW,Y+1.5f),grn,{140,140,0,0}); quad(P,at(i,s*(HW-.3f),Y),at(j,s*(HW-.3f),Y),at(i,s*(HW-.3f),Y+1.5f),at(j,s*(HW-.3f),Y+1.5f),grn,{140,140,0,0}); quad(P,at(i,s*(HW-.45f),Y),at(j,s*(HW-.45f),Y),at(i,s*(HW+.15f),Y),at(j,s*(HW+.15f),Y),grn,{140,140,0,0}); } quad(P,at(i,-HW,Y+1.0f),at(j,-HW,Y+1.0f),at(i,HW,Y+1.0f),at(j,HW,Y+1.0f),{70,68,66,255},{0,210,0,0}); box(P,at(i+1,0,Y+.62f),v3(2*HW-.4f,.62f,.26f),yw,grn,{140,140,0,0}); box(P,at(i+1,0,Y+.31f),v3(2*HW-.4f,.05f,.5f),yw,grn,{140,140,0,0});
-            if(k%9==0){ for(int s=-1;s<=1;s+=2){ float3 p=at(i,s*(T.def.half+2.3f),0); box(P,p+v3(0,Y/2-.3f,0),v3(.62f,Y+.6f,.62f),yw,grn,{140,140,0,0}); for(int z=-1;z<=1;z+=2) box(P,p+v3(0,Y/2-.3f,0)+v3(sinf(yw),0,cosf(yw))*(z*.33f),v3(.80f,Y+.6f,.06f),yw,grn,{140,140,0,0}); box(P,p+v3(0,.4f,0),v3(1.1f,1.1f,1.1f),yw,con,{0,200,0,0}); } box(P,at(i,0,Y-.35f),v3(2*(T.def.half+2.7f),.75f,.55f),yw,grn,{140,140,0,0}); }
-            if(k%4==2){ int s=(k/4)&1?1:-1; float3 p=at(i,s*2.6f,Y+.18f); box(P,p,v3(.16f,.10f,1.5f),yw,{225,240,255,255},{0,60,150,255}); O.lamps.push_back({make_float4(p-v3(0,.3f,0),20),make_float4(v3(.74f,.90f,1)*430,0),make_float4(0,-1,0,.05f)}); } } }
-    for(int q=0;q<5;q++){ int i=int(T.len*(.155f+.17f*q)); while(fabsf(T.curv[T.wrap(i)])>1/300.f||fabsf(T.curv[T.wrap(i+40)])>1/300.f) i+=5; i=T.wrap(i); if(i>r0-30&&i<r1+30) continue; Geo&P=O.plain[i/100]; float yw=T.dir(i); float3 r=rightAt(i), f=v3(sinf(yw),0,cosf(yw)); float3 p=T.at(i*T.ds,0); p.y=T.y[i]; for(int s=-1;s<=1;s+=2) box(P,p+r*(s*(T.def.half+2.6f))+v3(0,3.4f,0),v3(.28f,7.2f,.28f),yw,STEEL,SM); for(float h:{6.1f,6.9f}) box(P,p+v3(0,h,0),v3(2*(T.def.half+2.6f),.16f,.16f),yw,STEEL,SM); for(int s=-1;s<=1;s+=2){ box(P,p+r*(s*2.9f)+v3(0,6.5f,0)-f*.16f,v3(4.8f,2.4f,.08f),yw,DARK,DM); board(O.neon[i/100],p+r*(s*2.9f)+v3(0,6.5f,0)-f*.22f,4.7f,2.35f,r,v3(0,1,0),wayR((q+(s>0))%4),{0,3,7,0}); } }
-    for(int i=6;i<T.n;i+=5) for(int s=0;s<2;s++){ float h=R(i,80+s), sd=s?1:-1; if(h>.44f) continue; float3 p=T.at(i*T.ds,sd*(T.def.half+2.4f+1.9f*R(i,82+s))); if(p.z<-500&&sd>0&&h<.2f) continue; p.y=T.y[i]+.15f; float yw=T.dir(i)+(sd>0?float(M_PI)/2:-float(M_PI)/2); const char*w=h<.05f?"hydrant":h<.12f?"can":h<.24f?"bag":h<.29f?"box":h<.36f?"planter":h<.40f?"trash":"bag"; if(!strcmp(w,"bag")&&R(i,84)<.5f) for(int k=0;k<2;k++) O.things["bag"].push_back({make_float4(p+v3(R(i,85+k)-.5f,0,R(i,87+k)-.5f),1),make_float4(R(i,89+k)*6,0,0,R(i,91+k))}); O.things[w].push_back({make_float4(p,1),make_float4(yw,0,0,R(i,93))}); }
-    for(int c=0;c<C;c++) barriers(T,c,O.plain[c],O.neon[c]);
-    size_t tv=0; for(auto*v:{&O.plain,&O.front,&O.neon,&O.bPlain,&O.bFront,&O.bNeon}) for(auto&g:*v) tv+=g.i.size()/3; printf("the city: %zu side streets, %d houses further back, %zu lamps, %zu triangles\n",side.size(),far,O.lamps.size(),tv);
+
+    // 8. HARBOURFRONT QUAY, RAILING & PROMENADE LAMPS (south of Harbour Blvd z = -480)
+    for(int b=0;b<BC;b++){
+        float x=-2560+256*(b+.5f);
+        box(O.bPlain[BC*8+b],v3(x,2.4f,-547.2f),v3(257,8.6f,2.6f),0,{104,102,98,255},{0,170,0,0});
+        for(int k=0;k<32;k++) box(O.bPlain[BC*8+b],v3(x-128+k*8,2.0f,-548.6f),v3(.5f,3.4f,.5f),0,{24,23,22,255},{0,210,0,0});
+    }
+    for(int k=0;k<64;k++){
+        float x=-960+k*30.f;
+        float3 p=v3(x,G.elevation(x,-493.5f)+.15f,-493.5f);
+        int b=blk(p);
+        for(int z=0;z<15;z++){ float3 q=p+v3(z*2.f,0,-1.5f); box(O.bPlain[b],q+v3(0,.55f,0),v3(.06f,1.1f,.06f),0,STEEL,SM); }
+        for(float h:{1.08f,.6f}) box(O.bPlain[b],p+v3(15,h,-1.5f),v3(30,.05f,.05f),0,STEEL,SM);
+    }
+
+    // 9. ICONIC NEON FERRIS WHEEL ON HARBOURFRONT PROMENADE
+    { const float RW=25; float3 at=v3(-220.f,G.elevation(-220.f,-520.f)+RW+4.5f,-520.f); O.wheelAt=at; Geo&W=O.wheel; const int K=24;
+      for(int r=0;r<2;r++) for(int z=-1;z<=1;z+=2){ float q=r?RW-2.2f:RW; for(int k=0;k<K*3;k++){ float a=k*6.2831853f/(K*3),b=(k+1)*6.2831853f/(K*3); float3 A=v3(cosf(a)*q,sinf(a)*q,z*1.1f),B=v3(cosf(b)*q,sinf(b)*q,z*1.1f); tube(W,{A,B},.10f,.10f,6,{190,190,196,255},{120,110,0,0}); if(!r) tube(W,{A+v3(0,0,z*.16f),B+v3(0,0,z*.16f)},.07f,.07f,5,pack(NEON[(k/6)%2?1:0].l,255),{0,60,150,255}); } }
+      for(int k=0;k<K;k++){ float a=k*6.2831853f/K; float3 e=v3(cosf(a)*RW,sinf(a)*RW,0); for(int z=-1;z<=1;z+=2){ tube(W,{v3(0,0,z*1.6f),e+v3(0,0,z*1.1f)},.05f,.05f,5,{190,190,196,255},{120,110,0,0}); tube(W,{e*.12f+v3(0,0,z*1.75f),e*.90f+v3(0,0,z*1.30f)},.05f,.05f,4,pack(NEON[k%3==0?6:k%3==1?0:1].l,255),{0,60,110,255}); } lathe(W,e-v3(0,1.5f,0),{simd_make_float2(.1f,2.0f),simd_make_float2(1.05f,1.75f),simd_make_float2(1.2f,.9f),simd_make_float2(1.0f,.15f),simd_make_float2(.1f,0)},10,[&](int i){ return i==1?u8x4{255,226,176,255}:u8x4{uint8_t(k&1?180:40),50,uint8_t(k&1?40:120),255}; },{0,80,30,0}); }
+      lathe(W,v3(0,0,0),{simd_make_float2(0,-1.2f),simd_make_float2(1.6f,-1.2f),simd_make_float2(1.6f,1.2f),simd_make_float2(0,1.2f)},20,[&](int){return u8x4{255,240,210,255};},{0,60,40,255});
+      float ax=.72f; float3 dirW=v3(sinf(ax),0,cosf(ax)); int b=blk(at);
+      for(int z=-1;z<=1;z+=2)for(int x=-1;x<=1;x+=2){ float3 top=at+dirW*(z*2.1f), f=at+dirW*(z*4.5f)+v3(cosf(ax),0,-sinf(ax))*(x*9.f); f.y=G.elevation(at.x,at.z)-1; tube(O.bPlain[b],{f,top},.42f,.28f,10,{200,200,206,255},{100,110,0,0}); }
+      O.lamps.push_back({make_float4(at-v3(0,RW-3,0),32),make_float4(v3(1,.45f,.75f)*420,0),make_float4(0,-1,0,-1)}); }
+
+    // 10. PORT DOCKS CONTAINER CRANES (West & East waterfront)
+    for(int k=0;k<5;k++){ float x=k<3?1080+k*95:-1080-(k-3)*110; float3 p=v3(x,6,-524); int b=blk(p); Geo&P=O.bPlain[b]; u8x4 red={150,46,22,255}; for(int a=0;a<4;a++) box(P,p+v3(a&1?9:-9,18,a>>1?8:-8),v3(1.3f,38,1.3f),0,red,{60,150,0,0}); for(int a=0;a<2;a++) box(P,p+v3(a?9:-9,36,-10),v3(1.5f,2.2f,64),0,red,{60,150,0,0}); box(P,p+v3(0,36,4),v3(19,2,2),0,red,{60,150,0,0}); box(P,p+v3(0,40,8),v3(6,5,9),0,{200,196,188,255},{0,170,0,0}); for(int q=0;q<2;q++) box(P,p+v3(0,38,q?-41:21),v3(1.1f,1.1f,1.1f),0,{255,24,12,255},{0,60,255,255}); for(int q=0;q<3;q++) box(P,p+v3(-9+q*9,34,-10+q*8),v3(1.4f,.3f,.8f),0,{255,238,210,255},{0,60,150,255}); }
+
+    size_t tv=0; for(auto*v:{&O.plain,&O.front,&O.neon,&O.bPlain,&O.bFront,&O.bNeon}) for(auto&g:*v) tv+=g.i.size()/3;
+    printf("Neon Bay City open-world: 30 blocks, 42 intersections, %d buildings, %zu lamps, %zu triangles\n",bldCount,O.lamps.size(),tv);
 }

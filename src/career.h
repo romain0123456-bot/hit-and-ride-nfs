@@ -100,8 +100,9 @@ struct CityPoi {
     const char* desc;
     int kind;                                 // PoiKind
     int param;                                // shop tab (0..2) or crewId (0..3)
-    float frac;                               // 0..1 position along Neon Bay City loop
+    float frac;                               // legacy loop fraction (fallback)
     int side;                                 // -1 = left curb, +1 = right curb
+    float wx, wz;                             // true 2D Open-World Neon Bay City street coordinates (metres)
     uint32_t hex;
     float3 colour;
 };

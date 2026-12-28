@@ -65,7 +65,19 @@ void Game::drawToast(UI&u){
     u.box(u.W/2-w/2,y+40-h/2,w,h,c,7,0,0,-.18f); u.text(toast,u.W/2,y+40+s*.36f,s,W(a),BLACK_I,1);
 }
 void Game::drawLoading(UI&u){ float cx=u.W/2, w=900; const float y=110; u.pic(11,cx-232,y+30,464,290); title(u,cx-w/2,y+310,w); float p=prog; u.box(cx-w/2,y+600,w,8,W(.16f),4); if(p>.01f) u.box(cx-w/2,y+600,w*p,8,CYAN(),4); u.text(step.load(),cx-w/2,y+653,30,W(.65f),SEMI,0,1); }
-static void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,float mark=-1){ auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r)); u.line(p,w+7,rgb(0,.35f),true); u.line(p,w,c,true); float2 a=p[0],b=p[1],d=simd_normalize(b-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*13,a+n*13},6,W()); if(mark>=0){ float2 m=p[int(mark*p.size())%p.size()]; u.box(m.x-11,m.y-11,22,22,CYAN(),11); u.box(m.x-11,m.y-11,22,22,W(),11,0,3); } }
+static void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,float mark=-1){
+    if(i==0){
+        const CityGrid& G=cityGrid();
+        const float mw=r*2.4f, mh=r*1.65f, x0=cx-mw*.5f, y0=cy-mh*.5f;
+        const float sc=std::min(mw/2080.f,mh/1340.f), ox=cx, oy=cy+120.f*sc;
+        auto pt=[&](float wx,float wz){ return simd_make_float2(ox+wx*sc,oy-wz*sc); };
+        for(int row=0;row<CityGrid::NZ;row++){ float2 a=pt(G.xAt[0],G.zAt[row]),b=pt(G.xAt[CityGrid::NX-1],G.zAt[row]); u.line({a,b},w*.62f,c); }
+        for(int col=0;col<CityGrid::NX;col++){ float2 a=pt(G.xAt[col],G.zAt[0]),b=pt(G.xAt[col],G.zAt[CityGrid::NZ-1]); u.line({a,b},w*.55f,c); }
+        for(const auto& p:cityPoiList()){ float2 q=pt(p.wx,p.wz); u.box(q.x-4.5f,q.y-4.5f,9,9,rgb(p.hex,c.w),p.kind<=POI_SHOP_NEON?2.f:4.5f); }
+        return;
+    }
+    auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r)); u.line(p,w+7,rgb(0,.35f),true); u.line(p,w,c,true); float2 a=p[0],b=p[1],d=simd_normalize(b-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*13,a+n*13},6,W()); if(mark>=0){ float2 m=p[int(mark*p.size())%p.size()]; u.box(m.x-11,m.y-11,22,22,CYAN(),11); u.box(m.x-11,m.y-11,22,22,W(),11,0,3); }
+}
 
 // ================================================================ FM Radio Tuner Widget
 void Game::drawRadio(UI&u,float x,float y,float a,bool compact){
@@ -197,7 +209,9 @@ void Game::drawHome(UI&u){
         u.box(px,cy,6,ch,CYAN(in),2);
         u.text(upper(d.place)+"  ·  "+todName(tod),px+22,cy+28,19,CYAN(in),BOLD_I,0,2);
         u.text(d.name,px+22,cy+74,44,W(in),BLACK_I);
-        char stBuf[96]; snprintf(stBuf,sizeof stBuf,"%.1f KM  ·  %d BENDS  ·  %s",s.km,s.corners,pick==0?"3 SHOPS · 4 PUBS":("BEST "+clockText(save.get("best_"+d.id))).c_str());
+        char stBuf[96];
+        if(pick==0) snprintf(stBuf,sizeof stBuf,"OPEN WORLD  ·  13 STREETS · 30 BLOCKS · 3 SHOPS · 4 PUBS");
+        else snprintf(stBuf,sizeof stBuf,"%.1f KM  ·  %d BENDS  ·  BEST %s",s.km,s.corners,clockText(save.get("best_"+d.id)).c_str());
         u.text(stBuf,px+22,cy+106,18,W(.82f*in),BOLD_I);
         u.box(px+20,cy+122,pw-40,1.5f,W(.14f*in));
         u.text(storyChapterTitle(stage),px+22,cy+148,18,GOLD(in),BLACK_I,0,1);
@@ -399,46 +413,89 @@ void Game::drawShed(UI&u){
     else hints(u,{{"ENTER","CHANGE"},{"UP DOWN","ITEM"},{"< >","BIKE"},{"ESC","BACK TO STREET"}},in);
 }
 
-// ================================================================ MINIMAP (with City Shops, Biker Pubs & Live GPS Route!)
-static std::vector<float2> gpsArcPoints(const std::vector<float2>& p, float f0, float f1){
-    const int N=int(p.size()); std::vector<float2> out; if(N<4) return out;
-    f0-=floorf(f0); f1-=floorf(f1);
-    float diff=f1-f0; if(diff>.5f) diff-=1.f; if(diff<-.5f) diff+=1.f;
-    const int steps=std::max(4,int(fabsf(diff)*float(N))+2);
-    for(int k=0;k<=steps;k++){
-        float f=f0+diff*(float(k)/float(steps)); f-=floorf(f);
-        float idx=f*float(N); int j=int(idx)%N; float u=idx-floorf(idx);
-        out.push_back(p[size_t(j)]+(p[size_t((j+1)%N)]-p[size_t(j)])*u);
+// ================================================================ MINIMAP (True 6x7 Open-World City Street Grid + Live 2D Dijkstra GPS!)
+struct CityMapRect {
+    float x0, y0, sc, ox, oy;
+    static CityMapRect fit(float rx, float ry, float rw, float rh) {
+        const float wx0 = -1040.f, wx1 = 1040.f, wz0 = -560.f, wz1 = 780.f;
+        const float sc = std::min(rw / (wx1 - wx0), rh / (wz1 - wz0));
+        const float usedW = (wx1 - wx0) * sc, usedH = (wz1 - wz0) * sc;
+        return {wx0, wz1, sc, rx + (rw - usedW) * .5f, ry + (rh - usedH) * .5f};
     }
-    return out;
-}
+    float2 pt(float wx, float wz) const { return simd_make_float2(ox + (wx - x0) * sc, oy + (y0 - wz) * sc); }
+};
+
 void Game::drawMap(UI&u,float cx,float cy,float r){
-    int i=std::max(0,loaded); auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r));
-    u.line(p,10,rgb(0,.35f),true); u.line(p,5,W(.92f),true); float2 a=p[0],d=simd_normalize(p[1]-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*10,a+n*10},4,W());
-    const bool cityRoam=(R.w&&R.w->trk.def.biome==CITY&&race.mode==MODE_ROAM&&!race.b.empty());
-    if(cityRoam){
+    const bool isCity=(R.w&&R.w->trk.def.biome==CITY&&!race.b.empty());
+    if(isCity){
+        const CityGrid& G=cityGrid();
+        const float mw=r*2.45f, mh=r*1.75f, mx=cx-mw*.5f, my=cy-mh*.5f;
+        u.box(mx-6,my-6,mw+12,mh+12,K(.78f),10);
+        u.box(mx-6,my-6,mw+12,mh+12,CYAN(.36f),10,0,1.5f);
+        const CityMapRect M=CityMapRect::fit(mx+6,my+6,mw-12,mh-12);
+        // Harbour Bay water strip at bottom of minimap
+        float2 w0=M.pt(-1040.f,-492.f), w1=M.pt(1040.f,-560.f);
+        u.box(w0.x,w0.y,w1.x-w0.x,std::max(2.f,w1.y-w0.y),rgb(0x0B2D48,.75f),3);
+        // 30 shaded city blocks
+        for(int row=0;row<CityGrid::NZ-1;row++) for(int col=0;col<CityGrid::NX-1;col++){
+            float bx0,bx1,bz0,bz1; G.blockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
+            float2 tl=M.pt(bx0,bz1), br=M.pt(bx1,bz0);
+            int dt=G.districtId((bx0+bx1)*.5f,(bz0+bz1)*.5f);
+            float4 bc=(dt==2)?rgb(0x193545,.65f):(dt==3)?rgb(0x361A3A,.60f):rgb(0x1B2028,.65f);
+            u.box(tl.x,tl.y,std::max(1.f,br.x-tl.x),std::max(1.f,br.y-tl.y),bc,2);
+        }
+        // All 6 parallel East-West avenues & 7 parallel North-South streets
+        for(int row=0;row<CityGrid::NZ;row++){
+            float2 a=M.pt(G.xAt[0],G.zAt[row]), b=M.pt(G.xAt[CityGrid::NX-1],G.zAt[row]);
+            u.line({a,b},row==0||row==3||row==5?3.6f:2.5f,W(.74f));
+        }
+        for(int col=0;col<CityGrid::NX;col++){
+            float2 a=M.pt(G.xAt[col],G.zAt[0]), b=M.pt(G.xAt[col],G.zAt[CityGrid::NZ-1]);
+            u.line({a,b},col==3?3.6f:2.5f,W(.68f));
+        }
+        // Highlighted 2D Dijkstra GPS route along the street grid
         const auto&PL=cityPoiList();
-        // Highlighted GPS Route segment along the city loop
-        if(gpsPoi>=0&&gpsPoi<int(PL.size())){
-            auto route=gpsArcPoints(p,race.b[0].s/R.w->trk.len,PL[size_t(gpsPoi)].frac);
-            if(route.size()>=2){
-                u.line(route,9,rgb(PL[size_t(gpsPoi)].hex,.45f));
-                u.line(route,4.5f,GOLD(.95f));
+        const Body&me=race.b[0];
+        if(race.mode==MODE_ROAM&&gpsPoi>=0&&gpsPoi<int(PL.size())){
+            auto gr=G.route(me.x,me.z,me.yaw,PL[size_t(gpsPoi)].wx,PL[size_t(gpsPoi)].wz);
+            if(gr.pts.size()>=2){
+                std::vector<float2> rp; rp.reserve(gr.pts.size());
+                for(const auto& q:gr.pts) rp.push_back(M.pt(q.x,q.y));
+                u.line(rp,7.5f,rgb(PL[size_t(gpsPoi)].hex,.45f));
+                u.line(rp,3.8f,GOLD(.98f));
             }
         }
-        // Shops, Biker Pubs & Story Mission markers on minimap
-        for(int k=0;k<int(PL.size());k++){
-            const CityPoi&poi=PL[size_t(k)];
-            float f=poi.frac*float(p.size()); int j=int(f)%int(p.size());
-            float2 m=p[size_t(j)]+(p[size_t((j+1)%p.size())]-p[size_t(j)])*(f-floorf(f));
-            const bool isGps=(k==gpsPoi), isShop=(poi.kind<=POI_SHOP_NEON);
-            float sz=isGps?(9.5f+2.f*sinf(t*6)):7.f;
-            float rad=isShop?2.5f:sz;
-            if(isGps) u.box(m.x-sz-4,m.y-sz-4,(sz+4)*2,(sz+4)*2,W(.92f),rad+4,0,2.5f);
-            u.box(m.x-sz-1.5f,m.y-sz-1.5f,(sz+1.5f)*2,(sz+1.5f)*2,K(.90f),rad+1.5f);
-            u.box(m.x-sz,m.y-sz,sz*2,sz*2,rgb(poi.hex,1),rad);
+        // All 8 Shops, Biker Pubs & Story Mission markers at true 2D street addresses
+        if(race.mode==MODE_ROAM){
+            for(int k=0;k<int(PL.size());k++){
+                const CityPoi&poi=PL[size_t(k)];
+                float2 m=M.pt(poi.wx,poi.wz);
+                const bool isGps=(k==gpsPoi), isShop=(poi.kind<=POI_SHOP_NEON);
+                float sz=isGps?(7.5f+1.6f*sinf(t*6)):5.2f;
+                float rad=isShop?2.f:sz;
+                if(isGps) u.box(m.x-sz-3,m.y-sz-3,(sz+3)*2,(sz+3)*2,W(.92f),rad+3,0,2.f);
+                u.box(m.x-sz-1.2f,m.y-sz-1.2f,(sz+1.2f)*2,(sz+1.2f)*2,K(.90f),rad+1.2f);
+                u.box(m.x-sz,m.y-sz,sz*2,sz*2,rgb(poi.hex,1),rad);
+            }
         }
+        // Roaming rivals & Player heading dot
+        for(int k=int(race.b.size())-1;k>=0;k--){
+            if(race.b[k].state==AWAY) continue;
+            bool pol=race.b[k].who==COP(); bool orv=(k==race.outrunRival);
+            float2 m=M.pt(race.b[k].x,race.b[k].z);
+            float q=k?(orv?8.f:pol?7.f:5.5f):8.5f;
+            if(k==0){
+                float2 tip=m+simd_make_float2(sinf(me.yaw),-cosf(me.yaw))*15.f;
+                u.line({m,tip},3.2f,W(.95f));
+            }
+            u.box(m.x-q-2,m.y-q-2,q*2+4,q*2+4,k?K(.85f):W(),q+2);
+            u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol?(sinf(t*16)>0?BLUE():RED()):k?colourOf(race.b[k].who):CYAN(),q);
+        }
+        return;
     }
+
+    int i=std::max(0,loaded); auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r));
+    u.line(p,10,rgb(0,.35f),true); u.line(p,5,W(.92f),true); float2 a=p[0],d=simd_normalize(p[1]-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*10,a+n*10},4,W());
     for(int k=int(race.b.size())-1;k>=0;k--){
         if(race.b[k].state==AWAY) continue; bool pol=race.b[k].who==COP(); bool orv=(k==race.outrunRival);
         float f=race.b[k].s/R.w->trk.len*p.size(); int j=int(f); float2 m=p[j%p.size()]+(p[(j+1)%p.size()]-p[j%p.size()])*(f-j);
@@ -480,7 +537,7 @@ void Game::drawList(UI&u,float a){
 // Live GPS Direction Bar + Nearby Shop / Biker Pub Entry Prompt + TAB Map Hint
 void Game::drawGpsHud(UI&u,float a){
     if(!R.w||R.w->trk.def.biome!=CITY||race.mode!=MODE_ROAM||race.b.empty()) return;
-    const Body&me=race.b[0]; const Track&T=R.w->trk; const auto&PL=cityPoiList();
+    const Body&me=race.b[0]; const auto&PL=cityPoiList();
     // Bottom-left above minimap: TAB World Map & GPS shortcut chip
     {
         const float kw=keyWidth(u,"TAB","WORLD MAP & GPS",20);
@@ -488,27 +545,22 @@ void Game::drawGpsHud(UI&u,float a){
         u.box(178-kw/2-12,u.H-376,kw+24,36,CYAN(.42f*a),6,0,1.5f,-.10f);
         keyCap(u,"TAB","WORLD MAP & GPS",178-kw/2,u.H-348,a,20);
     }
-    // Top-center live GPS guidance bar (below district pill)
+    // Top-center live 2D Dijkstra turn-by-turn GPS guidance bar
     if(gpsPoi>=0&&gpsPoi<int(PL.size())&&race.outrunRival<=0){
         const CityPoi&p=PL[size_t(gpsPoi)];
-        const float g=race.gap(p.frac*T.len,me.s);
-        const float dist=fabsf(g);
-        const float yawErr=remainderf(me.yaw-T.dir(T.wrap(int(me.s/T.ds))),6.2831853f);
-        const bool facingFwd=fabsf(yawErr)<1.57f;
-        const bool ahead=(g>=0.f&&facingFwd)||(g<0.f&&!facingFwd);
+        const auto gr=cityGrid().route(me.x,me.z,me.yaw,p.wx,p.wz);
         char dbuf[48];
-        if(dist<58.f) snprintf(dbuf,sizeof dbuf,"ARRIVED!");
-        else if(dist>=1000.f) snprintf(dbuf,sizeof dbuf,"%.2f KM",dist/1000.f);
-        else snprintf(dbuf,sizeof dbuf,"%.0f M",dist);
-        const std::string dirTxt=(dist<58.f)?"STOP TO ENTER":(ahead?"AHEAD >>>":"<<< TURN AROUND");
-        const std::string gtxt="GPS  ->  "+std::string(p.name)+"   ·   "+dbuf+"   ·   "+dirTxt;
-        const float gw=u.width(gtxt,22,BOLD_I,1)+64, gx=u.W/2-gw/2, gy=74;
-        u.box(gx,gy,gw,40,K(.78f*a),6,0,0,-.12f);
-        u.box(gx,gy,gw,40,rgb(p.hex,.85f*a),6,0,2,-.12f);
+        if(gr.distance<46.f) snprintf(dbuf,sizeof dbuf,"ARRIVED!");
+        else if(gr.distance>=1000.f) snprintf(dbuf,sizeof dbuf,"%.2f KM",gr.distance/1000.f);
+        else snprintf(dbuf,sizeof dbuf,"%.0f M",gr.distance);
+        const std::string gtxt="GPS  ->  "+std::string(p.name)+"   ·   "+dbuf+"   ·   "+gr.nextCue;
+        const float gw=u.width(gtxt,21,BOLD_I,1)+64, gx=u.W/2-gw/2, gy=74;
+        u.box(gx,gy,gw,40,K(.80f*a),6,0,0,-.12f);
+        u.box(gx,gy,gw,40,rgb(p.hex,.88f*a),6,0,2,-.12f);
         u.box(gx+14,gy+12,16,16,rgb(p.hex,a),p.kind<=POI_SHOP_NEON?3:8);
-        u.text(gtxt,gx+42,gy+28,22,ahead||dist<58.f?W(a):GOLD(a),BOLD_I,0,1);
+        u.text(gtxt,gx+42,gy+28,21,gr.turnAround?GOLD(a):W(a),BOLD_I,0,1);
     }
-    // Prominent Shop / Biker Pub / Mission Entry Prompt when within 58 m
+    // Prominent Shop / Biker Pub / Mission Entry Prompt when within 46 m
     if(nearPoi>=0&&nearPoi<int(PL.size())){
         const CityPoi&p=PL[size_t(nearPoi)];
         const bool isShop=(p.kind<=POI_SHOP_NEON);
@@ -524,15 +576,15 @@ void Game::drawGpsHud(UI&u,float a){
     }
 }
 
-// Mode-specific NFSU2 HUD: District badge, Outrun gap tug-of-war, Free Roam challenge prompt, Drag Shift RPM meter!
+// Mode-specific NFSU2 HUD: Live Street + District badge, Outrun gap tug-of-war, Free Roam challenge prompt, Drag Shift RPM meter!
 void Game::drawModeHud(UI&u,float a){
     const Body&me=race.b[0];
     const bool city=(R.w->trk.def.biome==CITY);
-    const std::string distTxt=city?cityDistrictName(me.s/R.w->trk.len):R.w->trk.def.name;
+    const std::string distTxt=city?(cityGrid().streetName(me.x,me.z)+"  ·  "+cityGrid().districtName(me.x,me.z)):R.w->trk.def.name;
     const std::string topTxt=std::string(modeName(race.mode))+"  ·  "+distTxt+"  ·  "+todName(tod);
-    const float tw=u.width(topTxt,24,BOLD_I,1)+44;
+    const float tw=u.width(topTxt,23,BOLD_I,1)+44;
     u.box(u.W/2-tw/2,24,tw,42,K(.68f*a),6,0,0,-.12f);
-    u.text(topTxt,u.W/2,53,24,CYAN(a),BOLD_I,1,1);
+    u.text(topTxt,u.W/2,53,23,CYAN(a),BOLD_I,1,1);
 
     drawGpsHud(u,a);
 
@@ -775,20 +827,23 @@ void Game::drawPause(UI&u){
     if(panel==LEAVE) drawLeave(u);
 }
 
-// ================================================================ FULL-SCREEN INTERACTIVE WORLD MAP & GPS ROUTING
+// ================================================================ FULL-SCREEN INTERACTIVE OPEN-WORLD CITY MAP & 2D GPS ROUTING
 void Game::drawWorldMap(UI&u){
     const float M=72; u.fade(0,0,u.W,u.H,K(.94f),K(.94f));
     title(u,M-14,24,360);
     u.box(M,128,68,5,CYAN(),0,0,0,-.5f);
-    u.text("NEON BAY CITY  —  WORLD MAP & GPS",M+84,137,25,W(.92f),BOLD_I,0,4);
+    u.text("NEON BAY CITY  —  OPEN-WORLD MAP & GPS",M+84,137,25,W(.92f),BOLD_I,0,4);
     const int stage=storyStage();
     u.text(std::string(storyChapterTitle(stage))+"   ·   "+moneyText(cash()),u.W-M,136,24,GOLD(),BLACK_I,2);
 
+    const CityGrid& G=cityGrid();
     const auto&PL=cityPoiList();
     const bool inCity=(R.w&&R.w->trk.def.biome==CITY&&!race.b.empty()&&page==RIDE);
-    const float playerFrac=inCity?(race.b[0].s/R.w->trk.len):0.f;
+    const float px=inCity?race.b[0].x:-140.f;
+    const float pz=inCity?race.b[0].z:-480.f;
+    const float pyaw=inCity?race.b[0].yaw:1.5708f;
 
-    // Left Column: Selectable POI Directory (Shops, Biker Pubs, Story Mission)
+    // Left Column: Selectable POI Directory (Shops, Biker Pubs, Story Mission) with exact 2D street-grid GPS distances
     const float lx=M, lw=520, ly0=176, rowH=80, rowSt=88;
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
@@ -812,51 +867,91 @@ void Game::drawWorldMap(UI&u){
         float ss=17.f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
         u.text(sub,lx+20,ry+64,ss,sel?K(.85f):W(.72f),MEDIUM);
 
-        // Right-aligned status/distance tag
         std::string rtag;
         if(isGps) rtag="GPS ACTIVE";
         else if(locked) rtag="LOCKED";
         else if(isPub&&crew==p.param) rtag="YOUR GANG";
-        else if(inCity){
-            float d=fabsf(race.gap(p.frac*R.w->trk.len,race.b[0].s));
+        else {
+            float d=G.route(px,pz,pyaw,p.wx,p.wz).distance;
             char b[32]; if(d>=1000.f) snprintf(b,sizeof b,"%.1f KM",d/1000.f); else snprintf(b,sizeof b,"%.0f M",d);
             rtag=b;
         }
         if(rtag.size()) u.text(rtag,lx+lw-18,ry+32,19,sel?K():(isGps?GOLD():locked?RED():GREEN()),BLACK_I,2);
     }
 
-    // Right Canvas: Large Neon Bay City GPS Map
+    // Right Canvas: Full Interactive 6x7 Neon Bay City Street Grid
     const float mx=lx+lw+34, my=176, mw=u.W-M-mx, mh=u.H-my-126;
-    u.box(mx,my,mw,mh,K(.72f),12);
-    u.box(mx,my,mw,mh,CYAN(.32f),12,0,2);
-    const float mcx=mx+mw*.5f, mcy=my+mh*.5f, mr=std::min(mw,mh)*.40f;
-    auto&sh=shapeOf(0);
-    std::vector<float2> pts; for(auto&q:sh.p) pts.push_back(simd_make_float2(mcx+q.x*mr,mcy-q.y*mr));
-    u.line(pts,18,rgb(0,.55f),true);
-    u.line(pts,9,W(.85f),true);
+    u.box(mx,my,mw,mh,K(.76f),12);
+    u.box(mx,my,mw,mh,CYAN(.36f),12,0,2);
+    const CityMapRect MR=CityMapRect::fit(mx+36,my+46,mw-72,mh-96);
 
-    // Draw GPS Route Preview from player (or Harbour Start if on Home) to highlighted POI
-    const int routeIdx=(mapSel>=0&&mapSel<int(PL.size()))?mapSel:gpsPoi;
-    if(routeIdx>=0&&routeIdx<int(PL.size())){
-        auto route=gpsArcPoints(pts,playerFrac,PL[size_t(routeIdx)].frac);
-        if(route.size()>=2){
-            u.line(route,14,rgb(PL[size_t(routeIdx)].hex,.42f));
-            u.line(route,6,GOLD(.98f));
+    // Harbour Bay Water Strip (South of Harbour Boulevard)
+    {
+        float2 w0=MR.pt(-1040.f,-494.f), w1=MR.pt(1040.f,-560.f);
+        u.box(w0.x,w0.y,w1.x-w0.x,std::max(14.f,w1.y-w0.y),rgb(0x0A2E4C,.85f),6);
+        u.text("NEON BAY  —  HARBOUR WATERFRONT",mx+mw*.5f,w0.y+(w1.y-w0.y)*.68f,15,CYAN(.55f),BOLD_I,1,3);
+    }
+
+    // 30 Shaded City Blocks tinted by District
+    for(int row=0;row<CityGrid::NZ-1;row++) for(int col=0;col<CityGrid::NX-1;col++){
+        float bx0,bx1,bz0,bz1; G.blockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
+        float2 tl=MR.pt(bx0,bz1), br=MR.pt(bx1,bz0);
+        int dt=G.districtId((bx0+bx1)*.5f,(bz0+bz1)*.5f);
+        float4 fill=(dt==2)?rgb(0x16384A,.78f):(dt==3)?rgb(0x3A1940,.72f):(dt==4)?rgb(0x2E2419,.72f):(dt==1)?rgb(0x282321,.74f):rgb(0x182534,.74f);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),fill,4);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),W(.08f),4,0,1.f);
+    }
+
+    // All 6 Parallel East-West Avenues & 7 Parallel North-South Cross-Streets
+    for(int row=0;row<CityGrid::NZ;row++){
+        float2 a=MR.pt(G.xAt[0],G.zAt[row]), b=MR.pt(G.xAt[CityGrid::NX-1],G.zAt[row]);
+        const bool major=(row==0||row==3||row==5);
+        u.line({a,b},major?12.f:8.5f,rgb(0,.55f));
+        u.line({a,b},major?6.5f:4.5f,W(major?.88f:.68f));
+        u.text(G.zName[row],a.x+10,a.y-8,13,W(.48f),BOLD_I,0,1);
+    }
+    for(int col=0;col<CityGrid::NX;col++){
+        float2 a=MR.pt(G.xAt[col],G.zAt[0]), b=MR.pt(G.xAt[col],G.zAt[CityGrid::NZ-1]);
+        const bool major=(col==0||col==3||col==6);
+        u.line({a,b},major?12.f:8.5f,rgb(0,.55f));
+        u.line({a,b},major?6.5f:4.5f,W(major?.88f:.68f));
+    }
+    // Central Plaza & District watermark labels
+    {
+        struct DLabel { const char* name; float wx, wz; };
+        const DLabel dl[6]={
+            {"DOWNTOWN CORE", 160.f, 260.f}, {"NEON MARKET", -320.f, 520.f},
+            {"OLD TOWN",     -480.f,-120.f}, {"PORT DOCKS",  -800.f, 240.f},
+            {"BAYSIDE",       640.f,  60.f}, {"CENTRAL PLAZA",  0.f,-120.f}
+        };
+        for(const auto& d:dl){
+            float2 p=MR.pt(d.wx,d.wz);
+            u.text(d.name,p.x,p.y,18,W(.24f),BLACK_I,1,2);
         }
     }
 
-    // Subtle District labels along the city loop
-    static const float dFrac[6]={0.05f,0.22f,0.38f,0.56f,0.74f,0.90f};
-    for(int d=0;d<6;d++){
-        int j=int(dFrac[d]*float(pts.size()))%int(pts.size());
-        u.text(cityDistrictName(dFrac[d]),pts[size_t(j)].x,pts[size_t(j)].y-26,16,W(.36f),BOLD_I,1,1);
+    // Live 2D Dijkstra Shortest-Path GPS Route Preview to selected / active POI
+    const int routeIdx=(mapSel>=0&&mapSel<int(PL.size()))?mapSel:gpsPoi;
+    if(routeIdx>=0&&routeIdx<int(PL.size())){
+        const CityPoi& tp=PL[size_t(routeIdx)];
+        auto gr=G.route(px,pz,pyaw,tp.wx,tp.wz);
+        if(gr.pts.size()>=2){
+            std::vector<float2> rp; rp.reserve(gr.pts.size());
+            for(const auto& q:gr.pts) rp.push_back(MR.pt(q.x,q.y));
+            u.line(rp,14.f,rgb(tp.hex,.42f));
+            u.line(rp,6.5f,GOLD(.98f));
+        }
+        char rbuf[96];
+        if(gr.distance>=1000.f) snprintf(rbuf,sizeof rbuf,"GPS ROUTE: %s  ·  %.2f KM",tp.name,gr.distance/1000.f);
+        else snprintf(rbuf,sizeof rbuf,"GPS ROUTE: %s  ·  %.0f M",tp.name,gr.distance);
+        u.text(rbuf,mx+24,my+30,19,GOLD(.95f),BLACK_I);
+        u.text(gr.nextCue,mx+mw-24,my+30,18,CYAN(.92f),BOLD_I,2);
     }
 
-    // Draw all 8 POI markers directly on the Big Map (clickable!)
+    // Draw all 8 clickable Shops, Biker Pubs & Mission Meetup icons at their real 2D street addresses
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
-        float f=p.frac*float(pts.size()); int j=int(f)%int(pts.size());
-        float2 pos=pts[size_t(j)]+(pts[size_t((j+1)%pts.size())]-pts[size_t(j)])*(f-floorf(f));
+        float2 pos=MR.pt(p.wx,p.wz);
         const bool sel=(i==mapSel), isGps=(i==gpsPoi), isShop=(p.kind<=POI_SHOP_NEON);
         float sz=sel?15.f:isGps?13.f:10.5f;
         float rad=isShop?4.f:sz;
@@ -869,33 +964,44 @@ void Game::drawWorldMap(UI&u){
         u.box(pos.x-sz,pos.y-sz,sz*2,sz*2,rgb(p.hex,1),rad);
         const char* shortLbl=isShop?(p.kind==POI_SHOP_PAINT?"PAINT SHOP":p.kind==POI_SHOP_TUNE?"TUNING SHOP":"NEON SHOP"):p.name;
         if(sel||isGps){
-            float lw2=u.width(shortLbl,19,BLACK_I)+20;
-            u.box(pos.x-lw2/2,pos.y-sz-34,lw2,26,K(.88f),5);
-            u.box(pos.x-lw2/2,pos.y-sz-34,lw2,26,rgb(p.hex,.92f),5,0,1.5f);
-            u.text(shortLbl,pos.x,pos.y-sz-15,19,W(),BLACK_I,1);
+            float lw2=u.width(shortLbl,18,BLACK_I)+20;
+            u.box(pos.x-lw2/2,pos.y-sz-32,lw2,25,K(.90f),5);
+            u.box(pos.x-lw2/2,pos.y-sz-32,lw2,25,rgb(p.hex,.95f),5,0,1.5f);
+            u.text(shortLbl,pos.x,pos.y-sz-14,18,W(),BLACK_I,1);
         } else {
-            u.text(shortLbl,pos.x,pos.y+sz+19,16,W(.78f),BOLD_I,1);
+            u.text(shortLbl,pos.x,pos.y+sz+18,15,W(.82f),BOLD_I,1);
         }
     }
 
-    // Player live marker on the Big Map
+    // Live Roaming Gang Bikers on the Big Map
+    if(inCity){
+        for(int k=1;k<int(race.b.size());k++){
+            if(race.b[k].state==AWAY||race.b[k].who==COP()) continue;
+            float2 rp=MR.pt(race.b[k].x,race.b[k].z);
+            u.box(rp.x-6.5f,rp.y-6.5f,13,13,K(.9f),6.5f);
+            u.box(rp.x-5,rp.y-5,10,10,colourOf(race.b[k].who),5);
+        }
+    }
+
+    // Live Player Position + Heading Arrow
     {
-        float f=playerFrac*float(pts.size()); int j=int(f)%int(pts.size());
-        float2 pos=pts[size_t(j)]+(pts[size_t((j+1)%pts.size())]-pts[size_t(j)])*(f-floorf(f));
-        float pulse=13.f+2.5f*sinf(t*5.5f);
+        float2 pos=MR.pt(px,pz);
+        float2 tip=pos+simd_make_float2(sinf(pyaw),-cosf(pyaw))*24.f;
+        u.line({pos,tip},4.5f,W(.96f));
+        float pulse=12.f+2.5f*sinf(t*5.5f);
         u.box(pos.x-pulse-3,pos.y-pulse-3,(pulse+3)*2,(pulse+3)*2,W(.95f),pulse+3);
         u.box(pos.x-pulse,pos.y-pulse,pulse*2,pulse*2,CYAN(),pulse);
-        u.text(inCity?"YOU":"START",pos.x,pos.y+pulse+22,19,CYAN(),BLACK_I,1);
+        u.text(inCity?"YOU":"START",pos.x,pos.y+pulse+21,18,CYAN(),BLACK_I,1);
     }
 
     // Legend strip bottom of map canvas
     {
-        const float ly=my+mh-22; float lx2=mx+24;
+        const float ly=my+mh-18; float lx2=mx+24;
         struct Leg { uint32_t hex; const char* lbl; bool sq; };
-        const Leg legs[5]={{0xFF4FBF,"PAINT & DEALER",true},{0x00E5FF,"TUNING SHOP",true},{0x9D4CFF,"NEON SHOP",true},{0xFF8C1A,"BIKER PUBS (JOIN GANG)",false},{0xFFC424,"STORY MISSION",false}};
+        const Leg legs[5]={{0x00E5FF,"PAINT & DEALER",true},{0x28F068,"TUNING SHOP",true},{0xFF28B8,"NEON SHOP",true},{0xFF8C1A,"BIKER PUBS (JOIN GANG)",false},{0xFFE030,"STORY MISSION",false}};
         for(int k=0;k<5;k++){
             u.box(lx2,ly-13,14,14,rgb(legs[k].hex,1),legs[k].sq?3:7);
-            lx2+=20+u.text(legs[k].lbl,lx2+20,ly,17,W(.80f),BOLD_I)+24;
+            lx2+=20+u.text(legs[k].lbl,lx2+20,ly,16,W(.82f),BOLD_I)+22;
         }
     }
 

@@ -1,9 +1,10 @@
 #include "track.h"
+#include "citygrid.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=15;                         // change this when the landscape code changes
+static constexpr int VERSION=16;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -11,7 +12,7 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"city","NEON BAY CITY","Open Metropolis, Day & Night","Wide 4-lane city boulevards, side streets, Harbour strip, Old Town, Downtown, Market & Docks.",CITY,2,8,8.4f,
+        {"city","NEON BAY CITY","Open-World Metropolis","True open-world 6x7 street grid: parallel avenues, 42 intersections, Downtown Core, Harbour, Market & Docks.",CITY,2,8,8.4f,
          "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.075f},
         {"coast","BAYVIEW COAST","Coastal Highway, Sunset","Fast coastal sweepers overlooking Neon Bay.",COAST,2,11,5.8f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
@@ -40,8 +41,7 @@ float Track::base(float x,float z) const {
     if(def.biome==ALPINE){                                   // a lake in a bowl of mountains
         float wx=x+fbm(sx*.0019f,sz*.0019f,4)*320, wz=z+fbm(sx*.0019f+7,sz*.0019f+3,4)*320, a=atan2f(wx,wz), r=sqrtf(wx*wx+wz*wz)/(1+.16f*sinf(a*2+1.2f)+.08f*sinf(a*3+.4f)), shore=r-470; if(shore<0) return -14*(1-expf(shore/60));
         float up=sstep(0,2600,shore), m=sstep(260,1900,shore), rg=ridge((wx+900)*.00105f,(wz-400)*.00105f,9); return 1.2f+.070f*std::min(shore,900.f)+up*150+m*(80+350*rg*rg*1.15f)+fbm(sx*.0062f,sz*.0062f,7)*46*sstep(20,300,shore); }
-    if(def.biome==CITY){                                     // a sprawling harbour metropolis on a terraced bay hill
-        float q=z+545; if(q<0) return -9; float hx=(x-290)/460,hz=(z-410)/380; float far=sstep(1550,3200,sqrtf(x*x+(z-340)*(z-340))); return 6.5f+27*expf(-(hx*hx+hz*hz)*.9f)+far*(30+230*ridge(sx*.0011f,sz*.0011f,7)); }
+    if(def.biome==CITY){ return cityGrid().elevation(x,z); } // smooth terraced bay metropolis matching the 6x7 open-world street grid
     float t=islandInland(x,z); if(t<0) return -15*(1-expf(t/80));
     float cliff=vnoise(sx*.004f,sz*.004f), h=(16+16*cliff)*sstep(0,28+80*(1-cliff),t)+.03f*std::min(t,400.f);
     float wx=sx+fbm(sx*.003f,sz*.003f,4)*170, wz=sz+fbm(sx*.003f+17,sz*.003f+4,4)*170, m=sstep(150,900,t);
@@ -56,15 +56,10 @@ std::vector<float3> Track::route() const {
     if(def.biome==ALPINE){ const float in[][3]={{2,640,260},{18,600,200},{33,690,110},{43,900,52},{52,760,30},{57,1010,30},{65,850,28},{70,1130,30},{79,1010,34},{88,1240,70},{104,1290,110},{119,1180,80},{130,1290,60},{141,1120,48},{147,880,32},{157,1010,30},{164,770,40},{177,660,90},{195,640,190},{213,700,130},{228,620,110},{243,690,170},{259,780,75},{272,640,60},{288,620,180},{307,690,140},{322,620,120},{341,650,240}};
         for(auto&q:in){ float a=q[0]*.0174533f; c.push_back(simd_make_float3(sinf(a)*q[1],cosf(a)*q[1],q[2])); } return c; }
     if(def.biome==CITY){
-        // Neon Bay City (~8.6 km): 1.3 km Harbour Drag Boulevard -> Old Town -> Downtown Core -> Neon Market -> Port Docks -> El-Way Express
+        // Street race route following the EXACT 6x7 Open-World CityGrid avenues (Harbour Blvd 1.9 km straight -> East Bayside -> Downtown Grand -> Apex Tower -> North Ring -> Market West -> Neon Market -> West Docks)
         const float in[][3]={
-            {-520,-496,900}, {520,-496,900}, {960,-492,75}, {1010,-160,38},
-            {760,-120,34},   {730,180,34},   {1020,220,44}, {1050,620,58},
-            {840,860,80},    {540,940,56},   {480,680,32},  {210,660,32},
-            {180,360,30},    {430,310,32},   {400,40,30},   {40,60,32},
-            {-20,390,38},    {-310,450,36},  {-340,780,54}, {-690,850,95},
-            {-1010,680,80},  {-980,310,38},  {-690,260,32}, {-670,-40,32},
-            {-990,-90,40},   {-1040,-370,56},{-880,-492,75}
+            {-960,-480,12}, {960,-480,12}, {960,240,12}, {320,240,12},
+            {320,720,12},   {-320,720,12}, {-320,480,12}, {-960,480,12}
         };
         for(auto&q:in) c.push_back(simd_make_float3(q[0],q[1],q[2])); return c; }
     // degrees round the island, metres in from the waterline, radius: along the sea, twice up into the hills
@@ -151,29 +146,48 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
         auto W=[](float t,float*w){ w[0]=(1-t)*(1-t)*(1-t)/6; w[1]=(3*t*t*t-6*t*t+4)/6; w[2]=(-3*t*t*t+3*t*t+3*t+1)/6; w[3]=t*t*t/6; }; float a[4],b[4]; W(u,a); W(v,b);
         float s=0; for(int q=0;q<4;q++)for(int r=0;r<4;r++) s+=a[r]*b[q]*g[size_t(j+q-1)*N+i+r-1]; return s; };
     // the road's own height: the land underneath, smoothed until a bike can take it flat out
-    y.resize(n); for(int i=0;i<n;i++) y[i]=std::max(G(p[i].x,p[i].y),d.biome==CITY?5.5f:d.biome==ALPINE?6.f:9.f)+1.0f; smooth(y,38,3);
-    for(int k=0;k<200;k++){ bool ok=true; for(int i=0;i<n;i++){ float e=y[wrap(i+1)]-y[i],m=.085f*ds; if(fabsf(e)>m){ float c=(fabsf(e)-m)/2*(e>0?1:-1); y[i]+=c; y[wrap(i+1)]-=c; ok=false; } } if(ok) break; } smooth(y,12,2);
-    bank.resize(n); for(int i=0;i<n;i++) bank[i]=std::clamp(-curv[i]*4.5f,-.085f,.085f); smooth(bank,14,2);          // corners lean into the bend
+    y.resize(n); bank.resize(n);
+    if(d.biome==CITY){
+        const CityGrid& cg=cityGrid();
+        for(int i=0;i<n;i++){ y[i]=cg.elevation(p[i].x,p[i].y)+0.036f; bank[i]=0.f; }
+    } else {
+        for(int i=0;i<n;i++) y[i]=std::max(G(p[i].x,p[i].y),d.biome==ALPINE?6.f:9.f)+1.0f; smooth(y,38,3);
+        for(int k=0;k<200;k++){ bool ok=true; for(int i=0;i<n;i++){ float e=y[wrap(i+1)]-y[i],m=.085f*ds; if(fabsf(e)>m){ float c=(fabsf(e)-m)/2*(e>0?1:-1); y[i]+=c; y[wrap(i+1)]-=c; ok=false; } } if(ok) break; } smooth(y,12,2);
+        for(int i=0;i<n;i++) bank[i]=std::clamp(-curv[i]*4.5f,-.085f,.085f); smooth(bank,14,2);          // corners lean into the bend
+    }
     racingLine();
     // how far every point of the map is from the road, and how high the road is there
-    const size_t A=size_t(M)*M; dist.assign(A,900.f); std::vector<float> ry(A,1e9f),w0(A,0),w1(A,0); const float RD=84;
-    for(int i=0;i<n;i++){
-        bool wide=i%5==0; int R=int((wide?RD:26)/CELL)+1, cx=int((p[i].x-ORG)/CELL), cz=int((p[i].y-ORG)/CELL);
-        for(int b=std::max(0,cz-R);b<=std::min(M-1,cz+R);b++)for(int a=std::max(0,cx-R);a<=std::min(M-1,cx+R);a++){
-            float X=ORG+(a+.5f)*CELL-p[i].x, Z=ORG+(b+.5f)*CELL-p[i].y, q=X*X+Z*Z; if(q>RD*RD) continue; size_t o=size_t(b)*M+a; float side=X*t[i].y-Z*t[i].x, along=X*t[i].x+Z*t[i].y;
-            if(wide){ float w=1/((q+30)*(q+30)); w0[o]+=w; w1[o]+=w*y[i]; }
-            if(fabsf(along)<=ds*.8f&&fabsf(side)<fabsf(dist[o])){ dist[o]=side; ry[o]=y[i]+(y[wrap(i+1)]-y[i])*along+bank[i]*std::clamp(side,-7.f,7.f); }
-            else if(wide){ float D=copysignf(sqrtf(q),side); if(fabsf(D)<fabsf(dist[o])-2){ dist[o]=D; ry[o]=1e9f; } } } }
-    h.resize(A); soil.resize(A); const float F=def.half+VERGE;
-    par(M,[&](int b){ for(int a=0;a<M;a++){
-        size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL,Z=ORG+(b+.5f)*CELL, v=G(X,Z), e=fabsf(dist[o]); v+=fbm(X*.06f,Z*.06f,4)*2.4f*sstep(2,12,v)*(d.biome!=CITY);
-        if(w0[o]>0){ float s=w1[o]/w0[o], r=e<F+6&&ry[o]<1e8f?lerpf(ry[o],s,sstep(F+1,F+6,e)):s, W=12+1.5f*std::min(fabsf(v-r),36.f), k=sstep(F+.8f,F+.8f+W,e); v=lerpf(r,v,k)-.10f*sstep(F-.5f,F+1.5f,e)*(1-k); if(e<F) v=r-.35f; }
-        h[o]=v; soil[o]=dep[size_t(b/2)*N+a/2]; } });
-    // barriers where the land falls away, and on the outside of the tight bends
-    rail.assign(n,0); const float LIM[4][4]={{2.3f,5.6f,0,115},{3.2f,8,1.0f,80},{1.6f,4.4f,.4f,90},{0,0,0,100}}; const float*lim=LIM[d.biome];
-    for(int i=0;i<n;i++) for(int s=0;s<2;s++){ float sg=s?1:-1; float2 r=rightOf(t[i])*sg, a=p[i]+r*(F+7),b=p[i]+r*(F+17); float d1=y[i]-map(a.x,a.y), d2=y[i]-map(b.x,b.y); bool bend=curv[i]*sg<-1/lim[3]; bool quay=(d.biome==CITY&&a.y<-525.f); if(quay||(d.biome==CITY&&bend)||d1>lim[0]||d2>lim[1]||(bend&&d2>lim[2])) rail[i]|=1<<s; }   // open boulevards in city; guard tight outer bends & harbour edge
-    for(int s=0;s<2;s++){ uint8_t bit=1<<s; auto has=[&](int i){ return (rail[wrap(i)]&bit)!=0; }; auto runs=[&](bool from,int gap){ for(int i=0;i<n;i++) if(has(i)==from&&has(i+1)!=from){ int k=1; while(k<gap&&has(i+k)!=from) k++; if(k<gap) for(int q=1;q<k;q++){ if(from) rail[wrap(i+q)]|=bit; else rail[wrap(i+q)]&=~bit; } } }; runs(true,36); runs(false,30); }
-    roof0=roof1=0; if(def.biome==CITY){ roof0=len*.805f; roof1=len*.925f; }
+    const size_t A=size_t(M)*M; dist.assign(A,900.f); h.resize(A); soil.resize(A); const float F=def.half+VERGE;
+    if(d.biome==CITY){
+        const CityGrid& cg=cityGrid();
+        par(M,[&](int b){ for(int a=0;a<M;a++){
+            size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
+            dist[o]=cg.distToStreet(X,Z);
+            float baseH=cg.elevation(X,Z), fa=cg.distFromAsphalt(X,Z);
+            float v=baseH;
+            if(fa<4.6f) v=baseH-0.32f*(1.f-sstep(2.8f,4.6f,fa));
+            h[o]=v; soil[o]=dep[size_t(b/2)*N+a/2]; } });
+        rail.assign(n,0);
+        roof0=roof1=0;
+    } else {
+        std::vector<float> ry(A,1e9f),w0(A,0),w1(A,0); const float RD=84;
+        for(int i=0;i<n;i++){
+            bool wide=i%5==0; int R=int((wide?RD:26)/CELL)+1, cx=int((p[i].x-ORG)/CELL), cz=int((p[i].y-ORG)/CELL);
+            for(int b=std::max(0,cz-R);b<=std::min(M-1,cz+R);b++)for(int a=std::max(0,cx-R);a<=std::min(M-1,cx+R);a++){
+                float X=ORG+(a+.5f)*CELL-p[i].x, Z=ORG+(b+.5f)*CELL-p[i].y, q=X*X+Z*Z; if(q>RD*RD) continue; size_t o=size_t(b)*M+a; float side=X*t[i].y-Z*t[i].x, along=X*t[i].x+Z*t[i].y;
+                if(wide){ float w=1/((q+30)*(q+30)); w0[o]+=w; w1[o]+=w*y[i]; }
+                if(fabsf(along)<=ds*.8f&&fabsf(side)<fabsf(dist[o])){ dist[o]=side; ry[o]=y[i]+(y[wrap(i+1)]-y[i])*along+bank[i]*std::clamp(side,-7.f,7.f); }
+                else if(wide){ float D=copysignf(sqrtf(q),side); if(fabsf(D)<fabsf(dist[o])-2){ dist[o]=D; ry[o]=1e9f; } } } }
+        par(M,[&](int b){ for(int a=0;a<M;a++){
+            size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL,Z=ORG+(b+.5f)*CELL, v=G(X,Z), e=fabsf(dist[o]); v+=fbm(X*.06f,Z*.06f,4)*2.4f*sstep(2,12,v);
+            if(w0[o]>0){ float s=w1[o]/w0[o], r=e<F+6&&ry[o]<1e8f?lerpf(ry[o],s,sstep(F+1,F+6,e)):s, W=12+1.5f*std::min(fabsf(v-r),36.f), k=sstep(F+.8f,F+.8f+W,e); v=lerpf(r,v,k)-.10f*sstep(F-.5f,F+1.5f,e)*(1-k); if(e<F) v=r-.35f; }
+            h[o]=v; soil[o]=dep[size_t(b/2)*N+a/2]; } });
+        // barriers where the land falls away, and on the outside of the tight bends
+        rail.assign(n,0); const float LIM[4][4]={{2.3f,5.6f,0,115},{3.2f,8,1.0f,80},{1.6f,4.4f,.4f,90},{0,0,0,100}}; const float*lim=LIM[d.biome];
+        for(int i=0;i<n;i++) for(int s=0;s<2;s++){ float sg=s?1:-1; float2 r=rightOf(t[i])*sg, a=p[i]+r*(F+7),b=p[i]+r*(F+17); float d1=y[i]-map(a.x,a.y), d2=y[i]-map(b.x,b.y); bool bend=curv[i]*sg<-1/lim[3]; if(d1>lim[0]||d2>lim[1]||(bend&&d2>lim[2])) rail[i]|=1<<s; }
+        for(int s=0;s<2;s++){ uint8_t bit=1<<s; auto has=[&](int i){ return (rail[wrap(i)]&bit)!=0; }; auto runs=[&](bool from,int gap){ for(int i=0;i<n;i++) if(has(i)==from&&has(i+1)!=from){ int k=1; while(k<gap&&has(i+k)!=from) k++; if(k<gap) for(int q=1;q<k;q++){ if(from) rail[wrap(i+q)]|=bit; else rail[wrap(i+q)]&=~bit; } } }; runs(true,36); runs(false,30); }
+        roof0=roof1=0;
+    }
     if(def.biome==ALPINE){ const int L=132; float best=-1e9f; for(int i=300;i<n-L-60;i+=6) for(int s=-1;s<=1;s+=2){ float up=1e9f,cv=0; for(int j=0;j<=L;j+=12){ float3 a=at((i+j)*ds,s*34.f), b=at((i+j)*ds,-s*34.f); up=std::min(up,map(a.x,a.z)-std::max(y[i+j],map(b.x,b.z))); cv=std::max(cv,fabsf(curv[i+j])); } float2 op=rightOf(t[wrap(i+L/2)])*float(-s); float sunny=op.x*sinf(def.sunAz)+op.y*cosf(def.sunAz); float sc=std::min(up,14.f)+.10f*y[i]-(cv>1/70.f?30:0)+(sunny>.35f?9:sunny*8)-(up<4?60:0); if(sc>best){ best=sc; roof0=i*ds; roof1=(i+L)*ds; roofSide=s; } } }
     sites.clear(); const float out=def.half+VERGE;
     if(def.biome==DESERT){ float best=-1e9f; int arch=0; for(int i=300;i<n-200;i+=10){ float cv=0; for(int q=-60;q<=60;q+=10) cv=std::max(cv,fabsf(curv[wrap(i+q)])); if(cv>1/350.f) continue; float3 a=at(i,22),b=at(i,-22); float h=std::min(map(a.x,a.z),map(b.x,b.z))-y[i]; if(h>best){ best=h; arch=i; } } float3 p=at(arch*ds,0); p.y=y[arch]; sites.push_back({p,dir(arch),arch*ds,0,0,1,def.seed});
@@ -193,11 +207,17 @@ Track::Proj Track::project(float x,float z,int hint) const {
     return {k,(k+u)*ds,simd_dot(e,rightOf(tn))};
 }
 float Track::ground(float x,float z,const Proj&q) const {
+    if(def.biome==CITY){
+        const CityGrid& cg=cityGrid();
+        float base=cg.elevation(x,z)+0.036f, fa=cg.distFromAsphalt(x,z);
+        return base + (fa>0.60f ? 0.15f*sstep(0.60f,0.72f,fa) : 0.f);
+    }
     const float F=def.half+VERGE, a=fabsf(q.d), u=q.s/ds-q.i; int j=wrap(q.i+1); float r=lerpf(y[q.i],y[j],u)+lerpf(bank[q.i],bank[j],u)*std::clamp(q.d,-7.f,7.f);
     return a<=F?r:lerpf(r,map(x,z)+detail(x,z,a,F),sstep(F,F+2.2f,a));
 }
 float3 Track::at(float s,float d) const {
     s=wrapS(s); float f=s/ds; int i=wrap(int(f)),j=wrap(i+1); float u=f-int(f); float2 c=lerp2(p[i],p[j],u), r=rightOf(simd_normalize(lerp2(t[i],t[j],u)));
+    if(def.biome==CITY){ float cx=c.x+r.x*d, cz=c.y+r.y*d; return simd_make_float3(cx,cityGrid().elevation(cx,cz)+0.036f,cz); }
     return simd_make_float3(c.x+r.x*d,lerpf(y[i],y[j],u)+lerpf(bank[i],bank[j],u)*std::clamp(d,-7.f,7.f),c.y+r.y*d);
 }
 
