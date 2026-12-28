@@ -102,7 +102,7 @@ int partCost(int part, int nextLevel){
     return int(roundf(BASE[std::clamp(part,0,UP_COUNT-1)] * MUL[nextLevel] / 50.f)) * 50;
 }
 int bikePrice(int bikeIdx){
-    static const int P[5]={0,12000,7500,6000,4500};          // naked=starter, sport=12k, cruiser=7.5k, scrambler=6k, nineteen=4.5k
+    static const int P[5]={0,11000,7000,5000,0};          // naked & nineteen = free starters; scrambler 5k, cruiser 7k, superbike 11k
     return (bikeIdx>=0&&bikeIdx<5) ? P[bikeIdx] : 0;
 }
 

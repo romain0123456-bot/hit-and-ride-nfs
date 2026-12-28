@@ -32,6 +32,7 @@ struct Game {
     // Underground Moto career state
     int gameMode=MODE_ROAM, tod=TOD_NIGHT, loadedTod=-1, askedTod=-1;
     int crew=CREW_APEX, radioIdx=0, loadedRadio=-1, activeMission=-1;
+    int homeRow=0, lastOwnedBike=0;
     int garageTab=0, garageRow=0, missionScroll=0, lastCashGain=0, lastRepGain=0;
     bool lastMissionWon=false; std::string lastRankUp;
     float radioToastT=0;
@@ -60,7 +61,7 @@ private:
     std::atomic<int> radioJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx);
-    void homePage(const Keys&k,float dt); void shed(); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();
+    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void shed(); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();
     void happened(const Event&e); void hear(const Race&g,const Event&e); void watch(float dt); void startLamps(const Race&g); void grantRewards(bool won,int place,bool isOutrun);
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();

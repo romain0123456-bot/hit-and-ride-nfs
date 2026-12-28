@@ -42,7 +42,7 @@ Tuning Game::tuningOf(int b) const {
     return t;
 }
 bool Game::ownsBike(int b) const {
-    if(b<=0||demo!=ME||wait) return true;
+    if(bikePrice(b)<=0||demo!=ME||wait) return true;
     return save.get("own_"+bikeList()[std::clamp(b,0,BIKES()-1)].id,0)>.5f;
 }
 bool Game::missionDone(int idx) const {
@@ -93,7 +93,14 @@ void Game::ask(int i,int timeOfDay,bool models){
 }
 
 void Game::start(){
-    save.load(home+"/save.txt"); R.ui.setPic(11,root+"/assets/cards/logo.png"); if(wait) save.file="";
+    // Keep Underground Moto save separate from original Hit & Ride so old saves never spawn on a locked bike
+    save.load(home+"/underground_save.txt");
+    if(!save.s.count("name")&&!wait){
+        Save legacy; legacy.load(home+"/save.txt");
+        if(legacy.s.count("name")) save.s["name"]=legacy.s["name"];
+        if(legacy.s.count("number")) save.s["number"]=legacy.s["number"];
+    }
+    R.ui.setPic(11,root+"/assets/cards/logo.png"); if(wait) save.file="";
     if(!save.n.count("cash")) save.n["cash"]=3500;
     if(save.s.count("name")) myName=save.s["name"]; if(save.s.count("number")) myNumber=save.s["number"]; setMe(myName,myNumber);
     if(wait) for(auto*k:{"roam","cam","traffic","mode","tod"}) save.n.erase(k);
@@ -112,6 +119,8 @@ void Game::start(){
     }
     if(wait) for(auto i=save.n.begin();i!=save.n.end();) i=i->first=="bike"||i->first.rfind("paint_",0)==0?save.n.erase(i):std::next(i);
     if(bike<0) bike=std::clamp(int(save.get("bike",0)),0,BIKES()-1);
+    if(!ownsBike(bike)) bike=0;
+    lastOwnedBike=bike;
     if(colour>=0) save.n["paint_"+bikeList()[size_t(bike)].id]=float(colour);
     if(save.n.count("track")) pick=std::clamp(int(save.n["track"]),0,int(trackList().size())-1);
     if(first>=0) pick=first;
@@ -127,7 +136,7 @@ void Game::start(){
 void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(Sound::WHOOSH,.8f); } }
 static const float BEST[4]={980,2780,1780,320};          // Harbour Boulevard showcase stretch for expanded Neon Bay City
 void Game::attract(float from){
-    page=HOME; pageT=0; race.roam=false; tape=nullptr; tail=0; tv.clear(); tvFull=false; dress();
+    page=HOME; pageT=0; homeRow=0; race.roam=false; tape=nullptr; tail=0; tv.clear(); tvFull=false; dress();
     uint32_t sd=seed?seed:uint32_t(arc4random()|1);
     race.startMode(R.w->trk,MODE_CIRCUIT,COP(),0,vehicles(),sd,0,0); race.laps=0; race.clock=5;
     float s=from>=0?from:BEST[std::clamp(R.w->trk.def.biome,0,3)];
@@ -147,6 +156,8 @@ void Game::launchMission(int idx){
 }
 
 void Game::ride(){
+    if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:0;
+    lastOwnedBike=bike;
     page=RIDE; pageT=0; launchPending=false; dress();
     lastCashGain=0; lastRepGain=0; lastMissionWon=false; lastRankUp.clear();
     int useMode=gameMode; float distOrLaps=0, atS=0; int nRiders=int(riderList().size());
@@ -406,16 +417,50 @@ void Game::watch(float dt){
 
 void Game::startLamps(const Race&race){ glow.clear(); lamps.clear(); if((page!=RIDE&&!onTv())||race.clock>2.5f) return; const Track&T=R.w->trk; float atS=race.startS; int si=T.wrap(int(atS/T.ds)); float th=T.dir(si); float3 rt=v3(cosf(th),0,-sinf(th)),fw=v3(sinf(th),0,cosf(th)),c=T.at(atS,0); bool green=race.clock>=0; int on=green?5:race.clock>=-1?5:race.clock>=-2?3:race.clock>=-3?1:0; static const int order[5]={2,1,3,0,4}; float3 col=green?v3(.10f,1,.25f):v3(1,.06f,.02f); for(int k=0;k<on;k++){ float3 p=v3(c.x,T.y[si],c.z)+rt*(-1.6f+order[k]*.8f)+fw*-.46f+v3(0,5.15f,0); glow.push_back({make_float4(p,.95f),make_float4(col*1.5f,1),simd_make_float4(0,1,0,0)}); glow.push_back({make_float4(p,.24f),make_float4(col*9+v3(.6f,.6f,.6f),1),simd_make_float4(0,1,0,0)}); } if(on) lamps.push_back({make_float4(v3(c.x,T.y[si]+4.9f,c.z)-fw*1.2f,17),make_float4(col*(green?16.f:4.f*on),0),simd_make_float4(0,0,0,-1)}); }
 
+void Game::homeAction(int r, int dir){
+    const int nTracks=int(trackList().size());
+    if(r==0){
+        if(dir!=0){ pick=(pick+nTracks+dir)%nTracks; sound.play(Sound::CLICK); return; }
+        if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:0;
+        if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
+        else { launchPending=true; ask(pick,tod,false); say("LOADING "+trackList()[size_t(pick)].name,2.4f); }
+    } else if(r==1){
+        int d=dir?dir:1;
+        gameMode=(gameMode+MODE_COUNT+d)%MODE_COUNT;
+        roam=(gameMode==MODE_ROAM);
+        save.n["mode"]=float(gameMode); save.n["roam"]=roam?1.f:0.f; save.store();
+        sound.play(Sound::CLICK);
+    } else if(r==2){
+        int d=dir?dir:1;
+        setTod(tod+d);
+        sound.play(Sound::CLICK);
+    } else if(r==3){
+        if(dir!=0) return;
+        if(loaded==pick&&loadedTod==tod) go([&]{ shed(); });
+        else say("LOADING CITY...",1.6f);
+    } else if(r==4){
+        if(dir==0) open(MISSIONS);
+    } else if(r==5){
+        if(dir==0) open(CREWS);
+    } else if(r==6){
+        if(dir==0) open(STATS);
+    } else if(r==7){
+        if(dir==0) open(SETTINGS);
+    }
+}
+
 void Game::homePage(const Keys&k,float dt){
-    int n=int(trackList().size()); auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; };
+    const int ROWS=8;
+    auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; };
     if(panel){ panelKeys(k); return; }
     if(hit(K_T)){ setTod(tod+1); sound.play(Sound::CLICK); return; }
-    if(top){ const int N=9; if(hit(K_LEFT,0)){ nav=(nav+N-1)%N; sound.play(Sound::CLICK); } if(hit(K_RIGHT,2)){ nav=(nav+1)%N; sound.play(Sound::CLICK); } if(hit(K_DOWN,1)||hit(K_ESC)){ top=false; sound.play(Sound::CLICK); } else if(hit(K_ENTER,K_SPACE)) menuBar(nav); return; }
-    if(hit(K_UP,13)){ top=true; nav=gameMode; sound.play(Sound::CLICK); return; }
-    int was=pick; if(hit(K_LEFT,0)) pick=(pick+n-1)%n; if(hit(K_RIGHT,2)) pick=(pick+1)%n; if(pick!=was) sound.play(Sound::CLICK);
+    if(hit(K_UP,13)){ homeRow=(homeRow+ROWS-1)%ROWS; sound.play(Sound::CLICK); }
+    if(hit(K_DOWN,1)){ homeRow=(homeRow+1)%ROWS; sound.play(Sound::CLICK); }
+    if(hit(K_LEFT,0)) homeAction(homeRow,-1);
+    if(hit(K_RIGHT,2)) homeAction(homeRow,1);
     if((pick!=loaded||tod!=loadedTod)&&(pick!=asked||tod!=askedTod)&&(asked==loaded||ready)) ask(pick,tod);
     if(hit(K_ESC)){ open(LEAVE); return; }
-    if(hit(K_ENTER,K_SPACE)&&loaded==pick&&loadedTod==tod) go([&]{ shed(); });
+    if(hit(K_ENTER,K_SPACE)) homeAction(homeRow,0);
 }
 
 // ================================================================ top navigation bar (Modes, Missions, Crews, Stats, Settings)
@@ -526,7 +571,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
             if(hit(K_ENTER,K_SPACE)){
                 if(!ownsBike(bike)){
                     int price=bikePrice(bike);
-                    if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); save.store(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("BOUGHT "+bikeList()[size_t(bike)].name+"!",2.2f,true); }
+                    if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("BOUGHT "+bikeList()[size_t(bike)].name+"!",2.2f,true); }
                     else { sound.play(Sound::CLUNK,.8f); say("NEED $"+std::to_string(price)+" TO BUY THIS BIKE",2.0f); }
                 } else { blip=1.5f; save.n["bike"]=float(bike); save.store(); go([&]{ ride(); }); }
             }
@@ -557,10 +602,16 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                 else { setTod(tod+1); sound.play(Sound::CLICK); }
             }
         }
-        if(hit(K_R)&&ownsBike(bike)){ blip=1.5f; save.n["bike"]=float(bike); save.store(); go([&]{ ride(); }); }
-        if(hit(K_ESC)) go([&]{ attract(); });
+        if(hit(K_R)){
+            if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:0;
+            lastOwnedBike=bike; blip=1.5f; save.n["bike"]=float(bike); save.store(); go([&]{ ride(); });
+        }
+        if(hit(K_ESC)){
+            if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:0;
+            go([&]{ attract(); });
+        }
     }
-    if(want!=was){ bike=((want%n)+n)%n; since=0; blip=0; sound.play(Sound::CLICK); }
+    if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; since=0; blip=0; sound.play(Sound::CLICK); }
     const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs+=((gas?1.f:.12f)-revs)*(1-expf(-dt*(gas?6.5f:3.4f)));
     Spot P=SPOT[std::clamp(R.w->trk.def.biome,0,3)]; if(spot>=0){ P.s=spot; P.back=spotBack; P.d=P.back?-2.4f:2.4f; } const Track&T=R.w->trk; const float gap=2.95f; rolled+=(want-rolled)*(1-expf(-dt*5.5f)); float3 at=T.at(P.s,P.d); float yaw=T.dir(T.wrap(int(P.s/T.ds)))+(P.back?float(M_PI):0);
     shedLooks.resize(n);
