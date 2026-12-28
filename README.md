@@ -1,156 +1,98 @@
-<p align="center"><img src="docs/logo.png" width="640" alt="HIT & RIDE"></p>
+# UNDERGROUND MOTO
 
-A motorbike racing game where you are allowed to hit the other riders. It is written in C++ and Metal (Direct3D on Windows, Vulkan on Linux), without a game engine, and it was inspired by the Road Rash I played as a child.
+A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-![A fight next to a school bus on the coast road](docs/fight.jpg)
+## What's Inside
 
-- Four roads: a coast at sunset, a desert, a mountain pass and a city at night in the rain
-- Five bikes, seven rivals, police, and busy traffic with 22 kinds of vehicles
-- Fists, kicks, bats, chains, crowbars and sledgehammers
-- Things to collect on the road: nitro, turbo, first aid, armour and weapons, somewhere else in every race
-- Keyboard, or an Xbox, DualShock 4 or DualSense controller
-- After a race, the game shows your best moments again from new cameras
-- Free ride: no race, no police, no end, only you and the traffic
-- Your own name and number on your back and on your bike, and a page with everything you have done so far
+- **Full Metropolis (`NEON BAY CITY` — 8.97 km, 6 named districts):** *Harbour Boulevard* (with a 1 km drag straight), *Old Town*, *Downtown Core*, *Neon Market*, *Port Docks*, and *El-Way Express*, plus 3 surrounding regions (*Bayview Coast*, *Red Mesa Canyon*, *Glacier Touge*).
+- **Day, Sunset & Night Races:** Switch lighting live (`T` on Home, or in Pause / Garage) between wet neon night with reflections, golden sunset, and bright dry daylight.
+- **5 Underground Modes (Zero Road Rash Combat):**
+  - **Free Roam** — cruise the entire city, earn Near-Miss NOS, and challenge roaming rival crew riders to instant 1v1 street **Outrun** duels (`Space` / `X`).
+  - **Circuit** — multi-lap street races through city traffic.
+  - **Sprint** — point-to-point street dashes across city districts.
+  - **Drag** — 1 km manual-shift quarter-mile on Harbour Boulevard with Launch Control and green-zone **Perfect Shifts**.
+  - **Outrun** — 1v1 underground duel; pull 200 m ahead of your rival to take the win.
+- **Garage & Tuning Shop:** Buy all 5 motorcycles with earned Cash (`$`), upgrade 5 performance categories per bike (**Engine / ECU**, **Turbo / NOS**, **Brakes**, **Tires & Suspension**, **Weight Reduction** — Stages 0 to 3 with real physics gains), pick from **12 Underground paints**, **real 3D Neon Underglow lighting** (8 neon colours + Off), and **4 custom NOS exhaust flames**.
+- **4 Joinable Biker Gangs (Crews):**
+  - **Midnight Apex** (+15% NOS recharge & Sprint top speed)
+  - **Redline Syndicate** (+15% Cash on every race & mission)
+  - **Iron Jackals** (+12% Launch & Drag acceleration)
+  - **Neon Phantoms** (+20% Crew REP & Outrun rewards)
+  - Progress through 6 Crew Ranks (`ROOKIE` → `KINGPIN`).
+- **16 Career Missions:** Structured Night, Sunset, and Day missions across all 4 gangs and modes with Cash & REP payouts and a live Mission Tracker.
+- **Persistent In-Game FM Radio:** 5 procedurally synthesized FM stations (including `99.9 FM UNDERGROUND — MIDNIGHT SHIFT` at 128 BPM) + Radio Off. Keep your station playing across menus, garage, and races, and switch live while riding (`Q` / `E` or `L1` / `R1`).
 
-![The four roads](docs/roads.jpg)
+## Build & Play
 
-## Install it
-
-Both files are on the page [Releases](https://github.com/RitulKumawat/hit-and-ride/releases).
-
-**Windows 10 or 11.** Start `HitAndRide-Setup.exe`, press INSTALL, done. It needs a processor with AVX2 (most since 2013), a graphics chip with Direct3D 11.1 and 900 MB of space, but no administrator and no internet. You get an entry in the Start menu, a shortcut on the desktop if you like, and can remove the game again under Settings > Apps. The file is not signed with a paid certificate, so Windows may say "Windows protected your PC": click *More info*, then *Run anyway*.
-
-**Mac with an Apple chip, macOS 15 or newer.** Open `HitAndRide.dmg` and drag the game into Applications. It is not registered with Apple, so the first start is refused: open System Settings > Privacy & Security, scroll down and click *Open Anyway*.
-
-Your records, stats and settings are kept apart from the game, in `Saved Games\Hit and Ride` on Windows, in `~/Library/Application Support/Hit and Ride` on a Mac and in `~/.local/share/hit-and-ride` on Linux. An update or removal leaves them alone.
-
-## Build it yourself
-
-### On a Mac
-
-You need a Mac with an Apple chip, macOS 15 or newer, Python 3 and about 3 GB of free disk space. I have only tested it on an M4.
+### On a Mac (Apple Silicon, macOS 15+)
 
 ```bash
-xcode-select --install        # Apple's compiler, if you don't have it yet
-git clone https://github.com/RitulKumawat/hit-and-ride.git
-cd hit-and-ride
+xcode-select --install        # Apple Clang, if not installed yet
+git clone https://github.com/romain0123456-bot/hit-and-ride-nfs.git
+cd hit-and-ride-nfs
 ./play.command
 ```
 
-The first start takes a few minutes, because it downloads the free models and photos, builds the game and prepares the roads.
+The first launch downloads the free CC0/CC-BY 3D models, skies, and textures, compiles the Metal binary, and prepares the 4 worlds + 5 synthesized FM radio tracks.
 
-### On Windows
-
-The Windows version, with everything it needs, is on the branch [`windows`](https://github.com/RitulKumawat/hit-and-ride/tree/windows).
-
-### On Linux
-
-You need a graphics chip with Vulkan 1.3, a processor with AVX2 (most since 2013; ARM is untested), about 3 GB of free disk space and these packages (their names on Fedora):
+To build a standalone `.dmg` locally on your Mac:
 
 ```bash
-sudo dnf install clang cmake ninja-build glslc vulkan-loader-devel vulkan-headers SDL3-devel harfbuzz-devel libzstd-devel python3
+mac/make_dmg.sh
 ```
 
-Then, in the folder of the game:
+Every push to `main` also triggers `.github/workflows/mac.yml` on GitHub Actions (`macos-15`) to produce the `HitAndRide-mac` (`.dmg`) artifact.
 
-```bash
-linux/play.sh
-```
-
-This fetches the free models and photos (once, about 1 GB), builds the game with four compilers at a time (`JOBS=8` in front changes that) and starts it. To build without fetching or playing:
+### On Linux (Vulkan 1.3 + SDL3)
 
 ```bash
 cmake -S linux -B build/linux -G Ninja && cmake --build build/linux -j 4
+linux/play.sh
 ```
 
-The program is `build/linux/hit-and-ride`. It is made for the processor it is built on; add `-DNATIVE=OFF` to the first command to give it to others. It has only been tested on a Radeon 8060S with Nobara, which is Fedora 44 underneath.
+### Headless Verification Suites
 
-The game draws one picture for every beat of the screen, and lowers the number of dots (down to half of the width and height) when the chip cannot keep up. `SHARP=1 linux/play.sh` switches that off: always every dot of the screen, at whatever speed that gives. The other words that can stand in front are at the top of `linux/main.cpp`; `VALIDATE=1` (package `vulkan-validation-layers`) lets Vulkan check the game while it runs.
+```bash
+# Underground Moto automated test suite (city geometry, Day/Sunset/Night, tuning, Drag manual shift, Outrun, Near-Miss NOS, 5th FM radio synthesis, 16 missions)
+clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquote src \
+  tools/nfstest.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
+  src/items.cpp src/crash.cpp src/music.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
+```
 
-What is different from a Mac: Apple's MetalFX is replaced by the upscaler of the Windows version, and there is no app to install, only this folder.
+## Controls
 
-The program can check itself, without a window: `build/linux/hit-and-ride --contact 60 --track city` measures how far the tyres are from the road, and `--facing 60` whether everybody points where he goes.
+### Keyboard
 
-### Make the .dmg
-
-`mac/make_dmg.sh` makes `dist/HitAndRide.dmg`, after `play.command` has run once. Nobody needs to own a Mac for that: `.github/workflows/mac.yml` does it on one of GitHub's. Every push to `main` that changes the game starts it, and the .dmg then hangs on the page of that run. The version number is in `version.txt`, the logo is drawn by `tools/make_logo.py`.
-
-## Playing
-
-### Keys
-
-| Key | What it does |
+| Key | Action |
 |---|---|
-| Up | Throttle |
-| Down | Brake, then reverse |
-| Left / Right | Steer. The longer you hold it, the more the bike leans |
-| Space / X | Hit / kick |
-| N | Nitro, if you have a tank |
-| C | Third person or first person |
-| R | Back on the road |
-| M | Music on or off |
-| F | Full screen or window |
-| Esc | Pause |
-| V, after a race | Watch the best moments |
+| `Up` / `W` | Throttle |
+| `Down` / `S` | Brake / Reverse |
+| `Left` / `Right` (`A` / `D`) | Steer & lean |
+| `N` | Fire NOS (recharges via Near Misses, slipstream & cornering) |
+| `Space` / `X` | Challenge nearby crew rider to Outrun (Free Roam) / **Shift Up** (Drag) |
+| `Z` / `B` | **Shift Down** (Drag) |
+| `Q` / `E` | Previous / Next FM Radio station (while riding) — Switch Garage Tabs (in Garage) |
+| `Tab` | Switch Garage Tabs (Paint / Tuning / Neon & Flames) |
+| `T` | Cycle Time of Day (Night / Sunset / Day) on Home |
+| `M` | Mute / Unmute FM Radio |
+| `C` | Third-person / First-person camera |
+| `R` | Reset to road (or quick Ride Out from Garage) |
+| `F` | Toggle Fullscreen / Window |
+| `Esc` | Pause / Back |
 
-A controller works as soon as it is connected, by cable or Bluetooth, and the screen then shows its buttons:
+### Controller (Xbox / DualShock 4 / DualSense)
 
-| Xbox | PlayStation | What it does |
+| Xbox | PlayStation | Action |
 |---|---|---|
-| RT / LT | R2 / L2 | Throttle / brake |
-| Left stick or D-pad | Left stick or D-pad | Steer |
-| X or RB / B or LB | Square or R1 / Circle or L1 | Hit / kick |
-| A | Cross | Nitro |
-| Y | Triangle | Third person or first person |
-| View / Menu | Share or Create / Options | Back on the road / pause |
-
-**A DualSense feels the ride.** Its grips get the engine with its real firing order, so every bike feels different, and the road, loose ground, rain, passing cars, and every blow on the side it came from. R2 pulls like a throttle and kicks at a change of gear, L2 pushes back like a brake lever and pulses before the wheel locks. The light bar has the colour of your bike, and flashes red and blue when the police is near. This works by Bluetooth and by cable; vibration and triggers can be turned down or off in the settings. On a Mac the grips feel coarser, because macOS only takes how strong and how sharp a vibration is. On Linux the triggers and the grips need permission to talk to the controller directly: the package `steam-devices` gives it. Without it the controller still steers.
-
-**The menu.** Up on the home page leads to the bar at the top: race or free ride, stats, settings (name, number, camera, traffic, brake help, music, vibration, triggers, keeping rides) and quit.
-
-**What lies on the road.** Blue bottle: a nitro tank for later, up to three. Red bottles: turbo, it fires at once. Green cross: full strength again. Shield: armour for 20 seconds, it takes one knock-off for you. Yellow ring: a weapon.
-
-![A race on the mountain road](docs/race.jpg)
-
-## How it is made
-
-I made it in one night, in about five hours, with Claude Opus 5.6. Claude wrote the code. I decided what to build and in which order, rode it, and sent back what wasn't good enough. The tags `v0` to `v13` are the steps on the way.
-
-![Version 0 and the final version](docs/first-and-final.jpg)
-
-**Graphics.** The game first stores the shape and colour of everything in the picture, and then works out the light from that: sun, shadows, sky, wet reflections and mist. Trees far away are flat pictures that the game takes of its own trees while it loads. The rooms behind the city windows don't exist, a shader works them out for each pixel. MetalFX does the upscaling. On Windows and Linux, the game has its own shader for that.
-
-![One frame: triangles, clay, paint, final light](docs/one-frame.jpg)
-
-**Roads.** Each map is about 8 × 8 km. The land is generated and shaped by simulated rain, and the road is laid into it.
-
-**Riding.** The physics are written for this game. There is no steering help, and the steering was tuned with a simulated player who can only press keys.
-
-**Rivals.** They follow a racing line, keep clear of traffic most of the time, and hit back. The traffic itself pulls over when somebody comes at it, and exists only around the player.
-
-**Falling.** A rider who falls is fifteen joints held together by sticks. The way back is calculated as well: he pushes himself up, runs with feet that never slide, lifts the bike and swings a leg over.
-
-**Sound.** There are no audio files. The engines, the wind, the crashes and the four songs are all calculated by the code.
-
-![The home page](docs/home.jpg)
-
-| Where | What |
-|---|---|
-| `src/renderer.mm`, `src/shaders/` | Drawing |
-| `src/track.cpp` | Roads and landscape |
-| `src/race.cpp`, `src/rivals.cpp`, `src/crash.cpp` | Riding, rivals and traffic, falls and the way back to the bike |
-| `src/items.cpp`, `src/pickups.mm` | Things to collect: rules, looks |
-| `src/engine.cpp`, `src/music.cpp`, `src/sound.mm` | Engines, songs, sound |
-| `src/tv.mm` | The replay cameras |
-| `src/feel.h`, `src/pad.h`, `src/pad.mm` | What a DualSense lets the hands feel; controllers |
-| `fetch_assets.py` | Downloads the models, photos and typefaces |
-| `linux/` | The Linux version: Vulkan (`metal.h`, `metal.cpp`), the shaders in GLSL, window, sound, controllers |
-| `mac/` | The Mac app and its .dmg |
-| `tools/` | Small programs for testing, and for cutting the bikes into parts |
+| `RT` / `LT` | `R2` / `L2` | Throttle / Brake |
+| Left stick / D-pad | Left stick / D-pad | Steer |
+| `A` | `Cross` | Fire NOS |
+| `X` | `Square` | Challenge Outrun (Free Roam) / Shift Up (Drag) / Garage Tab |
+| `B` | `Circle` | Shift Down (Drag) / Back |
+| `LB` / `RB` | `L1` / `R1` | Switch FM Radio station (or Shift Down / Up in Drag) |
+| `Y` | `Triangle` | Camera view |
+| `View` / `Menu` | `Share` / `Options` | Reset / Pause |
 
 ## Credits
 
-The 3D models of the bikes, cars and riders are made by other artists and shared under CC BY 4.0. The skies, surfaces and plants are from Poly Haven (CC0). All of them are listed in [CREDITS.md](CREDITS.md).
-
-Road Rash belongs to Electronic Arts. This project has no connection to EA and uses nothing from the original game.
+Forked from [RitulKumawat/hit-and-ride](https://github.com/RitulKumawat/hit-and-ride). 3D bike, car, and rider models are CC BY 4.0 and skies/surfaces/plants are Poly Haven (CC0); see [CREDITS.md](CREDITS.md).

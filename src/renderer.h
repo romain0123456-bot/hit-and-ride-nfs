@@ -12,7 +12,7 @@
 #include <map>
 #include <memory>
 struct Camera { float3 eye, at; float fov=62, roll=0; };
-struct Look { float3 paint=v3(.50f,.016f,.012f), suit=v3(.42f,.012f,.010f), trim=v3(.62f,.60f,.57f); };   // colours of one rider
+struct Look { float3 paint=v3(.50f,.016f,.012f), suit=v3(.42f,.012f,.010f), trim=v3(.62f,.60f,.57f), neon=v3(0,0,0); int flame=0; };   // colours + custom neon underglow & NOS flame of one rider
 // eyes = we look out of the helmet of "who", so it is not drawn; bare = parked bikes without riders; only the one called who has its lamps on
 struct View { const Race*race=nullptr; const std::vector<Look>*looks=nullptr; Camera cam; int who=0; float t=0, blur=0, black=0, rain=0; bool cut=false, bare=false, eyes=false; const std::vector<Sprite>*sprites=nullptr; const std::vector<Light>*lights=nullptr; };
 struct World {                    // everything that belongs to one track

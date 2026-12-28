@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=13;                         // change this when the landscape code changes
+static constexpr int VERSION=14;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -11,14 +11,14 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"coast","LIGHTHOUSE LOOP","Coast road, sunset","Sea on one side, a wall of hills on the other.",COAST,2,11,5.6f,
-         "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
-        {"desert","RED MESA","Canyon road, midday","Long straights, blind bends, warm rock.",DESERT,2,23,5.8f,
-         "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},
-        {"alpine","GLACIER PASS","Mountain pass, morning","Round the lake, up the hairpins, over the snow.",ALPINE,2,5,5.0f,
-         "table_mountain_1_puresky",3.95f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.0f,1,1.0f,2.3f},.80f,1.20f,.72f,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"},.23f},
-        {"city","NEON HARBOUR","City streets, night","Wet asphalt, neon light and no room for mistakes.",CITY,2,8,6.2f,
+        {"city","NEON BAY CITY","Full Metropolis, Day & Night","Six connected districts: Harbour strip, Old Town, Downtown, Market, Docks & El-Way.",CITY,2,8,6.4f,
          "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.075f},
+        {"coast","BAYVIEW COAST","Coastal Highway, Sunset","Fast coastal sweepers overlooking Neon Bay.",COAST,2,11,5.8f,
+         "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
+        {"desert","RED MESA CANYON","Outskirts Canyon, Midday","Wide desert straights and blind canyon apexes.",DESERT,2,23,5.8f,
+         "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},
+        {"alpine","GLACIER TOUGE","Mountain Pass, Morning","Tight touge hairpins above the city skyline.",ALPINE,2,5,5.2f,
+         "table_mountain_1_puresky",3.95f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.0f,1,1.0f,2.3f},.80f,1.20f,.72f,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"},.23f},
     };
     return L;
 }
@@ -40,8 +40,8 @@ float Track::base(float x,float z) const {
     if(def.biome==ALPINE){                                   // a lake in a bowl of mountains
         float wx=x+fbm(sx*.0019f,sz*.0019f,4)*320, wz=z+fbm(sx*.0019f+7,sz*.0019f+3,4)*320, a=atan2f(wx,wz), r=sqrtf(wx*wx+wz*wz)/(1+.16f*sinf(a*2+1.2f)+.08f*sinf(a*3+.4f)), shore=r-470; if(shore<0) return -14*(1-expf(shore/60));
         float up=sstep(0,2600,shore), m=sstep(260,1900,shore), rg=ridge((wx+900)*.00105f,(wz-400)*.00105f,9); return 1.2f+.070f*std::min(shore,900.f)+up*150+m*(80+350*rg*rg*1.15f)+fbm(sx*.0062f,sz*.0062f,7)*46*sstep(20,300,shore); }
-    if(def.biome==CITY){                                     // a harbour town on one low hill
-        float q=z+545; if(q<0) return -9; float hx=(x-264)/350,hz=(z-344)/290; float far=sstep(1300,3000,sqrtf(x*x+(z-300)*(z-300))); return 6.5f+27*expf(-(hx*hx+hz*hz)*.9f)+far*(30+230*ridge(sx*.0011f,sz*.0011f,7)); }
+    if(def.biome==CITY){                                     // a sprawling harbour metropolis on a terraced bay hill
+        float q=z+545; if(q<0) return -9; float hx=(x-290)/460,hz=(z-410)/380; float far=sstep(1550,3200,sqrtf(x*x+(z-340)*(z-340))); return 6.5f+27*expf(-(hx*hx+hz*hz)*.9f)+far*(30+230*ridge(sx*.0011f,sz*.0011f,7)); }
     float t=islandInland(x,z); if(t<0) return -15*(1-expf(t/80));
     float cliff=vnoise(sx*.004f,sz*.004f), h=(16+16*cliff)*sstep(0,28+80*(1-cliff),t)+.03f*std::min(t,400.f);
     float wx=sx+fbm(sx*.003f,sz*.003f,4)*170, wz=sz+fbm(sx*.003f+17,sz*.003f+4,4)*170, m=sstep(150,900,t);
@@ -55,7 +55,18 @@ std::vector<float3> Track::route() const {
         for(auto&q:in){ float a=q[0]*.0174533f; c.push_back(simd_make_float3(sinf(a)*q[1],cosf(a)*q[1],q[2])); } return c; }
     if(def.biome==ALPINE){ const float in[][3]={{2,640,260},{18,600,200},{33,690,110},{43,900,52},{52,760,30},{57,1010,30},{65,850,28},{70,1130,30},{79,1010,34},{88,1240,70},{104,1290,110},{119,1180,80},{130,1290,60},{141,1120,48},{147,880,32},{157,1010,30},{164,770,40},{177,660,90},{195,640,190},{213,700,130},{228,620,110},{243,690,170},{259,780,75},{272,640,60},{288,620,180},{307,690,140},{322,620,120},{341,650,240}};
         for(auto&q:in){ float a=q[0]*.0174533f; c.push_back(simd_make_float3(sinf(a)*q[1],cosf(a)*q[1],q[2])); } return c; }
-    if(def.biome==CITY){ const float in[][3]={{-250,-628,900},{250,-612,900},{690,-628,60},{716,-330,26},{520,-300,26},{498,-60,24},{742,-28,28},{770,300,34},{640,470,70},{690,700,48},{430,768,42},{390,560,24},{160,540,24},{140,300,22},{330,262,24},{310,40,22},{20,60,24},{-30,330,32},{-240,380,30},{-262,640,44},{-560,700,90},{-820,560,70},{-800,250,30},{-560,215,26},{-540,-30,26},{-800,-70,30},{-846,-360,40},{-700,-600,70}}; for(auto&q:in) c.push_back(simd_make_float3(q[0]*.80f,q[1]*.80f,q[2])); return c; }
+    if(def.biome==CITY){
+        // Neon Bay City (~8.6 km): 1.3 km Harbour Drag Boulevard -> Old Town -> Downtown Core -> Neon Market -> Port Docks -> El-Way Express
+        const float in[][3]={
+            {-520,-496,900}, {520,-496,900}, {960,-492,75}, {1010,-160,38},
+            {760,-120,34},   {730,180,34},   {1020,220,44}, {1050,620,58},
+            {840,860,80},    {540,940,56},   {480,680,32},  {210,660,32},
+            {180,360,30},    {430,310,32},   {400,40,30},   {40,60,32},
+            {-20,390,38},    {-310,450,36},  {-340,780,54}, {-690,850,95},
+            {-1010,680,80},  {-980,310,38},  {-690,260,32}, {-670,-40,32},
+            {-990,-90,40},   {-1040,-370,56},{-880,-492,75}
+        };
+        for(auto&q:in) c.push_back(simd_make_float3(q[0],q[1],q[2])); return c; }
     // degrees round the island, metres in from the waterline, radius: along the sea, twice up into the hills
     const float in[][3]={{352,92,260},{12,88,240},{30,98,170},{45,92,140},{59,112,60},{62,300,36},{48,350,34},{51,500,90},{70,545,170},{91,470,110},{99,300,70},{111,112,85},
         {134,90,220},{154,95,120},{167,185,60},{179,95,70},{200,90,200},{222,92,260},{239,102,110},{249,270,52},{262,345,60},{276,235,48},{286,100,75},{310,92,220},{331,96,240}};

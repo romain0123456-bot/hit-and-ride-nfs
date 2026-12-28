@@ -194,8 +194,33 @@ static Tune neonHarbour(){
     s.wide("lead",0,0,.22f,.26f,.2f,[=](int c){ Patch p; p.uni=3; p.det=.005f; p.pulse=.7f; p.width=.45f; p.cut=1100; p.env=3600; p.fd=.6f; p.fs=.55f; p.q=1.1f; p.a=.010f; p.s=.85f; p.r=.18f; p.glide=.045f; p.vib=.2f; return synth(n,q,ld,p,80+c*5); }); s.part("glass",-3,.1f,0,.45f,.35f,.1f,[=]{ return bells(n,q,soft,2,1.4f,1.2f); });
     return s.finish("NEON HARBOUR"); }
 
-// ================================================================ which road plays what
-struct Entry { const char*road; const char*name; Tune (*make)(); }; static const Entry BOOK[]={{"coast","LAST LIGHT",lastLight},{"desert","RED DUST",redDust},{"alpine","THIN AIR",thinAir},{"city","NEON HARBOUR",neonHarbour}};
+// 101.9 FM Underground Beats: dark 128 BPM electro-breakbeat for street sprints, drags & garage tuning.
+static Tune midnightShift(){
+    Song s(128,64); s.kit=kitFor(3); s.hallSecs=2.2f; s.roomSecs=.42f; s.echoBeats=.75f; const int n=s.n; const double q=s.spb;
+    std::vector<std::string> C; auto put=[&](const char*t,int each){ for(auto&w:words(t)) for(int i=0;i<each;i++) C.push_back(w); };
+    put("Em Em C D",2); put("Em Em G D",2); put("C D Em Bm",2); put("Em C D Bm",2); put("Em Em C D",2); put("Em G D Bm",2); put("C D Em Em",2); put("Em C D Em",2);
+    for(int b=0;b<64;b++){ bool brk=b>=28&&b<32, drop=(b>=8&&b<28)||b>=32, fill=b%8==7;
+        if(drop){ s.drum(b,'k',b%2?"x.....x...x.....":"x.........x..x.."); s.drum(b,'s',fill?"....x..x..x.x.xx":"....x.......x..."); s.drum(b,'h',"x-o-x-o-x-o-x-o-"); if(b>=16) s.drum(b,'p',"....x.......x..."); if(b%8==0) s.drum(b,'c',"x..............."); }
+        else if(b<8){ s.drum(b,'k',"x.......x.......",.75f); s.drum(b,'h',"--o---o---o---o-",.7f); }
+        else if(brk){ s.drum(b,'k',"x...x...x...x...",.8f); if(b==31) s.drum(b,'s',"----ooooxxxxxxxx",.9f); } }
+    Line bs,arp,pd,ld;
+    for(int b=0;b<64;b++){ auto&c=C[b]; float R=rootOf(c,28); bool brk=b>=28&&b<32;
+        if(!brk) for(int i=0;i<16;i++){ static const int o[16]={0,0,-1,0,12,0,-1,7,0,0,12,-1,10,7,0,-1}; if(o[i]>=0) bs.push_back({b*4+i*.25,.20f,R+o[i],i%4==0?.98f:.76f}); }
+        else bs.push_back({b*4.,3.8f,R,.75f});
+        auto v=chord(c,64,5); for(int i=0;i<16;i++) if(b>=8) arp.push_back({b*4+i*.25,.16f,v[(i*2+(b&1))%5],i%4==0?.88f:.55f});
+        if(b%2==0){ int k=0; for(float m:chord(c,52,4)) pd.push_back({b*4.,8.f,m,.65f,k++}); } }
+    const char*R1="E4 - . G4 B4 - A4 G4 | E4 - - - . . D4 E4 | G4 - . A4 B4 - D5 B4 | A4 - - - . . G4 F#4 | E4 - . G4 B4 - E5 D5 | B4 - A4 G4 - . E4 - | C5 - . B4 A4 - G4 F#4 | E4 - - - . . . .";
+    const char*R2="B4 - . D5 E5 - D5 B4 | G4 - . A4 B4 - - - | C5 - . B4 A4 - G4 A4 | B4 - - - . . D5 - | E5 - . D5 B4 - A4 G4 | A4 - G4 E4 - . G4 A4 | B4 - . A4 G4 - F#4 D4 | E4 - - - . . . .";
+    ld=line(32,.5f,R1,.92f); ld+=line(64,.5f,R2,.96f); ld+=line(128,.5f,R1,.96f); ld+=line(160,.5f,R2,1.0f); ld+=line(192,.5f,R2,1.0f);
+    s.drumPart("kick","k",0,0,.05f,0); s.drumPart("snare","s",0,0,.28f,.10f); s.drumPart("clap","p",-9,.12f,.22f,.08f); s.drumPart("hat","ho",-13,.25f,.10f,.02f); s.drumPart("crash","c",-11,-.2f,.14f,.20f);
+    s.part("acid",-1,0,.02f,0,0,.58f,[=]{ Patch p; p.saw=.9f; p.pulse=.5f; p.sub=.8f; p.cut=210; p.env=2400; p.fd=.10f; p.fs=.10f; p.q=2.1f; p.d=.18f; p.s=.65f; p.r=.03f; p.wob=.55f; p.wobHz=.25f; Wave w=synth(n,q,bs,p,11); float pk=peak(w); for(auto&v:w) v=tanhf(1.9f*v/pk); return w; });
+    s.wide("pads",-9,0,.32f,0,.45f,[=](int c){ Patch p; p.uni=4; p.det=.009f; p.pulse=.4f; p.cut=550; p.env=1400; p.fa=.6f; p.fs=.7f; p.a=.25f; p.s=.88f; p.r=.6f; p.wob=.4f; p.wobHz=.11f; return synth(n,q,pd,p,61+c*7); });
+    s.part("arp",-10,-.22f,0,.16f,.36f,.32f,[=]{ Patch p; p.saw=.5f; p.pulse=.8f; p.width=.28f; p.cut=780; p.env=4200; p.fd=.07f; p.fs=.06f; p.q=1.5f; p.d=.10f; p.s=.22f; p.r=.05f; return synth(n,q,arp,p,71); });
+    s.wide("lead",-1,0,.20f,.24f,.25f,[=](int c){ Patch p; p.uni=3; p.det=.006f; p.saw=.9f; p.pulse=.6f; p.cut=1250; p.env=3600; p.fd=.4f; p.fs=.5f; p.q=1.2f; p.a=.008f; p.s=.82f; p.r=.14f; p.glide=.030f; p.vib=.18f; return synth(n,q,ld,p,83+c*5); });
+    return s.finish("MIDNIGHT SHIFT"); }
+
+// ================================================================ which road / radio station plays what
+struct Entry { const char*road; const char*name; Tune (*make)(); }; static const Entry BOOK[]={{"coast","LAST LIGHT",lastLight},{"desert","RED DUST",redDust},{"alpine","THIN AIR",thinAir},{"city","NEON HARBOUR",neonHarbour},{"underground","MIDNIGHT SHIFT",midnightShift}};
 std::string songName(const std::string&road){ for(auto&e:BOOK) if(road==e.road) return e.name; return ""; }
 Tune compose(const std::string&road){ for(auto&e:BOOK) if(road==e.road) return e.make(); return {}; }
 Tune tuneFor(const std::string&road,const std::string&dir){                // kept on disk as 16-bit numbers after the first time

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key><string>Hit and Ride</string>
-	<key>CFBundleDisplayName</key><string>HIT &amp; RIDE</string>
+	<key>CFBundleDisplayName</key><string>UNDERGROUND MOTO</string>
 	<key>CFBundleIdentifier</key><string>io.github.ritulkumawat.hitandride</string>
 	<key>CFBundleExecutable</key><string>HitAndRide</string>
 	<key>CFBundleIconFile</key><string>icon</string>

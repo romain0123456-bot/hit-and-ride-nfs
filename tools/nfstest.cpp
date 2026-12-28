@@ -1,0 +1,303 @@
+// Automated headless verification suite for Underground Moto (NFSU2 motorcycle conversion).
+// Build & run on Linux:
+//   clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquote src \
+//     tools/nfstest.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
+//     src/items.cpp src/crash.cpp src/music.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
+#include "race.h"
+#include "person.h"
+#include "music.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+#include <set>
+#include <string>
+
+static int failures = 0;
+#define CHECK(cond, fmt, ...) do { \
+    if (!(cond)) { \
+        fprintf(stderr, "FAIL [%s:%d]: " fmt "\n", __FILE__, __LINE__, ##__VA_ARGS__); \
+        failures++; \
+    } \
+} while (0)
+
+int main() {
+    // ---------------------------------------------------------------- 1. Tracks, Neon Bay City & Day/Sunset/Night
+    const auto& tracks = trackList();
+    CHECK(tracks.size() == 4, "expected 4 tracks, got %zu", tracks.size());
+    CHECK(tracks[0].id == "city", "expected city first, got %s", tracks[0].id.c_str());
+    std::set<std::string> ids;
+    for (const auto& td : tracks) ids.insert(td.id);
+    for (const char* req : {"city", "coast", "desert", "alpine"}) {
+        CHECK(ids.count(req) == 1, "missing required track id: %s", req);
+    }
+
+    Track cityNight;
+    cityNight.build(trackAtTime(tracks[0], TOD_NIGHT), "", nullptr);
+    printf("[1] NEON BAY CITY length = %.0f m, n = %d\n", cityNight.len, cityNight.n);
+    CHECK(cityNight.len >= 7500.f && cityNight.len <= 10500.f, "unexpected city length %.1f", cityNight.len);
+    for (int i = 0; i < cityNight.n; i++) {
+        CHECK(std::isfinite(cityNight.p[i].x) && std::isfinite(cityNight.p[i].y) && std::isfinite(cityNight.y[i]),
+              "non-finite track point at %d", i);
+    }
+    // Check all 6 named districts exist around the city loop
+    std::set<std::string> districts;
+    for (int i = 0; i < 60; i++) districts.insert(cityDistrictName(i / 60.f));
+    CHECK(districts.size() == 6, "expected 6 named city districts, got %zu", districts.size());
+
+    // Check Harbour Blvd straight (for Drag racing)
+    float maxCurvDrag = 0.f;
+    for (float s = 60.f; s <= 1060.f; s += 20.f) {
+        maxCurvDrag = std::max(maxCurvDrag, fabsf(cityNight.val(cityNight.curv, s)));
+    }
+    printf("[1b] Harbour Blvd drag straight max curvature = %.5f rad/m\n", maxCurvDrag);
+    CHECK(maxCurvDrag < 0.004f, "Harbour Blvd drag section too curved: %.5f", maxCurvDrag);
+
+    // Check Day / Sunset / Night lighting profiles
+    TrackDef tdNight  = trackAtTime(tracks[0], TOD_NIGHT);
+    TrackDef tdSunset = trackAtTime(tracks[0], TOD_SUNSET);
+    TrackDef tdDay    = trackAtTime(tracks[0], TOD_DAY);
+    CHECK(tdNight.night > 0.8f && tdNight.wet > 0.7f, "night profile mismatch (night=%.2f wet=%.2f)", tdNight.night, tdNight.wet);
+    CHECK(tdSunset.night > 0.1f && tdSunset.night < 0.8f && tdSunset.wet < 0.6f, "sunset profile mismatch (night=%.2f wet=%.2f)", tdSunset.night, tdSunset.wet);
+    CHECK(tdDay.night < 0.1f && tdDay.wet < 0.3f && tdDay.sun.x > 1.5f, "day profile mismatch (night=%.2f wet=%.2f sun=%.2f)", tdDay.night, tdDay.wet, tdDay.sun.x);
+
+    // ---------------------------------------------------------------- 2. Garage Tuning, Paints, Neons & Crew Perks
+    Tuning stock{}, maxed{};
+    for (int p = 0; p < UP_COUNT; p++) maxed.level[p] = 3;
+    CHECK(stock.maxTanks() == 1 && maxed.maxTanks() == 4, "maxTanks scaling broken");
+    BikeSpec b0 = tunedBike(0, stock, -1);
+    BikeSpec b3 = tunedBike(0, maxed, -1);
+    BikeSpec bApex = tunedBike(0, maxed, CREW_APEX);
+    BikeSpec bJack = tunedBike(0, maxed, CREW_JACKALS);
+    printf("[2] Bike 0 top: stock=%.1f km/h -> maxed=%.1f km/h (Apex=%.1f km/h), pull: %.2f -> %.2f (Jackals=%.2f)\n",
+           b0.top() * 3.6f, b3.top() * 3.6f, bApex.top() * 3.6f, b0.pull, b3.pull, bJack.pull);
+    CHECK(b3.top() > b0.top() + 5.f, "engine tuning did not raise top speed (%.1f vs %.1f)", b3.top(), b0.top());
+    CHECK(b3.pull > b0.pull + 1.5f, "tuning did not raise pull (%.2f vs %.2f)", b3.pull, b0.pull);
+    CHECK(b3.brake > b0.brake + 1.f, "brake tuning did not raise brake force");
+    CHECK(b3.lean > b0.lean + 0.03f, "tire tuning did not raise corner lean grip");
+    CHECK(b3.agile > b0.agile + 0.10f, "weight/tire tuning did not raise agility");
+    CHECK(bApex.top() >= b3.top(), "CREW_APEX perk lowered top speed");
+    CHECK(bJack.pull > b3.pull, "CREW_JACKALS perk did not boost launch pull");
+    CHECK(paintList().size() >= 12, "expected >=12 underground paints, got %zu", paintList().size());
+    CHECK(neonList().size() >= 9, "expected >=9 neon options, got %zu", neonList().size());
+    CHECK(flameList().size() == 4, "expected 4 NOS flame options, got %zu", flameList().size());
+    for (int ri = 0; ri < int(riderList().size()); ri++) {
+        const auto& r = riderList()[size_t(ri)];
+        CHECK(r.weapon == 0, "rider %s still has Road Rash weapon %d", r.name.c_str(), r.weapon);
+        if (ri != COP()) {
+            CHECK(r.crew >= 0 && r.crew < CREW_COUNT, "rider %s invalid crew %d", r.name.c_str(), r.crew);
+        }
+    }
+
+    // ---------------------------------------------------------------- 3. Zero Road Rash Combat & Sprint Mode
+    {
+        Race r;
+        r.mine = 2;
+        r.playerTune = maxed;
+        r.playerCrew = CREW_APEX;
+        r.startMode(cityNight, MODE_SPRINT, 6, 1.f, 10, 7, 2200.f, 0.f);
+        CHECK(r.item.empty(), "Road Rash pickups should be empty");
+        CHECK(!r.strike(0, 1), "strike() should be disabled");
+        Person driver;
+        int combatEvents = 0;
+        for (int i = 0; i < 75 * 120; i++) {
+            r.events.clear();
+            Input in = driver.press(r);
+            in.hit = (i % 15 == 0);
+            in.kick = (i % 23 == 0);
+            r.step(in);
+            for (const auto& e : r.events) {
+                if (e.kind == SWING || e.kind == BLOW || e.kind == GRAB || e.kind == TAKE) combatEvents++;
+            }
+            if (r.b[0].done > 0) break;
+        }
+        printf("[3] SPRINT 2.2km done=%.2f s, place=%d, combatEvents=%d\n", r.b[0].done, r.b[0].place, combatEvents);
+        CHECK(combatEvents == 0, "unexpected combat events: %d", combatEvents);
+        CHECK(r.b[0].done > 0, "Sprint race did not finish within 75 s");
+    }
+
+    // ---------------------------------------------------------------- 4. Drag Mode (Manual Shifting + Perfect Shift)
+    {
+        Race r;
+        r.mine = 3;
+        r.playerTune = maxed;
+        r.playerCrew = CREW_JACKALS;
+        r.startMode(cityNight, MODE_DRAG, 4, 1.f, 0, 11, 1000.f, 60.f);
+        // Verify gear does NOT auto-shift up when player (manual=true) doesn't press shiftUp
+        for (int i = 0; i < 5 * 120; i++) {
+            r.events.clear();
+            Input in{};
+            in.manual = true;
+            in.throttle = 1.f;
+            r.step(in);
+        }
+        CHECK(r.b[0].gear == 1, "Drag mode auto-shifted to gear %d without shiftUp!", r.b[0].gear);
+
+        // Now run a proper Drag run with manual shifts in the green RPM zone
+        r.startMode(cityNight, MODE_DRAG, 4, 1.f, 0, 11, 1000.f, 60.f);
+        int perfects = 0;
+        bool shiftedRecently = false;
+        int cool = 0;
+        for (int i = 0; i < 40 * 120; i++) {
+            r.events.clear();
+            Input in{};
+            in.manual = true;
+            in.throttle = (r.clock < 0) ? 0.65f : 1.f;
+            if (r.clock > 0.2f && cool <= 0 && r.b[0].gear < 6 && r.b[0].rpm > 0.84f && r.b[0].rpm < 0.93f) {
+                in.shiftUp = true;
+                cool = 28;
+                shiftedRecently = true;
+            }
+            if (cool > 0) cool--;
+            if (r.clock > 2.0f && r.b[0].gear >= 3 && r.b[0].tanks > 0 && r.b[0].nitro <= 0) in.nitro = true;
+            r.step(in);
+            for (const auto& e : r.events) {
+                if (e.kind == PERFECT_SHIFT && e.rider == 0) perfects++;
+            }
+            if (r.b[0].done > 0) break;
+        }
+        printf("[4] DRAG 1km done=%.2f s, gear=%d, perfectShifts=%d, place=%d\n",
+               r.b[0].done, r.b[0].gear, perfects, r.b[0].place);
+        CHECK(shiftedRecently && r.b[0].gear >= 4, "manual shifting failed in Drag (gear=%d)", r.b[0].gear);
+        CHECK(perfects >= 2, "expected >=2 Perfect Shifts in Drag, got %d", perfects);
+        CHECK(r.b[0].done > 0, "Drag race did not finish 1 km strip");
+    }
+
+    // ---------------------------------------------------------------- 5. Free Roam -> Seamless Street Outrun + Dedicated Outrun Mode
+    {
+        // 5a. Free Roam seamless street duel
+        Race r;
+        r.mine = 4;
+        r.playerTune = maxed;
+        r.playerCrew = CREW_APEX;
+        r.startMode(cityNight, MODE_ROAM, 6, 0.f, 8, 5, 0.f, 0.f);
+        CHECK(r.roam && r.mode == MODE_ROAM, "Free Roam mode flags mismatch");
+        r.place(r.b[0], 500.f, 0.f, 35.f);
+        r.place(r.b[1], 520.f, 1.8f, 35.f);
+        r.b[0].prog = 500.f; r.b[1].prog = 520.f;
+        r.events.clear();
+        r.step(r.autopilot(0, 0.f, 45.f));
+        CHECK(r.nearRival == 1, "Free Roam did not detect nearby crew rival (nearRival=%d)", r.nearRival);
+        bool started = r.challengeOutrun(r.nearRival, 200.f);
+        CHECK(started && r.mode == MODE_ROAM && r.outrunRival == 1,
+              "challengeOutrun() failed (started=%d mode=%d rival=%d)", started, r.mode, r.outrunRival);
+        r.place(r.b[0], 900.f, 0.f, 55.f);
+        r.place(r.b[1], 680.f, 0.f, 30.f);
+        r.b[0].prog = 900.f; r.b[1].prog = 680.f;
+        bool wonEv = false;
+        for (int i = 0; i < 60; i++) {
+            r.events.clear();
+            r.step(r.autopilot(0, 99, 99));
+            for (const auto& e : r.events) if (e.kind == OUTRUN_WIN) wonEv = true;
+            if (wonEv) break;
+        }
+        printf("[5a] FREE ROAM -> OUTRUN duel wonEv=%d, returnedToRoam=%d\n", int(wonEv), int(r.outrunRival < 0));
+        CHECK(wonEv && r.outrunRival < 0, "Free Roam Outrun did not finish cleanly back to cruising");
+
+        // 5b. Dedicated MODE_OUTRUN race
+        r.startMode(cityNight, MODE_OUTRUN, 2, 0.f, 6, 9, 200.f, 200.f);
+        CHECK(r.mode == MODE_OUTRUN && r.outrunRival == 1, "dedicated Outrun setup failed");
+        r.place(r.b[0], 600.f, 0.f, 55.f);
+        r.place(r.b[1], 380.f, 0.f, 30.f);
+        r.b[0].prog = 600.f; r.b[1].prog = 380.f;
+        bool dedWin = false;
+        for (int i = 0; i < 60; i++) {
+            r.events.clear();
+            r.step(r.autopilot(0, 99, 99));
+            for (const auto& e : r.events) if (e.kind == OUTRUN_WIN) dedWin = true;
+            if (r.b[0].done > 0) break;
+        }
+        printf("[5b] DEDICATED OUTRUN result=%d, place=%d, done=%.2f s\n", r.outrunResult, r.b[0].place, r.b[0].done);
+        CHECK(dedWin && r.outrunResult == 1 && r.b[0].done > 0 && r.b[0].place == 1, "dedicated Outrun win failed");
+    }
+
+    // ---------------------------------------------------------------- 6. Near-Miss & Style NOS Refill + Low-Speed Pitch Fix
+    {
+        Race r;
+        r.mine = 1;
+        r.playerTune = maxed;
+        r.playerCrew = CREW_APEX;
+        r.startMode(cityNight, MODE_ROAM, 4, 0.f, 6, 3, 0.f, 0.f);
+        r.b[0].tanks = 0;
+        r.nosCharge = 85.f; // 0..100% scale
+        // Put car 0 just ahead in adjacent lane so player passes within ~2 m at 38 m/s
+        r.place(r.b[0], 300.f, -0.5f, 38.f);
+        r.car[0].s = 320.f; r.car[0].d = 1.6f; r.car[0].way = 1; r.car[0].v = 12.f; r.car[0].want = 12.f;
+        r.car[0].stop = 0;
+        int nmEv = 0, refillEv = 0;
+        for (int i = 0; i < 180; i++) {
+            r.events.clear();
+            Input in{};
+            in.throttle = 1.f;
+            in.steer = std::clamp((-0.5f - r.b[0].d) * 0.4f, -0.5f, 0.5f);
+            r.step(in);
+            for (const auto& e : r.events) {
+                if (e.kind == NEAR_MISS) nmEv++;
+                if (e.kind == NOS_REFILL) refillEv++;
+            }
+        }
+        printf("[6] NEAR MISS count=%d (events=%d), NOS refills=%d, tanks=%d\n",
+               r.nearMisses, nmEv, refillEv, r.b[0].tanks);
+        CHECK(r.nearMisses >= 1 && nmEv >= 1, "Near-Miss detection did not trigger");
+        CHECK(refillEv >= 1 && r.b[0].tanks >= 1, "NOS Style recharge did not refill bottle");
+
+        // Low-speed hard braking pitch check (no unrealistic stoppie near 0 km/h)
+        r.place(r.b[0], 450.f, 0.f, 4.0f);
+        float maxLowPitch = 0.f;
+        for (int i = 0; i < 60; i++) {
+            Input in{};
+            in.manual = true;
+            in.brake = 1.f;
+            r.step(in);
+            maxLowPitch = std::max(maxLowPitch, fabsf(r.b[0].pitch));
+        }
+        printf("[6b] Low-speed hard brake max |pitch| = %.4f rad\n", maxLowPitch);
+        CHECK(maxLowPitch < 0.12f, "Unrealistic low-speed stoppie pitch: %.3f", maxLowPitch);
+    }
+
+    // ---------------------------------------------------------------- 7. 5th Persistent FM Radio Track Synthesis
+    {
+        CHECK(radioList().size() == 6, "expected 6 radio stations (5 FM + Off), got %zu", radioList().size());
+        Tune ug = compose("underground");
+        CHECK(ug.len() > 48000 * 30 && ug.r.size() == ug.l.size(), "underground song too short (%d samples)", ug.len());
+        double sumSq = 0.0;
+        bool allFinite = true;
+        for (int i = 0; i < ug.len(); i++) {
+            float lv = ug.l[size_t(i)], rv = ug.r[size_t(i)];
+            if (!std::isfinite(lv) || !std::isfinite(rv)) { allFinite = false; break; }
+            sumSq += double(lv) * lv + double(rv) * rv;
+        }
+        double rms = sqrt(sumSq / std::max(1, ug.len() * 2));
+        printf("[7] FM Radio 'underground' (%s, %.0f BPM): %.1f s, RMS=%.4f\n",
+               ug.name.c_str(), ug.bpm, ug.len() / 48000.0, rms);
+        CHECK(allFinite && rms > 0.05 && rms < 0.95, "underground PCM abnormal (finite=%d rms=%.4f)", allFinite, rms);
+    }
+
+    // ---------------------------------------------------------------- 8. Crews & 16 Missions Integrity
+    {
+        const auto& crews = crewList();
+        const auto& missions = missionList();
+        CHECK(crews.size() == 4, "expected 4 biker crews, got %zu", crews.size());
+        CHECK(missions.size() == 16, "expected 16 missions, got %zu", missions.size());
+        int todSeen[TOD_COUNT] = {}, crewSeen[CREW_COUNT] = {}, modeSeen[MODE_COUNT] = {};
+        for (const auto& m : missions) {
+            CHECK(ids.count(m.trackId) == 1, "mission %s invalid trackId %s", m.id, m.trackId);
+            CHECK(m.mode >= 0 && m.mode < MODE_COUNT, "mission %s invalid mode %d", m.id, m.mode);
+            CHECK(m.tod >= 0 && m.tod < TOD_COUNT, "mission %s invalid tod %d", m.id, m.tod);
+            CHECK(m.crew >= 0 && m.crew < CREW_COUNT, "mission %s invalid crew %d", m.id, m.crew);
+            CHECK(m.cash > 0 && m.rep > 0, "mission %s zero reward", m.id);
+            todSeen[m.tod]++; crewSeen[m.crew]++; modeSeen[m.mode]++;
+        }
+        CHECK(todSeen[TOD_NIGHT] > 0 && todSeen[TOD_SUNSET] > 0 && todSeen[TOD_DAY] > 0,
+              "missions must cover Night/Sunset/Day (%d/%d/%d)", todSeen[0], todSeen[1], todSeen[2]);
+        for (int c = 0; c < CREW_COUNT; c++) CHECK(crewSeen[c] >= 3, "crew %d has too few missions (%d)", c, crewSeen[c]);
+        printf("[8] Crews=%zu, Missions=%zu (Night=%d Sunset=%d Day=%d)\n",
+               crews.size(), missions.size(), todSeen[0], todSeen[1], todSeen[2]);
+    }
+
+    if (failures == 0) {
+        printf("\nALL_NFSTEST_PASSED\n");
+        return 0;
+    }
+    fprintf(stderr, "\nNFSTEST_FAILED (%d failures)\n", failures);
+    return 1;
+}
