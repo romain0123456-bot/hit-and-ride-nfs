@@ -13,14 +13,16 @@ void padFeel(const Hands&f,const std::vector<Thump>&blows,float shifted);      /
 
 // a controller speaks to the game as if somebody pressed keys; only the steering, the throttle and the brake are finer than that. here = our window is in front
 template<class Game,class Keys> void padToKeys(Game&G,Keys&k,double now,bool here){
-    enum { LEFT=123, RIGHT=124, DOWN=125, UP=126, ENTER=36, ESC=53, SPACE=49, BTN_X=7, NITRO=45, VIEW=8, BACK=15, AGAIN=9, RAD_PREV=12, RAD_NEXT=14, TAB=48 };
+    enum { LEFT=123, RIGHT=124, DOWN=125, UP=126, ENTER=36, ESC=53, SPACE=49, SHIFT_UP=7, SHIFT_DN=6, NITRO=45, VIEW=8, BACK=15, AGAIN=9, RAD_PREV=38, RAD_NEXT=40, CHAL=4, TAB=48 };
     static uint32_t was=0; static double again=0; static bool held=false; const PadState p=here?padRead():PadState{}; if(p.down||fabsf(p.x)>.3f||fabsf(p.y)>.5f||p.l2>.2f||p.r2>.2f) if(p.kind) k.pad=p.kind;
     const uint32_t hit=p.down&~was; was=p.down; const bool ride=G.page==Game::RIDE; auto key=[&](uint32_t b,int c){ if(hit&b) k.pressed.push_back(c); };
-    k.steer=ride?std::clamp(p.x+(p.down&PAD_RIGHT?1.f:0.f)-(p.down&PAD_LEFT?1.f:0.f),-1.f,1.f):0; k.gas=ride?p.r2:0; k.brake=ride?p.l2:0; const float power=std::clamp(G.setting("haptic",3),0.f,4.f)*.333f; padShake(std::min(1.f,G.shake[0]*power),std::min(1.f,G.shake[1]*power));
+    k.steer=ride?std::clamp(p.x,-1.f,1.f):0; k.gas=ride?p.r2:0; k.brake=ride?p.l2:0;
+    k.rearBrake=ride&&(p.down&PAD_B)?1.f:0.f; k.clutch=ride&&(p.down&PAD_L1)?1.f:0.f;
+    const float power=std::clamp(G.setting("haptic",3),0.f,4.f)*.333f; padShake(std::min(1.f,G.shake[0]*power),std::min(1.f,G.shake[1]*power));
     if(ride){
         key(PAD_A,NITRO); key(PAD_Y,VIEW); key(PAD_BACK,BACK); key(PAD_START,ESC);
-        if(G.race.mode==MODE_DRAG){ key(PAD_X|PAD_R1,SPACE); key(PAD_B|PAD_L1,BTN_X); }
-        else { key(PAD_X|PAD_B,BTN_X); key(PAD_L1,RAD_PREV); key(PAD_R1,RAD_NEXT); }
+        key(PAD_R1,SHIFT_UP); key(PAD_X,SHIFT_DN);
+        key(PAD_LEFT,RAD_PREV); key(PAD_RIGHT,RAD_NEXT); key(PAD_UP,CHAL);
         held=true; again=now+.38; return;
     }
     key(PAD_A,ENTER); key(PAD_Y,AGAIN); key(PAD_B,ESC); key(PAD_L1,RAD_PREV); key(PAD_R1,RAD_NEXT);

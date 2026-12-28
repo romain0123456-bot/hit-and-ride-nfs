@@ -102,7 +102,7 @@ int partCost(int part, int nextLevel){
     return int(roundf(BASE[std::clamp(part,0,UP_COUNT-1)] * MUL[nextLevel] / 50.f)) * 50;
 }
 int bikePrice(int bikeIdx){
-    static const int P[5]={0,11000,7000,5000,0};          // naked & nineteen = free starters; scrambler 5k, cruiser 7k, superbike 11k
+    static const int P[5]={6500,12000,8500,4500,0};          // nineteen 500 = smallest free Story starter; scrambler 4.5k, naked 6.5k, cruiser 8.5k, superbike 12k
     return (bikeIdx>=0&&bikeIdx<5) ? P[bikeIdx] : 0;
 }
 
@@ -150,9 +150,36 @@ const char* crewRankName(float crewRep){
     return R[crewRankLevel(crewRep)];
 }
 
+int storyStageOf(int missionsDone, int crewId){
+    if(crewId < 0) return missionsDone >= 1 ? 1 : 0;
+    if(missionsDone < 5) return 2;
+    if(missionsDone < 12) return 3;
+    return 4;
+}
+const char* storyChapterTitle(int stage){
+    static const char* const T[5]={
+        "CH.1  ·  PROLOGUE: STREET NEWCOMER",
+        "CH.2  ·  THE INVITATION: JOIN A GANG",
+        "CH.3  ·  GARAGE OPEN: BUILD YOUR RIDE",
+        "CH.4  ·  UNDERGROUND RISING",
+        "CH.5  ·  NEON BAY KINGPIN"
+    };
+    return T[std::clamp(stage,0,4)];
+}
+const char* storyObjectiveText(int stage){
+    static const char* const O[5]={
+        "Start on your Nineteen 500 & finish Mission 1 so the 4 gangs notice you.",
+        "Mission 1 done! Join a Biker Gang to unlock the Garage & Customisation.",
+        "Workshop unlocked! Customise & tune your bike, then complete 5 missions.",
+        "Step up to faster bikes & dominate 12+ Night, Sunset and Day missions.",
+        "You own Neon Bay City! Clear all 16 missions & reach Kingpin rank."
+    };
+    return O[std::clamp(stage,0,4)];
+}
+
 const std::vector<MissionSpec>& missionList(){
     static const std::vector<MissionSpec> L={
-        {"m01","WELCOME TO NEON BAY",   "city",   MODE_SPRINT,  TOD_NIGHT,  CREW_APEX,     1500, 250, 3400.f,  100.f, 5, "Win the 3.4 km Harbour-to-Downtown night sprint."},
+        {"m01","PROLOGUE: HARBOUR RUN", "city",   MODE_SPRINT,  TOD_NIGHT,  CREW_APEX,     1500, 250, 2600.f,  100.f, 3, "Prove yourself on your Nineteen 500 to get noticed by the gangs."},
         {"m02","HARBOUR QUARTER MILE",  "city",   MODE_DRAG,    TOD_NIGHT,  CREW_JACKALS,  1800, 300, 1000.f,  120.f, 1, "1 km Drag on Harbour Blvd. Manual shifts only!"},
         {"m03","DAWN PATROL",           "city",   MODE_CIRCUIT, TOD_DAY,    CREW_REDLINE,  2200, 350,    2.f,    0.f, 6, "Daylight street circuit through Neon Bay City."},
         {"m04","DOWNTOWN OUTRUN",       "city",   MODE_OUTRUN,  TOD_NIGHT,  CREW_PHANTOMS, 2400, 400,  200.f, 2600.f, 1, "1v1 duel in Downtown traffic. Pull 200 m ahead."},
@@ -180,6 +207,23 @@ const std::vector<RadioStation>& radioList(){
         {"92.1 FM",  "SUNSET DRIVE",      "Indie Drive",       "coast"},
         {"107.7 FM", "CANYON ROCK",       "Desert Rock",       "desert"},
         {"OFF",      "RADIO OFF",         "Engine Only",       ""}
+    };
+    return L;
+}
+
+const std::vector<CityPoi>& cityPoiList(){
+    static const std::vector<CityPoi> L={
+        // 3 Customisation Shops (customising bikes is ONLY possible inside these city shops!)
+        {"shop_paint", "BODY & PAINT SHOP",     "HARBOUR BOULEVARD", "12 Underground paint finishes & motorcycle dealership", POI_SHOP_PAINT, 0, 0.095f,  1, 0x00E5FF, v3(.05f,.88f,1.f)},
+        {"shop_tune",  "APEX PERFORMANCE SHOP", "DOWNTOWN CORE",     "Engine/ECU, Turbo/NOS, Brakes, Tires & Weight tuning", POI_SHOP_TUNE,  1, 0.440f, -1, 0x28F068, v3(.15f,1.f,.38f)},
+        {"shop_neon",  "NEON & VISUALS SHOP",   "NEON MARKET",       "3D Underglow Neon kits & custom NOS exhaust flames",   POI_SHOP_NEON,  2, 0.640f,  1, 0xFF28B8, v3(1.f,.14f,.72f)},
+        // 4 Biker Gang Pubs (ride here & enter to join a biker gang!)
+        {"pub_redline","REDLINE TAVERN (PUB)",  "OLD TOWN",          "Join REDLINE SYNDICATE (+15% Cash & unlocks shops)",    POI_PUB, CREW_REDLINE,  0.220f,  1, 0xFF2820, v3(1.f,.16f,.12f)},
+        {"pub_apex",   "APEX LOUNGE (PUB)",     "DOWNTOWN CORE",     "Join MIDNIGHT APEX (+15% NOS & unlocks shops)",         POI_PUB, CREW_APEX,     0.360f, -1, 0x00B8FF, v3(.08f,.74f,1.f)},
+        {"pub_phantom","PHANTOM CLUB (PUB)",    "NEON MARKET",       "Join NEON PHANTOMS (+20% REP & unlocks shops)",         POI_PUB, CREW_PHANTOMS, 0.570f, -1, 0xD828FF, v3(.84f,.18f,1.f)},
+        {"pub_jackals","JACKALS BAR (PUB)",     "PORT DOCKS",        "Join IRON JACKALS (+12% Launch/Drag & unlocks shops)",  POI_PUB, CREW_JACKALS,  0.775f,  1, 0xFFB000, v3(1.f,.68f,.05f)},
+        // Story Mission street meetup spot
+        {"mis_spot",   "STORY MISSION MEETUP",  "HARBOUR BOULEVARD", "Launch your current Underground Story Mission",         POI_MISSION, 0,         0.020f, -1, 0xFFE030, v3(1.f,.88f,.18f)},
     };
     return L;
 }

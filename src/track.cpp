@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=14;                         // change this when the landscape code changes
+static constexpr int VERSION=15;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -11,7 +11,7 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"city","NEON BAY CITY","Full Metropolis, Day & Night","Six connected districts: Harbour strip, Old Town, Downtown, Market, Docks & El-Way.",CITY,2,8,6.4f,
+        {"city","NEON BAY CITY","Open Metropolis, Day & Night","Wide 4-lane city boulevards, side streets, Harbour strip, Old Town, Downtown, Market & Docks.",CITY,2,8,8.4f,
          "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.075f},
         {"coast","BAYVIEW COAST","Coastal Highway, Sunset","Fast coastal sweepers overlooking Neon Bay.",COAST,2,11,5.8f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
@@ -171,7 +171,7 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
         h[o]=v; soil[o]=dep[size_t(b/2)*N+a/2]; } });
     // barriers where the land falls away, and on the outside of the tight bends
     rail.assign(n,0); const float LIM[4][4]={{2.3f,5.6f,0,115},{3.2f,8,1.0f,80},{1.6f,4.4f,.4f,90},{0,0,0,100}}; const float*lim=LIM[d.biome];
-    for(int i=0;i<n;i++) for(int s=0;s<2;s++){ float sg=s?1:-1; float2 r=rightOf(t[i])*sg, a=p[i]+r*(F+7),b=p[i]+r*(F+17); float d1=y[i]-map(a.x,a.y), d2=y[i]-map(b.x,b.y); bool bend=curv[i]*sg<-1/lim[3]; if(d.biome==CITY||d1>lim[0]||d2>lim[1]||(bend&&d2>lim[2])) rail[i]|=1<<s; }   // only where a fall would hurt
+    for(int i=0;i<n;i++) for(int s=0;s<2;s++){ float sg=s?1:-1; float2 r=rightOf(t[i])*sg, a=p[i]+r*(F+7),b=p[i]+r*(F+17); float d1=y[i]-map(a.x,a.y), d2=y[i]-map(b.x,b.y); bool bend=curv[i]*sg<-1/lim[3]; bool quay=(d.biome==CITY&&a.y<-525.f); if(quay||(d.biome==CITY&&bend)||d1>lim[0]||d2>lim[1]||(bend&&d2>lim[2])) rail[i]|=1<<s; }   // open boulevards in city; guard tight outer bends & harbour edge
     for(int s=0;s<2;s++){ uint8_t bit=1<<s; auto has=[&](int i){ return (rail[wrap(i)]&bit)!=0; }; auto runs=[&](bool from,int gap){ for(int i=0;i<n;i++) if(has(i)==from&&has(i+1)!=from){ int k=1; while(k<gap&&has(i+k)!=from) k++; if(k<gap) for(int q=1;q<k;q++){ if(from) rail[wrap(i+q)]|=bit; else rail[wrap(i+q)]&=~bit; } } }; runs(true,36); runs(false,30); }
     roof0=roof1=0; if(def.biome==CITY){ roof0=len*.805f; roof1=len*.925f; }
     if(def.biome==ALPINE){ const int L=132; float best=-1e9f; for(int i=300;i<n-L-60;i+=6) for(int s=-1;s<=1;s+=2){ float up=1e9f,cv=0; for(int j=0;j<=L;j+=12){ float3 a=at((i+j)*ds,s*34.f), b=at((i+j)*ds,-s*34.f); up=std::min(up,map(a.x,a.z)-std::max(y[i+j],map(b.x,b.z))); cv=std::max(cv,fabsf(curv[i+j])); } float2 op=rightOf(t[wrap(i+L/2)])*float(-s); float sunny=op.x*sinf(def.sunAz)+op.y*cosf(def.sunAz); float sc=std::min(up,14.f)+.10f*y[i]-(cv>1/70.f?30:0)+(sunny>.35f?9:sunny*8)-(up<4?60:0); if(sc>best){ best=sc; roof0=i*ds; roof1=(i+L)*ds; roofSide=s; } } }

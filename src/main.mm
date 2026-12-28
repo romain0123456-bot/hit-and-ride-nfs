@@ -78,6 +78,7 @@ static Keys keys; static bool typing=false;          // typing = somebody writes
 - (CALayer*)makeBackingLayer{return [CAMetalLayer layer];}
 - (void)keyDown:(NSEvent*)e{ keys.down.insert(e.keyCode); if(!e.isARepeat) keys.pressed.push_back(e.keyCode); keys.pad=0; if(typing) for(const char*c=e.characters.UTF8String;c&&*c;c++) if(*c==8||*c==127||(*c>=32&&*c<127)) keys.typed+=*c; }
 - (void)keyUp:(NSEvent*)e{ keys.down.erase(e.keyCode); }
+- (void)flagsChanged:(NSEvent*)e{ if(e.modifierFlags&NSEventModifierFlagShift) keys.down.insert(K_SHIFT); else keys.down.erase(K_SHIFT); }
 - (void)at:(NSEvent*)e{ NSPoint p=[self convertPoint:e.locationInWindow fromView:nil]; float k=1080/self.bounds.size.height; keys.mouse=simd_make_float2(p.x*k,1080-p.y*k); }
 - (void)mouseMoved:(NSEvent*)e{ [self at:e]; } - (void)mouseDragged:(NSEvent*)e{ [self at:e]; } - (void)mouseDown:(NSEvent*)e{ [self at:e]; keys.click=true; }
 @end

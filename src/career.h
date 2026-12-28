@@ -29,6 +29,7 @@ struct Tuning {
     int totalLevel() const { int s=0; for(int l:level) s+=l; return s; }
     int maxTanks() const { return 1 + std::clamp(level[UP_TURBO], 0, 3); }          // 1..4 bottles
 };
+constexpr int STARTER_BIKE = 4;               // NINETEEN 500 (500cc single-cylinder — smallest bike, free Story starter)
 const char* partName(int part);
 const char* partDesc(int part);
 const char* stageName(int lvl);
@@ -58,6 +59,11 @@ const std::vector<CrewSpec>& crewList();
 const char* crewRankName(float crewRep);
 int crewRankLevel(float crewRep);
 
+// ---------------------------------------------------------------- Story Mode progression chapters
+int storyStageOf(int missionsDone, int crewId);
+const char* storyChapterTitle(int stage);
+const char* storyObjectiveText(int stage);
+
 // ---------------------------------------------------------------- underground career missions (night, sunset & day)
 struct MissionSpec {
     const char* id;
@@ -84,3 +90,19 @@ struct RadioStation {
 };
 const std::vector<RadioStation>& radioList();
 inline int RADIO_OFF_IDX(){ return int(radioList().size())-1; }
+
+// ---------------------------------------------------------------- Neon Bay City Points of Interest (Shops, Biker Pubs, Mission Beacon)
+enum PoiKind { POI_SHOP_PAINT=0, POI_SHOP_TUNE=1, POI_SHOP_NEON=2, POI_PUB=3, POI_MISSION=4 };
+struct CityPoi {
+    const char* id;
+    const char* name;
+    const char* district;
+    const char* desc;
+    int kind;                                 // PoiKind
+    int param;                                // shop tab (0..2) or crewId (0..3)
+    float frac;                               // 0..1 position along Neon Bay City loop
+    int side;                                 // -1 = left curb, +1 = right curb
+    uint32_t hex;
+    float3 colour;
+};
+const std::vector<CityPoi>& cityPoiList();

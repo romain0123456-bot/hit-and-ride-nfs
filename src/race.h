@@ -7,7 +7,7 @@
 #include <cstdio>
 constexpr float DT=1.f/120, G=9.81f, LANE=.56f, AHEAD=1200, BEHIND=420;          // LANE = where the cars drive: this share of the way from the middle to the edge; AHEAD, BEHIND = metres of road round the player on which there is traffic
 
-struct Input { float throttle=0, brake=0, steer=0; bool reset=false, hit=false, kick=false, manual=false, nitro=false, stick=false, shiftUp=false, shiftDown=false; };      // manual = a person is steering; shiftUp/shiftDown = manual gears in Drag mode
+struct Input { float throttle=0, brake=0, frontBrake=0, rearBrake=0, clutch=0, steer=0; bool reset=false, hit=false, kick=false, manual=false, nitro=false, stick=false, shiftUp=false, shiftDown=false; };      // frontBrake/rearBrake = independent brakes; clutch = hold + rev + release for wheelie; shiftUp/shiftDown = manual gears
 struct Feel { float up=2.2f, back=8.0f, flip=9.0f, curve=.40f, roll0=13, roll1=8.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
 struct Pack { float base=.80f, near=.16f, far=.22f, ahead=.07f, first=75, every=110, chase=42, arrest=4.8f; }; extern Pack PACK;    // how fast the others ride, how much they wait for us, how often the police comes
 
@@ -24,6 +24,7 @@ struct BikeSpec {                // what makes one bike ride differently from an
 };
 void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
 const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
+inline int bikeRedline(int idx){ static const int R[6]={12000,14000,7000,10000,9000,8000}; return R[std::clamp(idx,0,5)]; }
 BikeSpec tunedBike(int idx, const Tuning& t, int crew=-1);
 struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; std::string back, number; int crew=0; };      // the people in the race: 0 is the player, the last one is the police
 const std::vector<Who>& riderList(); void setMe(const std::string&name,const std::string&number); inline int COP(){ return int(riderList().size())-1; }
@@ -58,12 +59,15 @@ enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL
 
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
-    bool help=false, busted=false, roam=false; float copAt=0, copT=0, slow=0, caught=0;
+    bool help=false, busted=false, roam=false, manualGear=false; float copAt=0, copT=0, slow=0, caught=0;
     // Underground Moto NFSU2 mode & tuning state
     int mode=MODE_CIRCUIT; float targetDist=0, startS=0;
-    Tuning playerTune; int playerCrew=CREW_APEX;
+    Tuning playerTune; int playerCrew=-1;
     float nosCharge=0, styleScore=0, slipT=0; int nearMisses=0, perfectShifts=0;
-    // Drag shifting state
+    // Rider wheelie, clutch & dual-brake telemetry (player 0)
+    float wheelie=0, wheelieVel=0, wheelieHoldT=0, clutchSlip=0, clutchRev=0;
+    float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0; bool wasClutch=false;
+    // Drag & manual shifting state
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=200.f, outrunBase=0;

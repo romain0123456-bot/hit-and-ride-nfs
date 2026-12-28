@@ -294,6 +294,101 @@ int main() {
                crews.size(), missions.size(), todSeen[0], todSeen[1], todSeen[2]);
     }
 
+    // ---------------------------------------------------------------- 9. v2.1.0 Story Mode, Shops & Pubs, Dual Brakes, Clutch Wheelie & Manual/Auto Gearbox
+    {
+        // 9a. Widened Neon Bay City + Story starter bike + Story Chapters + 8 City POIs (3 Shops, 4 Pubs, 1 Mission)
+        CHECK(fabsf(cityNight.def.half - 8.4f) < 0.01f, "Neon Bay City half-width expected 8.4 m, got %.2f", cityNight.def.half);
+        CHECK(STARTER_BIKE == 4 && bikePrice(STARTER_BIKE) == 0, "Starter bike must be index 4 (NINETEEN 500) at $0");
+        CHECK(bikePrice(0) > 0 && bikePrice(1) > 0 && bikePrice(2) > 0 && bikePrice(3) > 0, "Non-starter bikes must be purchasable");
+        CHECK(storyStageOf(0, -1) == 0 && storyStageOf(1, -1) == 1 && storyStageOf(1, CREW_REDLINE) == 2 && storyStageOf(5, CREW_REDLINE) == 3 && storyStageOf(16, CREW_REDLINE) == 4,
+              "Story stage progression broken");
+        const auto& pois = cityPoiList();
+        int nShop = 0, nPub = 0, nMis = 0, pubMask = 0, shopMask = 0;
+        for (const auto& p : pois) {
+            CHECK(p.frac >= 0.f && p.frac < 1.f, "POI %s frac out of range %.3f", p.id, p.frac);
+            if (p.kind <= POI_SHOP_NEON) { nShop++; shopMask |= (1 << p.param); }
+            else if (p.kind == POI_PUB)  { nPub++;  pubMask  |= (1 << p.param); }
+            else if (p.kind == POI_MISSION) nMis++;
+        }
+        CHECK(nShop == 3 && shopMask == 0b111, "Expected 3 specialized City Shops (Paint/Tune/Neon), got %d (mask %d)", nShop, shopMask);
+        CHECK(nPub == 4 && pubMask == 0b1111, "Expected 4 Biker Pubs covering all 4 gangs, got %d (mask %d)", nPub, pubMask);
+        CHECK(nMis == 1, "Expected 1 Story Mission Meetup beacon, got %d", nMis);
+        for (int bi = 0; bi < BIKES(); bi++) {
+            const float rl = bikeRedline(bi);
+            CHECK(rl >= 6500.f && rl <= 15000.f, "bike %d abnormal redline %.0f", bi, rl);
+        }
+
+        // 9b. Separated Front Brake vs Rear Brake deceleration
+        auto measureStop = [&](bool useFront) {
+            Race r; r.mine = STARTER_BIKE; r.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 13, 0.f, 200.f);
+            r.place(r.b[0], 200.f, 0.f, 28.f); r.b[0].gear = 3;
+            for (int i = 0; i < 90; i++) {
+                Input in{}; in.manual = true;
+                if (useFront) in.frontBrake = 1.f; else in.rearBrake = 1.f;
+                r.step(in);
+            }
+            return r.b[0].speed;
+        };
+        const float vAfterFront = measureStop(true);
+        const float vAfterRear  = measureStop(false);
+        printf("[9b] Braking from 28 m/s (0.75s): front->%.2f m/s, rear->%.2f m/s\n", vAfterFront, vAfterRear);
+        CHECK(vAfterFront < vAfterRear && vAfterRear < 26.f, "Front brake must decelerate stronger than rear brake (%.2f vs %.2f)", vAfterFront, vAfterRear);
+
+        // 9c. Clutch-Kick Wheelie + Rear Brake Wheelie Recovery
+        {
+            Race r; r.mine = 2; r.playerTune = stock;
+            r.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 17, 0.f, 220.f);
+            r.place(r.b[0], 220.f, 0.f, 16.f); r.b[0].gear = 1;
+            // Hold clutch + throttle for 0.35 s to build clutch-kick RPM
+            float revDuringClutch = 0.f;
+            for (int i = 0; i < 42; i++) {
+                Input in{}; in.manual = true; in.throttle = 1.f; in.clutch = 1.f;
+                r.step(in);
+                revDuringClutch = std::max(revDuringClutch, r.b[0].rpm);
+            }
+            // Dump clutch while staying on throttle -> wheelie pops up!
+            float peakWheelie = 0.f, minPitch = 0.f;
+            for (int i = 0; i < 120; i++) {
+                Input in{}; in.manual = true; in.throttle = 1.f; in.clutch = 0.f;
+                r.step(in);
+                peakWheelie = std::max(peakWheelie, r.wheelie);
+                minPitch = std::min(minPitch, r.b[0].pitch);
+            }
+            // Tap rear brake -> brings the front wheel cleanly back down
+            for (int i = 0; i < 80; i++) {
+                Input in{}; in.manual = true; in.throttle = 0.f; in.rearBrake = 1.f;
+                r.step(in);
+            }
+            printf("[9c] Clutch-Kick Wheelie: clutchRPM=%.2f, peakWheelie=%.2f rad (%.0f deg), afterRearBrake=%.3f rad\n",
+                   revDuringClutch, peakWheelie, peakWheelie * 57.2958f, r.wheelie);
+            CHECK(revDuringClutch > 0.70f, "Clutch did not free-rev engine (rpm=%.2f)", revDuringClutch);
+            CHECK(peakWheelie > 0.14f && minPitch < -0.14f, "Clutch-kick did not pop a wheelie (peak=%.3f pitch=%.3f)", peakWheelie, minPitch);
+            CHECK(r.wheelie < 0.08f, "Rear brake did not bring wheelie down (rem=%.3f)", r.wheelie);
+        }
+
+        // 9d. Manual vs Automatic Gearbox in Free Ride
+        {
+            Race rMan; rMan.mine = STARTER_BIKE; rMan.manualGear = true;
+            rMan.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 19, 0.f, 250.f);
+            rMan.place(rMan.b[0], 250.f, 0.f, 5.f); rMan.b[0].gear = 1;
+            for (int i = 0; i < 3 * 120; i++) { Input in{}; in.manual = true; in.throttle = 1.f; rMan.step(in); }
+            CHECK(rMan.b[0].gear == 1, "Manual gearbox auto-shifted to gear %d!", rMan.b[0].gear);
+            { Input in{}; in.manual = true; in.throttle = 1.f; in.shiftUp = true; rMan.step(in); }
+            CHECK(rMan.b[0].gear == 2, "Manual shiftUp failed (gear=%d)", rMan.b[0].gear);
+            { Input in{}; in.manual = true; in.throttle = 1.f; in.shiftUp = true; rMan.step(in); }
+            CHECK(rMan.b[0].gear == 3, "Manual 2nd shiftUp failed (gear=%d)", rMan.b[0].gear);
+            { Input in{}; in.manual = true; in.throttle = 0.f; in.shiftDown = true; rMan.step(in); }
+            CHECK(rMan.b[0].gear == 2, "Manual shiftDown failed (gear=%d)", rMan.b[0].gear);
+
+            Race rAuto; rAuto.mine = STARTER_BIKE; rAuto.manualGear = false;
+            rAuto.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 19, 0.f, 250.f);
+            rAuto.place(rAuto.b[0], 250.f, 0.f, 5.f); rAuto.b[0].gear = 1;
+            for (int i = 0; i < 4 * 120; i++) { Input in{}; in.manual = true; in.throttle = 1.f; rAuto.step(in); }
+            printf("[9d] Gearbox check: manual held G1 then shifted 1->2->3->2; auto reached G%d\n", rAuto.b[0].gear);
+            CHECK(rAuto.b[0].gear >= 2, "Automatic gearbox failed to upshift (gear=%d)", rAuto.b[0].gear);
+        }
+    }
+
     if (failures == 0) {
         printf("\nALL_NFSTEST_PASSED\n");
         return 0;
