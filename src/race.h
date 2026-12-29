@@ -57,7 +57,7 @@ struct Mind { float lane=0,habit=0,rest=2,mood=0,late=0,gap=0; int grudge=-1; };
 struct Event { int kind, rider; float power; int by=-1; };
 enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND, TAKE, BOOST, NEAR_MISS, PERFECT_SHIFT, BAD_SHIFT, NOS_REFILL, OUTRUN_WIN, OUTRUN_LOSE };
 
-struct GridNav { int axis=0, line=0, dir=1; float pos=0, lane=3.2f, nextTurn=0; };
+struct GridNav { int zone=0, axis=0, line=0, dir=1; float pos=0, lane=3.2f, nextTurn=0; };
 
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
@@ -67,9 +67,9 @@ struct Race {
     int mode=MODE_CIRCUIT; float targetDist=0, startS=0;
     Tuning playerTune; int playerCrew=-1;
     float nosCharge=0, styleScore=0, slipT=0; int nearMisses=0, perfectShifts=0;
-    // Rider wheelie, clutch & dual-brake telemetry (player 0)
+    // Rider wheelie, clutch, dual-brake & controllable drift/slide telemetry (player 0)
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, clutchSlip=0, clutchRev=0;
-    float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0; bool wasClutch=false;
+    float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0; bool wasClutch=false;
     // Drag & manual shifting state
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)

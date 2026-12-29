@@ -224,6 +224,9 @@ const std::vector<CityPoi>& cityPoiList(){
         {"pub_jackals","JACKALS BAR (PUB)",     "PORT DOCKS",        "Join IRON JACKALS (+12% Launch/Drag & unlocks shops)",  POI_PUB, CREW_JACKALS,  0.775f,  1, -949.f,  120.f, 0xFFB000, v3(1.f,.68f,.05f)},
         // Story Mission street meetup spot on Harbour Boulevard
         {"mis_spot",   "STORY MISSION MEETUP",  "HARBOUR BOULEVARD", "Launch your current Underground Story Mission",         POI_MISSION, 0,         0.020f, -1,  160.f, -469.f, 0xFFE030, v3(1.f,.88f,.18f)},
+        // Bayview Village (Map 2 — linked East via Route 99 Coastal Highway): American Gas Station & Roadside Motel
+        {"vil_gas",    "ROUTE 99 GAS & GARAGE", "BAYVIEW VILLAGE",   "American roadside Gas Station & Tuning Bay (Map 2)",    POI_SHOP_TUNE, 1,       0.140f,  1, 2290.f, -470.f, 0xFF9E1A, v3(1.f,.62f,.10f)},
+        {"vil_motel",  "BAYVIEW MOTEL & BAR",   "BAYVIEW VILLAGE",   "Classic American Motel & Roadhouse Pub (Map 2)",        POI_PUB, CREW_REDLINE,  0.160f,  1, 2595.f, -470.f, 0x2CE6D8, v3(.16f,.92f,.86f)},
     };
     return L;
 }

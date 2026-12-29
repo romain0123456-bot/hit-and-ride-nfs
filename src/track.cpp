@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=16;                         // change this when the landscape code changes
+static constexpr int VERSION=17;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -12,9 +12,9 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"city","NEON BAY CITY","Open-World Metropolis","True open-world 6x7 street grid: parallel avenues, 42 intersections, Downtown Core, Harbour, Market & Docks.",CITY,2,8,8.4f,
+        {"city","NEON BAY CITY","Open-World Metropolis","Open-world city linked by Route 99 Coastal Highway to Bayview Village (Gas Station, Motel & Diner).",CITY,2,8,8.4f,
          "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.075f},
-        {"coast","BAYVIEW COAST","Coastal Highway, Sunset","Fast coastal sweepers overlooking Neon Bay.",COAST,2,11,5.8f,
+        {"coast","BAYVIEW VILLAGE","American Coastal Village","Typical American roadside village (Gas Station, Motel, Diner) linked to Neon Bay City via Route 99.",COAST,2,11,5.8f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
         {"desert","RED MESA CANYON","Outskirts Canyon, Midday","Wide desert straights and blind canyon apexes.",DESERT,2,23,5.8f,
          "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},
@@ -190,6 +190,36 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
     }
     if(def.biome==ALPINE){ const int L=132; float best=-1e9f; for(int i=300;i<n-L-60;i+=6) for(int s=-1;s<=1;s+=2){ float up=1e9f,cv=0; for(int j=0;j<=L;j+=12){ float3 a=at((i+j)*ds,s*34.f), b=at((i+j)*ds,-s*34.f); up=std::min(up,map(a.x,a.z)-std::max(y[i+j],map(b.x,b.z))); cv=std::max(cv,fabsf(curv[i+j])); } float2 op=rightOf(t[wrap(i+L/2)])*float(-s); float sunny=op.x*sinf(def.sunAz)+op.y*cosf(def.sunAz); float sc=std::min(up,14.f)+.10f*y[i]-(cv>1/70.f?30:0)+(sunny>.35f?9:sunny*8)-(up<4?60:0); if(sc>best){ best=sc; roof0=i*ds; roof1=(i+L)*ds; roofSide=s; } } }
     sites.clear(); const float out=def.half+VERGE;
+    if(def.biome==COAST){
+        // American coastal village along the inland side of Bayview Village (Gas Station + Diner, Roadside Motel, and small timber clapboard homes — zero skyscrapers!)
+        auto flatSite=[&](int i0,int i1,int& bestI,int& bestSd){
+            float best=1e9f; bestI=i0; bestSd=-1;
+            for(int i=i0;i<i1;i+=16){
+                float worst=0;
+                for(int f=-24;f<=24;f+=12) for(int r=10;r<=30;r+=8){
+                    float3 q=at((i+f)*ds,-(out+r));
+                    worst=std::max(worst,fabsf(map(q.x,q.z)-y[wrap(i+f)]+.5f));
+                }
+                if(worst<best){ best=worst; bestI=i; bestSd=-1; }
+            }
+        };
+        int gi=0, gsd=-1; flatSite(260, std::min(n-200, 1200), gi, gsd);
+        float3 gp=at(gi*ds, gsd*(out+17)); gp.y=map(gp.x,gp.z);
+        sites.push_back({gp, dir(gi), gi*ds, 26, 1, gsd, 10});         // Gas Station & Diner
+        int mi=0, msd=-1; flatSite(std::min(n-300, gi+180), std::min(n-180, gi+900), mi, msd);
+        float3 mp=at(mi*ds, msd*(out+18)); mp.y=map(mp.x,mp.z);
+        sites.push_back({mp, dir(mi), mi*ds, 24, 3, msd, 20});         // Classic American Roadside Motel
+        for(int k=0,made=0;k<400&&made<10;k++){
+            float s=wrapS((gi-180+k*75)*ds);
+            float d=out+13.5f+h01(k,81)*14.f;
+            float3 hp=at(s, -d); float h_=map(hp.x,hp.z);
+            float sl=hypotf(map(hp.x+6,hp.z)-map(hp.x-6,hp.z),map(hp.x,hp.z+6)-map(hp.x,hp.z-6))/12.f;
+            if(h_<4||sl>.20f||roadDist(hp.x,hp.z)<def.half+12.f||fabsf(h_-y[wrap(int(s))])>5.5f) continue;
+            bool near=false; for(auto&o:sites) near|=hypotf(o.p.x-hp.x,o.p.z-hp.z)<30.f;
+            if(near) continue;
+            hp.y=h_; sites.push_back({hp, dir(int(s))-1.5708f+(h01(k,82)-.5f)*.3f, s, 9.5f, 4, -1, k}); made++;
+        }
+    }
     if(def.biome==DESERT){ float best=-1e9f; int arch=0; for(int i=300;i<n-200;i+=10){ float cv=0; for(int q=-60;q<=60;q+=10) cv=std::max(cv,fabsf(curv[wrap(i+q)])); if(cv>1/350.f) continue; float3 a=at(i,22),b=at(i,-22); float h=std::min(map(a.x,a.z),map(b.x,b.z))-y[i]; if(h>best){ best=h; arch=i; } } float3 p=at(arch*ds,0); p.y=y[arch]; sites.push_back({p,dir(arch),arch*ds,0,0,1,def.seed});
         best=1e9f; int di=0,sd=1; for(int i=400;i<n-300;i+=20) for(int s=-1;s<=1;s+=2){ if(abs(i-arch)<500) continue; float worst=0; for(int f=-30;f<=30;f+=10)for(int r=8;r<=34;r+=6){ float3 q=at((i+f)*ds,s*(out+r)); worst=std::max(worst,fabsf(map(q.x,q.z)-y[wrap(i+f)]+.6f)); } if(s<0) worst+=2; if(worst<best){ best=worst; di=i; sd=s; } } p=at(di*ds,sd*(out+17)); p.y=map(p.x,p.z); sites.push_back({p,dir(di),di*ds,24,1,sd,0}); }
     if(def.biome==ALPINE) for(int k=0,made=0;k<900&&made<14;k++){ float s=h01(k,71)*len, sd=h01(k,72)<.5f?-1:1, d=out+13+h01(k,73)*22; float3 p=at(s,sd*d); float h=map(p.x,p.z), sl=hypotf(map(p.x+6,p.z)-map(p.x-6,p.z),map(p.x,p.z+6)-map(p.x,p.z-6))/12; if(h<3||sl>.17f||roadDist(p.x,p.z)<def.half+13||h>150||fabsf(h-y[wrap(int(s))])>5||(s>roof0-60&&s<roof1+60)) continue; bool near=false; for(auto&o:sites) near|=hypotf(o.p.x-p.x,o.p.z-p.z)<34; if(near) continue; p.y=h; sites.push_back({p,dir(int(s))+(sd>0?1.57f:-1.57f)+(h01(k,74)-.5f)*.5f,s,8.5f,2,int(sd),k}); made++; }
@@ -210,7 +240,8 @@ float Track::ground(float x,float z,const Proj&q) const {
     if(def.biome==CITY){
         const CityGrid& cg=cityGrid();
         float base=cg.elevation(x,z)+0.036f, fa=cg.distFromAsphalt(x,z);
-        return base + (fa>0.60f ? 0.15f*sstep(0.60f,0.72f,fa) : 0.f);
+        float curbH=(x<=cg.maxX()+4.f)?0.15f:0.04f;
+        return base + (fa>0.60f ? curbH*sstep(0.60f,0.72f,fa) : 0.f);
     }
     const float F=def.half+VERGE, a=fabsf(q.d), u=q.s/ds-q.i; int j=wrap(q.i+1); float r=lerpf(y[q.i],y[j],u)+lerpf(bank[q.i],bank[j],u)*std::clamp(q.d,-7.f,7.f);
     return a<=F?r:lerpf(r,map(x,z)+detail(x,z,a,F),sstep(F,F+2.2f,a));

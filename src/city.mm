@@ -15,7 +15,7 @@ struct Tint { uint32_t h; float3 l; }; static const Tint NEON[9]={{0xFF2E88,{1,.
 static const char*SHOP[20]={"NO SLEEP NOODLES","Last Call","BAD IDEA TATTOO","PAWN & GONE","EVERYTHING FRIED","The Wet Clutch","LUCKY PISTON ARCADE","Loud Eel Karaoke","CHAIN & SPROCKET","MIDNIGHT MART","Second Helpings","GOLDEN GASKET","GLASS JAW GYM","SOFT LANDING HELMETS","Wrong Speed Records","HOTEL INSOMNIA","COLD CUTS BARBER","DUMPLING DEPARTMENT","LOST KEYS LOCKSMITH","SPARE PARTS DINER"};
 static const char*BLADE[16]={"HOTEL","NOODLES","BAR","ARCADE","KARAOKE","TATTOO","PAWN","DINER","GARAGE","24 HOURS","CLUB","SUSHI","PIZZA","CINEMA","ROOMS","BILLIARDS"}; static const int BLADEC[16]={3,2,0,1,5,3,4,8,2,6,0,1,3,2,7,4};
 static const char*BIG[8][2]={{GAME_NAME,"OWN THE STREETS."},{"APEX TUNING","STAGE 3 ECU & NOS"},{"MIDNIGHT GARAGE","CUSTOM NEON & PAINT"},{"REDLINE SYNDICATE","HARBOUR SPRINT TONIGHT"},{"IRON JACKALS","QUARTER MILE KINGS"},{"NEON PHANTOMS","MARKET TOUGE CREW"},{"NITRO EXPRESS","FULL THROTTLE ALL NIGHT"},{"BAYVIEW SOUND","98.5 FM UNDERGROUND"}};
-static const char*WAY[4][2]={{"HARBOUR BLVD","OLD TOWN"},{"DOWNTOWN","NEON MARKET"},{"PORT DOCKS","EL-WAY EXP"},{"BAYVIEW COAST","RING ROAD"}};
+static const char*WAY[4][2]={{"HARBOUR BLVD","OLD TOWN"},{"DOWNTOWN","NEON MARKET"},{"PORT DOCKS","EL-WAY EXP"},{"BAYVIEW VILLAGE","ROUTE 99 EAST"}};
 static R4 shopR(int i){ return {(i%4)*.25f+.001f,(i/4)*96/2048.f+.001f,(i%4)*.25f+.249f,((i/4)*96+96)/2048.f-.001f}; } static R4 bladeR(int i){ return {i/16.f+.001f,.25f,i/16.f+.0615f,.4995f}; } static R4 bigR(int i){ return {(i%4)*.25f,(1024+(i/4)*256)/2048.f,(i%4)*.25f+.25f,(1280+(i/4)*256)/2048.f}; } static R4 wayR(int i){ return {i*.25f,.75f,i*.25f+.25f,.875f}; } static const R4 ARR={.001f,.876f,.124f,.999f}, ARL={.124f,.876f,.001f,.999f};
 #ifdef __APPLE__
 id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){
@@ -108,7 +108,7 @@ void buildCity(const Track&T,CityGeo&O){
     const int sd0=T.def.seed;
     const float3 SOD=v3(1,.66f,.36f), COOL=v3(1,.82f,.58f);
     auto R=[&](int k,int s){ return h01(k*3+s*1009,s*17+sd0*5+k); };
-    auto blk=[&](float3 p){ int i=std::clamp(int((p.x+2560)/256),0,BC-1), j=std::clamp(int((p.z+2560)/256),0,BC-1); return j*BC+i; };
+    auto blk=[&](float3 p){ int i=std::clamp(int((p.x+2400)/300),0,BC-1), j=std::clamp(int((p.z+2400)/240),0,BC-1); return j*BC+i; };
 
     int bldCount=0;
     // Helper: fill a straight building frontage from (ax,az) to (bx,bz) with outward street normal n
@@ -321,12 +321,13 @@ void buildCity(const Track&T,CityGeo&O){
         }
     }
 
-    // 6. OVERHEAD AVENUE SIGN GANTRIES ON MAJOR BOULEVARDS
+    // 6. OVERHEAD AVENUE & ROUTE 99 HIGHWAY SIGN GANTRIES
     struct GantryPos { float x,z,hw; bool isEW; int way; };
-    const GantryPos gpos[6]={
+    const GantryPos gpos[9]={
         {-160,-480,8.4f,true,0}, {480,-480,8.4f,true,1},
         {-160, 240,8.4f,true,1}, {480, 240,8.4f,true,2},
-        {   0,-120,8.4f,false,1},{  0, 360,8.4f,false,3}
+        {   0,-120,8.4f,false,1},{  0, 360,8.4f,false,3},
+        { 910,-480,8.4f,true,3}, {1560,-480,8.0f,true,3}, {2120,-480,8.0f,true,0}
     };
     for(const auto& gp:gpos){
         float y=G.elevation(gp.x,gp.z);
@@ -344,26 +345,27 @@ void buildCity(const Track&T,CityGeo&O){
         }
     }
 
-    // 7. ACROSS THE WATER: DISTANT BAY SKYLINE TOWERS
-    for(int k=0;k<520;k++){
-        float x=-2500+5000*R(k,70), row=R(k,71), z=-1640-560*row;
+    // 7. ACROSS THE WATER: DISTANT BAY SKYLINE TOWERS (facing Neon Bay City only — Bayview Village overlooks open sea)
+    for(int k=0;k<420;k++){
+        float x=-2000+3200*R(k,70), row=R(k,71), z=-1640-560*row;
         float env=.25f+.75f*powf(vnoise(x*.0021f+4,3),1.4f)*1.5f, h=(34+210*R(k,72)*R(k,72)*env)*(.7f+.6f*row);
         float w=22+16*R(k,73); Spec s=specFor(R(k,74)<.6f?2:R(k,74)<.8f?3:0,k+9000);
         s.nf=std::clamp(int(h/s.fh),4,70); s.gk=0;
         float3 c=v3(x,2.5f,z), n=normalize(v3((R(k,75)-.5f)*.5f,0,1));
-        int b=std::clamp(int((x+2560)/256),0,BC-1);
+        int b=blk(c);
         house(O.bFront[b],O.bPlain[b],c,n,w,24,s,false,6);
         float H=heightOf(s); float3 t=along(n), m=c-n*12;
         if(h>70&&R(k,76)<.55f){ u8x4 col=pack(NEON[int(R(k,77)*9)].l,255); box(O.bPlain[b],m+v3(0,H+1,0),v3(w+.6f,2.2f,24.6f),yawOf(t),col,{0,60,60,255}); }
         if(h>120) box(O.bPlain[b],m+v3(0,H+12,0),v3(2.2f,2.2f,2.2f),0,{255,24,12,255},{0,60,255,255});
     }
-    for(int b=0;b<BC;b++) box(O.bPlain[b],v3(-2560+256*(b+.5f),-1.5f,-1930),v3(257,8,640),0,{40,40,42,255},{0,200,0,0});
+    for(int b=0;b<12;b++){ float x=-2250+300*(b+.5f); int bk=blk(v3(x,-1.5f,-1930)); box(O.bPlain[bk],v3(x,-1.5f,-1930),v3(302,8,640),0,{40,40,42,255},{0,200,0,0}); }
 
-    // 8. HARBOURFRONT QUAY, RAILING & PROMENADE LAMPS (south of Harbour Blvd z = -480)
+    // 8. HARBOURFRONT QUAY, RAILING & PROMENADE (extending along City Harbour, Route 99 Highway & Bayview Village)
     for(int b=0;b<BC;b++){
-        float x=-2560+256*(b+.5f);
-        box(O.bPlain[BC*8+b],v3(x,2.4f,-547.2f),v3(257,8.6f,2.6f),0,{104,102,98,255},{0,170,0,0});
-        for(int k=0;k<32;k++) box(O.bPlain[BC*8+b],v3(x-128+k*8,2.0f,-548.6f),v3(.5f,3.4f,.5f),0,{24,23,22,255},{0,210,0,0});
+        float x=-2400+300*(b+.5f);
+        int bk=blk(v3(x,2.4f,-547.2f));
+        box(O.bPlain[bk],v3(x,2.4f,-547.2f),v3(302,8.6f,2.6f),0,{104,102,98,255},{0,170,0,0});
+        for(int k=0;k<36;k++) box(O.bPlain[bk],v3(x-150+k*8.2f,2.0f,-548.6f),v3(.5f,3.4f,.5f),0,{24,23,22,255},{0,210,0,0});
     }
     for(int k=0;k<64;k++){
         float x=-960+k*30.f;
@@ -382,9 +384,269 @@ void buildCity(const Track&T,CityGeo&O){
       for(int z=-1;z<=1;z+=2)for(int x=-1;x<=1;x+=2){ float3 top=at+dirW*(z*2.1f), f=at+dirW*(z*4.5f)+v3(cosf(ax),0,-sinf(ax))*(x*9.f); f.y=G.elevation(at.x,at.z)-1; tube(O.bPlain[b],{f,top},.42f,.28f,10,{200,200,206,255},{100,110,0,0}); }
       O.lamps.push_back({make_float4(at-v3(0,RW-3,0),32),make_float4(v3(1,.45f,.75f)*420,0),make_float4(0,-1,0,-1)}); }
 
-    // 10. PORT DOCKS CONTAINER CRANES (West & East waterfront)
-    for(int k=0;k<5;k++){ float x=k<3?1080+k*95:-1080-(k-3)*110; float3 p=v3(x,6,-524); int b=blk(p); Geo&P=O.bPlain[b]; u8x4 red={150,46,22,255}; for(int a=0;a<4;a++) box(P,p+v3(a&1?9:-9,18,a>>1?8:-8),v3(1.3f,38,1.3f),0,red,{60,150,0,0}); for(int a=0;a<2;a++) box(P,p+v3(a?9:-9,36,-10),v3(1.5f,2.2f,64),0,red,{60,150,0,0}); box(P,p+v3(0,36,4),v3(19,2,2),0,red,{60,150,0,0}); box(P,p+v3(0,40,8),v3(6,5,9),0,{200,196,188,255},{0,170,0,0}); for(int q=0;q<2;q++) box(P,p+v3(0,38,q?-41:21),v3(1.1f,1.1f,1.1f),0,{255,24,12,255},{0,60,255,255}); for(int q=0;q<3;q++) box(P,p+v3(-9+q*9,34,-10+q*8),v3(1.4f,.3f,.8f),0,{255,238,210,255},{0,60,150,255}); }
+    // 10. PORT DOCKS CONTAINER CRANES (West waterfront only — East now opens onto scenic Route 99 Highway!)
+    for(int k=0;k<3;k++){ float x=-1070-k*105; float3 p=v3(x,6,-524); int b=blk(p); Geo&P=O.bPlain[b]; u8x4 red={150,46,22,255}; for(int a=0;a<4;a++) box(P,p+v3(a&1?9:-9,18,a>>1?8:-8),v3(1.3f,38,1.3f),0,red,{60,150,0,0}); for(int a=0;a<2;a++) box(P,p+v3(a?9:-9,36,-10),v3(1.5f,2.2f,64),0,red,{60,150,0,0}); box(P,p+v3(0,36,4),v3(19,2,2),0,red,{60,150,0,0}); box(P,p+v3(0,40,8),v3(6,5,9),0,{200,196,188,255},{0,170,0,0}); for(int q=0;q<2;q++) box(P,p+v3(0,38,q?-41:21),v3(1.1f,1.1f,1.1f),0,{255,24,12,255},{0,60,255,255}); for(int q=0;q<3;q++) box(P,p+v3(-9+q*9,34,-10+q*8),v3(1.4f,.3f,.8f),0,{255,238,210,255},{0,60,150,255}); }
+
+    // Helper: evergreen coastal pine tree (used along Route 99 Highway and throughout Bayview Village)
+    auto addPine=[&](Geo& P, float x, float z, float scale, int seed){
+        float y=G.elevation(x,z);
+        u8x4 bark={92,66,44,255}, bm={0,225,0,0};
+        uint8_t gShift=uint8_t(h01(seed,19)*22);
+        u8x4 leaf={uint8_t(34+gShift/2), uint8_t(76+gShift), uint8_t(36+gShift/3), 255}, lm={0,235,0,0};
+        float h=scale*(9.5f+4.0f*h01(seed,23));
+        tube(P,{v3(x,y-.6f,z),v3(x,y+h*.68f,z)},.28f*scale,.10f*scale,7,bark,bm);
+        // 4 layered conical pine tiers
+        for(int tier=0;tier<4;tier++){
+            float ty=y+h*(.26f+.19f*tier), tr=scale*(2.8f-.55f*tier), th=h*(.28f-.02f*tier);
+            lathe(P,v3(x,ty,z),{simd_make_float2(.05f,th),simd_make_float2(tr,0.f),simd_make_float2(.1f,-.15f)},9,[&](int){return leaf;},lm);
+        }
+    };
+
+    // Helper: pitched gable roof (two sloping halves) for authentic American small-town village buildings
+    auto addGableRoof=[&](Geo& P, float3 c, float yw, float w, float d, float rise, float over, u8x4 col){
+        float3 rt=v3(cosf(yw),0,-sinf(yw)), fw=v3(sinf(yw),0,cosf(yw));
+        float hw=w*.5f+over, hd=d*.5f+over;
+        for(int s=-1;s<=1;s+=2){
+            float3 e=c+rt*(s*hw)-v3(0,rise*over/std::max(1.f,w*.5f),0), r=c+v3(0,rise,0);
+            quad(P,e-fw*hd,e+fw*hd,r-fw*hd,r+fw*hd,col,{0,215,0,0});
+            quad(P,r-fw*hd,r+fw*hd,e-fw*hd,e+fw*hd,col,{0,215,0,0});
+        }
+        // Triangular gable end walls
+        for(int s=-1;s<=1;s+=2){
+            float3 A=c-rt*(w*.5f)+fw*(s*d*.5f), B=c+rt*(w*.5f)+fw*(s*d*.5f), C=c+v3(0,rise,0)+fw*(s*d*.5f);
+            float3 n=fw*float(s); uint32_t k=uint32_t(P.v.size());
+            for(float3 q:{A,B,C}){ Vtx v={}; v.p={q.x,q.y,q.z}; v.n={n.x,n.y,n.z}; v.col=col; v.mr={0,215,0,0}; P.v.push_back(v); }
+            uint32_t t[3]={k,k+1,k+2}; P.i.insert(P.i.end(),t,t+3);
+        }
+    };
+
+    // 11. ROUTE 99 COASTAL HIGHWAY (x = 980 .. 2140, z = -480): guardrails, wooden utility poles, pines & warm highway lights
+    {
+        const u8x4 wood={114,92,68,255}, wm={0,225,0,0}, railCol={182,184,186,255}, rm={220,105,0,0};
+        for(float x=985.f;x<2140.f;x+=20.f){
+            float y=G.elevation(x,-489.6f);
+            int bk=blk(v3(x,y,-489.6f));
+            // Steel W-beam coastal guardrail along South ocean edge
+            box(O.bPlain[bk],v3(x+10.f,y+.62f,-489.6f),v3(20.2f,.32f,.10f),0,railCol,rm);
+            for(int p=0;p<4;p++) box(O.bPlain[bk],v3(x+p*5.f,y+.38f,-489.75f),v3(.12f,.95f,.12f),0,DARK,DM);
+            if(int(x)%60<20) box(O.bPlain[bk],v3(x,y+.65f,-489.5f),v3(.10f,.10f,.06f),0,{255,140,20,255},{0,50,200,255});
+        }
+        // Wooden American roadside utility poles & rural lamps on North verge
+        for(float x=1010.f;x<2130.f;x+=55.f){
+            float zP=-468.5f, y=G.elevation(x,zP);
+            int bk=blk(v3(x,y,zP)); Geo& P=O.bPlain[bk];
+            tube(P,{v3(x,y-.6f,zP),v3(x,y+9.2f,zP)},.17f,.11f,8,wood,wm);
+            box(P,v3(x,y+8.4f,zP),v3(.14f,.14f,2.3f),0,wood,wm);
+            if(int(x)%110<55) lamp(P,O.lamps,v3(x+6.f,G.elevation(x+6.f,-469.5f),-469.5f),v3(0,0,-1),2.2f,SOD,460);
+        }
+        // Coastal pine groves along the northern hillside overlooking Route 99
+        for(int k=0;k<85;k++){
+            float x=1015.f+1110.f*R(k,91);
+            float z=-454.f+180.f*powf(R(k,92),1.25f);
+            int bk=blk(v3(x,G.elevation(x,z),z));
+            addPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
+        }
+    }
+
+    // 12. BAYVIEW VILLAGE (MAP 2 — AMERICAN ROADSIDE VILLAGE: GAS STATION, MOTEL, DINER, CLAPBOARD HOMES — ZERO SKYSCRAPERS!)
+    {
+        const u8x4 wh={234,228,214,255}, rd={184,38,24,255}, teal={42,146,142,255}, cr={198,200,204,255};
+        const u8x4 warmWin={255,214,132,255}, wood={118,86,58,255}, shng={78,66,58,255};
+        const u8x4 matM={0,175,0,0}, litM={0,40,90,255}, woodM={0,225,0,0}, chrM={220,65,0,0};
+
+        // 12A. CLASSIC AMERICAN GAS STATION ("ROUTE 99 GAS & SERVICE") at (2290, -456) facing South onto Route 99 Main St
+        {
+            const float gx=2290.f, gz=-454.f, gy=G.elevation(gx,gz);
+            int bk=blk(v3(gx,gy,gz)); Geo& P=O.bPlain[bk]; Geo& E=O.bNeon[bk];
+            // Concrete forecourt pad
+            box(P,v3(gx,gy+.06f,gz+4.f),v3(32.f,.24f,24.f),0,{166,162,154,255},{0,215,0,0});
+            // Iconic wide Gas Station Canopy (19 x 11 m, red & white fascia + bright canopy ceiling glow)
+            box(P,v3(gx,gy+4.9f,gz-2.5f),v3(19.5f,.85f,11.2f),0,wh,matM);
+            box(P,v3(gx,gy+4.65f,gz-2.5f),v3(19.8f,.34f,11.5f),0,rd,matM);
+            box(P,v3(gx,gy+4.44f,gz-2.5f),v3(17.5f,.08f,9.2f),0,{255,244,218,255},{0,50,120,255});
+            // 4 steel canopy columns + 2 pump islands + 4 classic red/white fuel pumps
+            for(int cx=-1;cx<=1;cx+=2) for(int cz=-1;cz<=1;cz+=2){
+                box(P,v3(gx+cx*7.2f,gy+2.3f,gz-2.5f+cz*3.2f),v3(.42f,4.7f,.42f),0,wh,matM);
+            }
+            for(int isl=-1;isl<=1;isl+=2){
+                float ix=gx+isl*4.2f;
+                box(P,v3(ix,gy+.22f,gz-2.5f),v3(1.8f,.30f,7.2f),0,{182,178,170,255},{0,210,0,0});
+                for(int pm=-1;pm<=1;pm+=2){
+                    float pz=gz-2.5f+pm*2.1f;
+                    box(P,v3(ix,gy+1.10f,pz),v3(.78f,1.85f,.58f),0,rd,matM);
+                    box(P,v3(ix,gy+1.52f,pz),v3(.82f,.52f,.62f),0,wh,matM);
+                    box(P,v3(ix,gy+1.52f,pz),v3(.84f,.30f,.42f),0,{22,32,26,255},{0,30,180,255});
+                }
+            }
+            // Convenience Store & 2-Bay Service Garage behind the canopy
+            box(P,v3(gx,gy+2.25f,gz+10.5f),v3(24.f,4.5f,9.5f),0,wh,matM);
+            box(P,v3(gx,gy+4.65f,gz+10.5f),v3(24.8f,.55f,10.2f),0,rd,matM);
+            // Glowing mart windows & service bay doors
+            for(int k=0;k<4;k++) box(P,v3(gx-8.5f+k*2.7f,gy+2.0f,gz+5.70f),v3(2.1f,2.2f,.10f),0,warmWin,litM);
+            for(int k=0;k<2;k++) box(P,v3(gx+4.2f+k*4.6f,gy+1.75f,gz+5.70f),v3(3.6f,3.3f,.12f),0,{134,138,142,255},chrM);
+            board(E,v3(gx-3.f,gy+3.85f,gz+5.62f),6.2f,1.15f,v3(1,0,0),v3(0,1,0),shopR(8),{0,12,62,0});
+            // Towering roadside Gas Station price sign pole on Route 99 edge
+            float sx=gx-13.5f, sz=gz-9.5f, sy=G.elevation(sx,sz);
+            tube(P,{v3(sx,sy-.5f,sz),v3(sx,sy+11.2f,sz)},.22f,.18f,10,cr,chrM);
+            box(P,v3(sx,sy+9.8f,sz),v3(4.6f,3.2f,.42f),0,wh,matM);
+            box(P,v3(sx,sy+11.2f,sz),v3(4.9f,.65f,.48f),0,rd,{0,50,80,255});
+            board(E,v3(sx,sy+9.6f,sz-.24f),4.2f,1.6f,v3(1,0,0),v3(0,1,0),bigR(1),{0,3,68,0});
+            board(E,v3(sx,sy+9.6f,sz+.24f),4.2f,1.6f,v3(-1,0,0),v3(0,1,0),bigR(1),{0,3,68,0});
+            O.lamps.push_back({make_float4(v3(gx,gy+4.1f,gz-2.5f),34),make_float4(v3(1,.92f,.76f)*520,0),make_float4(0,-1,0,-1)});
+            O.lamps.push_back({make_float4(v3(sx,sy+9.5f,sz-1.2f),24),make_float4(v3(1,.36f,.10f)*240,0),make_float4(0,-1,0,-1)});
+            bldCount++;
+        }
+
+        // 12B. CLASSIC AMERICAN ROADSIDE MOTEL ("BAYVIEW MOTOR INN") at (2600, -448) — 2-storey L-shaped motel with exterior balcony & retro neon sign!
+        {
+            const float mx=2595.f, mz=-448.f, my=G.elevation(mx,mz);
+            int bk=blk(v3(mx,my,mz)); Geo& P=O.bPlain[bk]; Geo& E=O.bNeon[bk];
+            const u8x4 cream={232,220,196,255}, doorC={172,48,36,255};
+            // Parking lot apron
+            box(P,v3(mx,my+.05f,mz-4.f),v3(44.f,.22f,24.f),0,{136,134,130,255},{0,220,0,0});
+            // Main 2-storey Motel Wing (36 m wide x 9 m deep x 6.4 m tall — low-rise, zero skyscrapers!)
+            box(P,v3(mx,my+3.2f,mz+5.5f),v3(36.f,6.4f,9.2f),0,cream,matM);
+            addGableRoof(P,v3(mx,my+6.4f,mz+5.5f),1.5708f,9.4f,36.4f,2.1f,.8f,shng);
+            // Exterior covered 2nd-floor balcony walkway + wooden railings + pillars + 8 room doors & warm lit windows
+            box(P,v3(mx,my+3.25f,mz-.1f),v3(36.4f,.24f,2.1f),0,wood,woodM);
+            box(P,v3(mx,my+4.25f,mz-1.05f),v3(36.4f,.10f,.10f),0,teal,matM);
+            box(P,v3(mx,my+6.25f,mz-.1f),v3(36.6f,.22f,2.3f),0,teal,matM);
+            for(int k=0;k<9;k++){
+                float px=mx-16.f+k*4.f;
+                box(P,v3(px,my+3.1f,mz-1.02f),v3(.16f,6.2f,.16f),0,wh,matM);
+            }
+            for(int k=0;k<36;k++) box(P,v3(mx-17.5f+k*1.f,my+3.75f,mz-1.05f),v3(.06f,.95f,.06f),0,wh,matM);
+            for(int fl=0;fl<2;fl++){
+                float fy=my+fl*3.2f;
+                for(int rm=0;rm<7;rm++){
+                    float rx=mx-14.4f+rm*4.8f;
+                    box(P,v3(rx-1.1f,fy+1.15f,mz+.86f),v3(.95f,2.15f,.10f),0,rm%2?doorC:teal,matM);
+                    bool lit=((rm+fl*3)%3)!=0;
+                    box(P,v3(rx+1.0f,fy+1.65f,mz+.86f),v3(1.65f,1.25f,.10f),0,lit?warmWin:u8x4{42,50,58,255},lit?litM:u8x4{0,30,180,0});
+                }
+            }
+            // Side Motel Office & L-Wing (10 x 22 m along East side)
+            box(P,v3(mx+13.5f,my+3.2f,mz-9.5f),v3(9.2f,6.4f,20.f),0,cream,matM);
+            addGableRoof(P,v3(mx+13.5f,my+6.4f,mz-9.5f),0.f,9.4f,20.4f,2.0f,.8f,shng);
+            box(P,v3(mx+8.85f,my+1.8f,mz-13.f),v3(.12f,2.4f,4.5f),0,warmWin,litM);
+            // Iconic Retro American Neon MOTEL Pole Sign at SW corner on Route 99!
+            float sx=mx-18.f, sz=mz-15.5f, sy=G.elevation(sx,sz);
+            tube(P,{v3(sx,sy-.5f,sz),v3(sx,sy+10.5f,sz)},.19f,.15f,10,teal,matM);
+            box(P,v3(sx,sy+8.2f,sz),v3(2.4f,5.6f,.42f),0,DARK,DM);
+            board(E,v3(sx,sy+8.2f,sz-.24f),2.1f,5.2f,v3(1,0,0),v3(0,1,0),bladeR(0),{1,22,70,0});   // "HOTEL / MOTEL" neon vertical
+            board(E,v3(sx,sy+8.2f,sz+.24f),2.1f,5.2f,v3(-1,0,0),v3(0,1,0),bladeR(14),{0,45,70,0}); // "ROOMS" neon vertical
+            box(P,v3(sx,sy+5.1f,sz),v3(3.2f,.72f,.36f),0,rd,{0,40,120,255});                       // glowing red "VACANCY" bar
+            O.lamps.push_back({make_float4(v3(mx,my+4.5f,mz-3.f),34),make_float4(v3(1,.74f,.38f)*360,0),make_float4(0,-1,0,-1)});
+            O.lamps.push_back({make_float4(v3(sx,sy+8.2f,sz-1.f),26),make_float4(v3(.12f,.90f,1.f)*260,0),make_float4(0,-1,0,-1)});
+            bldCount++;
+        }
+
+        // 12C. ROUTE 99 AMERICAN DINER + VILLAGE WATER TOWER at (2395, -452)
+        {
+            const float dx=2395.f, dz=-450.f, dy=G.elevation(dx,dz);
+            int bk=blk(v3(dx,dy,dz)); Geo& P=O.bPlain[bk]; Geo& E=O.bNeon[bk];
+            box(P,v3(dx,dy+2.0f,dz+5.f),v3(19.f,3.8f,8.6f),0,wh,matM);
+            box(P,v3(dx,dy+1.1f,dz+5.f),v3(19.2f,.42f,8.8f),0,rd,matM);
+            box(P,v3(dx,dy+3.95f,dz+5.f),v3(20.6f,.36f,10.2f),0,cr,chrM);
+            box(P,v3(dx,dy+4.22f,dz+5.f),v3(20.2f,.22f,9.8f),0,rd,matM);
+            for(int k=0;k<7;k++) box(P,v3(dx-7.5f+k*2.5f,dy+2.25f,dz+.64f),v3(2.0f,1.45f,.10f),0,warmWin,litM);
+            board(E,v3(dx,dy+4.9f,dz+.5f),5.6f,1.1f,v3(1,0,0),v3(0,1,0),shopR(19),{0,8,65,0});
+            // Classic American Village Water Tower behind the Diner
+            float wx=dx+14.f, wz=dz+26.f, wy=G.elevation(wx,wz);
+            for(int k=0;k<4;k++){
+                float a=k*1.5708f+.4f;
+                tube(P,{v3(wx+cosf(a)*2.8f,wy-1.f,wz+sinf(a)*2.8f),v3(wx+cosf(a)*2.1f,wy+13.f,wz+sinf(a)*2.1f)},.15f,.12f,8,{112,92,72,255},{120,170,0,0});
+                float b=a+1.5708f;
+                for(float h:{4.f,8.5f}){ float r=2.8f-.7f*h/13.f; tube(P,{v3(wx+cosf(a)*r,wy+h,wz+sinf(a)*r),v3(wx+cosf(b)*r,wy+h,wz+sinf(b)*r)},.06f,.06f,6,{112,92,72,255},{120,170,0,0}); }
+            }
+            lathe(P,v3(wx,wy+13.f,wz),{simd_make_float2(.1f,-.9f),simd_make_float2(2.7f,0),simd_make_float2(2.7f,3.8f),simd_make_float2(2.9f,3.8f),simd_make_float2(.1f,5.4f)},24,[&](int k){ return k==1?u8x4{190,180,162,255}:u8x4{150,64,42,255}; },{60,170,0,0});
+            O.lamps.push_back({make_float4(v3(dx,dy+3.6f,dz-1.f),26),make_float4(v3(1,.72f,.34f)*280,0),make_float4(0,-1,0,-1)});
+            bldCount++;
+        }
+
+        // 12D. SMALL-TOWN AMERICAN CLAPBOARD HOUSES, GENERAL STORE, ROADHOUSE PUB & BARN across the 4 village blocks (1-2 storeys max!)
+        auto addVillageHouse=[&](float x, float z, float yw, int seed, bool isPub){
+            float y=G.elevation(x,z);
+            int bk=blk(v3(x,y,z)); Geo& P=O.bPlain[bk]; Geo& E=O.bNeon[bk];
+            static const u8x4 PAL[6]={{226,218,200,255},{176,196,204,255},{176,188,164,255},{168,62,48,255},{214,192,158,255},{196,174,146,255}};
+            u8x4 wallC=isPub?u8x4{124,78,48,255}:PAL[seed%6];
+            u8x4 roofC=(seed%3==0)?u8x4{74,62,54,255}:(seed%3==1)?u8x4{98,52,42,255}:u8x4{62,68,72,255};
+            float w=isPub?16.f:(9.5f+4.5f*h01(seed,1)), d=isPub?11.5f:(8.0f+3.2f*h01(seed,2)), h=isPub?5.6f:(3.8f+(seed%3==0?2.6f:0.f));
+            float3 rt=v3(cosf(yw),0,-sinf(yw)), fw=v3(sinf(yw),0,cosf(yw));
+            // Foundation + Clapboard walls + Pitched Gable Roof
+            box(P,v3(x,y-.2f,z),v3(w+.4f,1.2f,d+.4f),yw,{132,128,120,255},{0,225,0,0});
+            box(P,v3(x,y+h*.5f+.2f,z),v3(w,h,d),yw,wallC,matM);
+            addGableRoof(P,v3(x,y+h+.2f,z),yw,w,d,w*.24f,.65f,roofC);
+            // Covered American front wooden porch
+            float3 pc=v3(x,y,z)+fw*(d*.5f+1.2f);
+            box(P,pc+v3(0,.28f,0),v3(w*.92f,.24f,2.4f),yw,wood,woodM);
+            box(P,pc+v3(0,2.9f,0),v3(w*.94f,.18f,2.5f),yw,roofC,matM);
+            for(int p=-1;p<=1;p++) box(P,pc+rt*(p*w*.42f)+v3(0,1.6f,0)+fw*1.0f,v3(.15f,2.7f,.15f),yw,wh,matM);
+            // Warm glowing front windows & door
+            int nf=(h>5.f)?2:1;
+            for(int f=0;f<nf;f++) for(int k=-1;k<=1;k++){
+                if(f==0&&k==0){ box(P,v3(x,y+1.2f,z)+fw*(d*.5f+.05f),v3(1.1f,2.1f,.08f),yw,rd,matM); continue; }
+                bool lit=isPub||(h01(seed+k*7,f+11)<.68f);
+                box(P,v3(x,y+1.55f+f*2.6f,z)+rt*(k*w*.30f)+fw*(d*.5f+.05f),v3(1.25f,1.25f,.08f),yw,lit?warmWin:u8x4{40,48,56,255},lit?litM:u8x4{0,30,180,0});
+            }
+            if(isPub){
+                board(E,pc+v3(0,3.85f,0)+fw*1.15f,5.2f,1.0f,rt,v3(0,1,0),shopR(1),{0,17,64,0});
+                O.lamps.push_back({make_float4(pc+v3(0,2.6f,0)+fw*1.5f,24),make_float4(v3(1,.58f,.18f)*240,0),make_float4(0,-1,0,-1)});
+            } else if(seed%3==0){
+                O.lamps.push_back({make_float4(pc+v3(0,2.5f,0)+fw*1.0f,16),make_float4(v3(1,.76f,.42f)*110,0),make_float4(0,-1,0,-1)});
+            }
+            bldCount++;
+        };
+
+        // Village Roadhouse Pub at (2310, -214) facing South onto Motel Lane
+        addVillageHouse(2310.f, -214.f, 3.14159f, 99, true);
+
+        // Scatter American clapboard homes, general store, sheriff & pine yards across all 4 village blocks
+        for(int vr=0;vr<CityGrid::VZ-1;vr++) for(int vc=0;vc<CityGrid::VX-1;vc++){
+            float x0,x1,z0,z1; G.villageBlockBounds(vc,vr,x0,x1,z0,z1,10.f);
+            // South frontage (skip Gas Station/Diner/Motel footprints on vr==0)
+            if(vr>0){
+                for(float x=x0+24.f;x<x1-20.f;x+=46.f){
+                    if(vc==0&&fabsf(x-2310.f)<32.f) continue; // keep clear of Village Roadhouse Pub
+                    addVillageHouse(x, z0+8.f, 3.14159f, 200+vr*31+vc*17+int(x), false);
+                }
+            }
+            // North frontage facing Motel Lane / Pinewood Ave
+            for(float x=x0+26.f;x<x1-20.f;x+=48.f)
+                addVillageHouse(x, z1-8.f, 0.f, 300+vr*41+vc*19+int(x), false);
+            // West & East frontages facing Village cross-streets
+            for(float z=z0+48.f;z<z1-36.f;z+=48.f){
+                addVillageHouse(x0+9.f, z, -1.5708f, 400+vr*29+vc*23+int(z), false);
+                addVillageHouse(x1-9.f, z,  1.5708f, 500+vr*37+vc*13+int(z), false);
+            }
+            // Pine trees & wooden ranch fences inside the village yards
+            for(int p=0;p<14;p++){
+                float px=lerpf(x0+24.f,x1-24.f,R(vc*50+vr*20+p,94));
+                float pz=lerpf(z0+26.f,z1-26.f,R(vc*50+vr*20+p,95));
+                int bk=blk(v3(px,G.elevation(px,pz),pz));
+                addPine(O.bPlain[bk],px,pz,.75f+.65f*R(p+vc*7,96),6000+vc*100+vr*40+p);
+            }
+        }
+        // Village wooden streetlamps along the 3 E-W & 3 N-S village streets + outer pine tree backdrop
+        for(int r=0;r<CityGrid::VZ;r++) for(float x=2185.f;x<2740.f;x+=68.f){
+            float z=G.vzAt[r]+((int(x)&1)?1.f:-1.f)*(G.vzHalf[r]+2.2f);
+            float3 p=v3(x,G.elevation(x,z)+.06f,z);
+            lamp(O.bPlain[blk(p)],O.lamps,p,v3(0,0,(z>G.vzAt[r])?-1.f:1.f),2.0f,SOD,420);
+        }
+        for(int c=0;c<CityGrid::VX;c++) for(float z=-445.f;z<-20.f;z+=68.f){
+            float x=G.vxAt[c]+((int(z)&1)?1.f:-1.f)*(G.vxHalf[c]+2.2f);
+            float3 p=v3(x,G.elevation(x,z)+.06f,z);
+            lamp(O.bPlain[blk(p)],O.lamps,p,v3((x>G.vxAt[c])?-1.f:1.f,0,0),2.0f,SOD,420);
+        }
+        // Scenic pine tree ring North & East of Bayview Village
+        for(int k=0;k<70;k++){
+            float x=2120.f+860.f*R(k,97), z=24.f+190.f*R(k,98);
+            if(k>=45){ x=2790.f+180.f*R(k,97); z=-470.f+540.f*R(k,98); }
+            int bk=blk(v3(x,G.elevation(x,z),z));
+            addPine(O.bPlain[bk],x,z,.90f+.70f*R(k,99),7000+k);
+        }
+    }
 
     size_t tv=0; for(auto*v:{&O.plain,&O.front,&O.neon,&O.bPlain,&O.bFront,&O.bNeon}) for(auto&g:*v) tv+=g.i.size()/3;
-    printf("Neon Bay City open-world: 30 blocks, 42 intersections, %d buildings, %zu lamps, %zu triangles\n",bldCount,O.lamps.size(),tv);
+    printf("Open-world Neon Bay City + Route 99 + Bayview Village: %d buildings, %zu lamps, %zu triangles\n",bldCount,O.lamps.size(),tv);
 }

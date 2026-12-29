@@ -11,7 +11,18 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
     for(int i=0;i<R;i++){ const Body&b=g.b[i]; if(b.state==AWAY||(only>=0&&i!=only)){ lastDist[i]=-1; h[i]={}; near.push_back({0,i}); continue; } float3 to=v3(b.x,b.y+.6f,b.z)-eye; float d=length(to), vr=cut||lastDist[i]<0||dt<=0?0:std::clamp((d-lastDist[i])/dt,-95.f,95.f); lastDist[i]=d; if(b.gear!=lastGear[i]){ if(b.gear>lastGear[i]) cutT[i]=.075f; play(CLUNK,.5f/(1+d*.25f)); lastGear[i]=b.gear; } cutT[i]-=dt; const int en=bikeList()[b.bike].engine; auto&E=engineSpec(en); Heard&q=h[i]; q.bike=en; q.far=d; q.gain=1.25f/(1+d*.17f)*(d>260?std::max(0.f,1-(d-260)/90):1);
         q.revs=(E.idle+(std::clamp(b.rpm,.12f,1.03f)-.12f)/.88f*(E.redline-E.idle))*343/(343+vr); q.gas=cutT[i]>0?0:b.throttle; q.pan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/6),-1.f,1.f)*.85f; near.push_back({-q.gain,i}); }
     std::sort(near.begin(),near.end()); int most=std::min(R,6); for(int&w:who){ bool keep=false; for(int k=0;k<most;k++) keep|=near[k].second==w; if(!keep) w=-1; } for(int k=0;k<most;k++){ int i=near[k].second; bool have=false; for(int w:who) have|=w==i; if(!have) for(int&w:who) if(w<0){ w=i; break; } } for(int k=0;k<6;k++) if(who[k]>=0) n.bike[k]=h[who[k]];
-    float ve=cut||dt<=0?0:length(eye-lastEye)/dt; lastEye=eye; if(ve>130) ve=0; n.wind=std::clamp(ve/62,0.f,1.35f); if(R){ const Body&b=g.b[0]; float nr=1/(1+lastDist[0]*.12f), v=b.speed; n.roll=std::min(1.2f,v/60)*nr; n.gravel=b.off*std::min(1.f,v/14)*nr*1.5f; n.skid=std::clamp((b.brake-.72f)*3,0.f,1.f)*std::clamp((v-7)/12,0.f,1.f)*nr*(1-b.off); }
+    float ve=cut||dt<=0?0:length(eye-lastEye)/dt; lastEye=eye; if(ve>130) ve=0; n.wind=std::clamp(ve/62,0.f,1.35f);
+    if(R){
+        const Body&b=g.b[0]; float nr=1/(1+lastDist[0]*.12f), v=fabsf(b.speed);
+        const float fb=std::max(g.frontBrakeNow,b.brake*.85f), rb=g.rearBrakeNow;
+        n.roll=std::min(1.2f,v/60)*nr; n.gravel=b.off*std::min(1.f,v/14)*nr*1.5f;
+        n.brakePad=std::clamp(fb+rb*.65f,0.f,1.2f)*std::clamp((v-.7f)/4.5f,0.f,1.f)*nr;
+        n.brakeSpd=std::clamp(v/55.f,0.f,1.2f);
+        n.frontLoad=std::clamp((fb-.32f)/.68f,0.f,1.f)*std::clamp((v-4.5f)/14.f,0.f,1.f)*nr*(1-b.off);
+        const float slideAmt=std::max(std::max(g.rearSlide,g.powerSlide), std::clamp((fb-.88f)*4.f,0.f,.45f)*std::clamp((v-14.f)/16.f,0.f,1.f));
+        n.skid=std::clamp(slideAmt,0.f,1.f)*std::clamp((v-4.f)/9.f,0.f,1.f)*nr*(1-b.off);
+        n.wetRoad=g.trk?std::clamp(g.trk->def.wet,0.f,1.f):0.f;
+    }
     // metal on tarmac, passing cars, the police
     for(int i=0;i<R;i++){ const Body&b=g.b[i]; if(b.state==FALL||b.state==LIE){ float d=length(v3(b.x,b.y,b.z)-eye); n.scrape+=std::min(1.f,b.speed/24)*(1-.6f*b.off)/(1+d*.10f); } }
     const int C=int(g.car.size()); if(int(lastCar.size())!=C){ lastCar.assign(C,-1); for(int&w:cwho) w=-1; } std::vector<std::pair<float,int>> nc; std::vector<Scene::Pass> cp(C); for(int i=0;i<C;i++){ const Car&c=g.car[i]; float3 to=v3(c.x,c.y+.7f,c.z)-eye; float d=length(to), vr=cut||lastCar[i]<0||dt<=0?0:std::clamp((d-lastCar[i])/dt,-95.f,95.f); lastCar[i]=d; auto&q=cp[i]; q.gain=(.25f+std::min(1.f,c.v/16))*1.6f/(1+d*.22f+d*d*.004f); q.rate=343/(343+vr)*(.75f+c.v*.018f); q.pan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/5),-1.f,1.f)*.9f; q.size=c.model<carList().size()&&carList()[c.model].len>6?1:0; if(d<120) nc.push_back({d,i}); } std::sort(nc.begin(),nc.end());
@@ -45,14 +56,53 @@ float Sound::oneShot(Shot&h){
 
 // ================================================================ 48,000 numbers a second
 void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
-    if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(980,7); skid2.set(2050,6); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); }
+    if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(2200,1.2f); pad2.set(420,1.4f); scrub1.set(480,1.1f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); }
     const Scene g=slot[newest.load(std::memory_order_acquire)]; while(got!=put.load(std::memory_order_acquire)){ if(playing.size()<60) playing.push_back(queue[got&31]); got++; } if(auto*p=coming.exchange(nullptr)){ old=nullptr; tune=*p; delete p; at=0; fade=0; } if(back.exchange(false)){ at=0; fade=.9f; }
     for(int i=0;i<n;i++){
         if((i&31)==0){ const float a=.045f; for(int k=0;k<6;k++){ auto&q=ear[k]; auto&w=g.bike[k]; if(w.gain>0&&(!have[k]||q.bike!=w.bike)){ if(!have[k]||q.gain<.004f){ eng[k].set(w.bike,k*7+3); q=w; q.gain=0; have[k]=true; } } bool same=q.bike==w.bike&&w.gain>0; q.revs+=((same?w.revs:q.revs)-q.revs)*a; q.gas+=(w.gas-q.gas)*a*2; q.gain+=((same?w.gain:0)-q.gain)*a; q.pan+=(w.pan-q.pan)*a; if(q.gain<1e-4f&&w.gain<=0) have[k]=false; farL[k].set(15000*expf(-w.far/110)+700); }
-            auto go=[&](float&x,float y){ x+=(y-x)*.03f; }; go(s.wind,g.wind); go(s.gravel,g.gravel); go(s.skid,g.skid); go(s.roll,g.roll); go(s.sea,g.sea); go(s.hum,g.hum); go(s.rain,g.rain); go(s.insects,g.insects); go(s.muffle,g.muffle); go(s.scrape,g.scrape); go(s.siren,g.siren); go(s.sirenPan,g.sirenPan); go(s.sirenRate,g.sirenRate); for(int k=0;k<3;k++){ auto&c=carS[k]; auto&q=g.car[k]; if(c.gain<.003f&&q.gain>0){ c=q; c.gain=0; } go(c.gain,q.gain); if(q.gain>0){ go(c.pan,q.pan); go(c.rate,q.rate); c.size=q.size; } tyre[k].set(620*c.rate*c.rate,.6f); } go(worG,g.world*fxOn); go(musG,g.music*musicOn); wind1.set(200+430*s.wind,.5f); wind2.set(900+1500*s.wind,.55f); float c=17500*powf(.030f,s.muffle); mufL.set(c,.8f); mufR.set(c,.8f); }
+            auto go=[&](float&x,float y){ x+=(y-x)*.03f; }; go(s.wind,g.wind); go(s.gravel,g.gravel); go(s.skid,g.skid); go(s.roll,g.roll); go(s.sea,g.sea); go(s.hum,g.hum); go(s.rain,g.rain); go(s.insects,g.insects); go(s.muffle,g.muffle); go(s.scrape,g.scrape); go(s.siren,g.siren); go(s.sirenPan,g.sirenPan); go(s.sirenRate,g.sirenRate);
+            go(s.brakePad,g.brakePad); go(s.brakeSpd,g.brakeSpd); go(s.frontLoad,g.frontLoad); go(s.wetRoad,g.wetRoad);
+            for(int k=0;k<3;k++){ auto&c=carS[k]; auto&q=g.car[k]; if(c.gain<.003f&&q.gain>0){ c=q; c.gain=0; } go(c.gain,q.gain); if(q.gain>0){ go(c.pan,q.pan); go(c.rate,q.rate); c.size=q.size; } tyre[k].set(620*c.rate*c.rate,.6f); } go(worG,g.world*fxOn); go(musG,g.music*musicOn); wind1.set(200+430*s.wind,.5f); wind2.set(900+1500*s.wind,.55f); float c=17500*powf(.030f,s.muffle); mufL.set(c,.8f); mufR.set(c,.8f);
+            // Dynamic pitch tracking for drilled stainless brake rotors & organic stick-slip tire rub
+            skidMod=std::clamp(skidLfo(r.n())*9.f,-1.f,1.f);
+            const float spd=std::clamp(s.brakeSpd,0.f,1.2f);
+            pad1.set(1450.f+1750.f*spd, 1.15f);                                // sintered pad / drilled rotor friction hiss
+            pad2.set(290.f+360.f*spd, 1.35f);                                  // hydraulic caliper / low-speed rotor bite
+            scrub1.set(340.f+380.f*spd+70.f*skidMod, 1.10f);                   // grounded low-mid asphalt rubber shear
+            const float fChirp=(640.f+390.f*spd)*(1.f+.13f*skidMod);
+            skid1.set(fChirp, 2.55f);                                          // organic modulated tire chirp (zero flat whistle!)
+            skid2.set(fChirp*1.88f, 2.25f);
+        }
         float l=0,rr=0,wet=0; for(int k=0;k<6;k++) if(have[k]){ auto&q=ear[k]; float x=farL[k](eng[k].tick(q.revs,std::clamp(q.gas,0.f,1.f)))*q.gain*.40f, p=(q.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x; }
         const float a=r.n(), b=r.n(), gu=gusts(r.n())*60; gustV+=(gu-gustV)*.0002f; float bl=1+.35f*std::clamp(gustV,-1.f,1.f), w=s.wind*s.wind; wind1(a); wind2(b); float wx=wind1.bp*w*.36f*bl+wind2.bp*w*w*.035f; l+=wx+wind2.hp*w*w*.004f; rr+=wx*.9f+wind1.hp*w*.004f;
-        l+=roll1(a)*s.roll*.75f; rr+=roll1.z*s.roll*.75f; if(s.gravel>.002f){ float gr=(r.u()<.05f?r.n()*4:0)+a*.35f; gravel1(gr); gravel2(gr); float x=(gravel1.bp+gravel2.bp*.6f)*s.gravel*.32f; l+=x; rr+=x*.85f; } if(s.skid>.002f){ float e=a*.6f; skid1(e); skid2(e); float x=tanhf((skid1.bp+skid2.bp*.5f)*2.2f)*s.skid*.085f; l+=x; rr+=x; }
+        l+=roll1(a)*s.roll*.75f; rr+=roll1.z*s.roll*.75f; if(s.gravel>.002f){ float gr=(r.u()<.05f?r.n()*4:0)+a*.35f; gravel1(gr); gravel2(gr); float x=(gravel1.bp+gravel2.bp*.6f)*s.gravel*.32f; l+=x; rr+=x*.85f; }
+        // 1. Realistic Drilled Disc-Brake Rotor & Sintered Pads ("tzzzz" metallic pad whir + caliper bite)
+        if(s.brakePad>.003f){
+            rotorPh+=(16.f+240.f*s.brakeSpd)/SR; if(rotorPh>=1.f) rotorPh-=1.f;
+            const float holePulse=.72f+.28f*sinf(TURN*rotorPh)+.14f*sinf(TURN*rotorPh*2.f);
+            const float slowBite=std::max(0.f,1.f-s.brakeSpd*5.5f)*s.brakePad;
+            pad1(a*holePulse); pad2(b*(.75f+.25f*holePulse));
+            float bx=(pad1.bp*.55f+pad1.hp*.14f+pad2.bp*(.42f+.55f*slowBite))*s.brakePad*.095f;
+            l+=bx; rr+=bx*.96f; wet+=bx*.25f;
+        }
+        // 2. Heavy Front Braking Asphalt Rubber Load + Subtle ABS Pulse & 3. Organic Stick-Slip Rear Slide / Power-Drift
+        if(s.frontLoad>.003f||s.skid>.003f){
+            absPh+=14.5f/SR; if(absPh>=1.f) absPh-=1.f;
+            slipPh+=(20.f+13.f*s.brakeSpd+4.f*skidMod)/SR; if(slipPh>=1.f) slipPh-=1.f;
+            const float absMod=(s.frontLoad>.72f)?(.78f+.22f*sinf(TURN*absPh)):1.f;
+            const float chatter=.62f+.38f*sinf(TURN*slipPh)*(0.75f+0.25f*skidMod);
+            const float dry=1.f-.65f*s.wetRoad;
+            scrub1(a*.85f+b*.35f);
+            float sx=scrub1.bp*(s.frontLoad*.105f*absMod + s.skid*.115f);      // deep gritty rubber-on-tarmac shear
+            if(s.skid>.004f){
+                const float e=(a*.70f+b*.30f)*chatter;
+                skid1(e); skid2(e);
+                const float chirp=tanhf((skid1.bp*1.25f+skid2.bp*.55f)*1.45f)*s.skid*dry*.072f;
+                const float wetHiss=(pad1.hp*.55f+scrub1.hp*.30f)*s.skid*s.wetRoad*.055f;
+                sx+=chirp+wetHiss;
+            }
+            l+=sx; rr+=sx*.94f; wet+=sx*.35f;
+        }
         if(s.sea>.01f){ waveV+=(waves(r.n())*220-waveV)*.00003f; sea1(b); float x=sea1.lp*(.55f+.45f*std::clamp(waveV,-1.f,1.f))*s.sea*.040f; l+=x; rr+=x*.7f; } if(s.insects>.01f){ phIns+=1/SR; if(phIns>10) phIns-=10; float z=sinf(TURN*4150*phIns)*std::max(0.f,sinf(TURN*31*phIns))*(sinf(TURN*.8f*phIns)>-.2f?1:0)*s.insects*.0030f; rr+=z; l+=z*.4f; } if(s.hum>.01f){ ins(a); l+=ins.lp*s.hum*.012f; rr+=ins.lp*s.hum*.012f; }
         if(s.rain>.01f){ if(r.u()<.0009f) dropE=.35f+.65f*r.u(); dropE*=.9958f; rain1(b); rain2(a*dropE); float x=(rain1.bp*.030f+rain1.hp*.010f)*s.rain, y=rain2.bp*.10f*s.rain; l+=x+y; rr+=x*.8f+rain1.lp*.010f*s.rain+y*.6f; }
         for(auto&h:playing) if(h.what){ float p=(h.pan+1)*TURN/8, x=oneShot(h)*.55f; bool menu=h.what==CLICK||h.what==CHIME||h.what==BEEP||h.what==GO||h.what==WHOOSH||h.what==PICK; float k=menu?1/std::max(.2f,worG):1; l+=x*cosf(p)*1.414f*k; rr+=x*sinf(p)*1.414f*k; wet+=x*(menu?.1f:.8f); }

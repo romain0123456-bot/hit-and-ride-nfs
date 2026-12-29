@@ -444,7 +444,7 @@ void Game::update(float dt,const Keys&k){
     }
     for(auto&e:race.events){ if(!onTv()) hear(race,e); if(e.kind==RESET&&e.rider==0&&!onTv()){ cut=true; rig.fresh=true; } if(page==RIDE) happened(e); }
     if(page==RIDE&&demo==ME&&!replay) score(save.n,race,dt*pace);
-    if(page==RIDE){ watch(dt*pace); const Body&b=race.b[0]; if(b.state==RIDING&&race.clock>0){ shake[1]=std::max(shake[1],std::min(.30f,b.off*fabsf(b.speed)*.014f+race.rearSlide*.12f)); if(b.nitro>0) shake[0]=std::max(shake[0],.28f); } }
+    if(page==RIDE){ watch(dt*pace); const Body&b=race.b[0]; if(b.state==RIDING&&race.clock>0){ const float slip=std::max(race.rearSlide,race.powerSlide); shake[1]=std::max(shake[1],std::min(.34f,b.off*fabsf(b.speed)*.014f+slip*.16f)); if(b.nitro>0) shake[0]=std::max(shake[0],.28f); } }
     if(page==HOME){ static const int plan[3]={POSTER,LOW,POSTER}; static const float end[3]={15,21,33}; if(pageT>=end[2]&&loaded==pick){ attract(); dim=1; } int s=0; while(s<2&&pageT>=end[s]) s++; if(s!=lastShot){ lastShot=s; cam=plan[s]; rig.fresh=true; cut=true; } }
     int mode=cam; if(page==RIDE&&race.clock<-3.1f){ mode=race.clock<-4.5f?GRID:LOW; if(mode!=lastShot){ rig.fresh=true; cut=true; } lastShot=mode; } else if(page==RIDE&&lastShot>=0){ rig.fresh=true; cut=true; lastShot=-1; }
     if(page==RESULT){ static const int plan[4]={ROADSIDE,DRONE,LOW,ROADSIDE}; int s=int(pageT/6); if(!onTv()&&s!=lastShot){ lastShot=s; cam=plan[s%4]; rig.fresh=true; cut=true; } mode=cam;
@@ -507,6 +507,7 @@ Hands Game::feel(float dt){
     if(page!=RIDE||race.b.empty()){ carWas.clear(); return f; }
     const Body&b=race.b[0]; const EngineSpec&e=engineSpec(bike);
     f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=e.idle+(e.redline-e.idle)*std::clamp(b.rpm,0.f,1.02f); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(R.w->trk.def.biome==CITY&&R.w->trk.def.wet>.7f&&!R.w->trk.roofed(b.s))?1:0;
+    if(f.on) f.slide=std::max(race.rearSlide,race.powerSlide)*.45f;
     if(b.state==FALL&&race.doll.size()){ const float3 v=(race.doll[0].p[0]-race.doll[0].q[0])/DT; f.slide=std::min(1.f,length(v)/16); }
     if(b.gear!=gearWas){ if(f.on&&f.speed>4){ thumps.push_back({.42f,.42f,88,.07f}); shifted=0; } gearWas=b.gear; }
     if(carWas.size()!=race.car.size()) carWas.assign(race.car.size(),0); for(size_t i=0;i<race.car.size();i++){ const Car&c=race.car[i]; const float g=race.gap(c.s,b.s), side=c.d-b.d; if(carWas[i]*g<0&&fabsf(g)<9&&fabsf(side)<4.2f&&f.on&&f.speed>8){ const float big=carList()[c.model].len>6?.60f:.36f, k=big*std::clamp((4.6f-fabsf(side))/2.4f,.2f,1.f); thumps.push_back({side<0?k:k*.2f,side<0?k*.2f:k,34,.24f}); } carWas[i]=g; }
@@ -629,10 +630,15 @@ void Game::homeAction(int r, int dir){
             else { launchPending=true; ask(pick,tod,false); }
         }
     } else if(r==1){
-        // FREE RIDE — EXPLORE NEON BAY CITY (or left/right to cruise any road freely)
+        // FREE RIDE — EXPLORE NEON BAY CITY OR BAYVIEW VILLAGE (linked seamlessly by Route 99 Coastal Highway!)
         if(dir!=0){ pick=(pick+nTracks+dir)%nTracks; sound.play(Sound::CLICK); return; }
         if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
         gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
+        if(pick==1){
+            // Selecting Bayview Village (Map 2) for Free Ride spawns directly inside Bayview Village (connected to Neon Bay City via Route 99!)
+            pick=0; returnX=2230.f; returnZ=-480.f; returnYaw=1.5708f; hasReturnPos=true;
+            say("BAYVIEW VILLAGE  ·  ROUTE 99 WEST -> NEON BAY CITY",3.2f,true);
+        }
         save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
         if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
         else { launchPending=true; ask(pick,tod,false); say("LOADING "+trackList()[size_t(pick)].name,2.4f); }

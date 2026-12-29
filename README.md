@@ -2,32 +2,28 @@
 
 A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-## What's Inside (v2.2.0)
+## What's Inside (v2.3.0)
 
-- **True Open-World Metropolis (`NEON BAY CITY` — 6 Parallel Avenues × 7 Cross-Streets, ~20 km of Interconnected Streets):**
-  - Not a closed circuit! Ride freely in 360° across **6 East-West Avenues** (*Harbour Blvd*, *Old Town Ave*, *Midtown Blvd*, *Downtown Grand Ave*, *Neon Market St*, *North Ring Expwy*) and **7 North-South Cross-Streets** (*West Docks Way*, *Jackals St*, *Market West Ave*, *Central Plaza Blvd*, *Apex Tower St*, *Old Quay Rd*, *East Bayside Blvd*).
-  - **42 traffic-lit intersections with zebra crosswalks**, **30 solid city blocks** with 4-sided storefronts, neon blade signs, Downtown skyscrapers with glowing crowns, Neon Market lantern alleys, Harbourfront Ferris wheel & container port, plus **2D street-grid traffic** and roaming biker gangs on every avenue.
-  - Plus 3 surrounding roads (*Bayview Coast*, *Red Mesa Canyon*, *Glacier Touge*) playable at **Night**, **Sunset**, or **Day**.
+- **Connected Open World: `NEON BAY CITY` (Map 1) + `ROUTE 99 COASTAL HIGHWAY` + `BAYVIEW VILLAGE` (Map 2):**
+  - Ride freely in 360° across **Neon Bay City**'s 6 East-West Avenues × 7 North-South Cross-Streets (**42 intersections**, **30 solid city blocks**, Downtown skyscrapers, Neon Market, Harbourfront Ferris wheel), then blast East out of Harbour Blvd along the **1.2 km Route 99 Coastal Highway** overlooking the bay straight into **Bayview Village** — **no loading screen!**
+  - **Bayview Village (Map 2 — Typical American Roadside Village, ZERO Skyscrapers):** a charming 3×3 small-town street grid featuring a classic **American Gas Station** (*Route 99 Gas & Garage* with illuminated canopy, 4 pumps & tall roadside price pole), a 2-storey **American Roadside Motel** (*Bayview Motor Inn* with exterior balcony & retro neon sign), a 1950s **Roadside Diner & Water Tower**, a Village Roadhouse Pub, clapboard porch homes, wooden utility poles, and coastal pine groves.
+  - Selecting **Bayview Village** for Free Ride from the Home Menu spawns you directly in the village (connected West via Route 99 to Neon Bay City), while Circuit/Sprint missions on `coast` also run through the sunset coastal village!
+  - Plus *Red Mesa Canyon* and *Glacier Touge* playable at **Night**, **Sunset**, or **Day**.
 - **True Story Mode + Free Ride + Dedicated Save (`underground_save.txt`):**
   - Start on the smallest bike (`NINETEEN 500`, 500cc single-cylinder, `$0`, `$500` cash, solo rider).
-  - Clear **Prologue Mission 1**, then ride through the open city to one of the **4 Biker Gang Pubs** to join a gang (`+$1,500` bonus) and **unlock the 3 City Customisation Shops**.
+  - Clear **Prologue Mission 1**, then ride to one of the **Biker Gang Pubs** (in Neon Bay City or Bayview Village) to join a gang (`+$1,500` bonus) and **unlock the Customisation Shops**.
   - Earn Cash (`$`) & REP across **16 Night, Sunset & Day missions** to tune your bike and buy bigger machines (`SCAPEGOAT 700`, `BACKTALK 900`, `HEARSE 1800`, `ICEPICK 1000`).
-  - **Free Ride — Explore City** is always 1 click away from the Home Menu, plus explicit **Save Career** buttons in Home, Settings, and Pause.
-- **Physical City Shops (Shop-Only Customisation!) & 4 Biker Gang Pubs:**
-  - **Body & Paint Shop** (*Harbour Blvd*) — 12 Underground paints & motorcycle dealership.
-  - **Apex Performance Shop** (*Downtown Core*) — Engine/ECU, Turbo/NOS, Brakes, Tires & Weight upgrades (Stages 0–3).
-  - **Neon & Visuals Shop** (*Neon Market*) — Real 3D Neon Underglow lighting (8 colours) & 4 NOS exhaust flames.
-  - **4 Biker Gang Pubs** (*Redline Tavern* in Old Town, *Apex Lounge* in Downtown Core, *Phantom Club* in Neon Market, *Jackals Bar* in Port Docks) — Ride to any Pub and enter it to join that gang and activate its passive perk.
-- **Expandable Full-Screen Street-Grid World Map & 2D Turn-by-Turn GPS (`TAB`):**
-  - Open the full interactive 6×7 city map at any time (`TAB` while riding or from Home / Pause), showing all 30 district-shaded blocks, 13 named streets, Harbour Bay, all 3 Shops, 4 Biker Pubs & Story Mission markers.
-  - Select any destination (`ENTER` or click) to compute a **42-node Dijkstra shortest-path 2D GPS route** drawn live on both the Full Map and Minimap, complete with exact road distance, live street name, and turn-by-turn guidance (`TURN LEFT IN 140 M -> CENTRAL PLAZA BLVD`).
-- **Motorcycle Analog + Digital Instrument Cluster:**
-  - Circular analog Tachometer with bike-accurate redline ticks, sweeping needle, shift light LED, digital RPM readout, large digital `KM/H`, Gear & `MANUAL`/`AUTO` badge, live `F-BRK` / `R-BRK` / `CLUTCH` telemetry bars, live `WHEELIE XX°` badge, and NOS bottles.
-- **Separated Front & Rear Brakes, Clutch-Kick Wheelies & Manual/Auto Gearbox:**
-  - Independent **Front Brake** (`Down` / `S` or `L2` / `LT`) and **Rear Brake** (`Space` / `B` or `Circle` / `B`) with trail-braking turn-in and zero unrealistic low-speed stoppies.
-  - **Clutch (`Shift` or `L1` / `LB`):** hold to disconnect drive and free-rev the engine; release while revving to pop a real 3D **wheelie** around the rear axle, balance with throttle, and bring the nose down cleanly with the rear brake.
-  - Toggle **Transmission (`AUTOMATIC` / `MANUAL`)** anytime in Settings or Pause.
-- **Persistent In-Game FM Radio:** 5 procedurally synthesized FM stations (including `101.9 FM UNDERGROUND BEATS` at 128 BPM) + Radio Off (`J` / `K` or `D-Pad L/R`).
+- **Physical Shops (Shop-Only Customisation!) & Biker Pubs (10 Open-World POIs):**
+  - **City Shops:** *Body & Paint Shop* (Harbour Blvd), *Apex Performance Shop* (Downtown Core), *Neon & Visuals Shop* (Neon Market).
+  - **City Biker Pubs:** *Redline Tavern* (Old Town), *Apex Lounge* (Downtown Core), *Phantom Club* (Neon Market), *Jackals Bar* (Port Docks).
+  - **Bayview Village POIs:** *Route 99 Gas & Garage* (American Gas Station & Tuning Bay) and *Bayview Motel & Bar* (American Motel & Roadhouse).
+- **Expandable Full-Screen World Map & 51-Node 2D Turn-by-Turn GPS (`TAB`):**
+  - Displays the entire connected region (**Neon Bay City + Route 99 Coastal Highway + Bayview Village**) with live **51-node Dijkstra shortest-path 2D GPS routing** across both maps, exact road distance, live street/district HUD readout, and turn-by-turn cues.
+- **Reworked Motorcycle Handling (Controllable Power-Slides & Rear-Brake Slides) & Realistic Braking Audio:**
+  - **Corner-Exit Power-Slides:** opening the throttle too early/hard while leaned in a bend gently steps the rear tire out (`POWER DRIFT`) with smooth self-centering stability — thrilling, expressive, and easy to control with zero unfair falls.
+  - **Rear-Brake Slides:** heavy rear braking (`Space` / `B` or `Circle` / `B`) slides the rear tire cleanly (`REAR SLIDE`) to tighten corner entry, emitting tire smoke and recovering smoothly on release.
+  - **Realistic Multi-Layer Braking & Slide Audio:** speed-tracked drilled stainless brake rotor & sintered pad friction whir, heavy front-tire asphalt rubber scrub + subtle ABS pulse, and organic pitch-modulated stick-slip rear tire slide sound (adapting to dry vs wet roads).
+  - **Analog + Digital Instrument Cluster, Clutch-Kick Wheelies (`Shift` / `L1`), Manual/Auto Gearbox & Persistent FM Radio (`J`/`K`).**
 
 ## Build & Play
 

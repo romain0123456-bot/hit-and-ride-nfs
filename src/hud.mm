@@ -66,14 +66,24 @@ void Game::drawToast(UI&u){
 }
 void Game::drawLoading(UI&u){ float cx=u.W/2, w=900; const float y=110; u.pic(11,cx-232,y+30,464,290); title(u,cx-w/2,y+310,w); float p=prog; u.box(cx-w/2,y+600,w,8,W(.16f),4); if(p>.01f) u.box(cx-w/2,y+600,w*p,8,CYAN(),4); u.text(step.load(),cx-w/2,y+653,30,W(.65f),SEMI,0,1); }
 static void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,float mark=-1){
-    if(i==0){
+    if(i==0||i==1){
         const CityGrid& G=cityGrid();
-        const float mw=r*2.4f, mh=r*1.65f, x0=cx-mw*.5f, y0=cy-mh*.5f;
-        const float sc=std::min(mw/2080.f,mh/1340.f), ox=cx, oy=cy+120.f*sc;
+        const float mw=r*3.0f, mh=r*1.65f;
+        const float wx0=-1020.f, wx1=2840.f, wz0=-540.f, wz1=760.f;
+        const float sc=std::min(mw/(wx1-wx0),mh/(wz1-wz0));
+        const float ox=cx-(wx0+wx1)*.5f*sc, oy=cy+(wz0+wz1)*.5f*sc;
         auto pt=[&](float wx,float wz){ return simd_make_float2(ox+wx*sc,oy-wz*sc); };
-        for(int row=0;row<CityGrid::NZ;row++){ float2 a=pt(G.xAt[0],G.zAt[row]),b=pt(G.xAt[CityGrid::NX-1],G.zAt[row]); u.line({a,b},w*.62f,c); }
-        for(int col=0;col<CityGrid::NX;col++){ float2 a=pt(G.xAt[col],G.zAt[0]),b=pt(G.xAt[col],G.zAt[CityGrid::NZ-1]); u.line({a,b},w*.55f,c); }
-        for(const auto& p:cityPoiList()){ float2 q=pt(p.wx,p.wz); u.box(q.x-4.5f,q.y-4.5f,9,9,rgb(p.hex,c.w),p.kind<=POI_SHOP_NEON?2.f:4.5f); }
+        float4 cCity=(i==0)?c:W(c.w*.42f);
+        float4 cVil=(i==1)?GOLD(c.w):GOLD(c.w*.85f);
+        // City 6x7 grid
+        for(int row=0;row<CityGrid::NZ;row++) u.line({pt(G.xAt[0],G.zAt[row]),pt(G.xAt[CityGrid::NX-1],G.zAt[row])},w*.46f,cCity);
+        for(int col=0;col<CityGrid::NX;col++) u.line({pt(G.xAt[col],G.zAt[0]),pt(G.xAt[col],G.zAt[CityGrid::NZ-1])},w*.42f,cCity);
+        // Route 99 Coastal Highway connector
+        u.line({pt(CityGrid::HWY_X0,CityGrid::HWY_Z),pt(CityGrid::HWY_X1,CityGrid::HWY_Z)},w*.68f,CYAN(c.w*.92f));
+        // Bayview Village 3x3 grid
+        for(int row=0;row<CityGrid::VZ;row++) u.line({pt(G.vxAt[0],G.vzAt[row]),pt(G.vxAt[CityGrid::VX-1],G.vzAt[row])},w*.54f,cVil);
+        for(int col=0;col<CityGrid::VX;col++) u.line({pt(G.vxAt[col],G.vzAt[0]),pt(G.vxAt[col],G.vzAt[CityGrid::VZ-1])},w*.50f,cVil);
+        for(const auto& p:cityPoiList()){ float2 q=pt(p.wx,p.wz); u.box(q.x-3.5f,q.y-3.5f,7,7,rgb(p.hex,c.w),p.kind<=POI_SHOP_NEON?1.8f:3.5f); }
         return;
     }
     auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r)); u.line(p,w+7,rgb(0,.35f),true); u.line(p,w,c,true); float2 a=p[0],b=p[1],d=simd_normalize(b-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*13,a+n*13},6,W()); if(mark>=0){ float2 m=p[int(mark*p.size())%p.size()]; u.box(m.x-11,m.y-11,22,22,CYAN(),11); u.box(m.x-11,m.y-11,22,22,W(),11,0,3); }
@@ -210,7 +220,8 @@ void Game::drawHome(UI&u){
         u.text(upper(d.place)+"  ·  "+todName(tod),px+22,cy+28,19,CYAN(in),BOLD_I,0,2);
         u.text(d.name,px+22,cy+74,44,W(in),BLACK_I);
         char stBuf[96];
-        if(pick==0) snprintf(stBuf,sizeof stBuf,"OPEN WORLD  ·  13 STREETS · 30 BLOCKS · 3 SHOPS · 4 PUBS");
+        if(pick==0) snprintf(stBuf,sizeof stBuf,"OPEN WORLD  ·  CITY + ROUTE 99 + BAYVIEW VILLAGE");
+        else if(pick==1) snprintf(stBuf,sizeof stBuf,"AMERICAN VILLAGE  ·  GAS STATION · MOTEL · LINKED TO CITY");
         else snprintf(stBuf,sizeof stBuf,"%.1f KM  ·  %d BENDS  ·  BEST %s",s.km,s.corners,clockText(save.get("best_"+d.id)).c_str());
         u.text(stBuf,px+22,cy+106,18,W(.82f*in),BOLD_I);
         u.box(px+20,cy+122,pw-40,1.5f,W(.14f*in));
@@ -413,11 +424,11 @@ void Game::drawShed(UI&u){
     else hints(u,{{"ENTER","CHANGE"},{"UP DOWN","ITEM"},{"< >","BIKE"},{"ESC","BACK TO STREET"}},in);
 }
 
-// ================================================================ MINIMAP (True 6x7 Open-World City Street Grid + Live 2D Dijkstra GPS!)
+// ================================================================ MINIMAP (Connected Neon Bay City + Route 99 Highway + Bayview Village + Live 51-Node GPS!)
 struct CityMapRect {
     float x0, y0, sc, ox, oy;
     static CityMapRect fit(float rx, float ry, float rw, float rh) {
-        const float wx0 = -1040.f, wx1 = 1040.f, wz0 = -560.f, wz1 = 780.f;
+        const float wx0 = -1040.f, wx1 = 2860.f, wz0 = -560.f, wz1 = 780.f;
         const float sc = std::min(rw / (wx1 - wx0), rh / (wz1 - wz0));
         const float usedW = (wx1 - wx0) * sc, usedH = (wz1 - wz0) * sc;
         return {wx0, wz1, sc, rx + (rw - usedW) * .5f, ry + (rh - usedH) * .5f};
@@ -429,31 +440,48 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
     const bool isCity=(R.w&&R.w->trk.def.biome==CITY&&!race.b.empty());
     if(isCity){
         const CityGrid& G=cityGrid();
-        const float mw=r*2.45f, mh=r*1.75f, mx=cx-mw*.5f, my=cy-mh*.5f;
-        u.box(mx-6,my-6,mw+12,mh+12,K(.78f),10);
-        u.box(mx-6,my-6,mw+12,mh+12,CYAN(.36f),10,0,1.5f);
+        const float mw=r*2.95f, mh=r*1.45f, mx=std::max(34.f,cx-mw*.42f), my=cy-mh*.42f;
+        u.box(mx-6,my-6,mw+12,mh+12,K(.80f),10);
+        u.box(mx-6,my-6,mw+12,mh+12,CYAN(.38f),10,0,1.5f);
         const CityMapRect M=CityMapRect::fit(mx+6,my+6,mw-12,mh-12);
-        // Harbour Bay water strip at bottom of minimap
-        float2 w0=M.pt(-1040.f,-492.f), w1=M.pt(1040.f,-560.f);
-        u.box(w0.x,w0.y,w1.x-w0.x,std::max(2.f,w1.y-w0.y),rgb(0x0B2D48,.75f),3);
-        // 30 shaded city blocks
+        // Southern Bay water strip spanning beneath City, Route 99 Highway & Bayview Village
+        float2 w0=M.pt(-1040.f,-494.f), w1=M.pt(2860.f,-560.f);
+        u.box(w0.x,w0.y,w1.x-w0.x,std::max(2.f,w1.y-w0.y),rgb(0x0B2D48,.78f),3);
+        // 30 shaded Neon Bay City blocks
         for(int row=0;row<CityGrid::NZ-1;row++) for(int col=0;col<CityGrid::NX-1;col++){
             float bx0,bx1,bz0,bz1; G.blockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
             float2 tl=M.pt(bx0,bz1), br=M.pt(bx1,bz0);
             int dt=G.districtId((bx0+bx1)*.5f,(bz0+bz1)*.5f);
-            float4 bc=(dt==2)?rgb(0x193545,.65f):(dt==3)?rgb(0x361A3A,.60f):rgb(0x1B2028,.65f);
-            u.box(tl.x,tl.y,std::max(1.f,br.x-tl.x),std::max(1.f,br.y-tl.y),bc,2);
+            float4 bc=(dt==2)?rgb(0x193545,.68f):(dt==3)?rgb(0x361A3A,.64f):rgb(0x1B2028,.68f);
+            u.box(tl.x,tl.y,std::max(1.f,br.x-tl.x),std::max(1.f,br.y-tl.y),bc,1.5f);
         }
-        // All 6 parallel East-West avenues & 7 parallel North-South streets
+        // 4 warm green/amber Bayview Village blocks
+        for(int row=0;row<CityGrid::VZ-1;row++) for(int col=0;col<CityGrid::VX-1;col++){
+            float bx0,bx1,bz0,bz1; G.villageBlockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
+            float2 tl=M.pt(bx0,bz1), br=M.pt(bx1,bz0);
+            u.box(tl.x,tl.y,std::max(1.f,br.x-tl.x),std::max(1.f,br.y-tl.y),rgb(0x283824,.76f),2.f);
+        }
+        // Neon Bay City 6x7 street grid
         for(int row=0;row<CityGrid::NZ;row++){
             float2 a=M.pt(G.xAt[0],G.zAt[row]), b=M.pt(G.xAt[CityGrid::NX-1],G.zAt[row]);
-            u.line({a,b},row==0||row==3||row==5?3.6f:2.5f,W(.74f));
+            u.line({a,b},row==0||row==3||row==5?2.8f:2.0f,W(.74f));
         }
         for(int col=0;col<CityGrid::NX;col++){
             float2 a=M.pt(G.xAt[col],G.zAt[0]), b=M.pt(G.xAt[col],G.zAt[CityGrid::NZ-1]);
-            u.line({a,b},col==3?3.6f:2.5f,W(.68f));
+            u.line({a,b},col==3?2.8f:2.0f,W(.68f));
         }
-        // Highlighted 2D Dijkstra GPS route along the street grid
+        // Route 99 Coastal Highway linking City <-> Village
+        u.line({M.pt(CityGrid::HWY_X0,CityGrid::HWY_Z),M.pt(CityGrid::HWY_X1,CityGrid::HWY_Z)},3.6f,CYAN(.88f));
+        // Bayview Village 3x3 street grid
+        for(int row=0;row<CityGrid::VZ;row++){
+            float2 a=M.pt(G.vxAt[0],G.vzAt[row]), b=M.pt(G.vxAt[CityGrid::VX-1],G.vzAt[row]);
+            u.line({a,b},row==0?3.0f:2.2f,GOLD(.82f));
+        }
+        for(int col=0;col<CityGrid::VX;col++){
+            float2 a=M.pt(G.vxAt[col],G.vzAt[0]), b=M.pt(G.vxAt[col],G.vzAt[CityGrid::VZ-1]);
+            u.line({a,b},2.2f,GOLD(.76f));
+        }
+        // Highlighted 51-node Dijkstra GPS route across City, Route 99 & Village
         const auto&PL=cityPoiList();
         const Body&me=race.b[0];
         if(race.mode==MODE_ROAM&&gpsPoi>=0&&gpsPoi<int(PL.size())){
@@ -461,20 +489,20 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
             if(gr.pts.size()>=2){
                 std::vector<float2> rp; rp.reserve(gr.pts.size());
                 for(const auto& q:gr.pts) rp.push_back(M.pt(q.x,q.y));
-                u.line(rp,7.5f,rgb(PL[size_t(gpsPoi)].hex,.45f));
-                u.line(rp,3.8f,GOLD(.98f));
+                u.line(rp,6.5f,rgb(PL[size_t(gpsPoi)].hex,.45f));
+                u.line(rp,3.2f,GOLD(.98f));
             }
         }
-        // All 8 Shops, Biker Pubs & Story Mission markers at true 2D street addresses
+        // All 10 Shops, Pubs, Mission & Bayview Village Gas/Motel markers
         if(race.mode==MODE_ROAM){
             for(int k=0;k<int(PL.size());k++){
                 const CityPoi&poi=PL[size_t(k)];
                 float2 m=M.pt(poi.wx,poi.wz);
                 const bool isGps=(k==gpsPoi), isShop=(poi.kind<=POI_SHOP_NEON);
-                float sz=isGps?(7.5f+1.6f*sinf(t*6)):5.2f;
-                float rad=isShop?2.f:sz;
+                float sz=isGps?(6.8f+1.5f*sinf(t*6)):4.4f;
+                float rad=isShop?1.8f:sz;
                 if(isGps) u.box(m.x-sz-3,m.y-sz-3,(sz+3)*2,(sz+3)*2,W(.92f),rad+3,0,2.f);
-                u.box(m.x-sz-1.2f,m.y-sz-1.2f,(sz+1.2f)*2,(sz+1.2f)*2,K(.90f),rad+1.2f);
+                u.box(m.x-sz-1.1f,m.y-sz-1.1f,(sz+1.1f)*2,(sz+1.1f)*2,K(.90f),rad+1.1f);
                 u.box(m.x-sz,m.y-sz,sz*2,sz*2,rgb(poi.hex,1),rad);
             }
         }
@@ -483,12 +511,12 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
             if(race.b[k].state==AWAY) continue;
             bool pol=race.b[k].who==COP(); bool orv=(k==race.outrunRival);
             float2 m=M.pt(race.b[k].x,race.b[k].z);
-            float q=k?(orv?8.f:pol?7.f:5.5f):8.5f;
+            float q=k?(orv?7.f:pol?6.5f:4.8f):7.5f;
             if(k==0){
-                float2 tip=m+simd_make_float2(sinf(me.yaw),-cosf(me.yaw))*15.f;
-                u.line({m,tip},3.2f,W(.95f));
+                float2 tip=m+simd_make_float2(sinf(me.yaw),-cosf(me.yaw))*14.f;
+                u.line({m,tip},3.0f,W(.95f));
             }
-            u.box(m.x-q-2,m.y-q-2,q*2+4,q*2+4,k?K(.85f):W(),q+2);
+            u.box(m.x-q-1.8f,m.y-q-1.8f,q*2+3.6f,q*2+3.6f,k?K(.85f):W(),q+1.8f);
             u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol?(sinf(t*16)>0?BLUE():RED()):k?colourOf(race.b[k].who):CYAN(),q);
         }
         return;
@@ -685,12 +713,18 @@ void Game::drawHud(UI&u){
     const float cx=u.W-212, cy=u.H-206, R=148;
     u.fade(u.W-560,u.H-420,560,420,K(0),K(.42f));
 
-    // Wheelie live badge right above the tachometer
+    // Wheelie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
     if(race.wheelie>.08f){
         const float deg=race.wheelie*57.2958f;
         snprintf(s,sizeof s,"WHEELIE  %.0f°  +NOS",deg);
         const float ww=u.width(s,24,BLACK_I)+32;
         u.box(cx-ww/2,cy-R-58,ww,38,GOLD(.95f),7,0,0,-.14f);
+        u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
+    } else if(race.powerSlide>.18f||race.rearSlide>.18f){
+        const bool pwr=(race.powerSlide>=race.rearSlide);
+        snprintf(s,sizeof s,"%s  %.0f°",pwr?"POWER DRIFT":"REAR SLIDE",fabsf(race.driftAngle)*57.2958f);
+        const float ww=u.width(s,24,BLACK_I)+32;
+        u.box(cx-ww/2,cy-R-58,ww,38,pwr?CYAN(.94f):rgb(0xFF7B00,.94f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
     }
 
@@ -832,7 +866,7 @@ void Game::drawWorldMap(UI&u){
     const float M=72; u.fade(0,0,u.W,u.H,K(.94f),K(.94f));
     title(u,M-14,24,360);
     u.box(M,128,68,5,CYAN(),0,0,0,-.5f);
-    u.text("NEON BAY CITY  —  OPEN-WORLD MAP & GPS",M+84,137,25,W(.92f),BOLD_I,0,4);
+    u.text("NEON BAY CITY  +  ROUTE 99  +  BAYVIEW VILLAGE",M+84,137,25,W(.92f),BOLD_I,0,4);
     const int stage=storyStage();
     u.text(std::string(storyChapterTitle(stage))+"   ·   "+moneyText(cash()),u.W-M,136,24,GOLD(),BLACK_I,2);
 
@@ -843,8 +877,8 @@ void Game::drawWorldMap(UI&u){
     const float pz=inCity?race.b[0].z:-480.f;
     const float pyaw=inCity?race.b[0].yaw:1.5708f;
 
-    // Left Column: Selectable POI Directory (Shops, Biker Pubs, Story Mission) with exact 2D street-grid GPS distances
-    const float lx=M, lw=520, ly0=176, rowH=80, rowSt=88;
+    // Left Column: Selectable POI Directory (City Shops, Pubs, Mission + Bayview Village Gas Station & Motel)
+    const float lx=M, lw=520, ly0=172, rowH=68, rowSt=74;
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
         const float ry=ly0+i*rowSt;
@@ -860,12 +894,12 @@ void Game::drawWorldMap(UI&u){
         if(!sel) u.box(lx,ry,lw,rowH,isGps?GOLD(.85f):W(.14f),7,0,isGps?2.5f:1.5f,-.08f);
 
         const char* tag=isShop?"SHOP":isPub?"PUB":"RACE";
-        u.box(lx+20,ry+14,62,24,sel?K(.85f):rgb(p.hex,.88f),4);
-        u.text(tag,lx+51,ry+32,16,sel?W():K(),BLACK_I,1);
-        u.text(p.name,lx+92,ry+33,25,sel?K():W(),BLACK_I);
+        u.box(lx+18,ry+10,58,22,sel?K(.85f):rgb(p.hex,.88f),4);
+        u.text(tag,lx+47,ry+27,15,sel?W():K(),BLACK_I,1);
+        u.text(p.name,lx+86,ry+28,23,sel?K():W(),BLACK_I);
         std::string sub=std::string(p.district)+"  ·  "+p.desc;
-        float ss=17.f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
-        u.text(sub,lx+20,ry+64,ss,sel?K(.85f):W(.72f),MEDIUM);
+        float ss=16.f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
+        u.text(sub,lx+18,ry+54,ss,sel?K(.85f):W(.72f),MEDIUM);
 
         std::string rtag;
         if(isGps) rtag="GPS ACTIVE";
@@ -876,57 +910,90 @@ void Game::drawWorldMap(UI&u){
             char b[32]; if(d>=1000.f) snprintf(b,sizeof b,"%.1f KM",d/1000.f); else snprintf(b,sizeof b,"%.0f M",d);
             rtag=b;
         }
-        if(rtag.size()) u.text(rtag,lx+lw-18,ry+32,19,sel?K():(isGps?GOLD():locked?RED():GREEN()),BLACK_I,2);
+        if(rtag.size()) u.text(rtag,lx+lw-16,ry+28,18,sel?K():(isGps?GOLD():locked?RED():GREEN()),BLACK_I,2);
     }
 
-    // Right Canvas: Full Interactive 6x7 Neon Bay City Street Grid
-    const float mx=lx+lw+34, my=176, mw=u.W-M-mx, mh=u.H-my-126;
+    // Right Canvas: Full Connected Open-World (Neon Bay City 6x7 + Route 99 Highway + Bayview Village 3x3)
+    const float mx=lx+lw+34, my=172, mw=u.W-M-mx, mh=u.H-my-122;
     u.box(mx,my,mw,mh,K(.76f),12);
     u.box(mx,my,mw,mh,CYAN(.36f),12,0,2);
-    const CityMapRect MR=CityMapRect::fit(mx+36,my+46,mw-72,mh-96);
+    const CityMapRect MR=CityMapRect::fit(mx+32,my+54,mw-64,mh-106);
 
-    // Harbour Bay Water Strip (South of Harbour Boulevard)
+    // Southern Bay Water Strip spanning beneath Neon Bay City, Route 99 Highway & Bayview Village
     {
-        float2 w0=MR.pt(-1040.f,-494.f), w1=MR.pt(1040.f,-560.f);
+        float2 w0=MR.pt(-1040.f,-494.f), w1=MR.pt(2860.f,-560.f);
         u.box(w0.x,w0.y,w1.x-w0.x,std::max(14.f,w1.y-w0.y),rgb(0x0A2E4C,.85f),6);
-        u.text("NEON BAY  —  HARBOUR WATERFRONT",mx+mw*.5f,w0.y+(w1.y-w0.y)*.68f,15,CYAN(.55f),BOLD_I,1,3);
+        u.text("NEON BAY  —  COASTAL WATERFRONT",mx+mw*.5f,w0.y+(w1.y-w0.y)*.68f,15,CYAN(.55f),BOLD_I,1,3);
     }
 
-    // 30 Shaded City Blocks tinted by District
+    // 30 Shaded Neon Bay City Blocks tinted by District
     for(int row=0;row<CityGrid::NZ-1;row++) for(int col=0;col<CityGrid::NX-1;col++){
         float bx0,bx1,bz0,bz1; G.blockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
         float2 tl=MR.pt(bx0,bz1), br=MR.pt(bx1,bz0);
         int dt=G.districtId((bx0+bx1)*.5f,(bz0+bz1)*.5f);
         float4 fill=(dt==2)?rgb(0x16384A,.78f):(dt==3)?rgb(0x3A1940,.72f):(dt==4)?rgb(0x2E2419,.72f):(dt==1)?rgb(0x282321,.74f):rgb(0x182534,.74f);
-        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),fill,4);
-        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),W(.08f),4,0,1.f);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),fill,3);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),W(.08f),3,0,1.f);
     }
 
-    // All 6 Parallel East-West Avenues & 7 Parallel North-South Cross-Streets
+    // 4 Shaded Bayview Village Blocks (warm American countryside pine-green tint)
+    for(int row=0;row<CityGrid::VZ-1;row++) for(int col=0;col<CityGrid::VX-1;col++){
+        float bx0,bx1,bz0,bz1; G.villageBlockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
+        float2 tl=MR.pt(bx0,bz1), br=MR.pt(bx1,bz0);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),rgb(0x253B24,.80f),4);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),GOLD(.18f),4,0,1.2f);
+    }
+
+    // Neon Bay City: 6 East-West Avenues & 7 North-South Cross-Streets
     for(int row=0;row<CityGrid::NZ;row++){
         float2 a=MR.pt(G.xAt[0],G.zAt[row]), b=MR.pt(G.xAt[CityGrid::NX-1],G.zAt[row]);
         const bool major=(row==0||row==3||row==5);
-        u.line({a,b},major?12.f:8.5f,rgb(0,.55f));
-        u.line({a,b},major?6.5f:4.5f,W(major?.88f:.68f));
-        u.text(G.zName[row],a.x+10,a.y-8,13,W(.48f),BOLD_I,0,1);
+        u.line({a,b},major?10.f:7.f,rgb(0,.55f));
+        u.line({a,b},major?5.2f:3.5f,W(major?.88f:.68f));
+        if(major) u.text(G.zName[row],a.x+8,a.y-7,12,W(.52f),BOLD_I,0,1);
     }
     for(int col=0;col<CityGrid::NX;col++){
         float2 a=MR.pt(G.xAt[col],G.zAt[0]), b=MR.pt(G.xAt[col],G.zAt[CityGrid::NZ-1]);
         const bool major=(col==0||col==3||col==6);
-        u.line({a,b},major?12.f:8.5f,rgb(0,.55f));
-        u.line({a,b},major?6.5f:4.5f,W(major?.88f:.68f));
+        u.line({a,b},major?10.f:7.f,rgb(0,.55f));
+        u.line({a,b},major?5.2f:3.5f,W(major?.88f:.68f));
     }
-    // Central Plaza & District watermark labels
+
+    // Route 99 Coastal Highway linking Neon Bay City <-> Bayview Village!
     {
-        struct DLabel { const char* name; float wx, wz; };
-        const DLabel dl[6]={
-            {"DOWNTOWN CORE", 160.f, 260.f}, {"NEON MARKET", -320.f, 520.f},
-            {"OLD TOWN",     -480.f,-120.f}, {"PORT DOCKS",  -800.f, 240.f},
-            {"BAYSIDE",       640.f,  60.f}, {"CENTRAL PLAZA",  0.f,-120.f}
+        float2 ha=MR.pt(CityGrid::HWY_X0,CityGrid::HWY_Z), hb=MR.pt(CityGrid::HWY_X1,CityGrid::HWY_Z);
+        u.line({ha,hb},13.f,rgb(0,.60f));
+        u.line({ha,hb},6.5f,CYAN(.92f));
+        u.text("ROUTE 99 COASTAL HIGHWAY  (1.2 KM)",(ha.x+hb.x)*.5f,ha.y-14,14,CYAN(.92f),BLACK_I,1,1);
+    }
+
+    // Bayview Village (Map 2): 3 East-West & 3 North-South American village streets
+    for(int row=0;row<CityGrid::VZ;row++){
+        float2 a=MR.pt(G.vxAt[0],G.vzAt[row]), b=MR.pt(G.vxAt[CityGrid::VX-1],G.vzAt[row]);
+        u.line({a,b},row==0?10.f:7.f,rgb(0,.55f));
+        u.line({a,b},row==0?5.2f:3.6f,GOLD(row==0?.94f:.76f));
+    }
+    for(int col=0;col<CityGrid::VX;col++){
+        float2 a=MR.pt(G.vxAt[col],G.vzAt[0]), b=MR.pt(G.vxAt[col],G.vzAt[CityGrid::VZ-1]);
+        u.line({a,b},7.f,rgb(0,.55f));
+        u.line({a,b},3.6f,GOLD(.76f));
+    }
+
+    // Region & District Watermark Labels
+    {
+        struct DLabel { const char* name; float wx, wz; bool hi; };
+        const DLabel dl[7]={
+            {"NEON BAY CITY (MAP 1)",   0.f,  790.f, true},
+            {"DOWNTOWN CORE",         160.f,  260.f, false},
+            {"NEON MARKET",          -320.f,  520.f, false},
+            {"OLD TOWN",             -480.f, -120.f, false},
+            {"PORT DOCKS",           -800.f,  240.f, false},
+            {"BAYVIEW VILLAGE (MAP 2)",2460.f, 70.f, true},
+            {"GAS · MOTEL · DINER",  2460.f, -160.f, false}
         };
         for(const auto& d:dl){
             float2 p=MR.pt(d.wx,d.wz);
-            u.text(d.name,p.x,p.y,18,W(.24f),BLACK_I,1,2);
+            u.text(d.name,p.x,p.y,d.hi?19:15,d.hi?GOLD(.88f):W(.30f),BLACK_I,1,2);
         }
     }
 

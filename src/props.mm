@@ -94,6 +94,49 @@ static void diner(const Track&T,Geo&g,Geo&sg,int i,float sd){                   
     float3 s=P(12.5f,0,-9.5f); s.y=T.map(s.x,s.z); for(int k=-1;k<=1;k+=2) tube(g,{s+rt*(k*1.9f)-v3(0,1,0),s+rt*(k*1.9f)+v3(0,11.5f,0)},.17f,.14f,10,cr,st); for(int k=-1;k<=1;k+=2) board(sg,s+v3(0,9.6f,0)+fw*(k*.16f),7.6f,1.9f*1.0f,rt*float(-k)*(1.f),v3(0,1,0),adRect(3),{0,110,60,0}); box(g,s+v3(0,9.6f,0),v3(7.8f,2.1f,.24f),yw+(0),dk,m); box(g,s+v3(0,11.0f,0),v3(6.0f,.5f,.3f),yw,rd,m);
     float3 w=P(19,0,9); w.y=T.map(w.x,w.z); for(int k=0;k<4;k++){ float a=k*1.5708f+.4f; tube(g,{w+v3(cosf(a)*2.7f,-1,sinf(a)*2.7f),w+v3(cosf(a)*2.0f,12,sinf(a)*2.0f)},.13f,.11f,8,{120,92,70,255},{120,170,0,0}); float b=a+1.5708f; for(float y:{3.5f,7.5f}){ float r=2.7f-.7f*y/12; tube(g,{w+v3(cosf(a)*r,y,sinf(a)*r),w+v3(cosf(b)*r,y,sinf(b)*r)},.05f,.05f,6,{120,92,70,255},{120,170,0,0}); } } lathe(g,w+v3(0,12,0),{simd_make_float2(.1f,-.9f),simd_make_float2(2.6f,0),simd_make_float2(2.6f,3.6f),simd_make_float2(2.75f,3.6f),simd_make_float2(.1f,5.0f)},28,[&](int k){ return k==1?u8x4{186,176,158,255}:u8x4{146,64,40,255}; },{60,170,0,0});
 }
+static void motelSite(const Track&T,Geo&g,Geo&sg,int i,float sd){
+    float th=T.dir(i); float3 rt=v3(cosf(th),0,-sinf(th))*sd, fw=v3(sinf(th),0,cosf(th));
+    float3 o=T.at(i*T.ds,sd*(T.def.half+VERGE+18)); o.y=T.map(o.x,o.z);
+    auto P=[&](float f,float y,float r){ return o+fw*f+rt*r+v3(0,y,0); };
+    float yw=th+(sd>0?0:float(M_PI));
+    u8x4 cream={232,220,196,255}, teal={42,146,142,255}, rd={176,40,26,255}, shng={78,66,58,255}, wh={234,228,214,255}, warm={255,214,132,255}, m={0,170,0,0}, lit={0,40,90,255};
+    // Parking pad & 2-storey American Motel (no skyscrapers!)
+    box(g,P(0,.08f,-2.f),v3(16.f,.4f,34.f),yw,{142,140,136,255},{0,220,0,0});
+    box(g,P(0,3.2f,4.5f),v3(8.8f,6.4f,30.f),yw,cream,m);
+    gable(g,P(0,6.4f,4.5f),yw,9.0f,30.4f,2.0f,.7f,.16f,shng,{0,210,0,0});
+    // Exterior wooden balcony walkway + teal trim + room doors & warm windows
+    box(g,P(0,3.25f,-.8f),v3(2.0f,.24f,30.2f),yw,{118,86,58,255},{0,220,0,0});
+    box(g,P(0,4.20f,-1.7f),v3(.12f,.12f,30.2f),yw,teal,m);
+    box(g,P(0,6.25f,-.8f),v3(2.2f,.22f,30.4f),yw,teal,m);
+    for(int k=0;k<7;k++) box(g,P(-13.5f+k*4.5f,3.1f,-1.65f),v3(.16f,6.2f,.16f),yw,wh,m);
+    for(int fl=0;fl<2;fl++) for(int rm=0;rm<6;rm++){
+        float fy=fl*3.2f, fx=-11.5f+rm*4.6f;
+        box(g,P(fx-1.0f,fy+1.15f,.05f),v3(.10f,2.15f,.95f),yw,rm%2?rd:teal,m);
+        box(g,P(fx+0.9f,fy+1.65f,.05f),v3(.10f,1.25f,1.55f),yw,warm,lit);
+    }
+    // Tall roadside Motel sign
+    float3 s=P(-14.5f,0,-9.0f); s.y=T.map(s.x,s.z);
+    tube(g,{s-v3(0,1,0),s+v3(0,10.5f,0)},.18f,.14f,10,teal,m);
+    box(g,s+v3(0,8.8f,0),v3(4.6f,2.4f,.30f),yw,rd,{0,50,80,255});
+    for(int k=-1;k<=1;k+=2) board(sg,s+v3(0,8.8f,0)+fw*(k*.18f),4.4f,1.8f,rt*float(-k),v3(0,1,0),adRect(6),{0,110,60,0});
+}
+static void villageHouseSite(const Track&T,Geo&g,float3 at,float yw,int seed){
+    (void)T;
+    auto R=[&](int k){ return h01(seed*19+k,seed+k*7); };
+    static const u8x4 PAL[5]={{226,218,200,255},{176,196,204,255},{176,188,164,255},{168,62,48,255},{214,192,158,255}};
+    float w=9.2f+3.2f*R(1), d=7.8f+2.4f*R(2), h=3.8f+(seed%3==0?2.4f:0.f);
+    float3 rt=v3(cosf(yw),0,-sinf(yw)), fw=v3(sinf(yw),0,cosf(yw));
+    auto P=[&](float x,float y,float z){ return at+rt*x+v3(0,y,0)+fw*z; };
+    u8x4 wall=PAL[seed%5], roof={78,66,58,255}, wh={234,228,214,255}, warm={255,214,132,255}, wm={0,185,0,0};
+    box(g,P(0,.1f,0),v3(w+.4f,1.4f,d+.4f),yw,{136,132,124,255},{0,225,0,0});
+    box(g,P(0,h*.5f+.3f,0),v3(w,h,d),yw,wall,wm);
+    gable(g,P(0,h+.3f,0),yw,w,d,w*.24f,.75f,.14f,roof,{0,210,0,0});
+    box(g,P(0,.35f,d*.5f+1.1f),v3(w*.9f,.24f,2.2f),yw,{118,86,58,255},{0,220,0,0});
+    box(g,P(0,2.85f,d*.5f+1.1f),v3(w*.92f,.16f,2.3f),yw,roof,wm);
+    for(int p=-1;p<=1;p++) box(g,P(p*w*.40f,1.6f,d*.5f+2.0f),v3(.14f,2.5f,.14f),yw,wh,wm);
+    box(g,P(0,1.25f,d*.5f+.05f),v3(1.05f,2.05f,.08f),yw,{164,46,34,255},wm);
+    for(int k=-1;k<=1;k+=2) box(g,P(k*w*.30f,1.6f,d*.5f+.05f),v3(1.2f,1.2f,.08f),yw,warm,{0,40,90,255});
+}
 static Geo archStone(int seed){                                                        // a natural arch: a bent, lumpy tube of rock, one third of its real size
     Geo g; const int A=150,B=56; const float X=19.5f,Y=17.5f; auto at=[&](float a,float b){ float c=cosf(a),s=sinf(a); float3 m=v3(-X*(c>=0?1:-1)*powf(fabsf(c),.80f),Y*powf(std::max(s,0.f),.92f)-3.5f*(1-s),0), t=normalize(v3(X*s,Y*c,0)), u=v3(0,0,1), n=normalize(cross(u,t)); float leg=fabsf(c), r=4.1f+4.4f*leg*leg; float3 d=n*cosf(b)*.92f+u*sinf(b)*1.15f; float3 p=m+d*r; float k=(vnoise(p.x*.16f+seed,p.y*.22f+p.z*.11f)-.5f)*3.6f+(vnoise(p.x*.5f+p.z*.4f,p.y*.62f+seed)-.5f)*1.5f+(vnoise(p.x*1.7f+p.z,p.y*2.1f+p.z*1.3f)-.5f)*.50f; float ledge=sinf(p.y*1.35f+vnoise(p.x*.2f,p.z*.2f)*3)*.32f; return p+d*(k+ledge); };
     for(int i=0;i<=A;i++)for(int j=0;j<=B;j++){ float a=float(M_PI)*(i/float(A)), b=6.2831853f*j/B; float3 p=at(a,b), du=at(a+.012f,b)-at(a-.012f,b), dv=at(a,b+.03f)-at(a,b-.03f), n=normalize(cross(dv,du)); float3 m=at(a,b+3.14159f); if(dot(n,p-m)<0) n=-n; float l1=vnoise(p.y*.34f+vnoise(p.x*.1f,p.z*.1f),3.3f), l2=vnoise(p.y*1.3f,8.1f); float3 c=v3(1,.66f,.46f)*(1-l1)+v3(1,.92f,.78f)*l1; if(l2>.66f) c*=.66f; c*=.84f+.3f*vnoise(p.x*.6f+p.z,p.y*.4f); c=v3(powf(c.x,.62f),powf(c.y,.62f),powf(c.z,.62f)); Vtx v={}; v.p={p.x/3,p.y/3,p.z/3}; v.n={n.x,n.y,n.z}; float side=fabsf(n.y)>.7f?0:1; v.uv=side?pf2{(fabsf(n.x)>fabsf(n.z)?p.z:p.x)*.16f,-p.y*.16f}:pf2{p.x*.16f,p.z*.16f}; auto B8=[](float x){ return uint8_t(std::clamp(sqrtf(x),0.f,1.f)*255); }; v.col={B8(c.x),B8(c.y),B8(c.z),255}; v.mr={0,225,0,0}; g.v.push_back(v); }
@@ -103,7 +146,7 @@ static Geo archStone(int seed){                                                 
 static void sortCells(Scatter&s){ const int C=Props::CELLS; const float cs=Track::SIZE/C; auto id=[&](const Inst&i){ int x=std::clamp(int((i.posScale.x-Track::ORG)/cs),0,C-1),z=std::clamp(int((i.posScale.z-Track::ORG)/cs),0,C-1); return z*C+x; }; std::sort(s.all.begin(),s.all.end(),[&](const Inst&a,const Inst&b){ return id(a)<id(b); }); s.cell.assign(C*C+1,0); for(auto&i:s.all) s.cell[id(i)+1]++; for(int k=0;k<C*C;k++) s.cell[k+1]+=s.cell[k]; }
 void Props::build(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root,const Track&T){
     std::string A=root+"/assets/models/"; lamps.clear(); static id<MTLTexture> once; if(!once) once=paintSigns(dev,q,root); signs=once; int C=(T.n+99)/100; strips.assign(C,{}); kinds.clear(); std::vector<Geo> G(C),S(C),Wr(C); auto*g=&G; auto*s=&S; auto*wr=&Wr; auto*tp=&T; dispatch_apply(C,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t c){ roadside(*tp,int(c),(*g)[c],(*s)[c],(*wr)[c]); }); if(T.def.biome!=CITY) gantry(T,G[0],S[0]); if(T.def.biome==COAST) lighthouse(T,G[C/2]);
-    for(auto&k:T.sites){ Geo&g=G[int(k.s)/100]; if(k.kind==1) diner(T,g,S[int(k.s)/100],int(k.s),k.side); if(k.kind==2) chalet(T,g,k.p,k.yaw,k.seed); } if(T.def.biome==ALPINE) gallery(T,G); if(T.roof1>T.roof0) printf("covered road from %.0f to %.0f m\n",T.roof0,T.roof1); for(auto&k:T.sites) printf("%s at %.0f m\n",k.kind==0?"arch":k.kind==1?"diner":"chalet",k.s); blocks.clear(); movers.clear(); neon=nil; CityGeo city; if(T.def.biome==CITY){ buildCity(T,city); for(int c=0;c<C;c++) append(G[c],city.plain[c]); lamps=city.lamps; static id<MTLTexture> glow; if(!glow) glow=paintNeon(dev,q,root); neon=glow; }
+    for(auto&k:T.sites){ Geo&g=G[int(k.s)/100]; if(k.kind==1) diner(T,g,S[int(k.s)/100],int(k.s),k.side); if(k.kind==2) chalet(T,g,k.p,k.yaw,k.seed); if(k.kind==3) motelSite(T,g,S[int(k.s)/100],int(k.s),k.side); if(k.kind==4) villageHouseSite(T,g,k.p,k.yaw,k.seed); } if(T.def.biome==ALPINE) gallery(T,G); if(T.roof1>T.roof0) printf("covered road from %.0f to %.0f m\n",T.roof0,T.roof1); for(auto&k:T.sites) printf("%s at %.0f m\n",k.kind==0?"arch":k.kind==1?"diner":k.kind==2?"chalet":k.kind==3?"motel":"village_house",k.s); blocks.clear(); movers.clear(); neon=nil; CityGeo city; if(T.def.biome==CITY){ buildCity(T,city); for(int c=0;c<C;c++) append(G[c],city.plain[c]); lamps=city.lamps; static id<MTLTexture> glow; if(!glow) glow=paintNeon(dev,q,root); neon=glow; }
     auto pack=[&](Strip&t,std::initializer_list<const Geo*> l,const Geo*pl,const Geo*sg,const Geo*fr,const Geo*ne){ float3 lo=v3(1e9,1e9,1e9),hi=-lo; for(auto*x:l) if(x) for(auto&v:x->v){ float3 p=v3(v.p.x,v.p.y,v.p.z); lo=simd_min(lo,p); hi=simd_max(hi,p); } t.c=(lo+hi)/2; t.r=length(hi-lo)/2; auto up=[&](const Geo*g){ return g&&g->i.size()?upload(dev,*g):Mesh{}; }; t.plain=up(pl); t.signs=up(sg); t.signs.base=signs; t.front=up(fr); t.neon=up(ne); t.neon.base=neon; };
     const bool town=T.def.biome==CITY; for(int c=0;c<C;c++){ const Geo*f=town?&city.front[c]:nullptr,*e=town?&city.neon[c]:nullptr; pack(strips[c],{&G[c],&S[c],&Wr[c],f,e},&G[c],&S[c],f,e); if(Wr[c].i.size()) strips[c].wires=upload(dev,Wr[c]); }
     if(town){ for(size_t b=0;b<city.bPlain.size();b++) if(city.bPlain[b].i.size()||city.bFront[b].i.size()){ blocks.push_back({}); pack(blocks.back(),{&city.bPlain[b],&city.bFront[b],&city.bNeon[b]},&city.bPlain[b],nullptr,&city.bFront[b],&city.bNeon[b]); } float ax=.72f; movers.push_back({upload(dev,city.wheel),city.wheelAt,v3(0,ax,0),.045f});
