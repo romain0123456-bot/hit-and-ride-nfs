@@ -202,7 +202,7 @@ void Game::start(){
     if(wait) for(auto i=save.n.begin();i!=save.n.end();) i=i->first=="bike"||i->first.rfind("paint_",0)==0?save.n.erase(i):std::next(i);
     if(bike<0) bike=std::clamp(int(save.get("bike",float(STARTER_BIKE))),0,BIKES()-1);
     if(!ownsBike(bike)) bike=STARTER_BIKE;
-    lastOwnedBike=bike;
+    lastOwnedBike=bike; freeBikeIdx=bike;
     if(colour>=0) save.n["paint_"+bikeList()[size_t(bike)].id]=float(colour);
     if(save.n.count("track")) pick=std::clamp(int(save.n["track"]),0,int(trackList().size())-1);
     if(first>=0) pick=first;
@@ -218,7 +218,8 @@ void Game::start(){
 void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(Sound::WHOOSH,.8f); } }
 static const float BEST[4]={980,2780,1780,320};          // Harbour Boulevard showcase stretch for expanded Neon Bay City
 void Game::attract(float from){
-    page=HOME; pageT=0; homeRow=0; race.roam=false; tape=nullptr; tail=0; tv.clear(); tvFull=false; dress();
+    page=HOME; pageT=0; homeRow=0; freeBike=false; if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
+    race.roam=false; tape=nullptr; tail=0; tv.clear(); tvFull=false; dress();
     uint32_t sd=seed?seed:uint32_t(arc4random()|1);
     race.startMode(R.w->trk,MODE_CIRCUIT,COP(),0,vehicles(),sd,0,0); race.laps=0; race.clock=5;
     float s=from>=0?from:BEST[std::clamp(R.w->trk.def.biome,0,3)];
@@ -229,18 +230,20 @@ void Game::attract(float from){
 
 void Game::launchMission(int idx){
     const auto&ML=missionList(); if(idx<0||idx>=int(ML.size())) return;
-    activeMission=idx; const MissionSpec&m=ML[size_t(idx)];
+    freeBike=false; activeMission=idx; const MissionSpec&m=ML[size_t(idx)];
     gameMode=m.mode; roam=(gameMode==MODE_ROAM); tod=m.tod;
     save.n["mode"]=float(gameMode); save.n["tod"]=float(tod); save.store();
     for(int i=0;i<int(trackList().size());i++) if(trackList()[size_t(i)].id==m.trackId){ pick=i; break; }
     panel=NOTHING; top=false;
     if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
-    else { launchPending=true; ask(pick,tod,false); say("LOADING "+std::string(m.title),3.0f); }
+    else { launchPending=true; ask(pick,tod,false); say("CHARGEMENT : "+std::string(m.title),3.0f); }
 }
 
 void Game::ride(){
-    if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
-    lastOwnedBike=bike;
+    if(!freeBike){
+        if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
+        lastOwnedBike=bike;
+    }
     page=RIDE; pageT=0; panel=NOTHING; nearPoi=-1; launchPending=false; dress();
     lastCashGain=0; lastRepGain=0; lastMissionWon=false; lastRankUp.clear(); lastDistrict.clear();
     int useMode=gameMode; float distOrLaps=0, atS=0; int nRiders=int(riderList().size());
@@ -601,11 +604,30 @@ void Game::poiBeacons(){
     }
 }
 
+void Game::launchFreeRide(){
+    freeBike=true;
+    bike=std::clamp(freeBikeIdx,0,BIKES()-1);
+    if(!freeIsRace){
+        gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
+        if(pick==1){
+            pick=0; returnX=2230.f; returnZ=-480.f; returnYaw=1.5708f; hasReturnPos=true;
+            say("BAYVIEW VILLAGE  ·  ROUTE 99 OUEST -> NEON BAY CITY",3.2f,true);
+        }
+    } else {
+        if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT;
+        roam=false; returnS=-1.f; hasReturnPos=false;
+    }
+    panel=NOTHING;
+    if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
+    else { launchPending=true; ask(pick,tod,false); say("CHARGEMENT : "+trackList()[size_t(pick)].name,2.4f); }
+}
+
 void Game::homeAction(int r, int dir){
     const int nTracks=int(trackList().size());
     if(r==0){
-        // PLAY STORY / CONTINUE STORY (in --demo/--wait, starts immediately on current track)
+        // MODE CARRIÈRE (sauvegarde automatique, moto de départ NINETEEN 500)
         if(dir!=0){ pick=(pick+nTracks+dir)%nTracks; sound.play(Sound::CLICK); return; }
+        freeBike=false;
         if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
         if(wait||demo!=ME){
             if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
@@ -616,10 +638,9 @@ void Game::homeAction(int r, int dir){
         if(st==0){
             launchMission(0);
         } else if(st==1){
-            // Chapter 2: Ride in Neon Bay City to a Biker Pub to join a gang & unlock Shops!
             pick=0; gameMode=MODE_ROAM; roam=true; gpsPoi=3; returnS=-1.f; hasReturnPos=false;
             save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
-            say("GPS -> REDLINE TAVERN · JOIN A BIKER GANG!",3.2f,true);
+            say("GPS -> REDLINE TAVERN · REJOINS UN GANG!",3.2f,true);
             if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
             else { launchPending=true; ask(pick,tod,false); }
         } else if(activeMission>=0&&activeMission<int(missionList().size())&&!missionDone(activeMission)){
@@ -630,35 +651,22 @@ void Game::homeAction(int r, int dir){
             else { launchPending=true; ask(pick,tod,false); }
         }
     } else if(r==1){
-        // FREE RIDE — EXPLORE NEON BAY CITY OR BAYVIEW VILLAGE (linked seamlessly by Route 99 Coastal Highway!)
-        if(dir!=0){ pick=(pick+nTracks+dir)%nTracks; sound.play(Sound::CLICK); return; }
-        if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
-        gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
-        if(pick==1){
-            // Selecting Bayview Village (Map 2) for Free Ride spawns directly inside Bayview Village (connected to Neon Bay City via Route 99!)
-            pick=0; returnX=2230.f; returnZ=-480.f; returnYaw=1.5708f; hasReturnPos=true;
-            say("BAYVIEW VILLAGE  ·  ROUTE 99 WEST -> NEON BAY CITY",3.2f,true);
-        }
-        save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
-        if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
-        else { launchPending=true; ask(pick,tod,false); say("LOADING "+trackList()[size_t(pick)].name,2.4f); }
+        // BALADE LIBRE — choisir circuit & moto
+        if(dir==0){ freeIsRace=false; open(FREERIDE); }
     } else if(r==2){
-        // QUICK RACE MODE (left/right changes mode; ENTER launches that mode on current road)
+        // COURSE RAPIDE — choisir mode, circuit & moto (ou gauche/droite pour changer le mode)
         if(dir!=0){
             gameMode=(gameMode+MODE_COUNT+dir)%MODE_COUNT;
-            roam=(gameMode==MODE_ROAM);
-            save.n["mode"]=float(gameMode); save.n["roam"]=roam?1.f:0.f; save.store();
+            if(gameMode==MODE_ROAM) gameMode=(dir>0)?MODE_CIRCUIT:MODE_OUTRUN;
+            roam=false;
+            save.n["mode"]=float(gameMode); save.n["roam"]=0.f; save.store();
             sound.play(Sound::CLICK);
         } else {
-            if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
-            returnS=-1.f; hasReturnPos=false;
-            if(loaded==pick&&loadedTod==tod) go([&]{ ride(); });
-            else { launchPending=true; ask(pick,tod,false); say("LOADING "+trackList()[size_t(pick)].name,2.4f); }
+            if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT;
+            freeIsRace=true; open(FREERIDE);
         }
     } else if(r==3){
-        int d=dir?dir:1;
-        setTod(tod+d);
-        sound.play(Sound::CLICK);
+        if(dir==0){ freeBike=false; go([&]{ shed(-1); }); }
     } else if(r==4){
         if(dir==0) open(WORLDMAP);
     } else if(r==5){
@@ -667,11 +675,13 @@ void Game::homeAction(int r, int dir){
         if(dir==0) open(CREWS);
     } else if(r==7){
         if(dir==0) open(SETTINGS);
+    } else if(r==8){
+        if(dir==0) open(LEAVE);
     }
 }
 
 void Game::homePage(const Keys&k,float dt){
-    const int ROWS=8;
+    const int ROWS=9;
     auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; };
     if(panel){ panelKeys(k); return; }
     if(hit(K_TAB)){ open(WORLDMAP); return; }
@@ -703,6 +713,7 @@ void Game::open(int p){
     panel=p;
     row=(p==CREWS)?std::max(0,crew):(p==MISSIONS&&activeMission>=0?activeMission:0);
     if(p==WORLDMAP) mapSel=(gpsPoi>=0&&gpsPoi<int(cityPoiList().size()))?gpsPoi:0;
+    if(p==FREERIDE){ freeRow=0; freeBikeIdx=std::clamp(bike,0,BIKES()-1); }
     missionScroll=std::max(0,row-3); typing=false; sound.play(Sound::CLICK);
 }
 void Game::tally(const char*k,float v){ if(demo==ME&&!replay) save.n[std::string("st_")+k]+=v; }
@@ -751,6 +762,29 @@ void Game::spell(const Keys&k){
 void Game::panelKeys(const Keys&k){
     auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; }; if(typing){ spell(k); return; }
     if(panel==LEAVE){ if(hit(K_LEFT,0)||hit(K_RIGHT,2)||hit(K_UP,13)||hit(K_DOWN,1)){ row=!row; sound.play(Sound::CLICK); } if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); } else if(hit(K_ENTER,K_SPACE)){ if(row){ close(); quit=true; } else { panel=NOTHING; sound.play(Sound::CLICK); } } return; }
+    if(panel==FREERIDE){
+        const int nTracks=int(trackList().size()), nBikes=BIKES();
+        if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); return; }
+        if(hit(K_UP,13)){ freeRow=(freeRow+3)%4; sound.play(Sound::CLICK); }
+        if(hit(K_DOWN,1)){ freeRow=(freeRow+1)%4; sound.play(Sound::CLICK); }
+        if(hit(K_LEFT,0)){
+            if(freeRow==0) pick=(pick+nTracks-1)%nTracks;
+            else if(freeRow==1) setTod(tod+TOD_COUNT-1);
+            else if(freeRow==2) freeBikeIdx=(freeBikeIdx+nBikes-1)%nBikes;
+            sound.play(Sound::CLICK);
+        }
+        if(hit(K_RIGHT,2)){
+            if(freeRow==0) pick=(pick+1)%nTracks;
+            else if(freeRow==1) setTod(tod+1);
+            else if(freeRow==2) freeBikeIdx=(freeBikeIdx+1)%nBikes;
+            sound.play(Sound::CLICK);
+        }
+        if(hit(K_ENTER,K_SPACE)){
+            if(freeRow==3||hit(K_SPACE)) launchFreeRide();
+            else { freeRow=(freeRow+1)%4; sound.play(Sound::CLICK); }
+        }
+        return;
+    }
     if(panel==WORLDMAP){
         const auto&PL=cityPoiList(); const int N=int(PL.size());
         if(hit(K_ESC,K_TAB)){ panel=NOTHING; sound.play(Sound::CLICK); return; }

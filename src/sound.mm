@@ -30,7 +30,7 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
     if(R>COP()&&g.b[COP()].state!=AWAY){ const Body&b=g.b[COP()]; float3 to=v3(b.x,b.y+1,b.z)-eye; float d=length(to), vr=cut||lastCop<0||dt<=0?0:std::clamp((d-lastCop)/dt,-70.f,70.f); lastCop=d; n.siren=1.15f/(1+d*.045f)*(b.state==RIDING?1:.5f); n.sirenRate=343/(343+vr); n.sirenPan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/6),-1.f,1.f)*.8f; } else lastCop=-1;
     int bio=g.trk?g.trk->def.biome:0; bool wetRain=g.trk&&bio==3&&g.trk->def.wet>.7f; n.sea=bio==0?.7f:0; n.insects=bio==0?.5f:bio==1?.8f:0; n.hum=bio==3?1:0; n.rain=wetRain?(R&&g.trk->roofed(g.b[0].s)?.22f:1):0; int k=(newest.load()+1)&3; slot[k]=n; newest.store(k,std::memory_order_release); }
 void Sound::play(int what,float power,float pan){ uint32_t k=put.load(); if(k-got>=30) return; queue[k&31]={what,power,pan,0,k*7919+13}; put.store(k+1,std::memory_order_release); }
-void Sound::song(std::shared_ptr<Tune> t){ auto*p=new std::shared_ptr<Tune>(t); if(auto*o=coming.exchange(p)) delete o; }
+void Sound::song(std::shared_ptr<Tune> t){ if(t) songBpm=t->bpm; auto*p=new std::shared_ptr<Tune>(t); if(auto*o=coming.exchange(p)) delete o; }
 
 // ================================================================ single sounds
 float Sound::oneShot(Shot&h){

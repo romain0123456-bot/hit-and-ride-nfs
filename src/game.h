@@ -26,15 +26,15 @@ struct Game {
     bool plain=false;
     Hands feel(float dt); std::vector<Thump> thumps; float shifted=9;
     float shake[2]={0,0}; int pad=0;
-    enum Panel { NOTHING, SETTINGS, STATS, LEAVE, CREWS, MISSIONS, WORLDMAP, PUB }; int panel=NOTHING;
+    enum Panel { NOTHING, SETTINGS, STATS, LEAVE, CREWS, MISSIONS, WORLDMAP, PUB, FREERIDE }; int panel=NOTHING;
     bool typing=false, roam=false; std::string myName="PLAYER", myNumber="07";
     void close(); float setting(const char*k,float d) const { return save.get(k,d); }
     int cam=CHASE, shown=CHASE, first=-1, bike=-1, colour=-1; float t=0, pageT=0; uint32_t seed=0;
     // Underground Moto Story Mode, City Shops, Biker Pubs & GPS state
     int gameMode=MODE_ROAM, tod=TOD_NIGHT, loadedTod=-1, askedTod=-1;
     int crew=-1, radioIdx=0, loadedRadio=-1, activeMission=-1;
-    int homeRow=0, lastOwnedBike=STARTER_BIKE;
-    bool manualGear=false;
+    int homeRow=0, lastOwnedBike=STARTER_BIKE, freeRow=0, freeBikeIdx=STARTER_BIKE;
+    bool manualGear=false, freeBike=false, freeIsRace=false;
     int shopKind=-1;                          // 0=Paint&Dealer Shop, 1=Tuning Shop, 2=Neon Shop (-1=view-only)
     int pubCrew=-1;                           // which gang pub the player entered (0..3)
     int gpsPoi=-1, nearPoi=-1, mapSel=0;      // active GPS destination POI, nearby POI while riding, selected POI on full map
@@ -77,12 +77,12 @@ private:
     std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx);
-    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();
+    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();
     void happened(const Event&e); void hear(const Race&g,const Event&e); void watch(float dt); void startLamps(const Race&g); void poiBeacons(); void grantRewards(bool won,int place,bool isOutrun);
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();
     struct Option{ const char*name; std::string value; const char*note; }; std::vector<Option> options() const;
-    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawLeave(UI&u);
+    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u);
     bool top=false, behind=false, closed=false, launchPending=false; int nav=0, row=0, gearWas=1; std::vector<float> carWas; std::string draft; int caret=0;
     void say(const std::string&s,float secs=2.4f,bool big=false){ toast=s; toastT=toastLen=secs; loud=big; } bool ours() const { return page==RIDE||page==PAUSED; } int field() const { return std::min(int(race.b.size()),COP()); }
     bool onScreen(float3 p,float W,float2&at,float&far) const;
