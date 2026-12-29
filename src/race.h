@@ -74,11 +74,14 @@ struct Race {
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
+    // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
+    float fuel=1.f; bool fuelEnabled=false, lowFuel=false, outOfFuel=false;
     // Drag & manual shifting state
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
+    bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
     bool challengeOutrun(int rivalIdx, float targetGap=200.f);

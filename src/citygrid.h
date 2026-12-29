@@ -1,10 +1,10 @@
-// Unified Open-World 2D Road Network:
-// - Zone 0: NICE — CÔTE D'AZUR (organic non-square Mediterranean seafront city inspired by real Nice:
-//           curved Baie des Anges & Promenade des Anglais, Place Masséna open checkerboard plaza,
-//           angled Avenue Jean-Médecin & Promenade du Paillon / Félix Faure, Vieille Ville,
-//           Colline du Château limestone headland, Port de Nice, and curved northern Voie Mathis!)
-// - Zone 1: BASSE CORNICHE / ROUTE 99 (1.2 km scenic Mediterranean coastal road linking Port de Nice <-> Bayview Village)
+// Unified Open-World 2D Road Network — AZURIA BAY & BAYVIEW VILLAGE:
+// - Zone 0: AZURIA BAY (inspired by Nice Côte d'Azur: curved Baie des Anges & Promenade des Anglais,
+//           Jardin Albert 1er, Place Masséna, Promenade du Paillon, Vieille Ville & Les Ponchettes,
+//           Colline du Château, Port d'Azuria, Voie Mathis & dedicated 1000 m Straight Drag Strip!)
+// - Zone 1: BASSE CORNICHE / ROUTE 99 (scenic Mediterranean coastal link Port d'Azuria <-> Bayview Village)
 // - Zone 2: BAYVIEW VILLAGE (American small-town 3x3 street grid — gas station, motel, diner, zero skyscrapers)
+// - Zone 3: AUTOROUTE NORD A8 (high-speed 2x2 northern motorway linking Azuria Bay West/North <-> Bayview Village North!)
 // Smooth polyline collision, live street/district lookup & Dijkstra turn-by-turn GPS routing across the full map!
 #pragma once
 #include "shared.h"
@@ -14,7 +14,7 @@
 struct CityGrid {
     static constexpr float WALK = 4.2f;       // sidewalk / shoulder width between curb and building frontages
     static constexpr float HWY_Z = -480.f;    // Basse Corniche / Route 99 coastal connector Z reference
-    static constexpr float HWY_X0 = 980.f;    // Port de Nice East exit
+    static constexpr float HWY_X0 = 980.f;    // Port d'Azuria East exit
     static constexpr float HWY_X1 = 2160.f;   // Bayview Village West entrance
     static constexpr float HWY_HALF = 8.0f;   // Coastal road tarmac half-width
 
@@ -36,16 +36,21 @@ struct CityGrid {
     static constexpr float CHATEAU_X = 745.f;
     static constexpr float CHATEAU_Z = -355.f;
 
+    // Dedicated 1000 m Straight Drag Boulevard (Azuria Bay Nord-Ouest)
+    static constexpr float DRAG_X0 = -1210.f;
+    static constexpr float DRAG_X1 =  -210.f;
+    static constexpr float DRAG_Z  =   405.f;
+
     struct RoadNode {
         float x = 0.f, z = 0.f;
-        int zone = 0;       // 0 = Nice, 2 = Bayview Village
+        int zone = 0;       // 0 = Azuria Bay, 2 = Bayview Village, 3 = Autoroute Nord A8
         float radius = 8.5f;
         std::vector<int> adj; // indices into edges
     };
 
     struct RoadEdge {
         int a = 0, b = 0;
-        int zone = 0;       // 0 = Nice, 1 = Basse Corniche / Route 99, 2 = Bayview Village
+        int zone = 0;       // 0 = Azuria Bay, 1 = Basse Corniche, 2 = Bayview Village, 3 = Autoroute Nord A8
         float halfW = 7.4f;
         bool seafront = false;      // south/right side opens onto sea promenade
         bool raisedCurb = true;
@@ -60,29 +65,36 @@ struct CityGrid {
     std::vector<RoadEdge> edges;
     int niceNodeCount = 0;
     int hwyEdgeIdx = -1;
+    int dragEdgeIdx = -1;
+    std::vector<int> a8Edges;
 
     CityGrid();
 
     // Curved Mediterranean Baie des Anges shoreline Z(x) (water lies South of shoreZ(x))
     float shoreZ(float x) const;
 
-    // Smooth Mediterranean coastal city + Colline du Château + Cimiez hills + Corniche + Bayview Village terrain
+    // Smooth Mediterranean coastal city + Colline du Château + Cimiez hills + A8 motorway + Corniche + Bayview Village terrain
     float elevation(float x, float z) const;
 
     // Zone helpers
     bool inVillage(float x, float z) const { (void)z; return x >= vxAt[0] - 35.f; }
-    bool onHighway(float x, float z) const { (void)z; return x > HWY_X0 + 18.f && x < HWY_X1 - 18.f; }
+    bool onHighway(float x, float z) const {
+        if (z > 475.f && x > -1260.f && x < 2480.f) return true; // Autoroute Nord A8
+        return x > HWY_X0 + 18.f && x < HWY_X1 - 18.f;
+    }
     bool inMassena(float x, float z, float pad = 0.f) const {
         return fabsf(x - MASSENA_X) <= MASSENA_HX + pad && fabsf(z - MASSENA_Z) <= MASSENA_HZ + pad;
     }
-    // Tunnel acoustic trigger: Basse Corniche Tunnel (x=1360..1780) & Voie Mathis underpass (x=-220..120, z=525..620)
+    // Tunnel acoustic trigger: Basse Corniche Tunnel, Voie Mathis underpass & Autoroute A8 Tunnel
     bool inTunnel(float x, float z) const {
         const bool cornicheTun = (x >= 1360.f && x <= 1780.f && fabsf(z - (-458.f)) < 38.f);
         const bool mathisTun   = (x >= -220.f && x <= 120.f && z >= 525.f && z <= 620.f);
-        return cornicheTun || mathisTun;
+        const float a8Z        = 520.f + (260.f - 520.f) * ((x - 1420.f) / 600.f);
+        const bool a8Tun       = (x >= 1590.f && x <= 1930.f && fabsf(z - a8Z) < 36.f);
+        return cornicheTun || mathisTun || a8Tun;
     }
 
-    // Closest point & distance to the nearest road centerline across Nice + Basse Corniche + Bayview Village
+    // Closest point & distance to the nearest road centerline across Azuria Bay + A8 + Basse Corniche + Bayview Village
     float distToStreet(float x, float z, float* outHalf = nullptr, int* outEdge = nullptr, int* outZone = nullptr, float2* outClosest = nullptr) const;
 
     // Distance past the asphalt edge (<= 0 when on asphalt or Place Masséna plaza, 0..WALK on sidewalk, > WALK off-road)

@@ -113,8 +113,8 @@ const std::vector<CrewSpec>& crewList();
 const char* crewRankName(float crewRep);
 int crewRankLevel(float crewRep);
 
-// ---------------------------------------------------------------- Story Mode progression chapters
-int storyStageOf(int missionsDone, int crewId);
+// ---------------------------------------------------------------- Azuria Bay Story Mode 7-chapter guided progression
+int storyStageOf(int missionsDone, int crewId, bool fueledOnce=true, bool visitedMeet=true, bool dragWon=true, bool visitedVillage=true);
 const char* storyChapterTitle(int stage);
 const char* storyObjectiveText(int stage);
 
@@ -145,18 +145,18 @@ struct RadioStation {
 const std::vector<RadioStation>& radioList();
 inline int RADIO_OFF_IDX(){ return int(radioList().size())-1; }
 
-// ---------------------------------------------------------------- Neon Bay City Points of Interest (Shops, Biker Pubs, Mission Beacon)
-enum PoiKind { POI_SHOP_PAINT=0, POI_SHOP_TUNE=1, POI_SHOP_NEON=2, POI_PUB=3, POI_MISSION=4 };
+// ---------------------------------------------------------------- Azuria Bay & Bayview Village Points of Interest (Shops, Pubs, Missions, Gas Stations, Port Bike Meet)
+enum PoiKind { POI_SHOP_PAINT=0, POI_SHOP_TUNE=1, POI_SHOP_NEON=2, POI_PUB=3, POI_MISSION=4, POI_GAS=5, POI_MEET=6 };
 struct CityPoi {
     const char* id;
     const char* name;
     const char* district;
     const char* desc;
     int kind;                                 // PoiKind
-    int param;                                // shop tab (0..2) or crewId (0..3)
+    int param;                                // shop tab (0..2), crewId (0..3), or mission landmark preset
     float frac;                               // legacy loop fraction (fallback)
     int side;                                 // -1 = left curb, +1 = right curb
-    float wx, wz;                             // true 2D Open-World Nice Côte d'Azur street coordinates (metres)
+    float wx, wz;                             // true 2D Open-World Azuria Bay / Bayview Village coordinates (metres)
     uint32_t hex;
     float3 colour;
     bool hidden = false;                      // Career discovery: hidden shops show as '?' until player rides near them!

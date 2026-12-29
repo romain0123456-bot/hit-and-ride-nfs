@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=18;                         // change this when the landscape code changes
+static constexpr int VERSION=19;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -12,9 +12,9 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"city","NICE — CÔTE D'AZUR","Baie des Anges · Méditerranée","Ville ouverte inspirée de Nice : Promenade des Anglais, Place Masséna, Vieille Ville, Colline du Château et Basse Corniche vers Bayview Village.",CITY,2,8,8.4f,
+        {"city","AZURIA BAY","Baie des Anges · Côte d'Azur","Ville ouverte inspirée de Nice : Promenade des Anglais, Jardin Albert 1er, Place Masséna, Vieille Ville, Port d'Azuria, Drag 1000 m et Autoroute A8 vers Bayview Village.",CITY,2,8,8.4f,
          "table_mountain_1_puresky",2.35f,38,{9.8f,9.0f,7.8f},.96f,.85f,.06f,0,{1.02f,1.0f,.96f,1.75f},.14f,1.22f,.82f,.86f,2.15f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.28f},
-        {"coast","BAYVIEW VILLAGE","American Coastal Village","Village côtier américain (station-service, motel, diner) relié à Nice par la Basse Corniche / Route 99.",COAST,2,11,5.8f,
+        {"coast","BAYVIEW VILLAGE","American Coastal Village","Village côtier américain (station-service, motel, diner) relié à Azuria Bay par la Basse Corniche et l'Autoroute Nord A8.",COAST,2,11,5.8f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
         {"desert","RED MESA CANYON","Outskirts Canyon, Midday","Wide desert straights and blind canyon apexes.",DESERT,2,23,5.8f,
          "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},

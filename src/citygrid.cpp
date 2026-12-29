@@ -188,6 +188,10 @@ CityGrid::CityGrid() {
     addEdge(nBoronMid,   nBoronPeak,  0, 7.4f, "CORNICHE PANORAMIQUE",     false, true, true,   36.f, 9);
     addEdge(nBoronPeak,  nBoronEast,  0, 7.4f, "DESCENTE MONT BORON",      false, true, true,  -30.f, 9);
     addEdge(nBoronEast,  nDocksE,     0, 7.8f, "ÉPINGLE DES DOCKS",        false, true, true,   18.f, 7);
+    // ---- DEDICATED 1000 M STRAIGHT DRAG STRIP (Azuria Bay Nord-Ouest: exact 1000.0 m dead-straight boulevard!)
+    const int nDragW = addNode(DRAG_X0, DRAG_Z, 0, 10.2f);
+    dragEdgeIdx = addEdge(nDragW, nValrose, 0, 9.6f, "LIGNE DROITE · DRAG 1000M", false, true, true, 0.f, 10);
+    addEdge(nMathisW, nDragW, 0, 8.0f, "AVENUE DE FABRON · OUEST", false, true, true, 16.f, 8);
     niceNodeCount = int(nodes.size());
 
     // ==================== ZONE 2: BAYVIEW VILLAGE (3x3 American roadside village) ====================
@@ -206,8 +210,25 @@ CityGrid::CityGrid() {
         for (int r = 0; r < VZ - 1; r++)
             addEdge(vNodes[r][c], vNodes[r + 1][c], 2, vxHalf[c], vxName[c], false, false, c == 1, 0.f, 4);
 
-    // ==================== ZONE 1: BASSE CORNICHE / ROUTE 99 (Port de Nice <-> Bayview Village) ====================
+    // ==================== ZONE 1: BASSE CORNICHE / ROUTE 99 (Port d'Azuria <-> Bayview Village) ====================
     hwyEdgeIdx = addEdge(nPortNice, vNodes[0][0], 1, HWY_HALF, "BASSE CORNICHE · ROUTE 99", true, false, true, -24.f, 16);
+
+    // ==================== ZONE 3: AUTOROUTE NORD A8 (Azuria Bay Nord <-> Bayview Village Nord!) ====================
+    const int nA8West    = addNode(-1210.f, 595.f, 3, 10.8f);
+    const int nA8Center  = addNode(  235.f, 640.f, 3, 10.8f);
+    const int nA8Pasteur = addNode(  720.f, 615.f, 3, 10.8f);
+    const int nA8Aire    = addNode( 1420.f, 520.f, 3, 11.2f); // Aire Autoroute A8 · Gas Station
+    const int nA8TunnelE = addNode( 2020.f, 260.f, 3, 10.8f); // East portal of Tunnel A8 -> descends into Bayview Village North
+    a8Edges.clear();
+    a8Edges.push_back(addEdge(nA8West,    nA8Center,    3, 10.2f, "AUTOROUTE A8 · AZURIA NORD", false, false, true, -14.f, 14));
+    a8Edges.push_back(addEdge(nA8Center,  nA8Pasteur,   3, 10.2f, "AUTOROUTE A8 · CIMIEZ",      false, false, true,  -8.f,  8));
+    a8Edges.push_back(addEdge(nA8Pasteur, nA8Aire,      3, 10.2f, "AUTOROUTE A8 · VIADUC EST",  false, false, true, -10.f, 10));
+    a8Edges.push_back(addEdge(nA8Aire,    nA8TunnelE,   3, 10.2f, "AUTOROUTE A8 · TUNNEL NORD", false, false, true,   0.f, 10));
+    a8Edges.push_back(addEdge(nA8TunnelE, vNodes[2][1], 3,  9.6f, "SORTIE A8 · BAYVIEW NORD",   false, false, true,  12.f,  8));
+    // 3 Azuria Bay Motorway Interchanges (West Drag/Fabron, North Cimiez, East Pasteur)
+    addEdge(nDragW,   nA8West,    3, 8.4f, "BRETELLE A8 · OUEST",   false, true, true,  0.f, 4);
+    addEdge(nCimiez,  nA8Center,  3, 8.4f, "BRETELLE A8 · CIMIEZ",  false, true, true,  0.f, 4);
+    addEdge(nPasteur, nA8Pasteur, 3, 8.4f, "BRETELLE A8 · PASTEUR", false, true, true,  0.f, 4);
 }
 
 static float smoothstep_clamp(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
@@ -235,18 +256,32 @@ float CityGrid::elevation(float x, float z) const {
     if (inland < 0.f)   return lerpf(-9.5f, 0.2f, smoothstep_clamp((inland + 22.f) / 22.f));
     float beachRamp = 5.4f * sstep(0.f, 24.f, inland);
 
-    // Colline du Château: iconic 56 m limestone headland overlooking Baie des Anges & Port de Nice!
-    // Shaped cleanly inside the loop between Vieille Ville, Quai Rauba-Capeù & Port de Nice so streets stay gentle.
+    // Colline du Château: iconic 56 m limestone headland overlooking Baie des Anges & Port d'Azuria!
+    // Shaped cleanly inside the loop between Vieille Ville, Quai Rauba-Capeù & Port d'Azuria so streets stay gentle.
     float chx = (x - CHATEAU_X) / 115.f, chz = (z - CHATEAU_Z) / 96.f;
     float chDist2 = chx * chx + chz * chz;
     float chateau = 54.f * expf(-chDist2 * 1.45f) * sstep(0.f, 18.f, inland);
 
-    // Gentle Nice coastal plain rising gracefully northward toward Gare Thiers & Cimiez foothills
-    float northRise = 14.f * sstep(-200.f, 520.f, z) * sstep(1150.f, 700.f, fabsf(x));
+    // Gentle Azuria Bay coastal plain rising gracefully northward toward Gare Thiers & Cimiez foothills
+    float northRise = 14.f * sstep(-200.f, 520.f, z) * sstep(1380.f, 920.f, fabsf(x));
 
     // Gentle plateau under Bayview Village (Map 2)
     float vx = (x - 2460.f) / 520.f, vz = (z + 180.f) / 420.f;
     float vHill = 4.0f * expf(-(vx * vx + vz * vz) * .90f);
+
+    // Keep 1000 m Drag Strip & Autoroute Nord A8 roadbed smooth & high-speed (>300 km/h) through the foothills!
+    float2 pt = f2(x, z), cl;
+    float dDrag = segDist(pt, f2(DRAG_X0, DRAG_Z), f2(DRAG_X1, DRAG_Z), cl);
+    static const float2 A8P[6] = {
+        {-1210.f, 595.f}, {235.f, 640.f}, {720.f, 615.f}, {1420.f, 520.f}, {2020.f, 260.f}, {2460.f, 0.f}
+    };
+    float dA8 = 1e9f;
+    for (int k = 0; k < 5; k++) dA8 = std::min(dA8, segDist(pt, A8P[k], A8P[k + 1], cl));
+    // Also smooth the 3 motorway interchanges & West Fabron drag feeder
+    dA8 = std::min(dA8, segDist(pt, f2(-1210.f, 405.f), f2(-1210.f, 595.f), cl));
+    dA8 = std::min(dA8, segDist(pt, f2(235.f, 465.f), f2(235.f, 640.f), cl));
+    dA8 = std::min(dA8, segDist(pt, f2(635.f, 425.f), f2(720.f, 615.f), cl));
+    dDrag = std::min(dDrag, segDist(pt, f2(-920.f, -145.f), f2(-1210.f, 405.f), cl));
 
     // Cimiez, Fabron & Mont Boron Mediterranean hills rising as an amphitheater behind the city (never under the sea!)
     float dNice = hypotf(x * .82f, (z - 40.f) * 1.05f);
@@ -254,10 +289,14 @@ float CityGrid::elevation(float x, float z) const {
     float hx    = std::clamp(x, HWY_X0, HWY_X1);
     float dHwy  = hypotf(x - hx, (z - HWY_Z) * 1.55f);
     float dNet  = std::min({dNice, dVil + 420.f, dHwy + 950.f});
-    float hills = sstep(780.f, 2100.f, dNet) * sstep(15.f, 120.f, inland)
+    float roadCut = sstep(48.f, 175.f, dA8) * sstep(45.f, 155.f, dDrag);
+    float hills = sstep(780.f, 2100.f, dNet) * sstep(15.f, 120.f, inland) * roadCut
                 * (42.f + 210.f * ridge((x + 1053.6f) * .0012f, (z - 570.4f) * .0012f, 7));
 
-    return 0.4f + beachRamp + northRise + chateau + vHill + hills;
+    // Smooth elevated motorway deck lift (~8 m) along Autoroute Nord A8
+    float a8Bench = 8.5f * (1.f - sstep(25.f, 130.f, dA8)) * sstep(2200.f, 1750.f, x);
+
+    return 0.4f + beachRamp + northRise + chateau + vHill + a8Bench + hills;
 }
 
 float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int* outZone, float2* outClosest) const {
@@ -399,25 +438,31 @@ void CityGrid::edgePose(int edgeIdx, float sAlong, int dir, float lane, float& o
 
 int CityGrid::districtId(float x, float z) const {
     if (x >= vxAt[0] - 35.f) return 7;                       // BAYVIEW VILLAGE (Map 2)
+    // Autoroute Nord A8 corridor (North of Nice & viaduct/tunnel to Bayview Village North)
+    if (z >= 490.f && x >= -1260.f && x <= 2120.f) return 10;
+    if (x >= 1480.f && x < vxAt[0] - 35.f && z >= 120.f) return 10;
+    // Dedicated 1000 m Straight Drag Strip (Azuria Bay Nord-Ouest)
+    if (x >= DRAG_X0 - 35.f && x <= DRAG_X1 + 20.f && fabsf(z - DRAG_Z) <= 44.f) return 11;
     if (x >= 1005.f && x <= 1520.f && z > 80.f) return 9;    // LACETS DU MONT BORON
     if (x >= 1005.f && x <= 1410.f && z >= -360.f && z <= 80.f) return 8; // DOCKS INDUSTRIELS · DRIFT
     if (x > HWY_X0 + 18.f)   return 6;                       // BASSE CORNICHE · TUNNEL ROUTE 99
     if (inMassena(x, z, 36.f)) return 2;                     // PLACE MASSÉNA
     if (z < shoreZ(x) + 62.f && x < 710.f) return 0;         // PROMENADE DES ANGLAIS
-    if (x > 640.f && z < -110.f) return 4;                   // PORT & COLLINE DU CHÂTEAU
+    if (x > 640.f && z < -110.f) return 4;                   // PORT D'AZURIA & CHÂTEAU
     if (x > 260.f && x <= 680.f && z < -110.f) return 1;     // VIEILLE VILLE
     if (z > 280.f) return 5;                                 // CIMIEZ · VOIE MATHIS
     return 3;                                                // JEAN-MÉDECIN · CARRÉ D'OR
 }
 
 const char* CityGrid::districtName(float x, float z) const {
-    static const char* const D[10] = {
+    static const char* const D[12] = {
         "PROMENADE DES ANGLAIS", "VIEILLE VILLE", "PLACE MASSÉNA",
-        "JEAN-MÉDECIN · CARRÉ D'OR", "PORT & CHÂTEAU", "CIMIEZ · VOIE MATHIS",
+        "JEAN-MÉDECIN · CARRÉ D'OR", "PORT D'AZURIA & CHÂTEAU", "CIMIEZ · VOIE MATHIS",
         "BASSE CORNICHE · TUNNEL 99", "BAYVIEW VILLAGE",
-        "DOCKS INDUSTRIELS · DRIFT", "LACETS DU MONT BORON"
+        "DOCKS INDUSTRIELS · DRIFT", "LACETS DU MONT BORON",
+        "AUTOROUTE NORD · A8", "LIGNE DROITE · DRAG 1000M"
     };
-    return D[std::clamp(districtId(x, z), 0, 9)];
+    return D[std::clamp(districtId(x, z), 0, 11)];
 }
 
 std::string CityGrid::streetName(float x, float z) const {
@@ -575,7 +620,7 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
 
         const int X = 17;
         const float uvScale = shaderHalf / std::max(1.f, halfW);
-        const int numSub = (e.zone == 1) ? 4 : 1; // split long Basse Corniche into 4 frustum-culled chunks
+        const int numSub = (e.zone == 1 || e.zone == 3 || e.len > 650.f) ? 4 : 1; // split long Corniche, A8 & 1000m Drag into 4 frustum-culled chunks
         for (int sub = 0; sub < numSub; sub++) {
             float s0 = e.len * (float(sub) / float(numSub));
             float s1 = e.len * (float(sub + 1) / float(numSub));

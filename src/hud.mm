@@ -34,7 +34,7 @@ bool Game::onScreen(float3 p,float Wd,float2&at,float&far) const { float4x4 V=lo
 // ================================================================ master draw
 void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
     UI&u=R.ui; PAD=pad; PAGE=page; u.begin(R.OW,R.OH); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
-    const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB));
+    const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET));
     if(plain) {}
     else if(page==HOME) drawHome(u);
     else if(page==SHED) drawShed(u);
@@ -42,6 +42,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RIDE){
             if(panel==WORLDMAP) drawWorldMap(u);
             else if(panel==PUB) drawPub(u);
+            else if(panel==MEET) drawMeet(u);
             else drawHud(u);
         }
         if(page==PAUSED) drawPause(u);
@@ -306,7 +307,7 @@ void Game::drawHome(UI&u){
         {"BALADE LIBRE",             "CHOISIR CIRCUIT & MOTO"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION",garageUnlocked()?"ATELIER":"APERÇU MOTOS"},
-        {"CARTE DU MONDE & GPS",     "NICE + DOCKS + VILLAGE"},
+        {"CARTE DU MONDE & GPS",     "AZURIA BAY + A8 + VILLAGE"},
         {"MISSIONS CARRIÈRE",        std::to_string(doneM)+" / "+std::to_string(missionList().size())},
         {"GANGS DE MOTARDS",         hasCrew?cr->name:"AUCUN GANG"},
         {"OPTIONS & RÉGLAGES",       cycleModeName(cycleMode)},
@@ -393,7 +394,7 @@ void Game::drawFreeRide(UI&u){
         else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
         u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
         u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
-        const char*sub=(i==0)?"NICE CÔTE D'AZUR + CORNICHE":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":"MONTAGNE TOUGE";
+        const char*sub=(i==0)?"AZURIA BAY + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":"MONTAGNE TOUGE";
         u.text(sub,cx+16,cy+ch-12,16,W(.78f),BOLD_I);
     }
 
@@ -726,11 +727,11 @@ void Game::drawMagazine(UI&u){
     if(click){ panel=NOTHING; sound.play(Sound::CLICK); }
 }
 
-// ================================================================ MINIMAP (Connected Neon Bay City + Route 99 Highway + Bayview Village + Live 51-Node GPS!)
+// ================================================================ MINIMAP (Connected Azuria Bay + Autoroute A8 + Drag 1000m + Route 99 + Bayview Village + Live GPS!)
 struct CityMapRect {
     float x0, y0, sc, ox, oy;
     static CityMapRect fit(float rx, float ry, float rw, float rh) {
-        const float wx0 = -1040.f, wx1 = 2860.f, wz0 = -640.f, wz1 = 740.f;
+        const float wx0 = -1290.f, wx1 = 2860.f, wz0 = -645.f, wz1 = 740.f;
         const float sc = std::min(rw / (wx1 - wx0), rh / (wz1 - wz0));
         const float usedW = (wx1 - wx0) * sc, usedH = (wz1 - wz0) * sc;
         return {wx0, wz1, sc, rx + (rw - usedW) * .5f, ry + (rh - usedH) * .5f};
@@ -748,8 +749,8 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
         const CityMapRect M=CityMapRect::fit(mx+6,my+6,mw-12,mh-12);
         // Curved Baie des Anges Mediterranean sea fill + turquoise surf edge
         {
-            const int SLICES=40;
-            const float wx0=-1040.f, wx1=2860.f, wzBot=-640.f, dx=(wx1-wx0)/float(SLICES);
+            const int SLICES=44;
+            const float wx0=-1290.f, wx1=2860.f, wzBot=-645.f, dx=(wx1-wx0)/float(SLICES);
             std::vector<float2> coast; coast.reserve(SLICES+1);
             for(int s=0;s<SLICES;s++){
                 float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb);
@@ -761,8 +762,12 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
             coast.push_back(M.pt(wx1,G.shoreZ(wx1)));
             u.line(coast,1.8f,rgb(0x1EC8E0,.62f));
         }
-        // Colline du Château green Mediterranean headland + Place Masséna red-ochre plaza
+        // Jardin Albert 1er, Promenade du Paillon, Colline du Château green areas + Place Masséna plaza
         {
+            float2 ja0=M.pt(-82.f,-318.f), ja1=M.pt(72.f,-412.f);
+            u.box(ja0.x,ja0.y,std::max(2.f,ja1.x-ja0.x),std::max(2.f,ja1.y-ja0.y),rgb(0x28783C,.84f),2.f);
+            float2 pa0=M.pt(175.f,-268.f), pa1=M.pt(368.f,-388.f);
+            u.box(pa0.x,pa0.y,std::max(2.f,pa1.x-pa0.x),std::max(2.f,pa1.y-pa0.y),rgb(0x28783C,.84f),2.f);
             float2 ch=M.pt(CityGrid::CHATEAU_X,CityGrid::CHATEAU_Z);
             float cr=92.f*M.sc;
             u.box(ch.x-cr,ch.y-cr*.82f,cr*2.f,cr*1.64f,rgb(0x285636,.82f),cr*.75f);
@@ -776,16 +781,18 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
             float2 tl=M.pt(bx0,bz1), br=M.pt(bx1,bz0);
             u.box(tl.x,tl.y,std::max(1.f,br.x-tl.x),std::max(1.f,br.y-tl.y),rgb(0x283824,.76f),2.f);
         }
-        // Organic curved Nice streets, Basse Corniche / Route 99 & Bayview Village polylines
-        for(const auto& e:G.edges){
+        // Organic curved Azuria Bay streets, Autoroute Nord A8, Drag 1000m, Basse Corniche & Bayview Village polylines
+        for(int ei=0;ei<int(G.edges.size());ei++){
+            const auto& e=G.edges[size_t(ei)];
             if(e.pts.size()<2) continue;
             std::vector<float2> line; line.reserve(e.pts.size());
             for(const auto& q:e.pts) line.push_back(M.pt(q.x,q.y));
-            float4 col=(e.zone==1)?CYAN(.90f):(e.zone==2)?GOLD(e.isMain?.88f:.72f):(e.seafront?rgb(0xE8F8FF,.90f):W(e.isMain?.82f:.58f));
-            float lw=(e.zone==1)?3.4f:(e.isMain?2.7f:1.8f);
+            const bool isDrag=(ei==G.dragEdgeIdx);
+            float4 col=isDrag?rgb(0xFF4252,.96f):(e.zone==3)?rgb(0x36F0A0,.92f):(e.zone==1)?CYAN(.90f):(e.zone==2)?GOLD(e.isMain?.88f:.72f):(e.seafront?rgb(0xE8F8FF,.90f):W(e.isMain?.82f:.58f));
+            float lw=(e.zone==1||e.zone==3||isDrag)?3.4f:(e.isMain?2.7f:1.8f);
             u.line(line,lw,col);
         }
-        // Highlighted Dijkstra GPS route across Nice, Basse Corniche & Bayview Village
+        // Highlighted Dijkstra GPS route across Azuria Bay, Autoroute Nord A8, Basse Corniche & Bayview Village
         const auto&PL=cityPoiList();
         const Body&me=race.b[0];
         if(race.mode==MODE_ROAM&&gpsPoi>=0&&gpsPoi<int(PL.size())){
@@ -797,12 +804,12 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
                 u.line(rp,3.2f,GOLD(.98f));
             }
         }
-        // All 10 Shops, Pubs, Mission & Bayview Village Gas/Motel markers
+        // All Shops, Pubs, Gas Stations, Port Bike Meet & Mission markers
         if(race.mode==MODE_ROAM){
             for(int k=0;k<int(PL.size());k++){
                 const CityPoi&poi=PL[size_t(k)];
                 float2 m=M.pt(poi.wx,poi.wz);
-                const bool isGps=(k==gpsPoi), isShop=(poi.kind<=POI_SHOP_NEON);
+                const bool isGps=(k==gpsPoi), isShop=(poi.kind<=POI_SHOP_NEON||poi.kind==POI_GAS);
                 float sz=isGps?(6.8f+1.5f*sinf(t*6)):4.4f;
                 float rad=isShop?1.8f:sz;
                 if(isGps) u.box(m.x-sz-3,m.y-sz-3,(sz+3)*2,(sz+3)*2,W(.92f),rad+3,0,2.f);
@@ -837,7 +844,7 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
     }
 }
 
-// ================================================================ WHILE RIDING (PURE NFSU2 HUD — ANALOG GAUGES, GPS, SHOPS & PUBS)
+// ================================================================ WHILE RIDING (PURE NFSU2 HUD — ANALOG GAUGES, GPS, FUEL, SHOPS, GAS & BIKE MEET)
 void Game::drawTags(UI&u){
     struct Tag{ float far; int i; float2 at; }; std::vector<Tag> v;
     for(int i=1;i<int(view.b.size());i++){ const Body&b=view.b[i]; if(b.state==AWAY) continue; float3 p=view.focus(i); p.y+=b.state==RIDING?1.95f-.35f*fabsf(b.lean):1.5f; Tag q; q.i=i; if(onScreen(p,u.W,q.at,q.far)&&q.far<140) v.push_back(q); }
@@ -866,45 +873,71 @@ void Game::drawList(UI&u,float a){
     float y=206; for(int i:o){ const Body&b=race.b[i]; if(!i) u.box(x-10,y-27,264,36,CYAN(.88f*a),4,0,0,-.14f); u.text(std::to_string(b.place),x+24,y,25,(!i?K(a):W(.76f*a)),BOLD_I,2); u.box(x+36,y-20,8,22,i?colourOf(b.who,a):K(a),2,0,0,-.2f); u.text(riderList()[size_t(b.who)].name,x+54,y,26,(!i?K(a):W(.95f*a)),BOLD_I); y+=38; }
 }
 
-// Live GPS Direction Bar + Nearby Shop / Biker Pub Entry Prompt + TAB Map Hint
+// Live GPS Direction Bar + Career Chapter Banner + Nearby Shop / Pub / Gas Station / Port Bike Meet Entry Prompt
 void Game::drawGpsHud(UI&u,float a){
     if(!R.w||R.w->trk.def.biome!=CITY||race.mode!=MODE_ROAM||race.b.empty()) return;
     const Body&me=race.b[0]; const auto&PL=cityPoiList();
+    // Top-left compact Career Objective chip in Story Mode
+    if(!freeBike&&demo==ME&&!wait){
+        const int st=storyStage();
+        const std::string ch=storyChapterTitle(st);
+        const std::string ob=storyObjectiveText(st);
+        const float bw=std::min(560.f, std::max(u.width(ch,17,BLACK_I), u.width(ob,15,SEMI))+36.f);
+        u.box(34,24,bw,54,K(.72f*a),7,0,0,-.08f);
+        u.box(34,24,bw,54,GOLD(.55f*a),7,0,1.5f,-.08f);
+        u.text(ch,50,45,17,GOLD(.95f*a),BLACK_I);
+        float obs=15.f; if(u.width(ob,obs,SEMI)>bw-28.f) obs*=(bw-28.f)/u.width(ob,obs,SEMI);
+        u.text(ob,50,67,obs,W(.88f*a),SEMI);
+    }
     // Bottom-left above minimap: TAB World Map & GPS shortcut chip
     {
-        const float kw=keyWidth(u,"TAB","WORLD MAP & GPS",20);
+        const float kw=keyWidth(u,"TAB","CARTE & GPS",20);
         u.box(178-kw/2-12,u.H-376,kw+24,36,K(.66f*a),6,0,0,-.10f);
         u.box(178-kw/2-12,u.H-376,kw+24,36,CYAN(.42f*a),6,0,1.5f,-.10f);
-        keyCap(u,"TAB","WORLD MAP & GPS",178-kw/2,u.H-348,a,20);
+        keyCap(u,"TAB","CARTE & GPS",178-kw/2,u.H-348,a,20);
     }
     // Top-center live 2D Dijkstra turn-by-turn GPS guidance bar
     if(gpsPoi>=0&&gpsPoi<int(PL.size())&&race.outrunRival<=0){
         const CityPoi&p=PL[size_t(gpsPoi)];
         const auto gr=cityGrid().route(me.x,me.z,me.yaw,p.wx,p.wz);
         char dbuf[48];
-        if(gr.distance<46.f) snprintf(dbuf,sizeof dbuf,"ARRIVED!");
+        if(gr.distance<46.f) snprintf(dbuf,sizeof dbuf,"ARRIVÉ !");
         else if(gr.distance>=1000.f) snprintf(dbuf,sizeof dbuf,"%.2f KM",gr.distance/1000.f);
         else snprintf(dbuf,sizeof dbuf,"%.0f M",gr.distance);
         const std::string gtxt="GPS  ->  "+std::string(p.name)+"   ·   "+dbuf+"   ·   "+gr.nextCue;
         const float gw=u.width(gtxt,21,BOLD_I,1)+64, gx=u.W/2-gw/2, gy=74;
         u.box(gx,gy,gw,40,K(.80f*a),6,0,0,-.12f);
         u.box(gx,gy,gw,40,rgb(p.hex,.88f*a),6,0,2,-.12f);
-        u.box(gx+14,gy+12,16,16,rgb(p.hex,a),p.kind<=POI_SHOP_NEON?3:8);
+        u.box(gx+14,gy+12,16,16,rgb(p.hex,a),p.kind<=POI_SHOP_NEON||p.kind==POI_GAS?3:8);
         u.text(gtxt,gx+42,gy+28,21,gr.turnAround?GOLD(a):W(a),BOLD_I,0,1);
     }
-    // Prominent Shop / Biker Pub / Mission Entry Prompt when within 46 m
+    // Prominent Shop / Biker Pub / Gas Station / Port Bike Meet / Mission Entry Prompt when within 46 m
     if(nearPoi>=0&&nearPoi<int(PL.size())){
         const CityPoi&p=PL[size_t(nearPoi)];
         const bool isShop=(p.kind<=POI_SHOP_NEON);
-        const bool locked=(isShop&&!garageUnlocked());
-        std::string action=isShop?("ENTER "+std::string(p.name)):(p.kind==POI_PUB?("ENTER "+std::string(p.name)+"  (BIKER PUB)"):("START "+std::string(p.name)));
-        const float pw=keyWidth(u,"ENTER",action,28);
+        const bool isGas=(p.kind==POI_GAS);
+        const bool isMeet=(p.kind==POI_MEET);
+        const bool locked=(isShop&&!garageUnlocked()&&std::string(p.id)!="vil_gas");
+        std::string action;
+        if(isGas){
+            const int cost=std::max(10,int(roundf((1.f-std::clamp(race.fuel,0.f,1.f))*60.f)));
+            action="FAIRE LE PLEIN  ·  "+std::string(p.name)+"  ($"+std::to_string(cost)+")";
+        } else if(isMeet){
+            action="ENTRER  ·  "+std::string(p.name);
+        } else if(isShop){
+            action="ENTRER  "+std::string(p.name);
+        } else if(p.kind==POI_PUB){
+            action="ENTRER  "+std::string(p.name)+"  (PUB DE GANG)";
+        } else {
+            action="LANCER  "+std::string(p.name);
+        }
+        const float pw=keyWidth(u,"ENTER",action,27);
         const float bw=std::max(pw+48,locked?540.f:0.f), bh=locked?88.f:64.f;
         const float bx=u.W/2-bw/2, by=u.H-168;
         u.box(bx,by,bw,bh,K(.86f*a),9,0,0,-.12f);
         u.box(bx,by,bw,bh,locked?RED(.90f*a):rgb(p.hex,.95f*a),9,0,2.5f,-.12f);
-        keyCap(u,"ENTER",action,u.W/2-pw/2,by+43,a,28);
-        if(locked) u.text("LOCKED — RIDE TO A BIKER PUB & JOIN A GANG FIRST!",u.W/2,by+74,19,GOLD(a),BOLD_I,1);
+        keyCap(u,"ENTER",action,u.W/2-pw/2,by+43,a,27);
+        if(locked) u.text("BLOQUÉ — ROULE JUSQU'À UN PUB POUR REJOINDRE UN GANG !",u.W/2,by+74,19,GOLD(a),BOLD_I,1);
     }
 }
 
@@ -976,7 +1009,7 @@ void Game::drawModeHud(UI&u,float a){
         float fill=std::clamp(me.rpm,0.f,1.f);
         float4 col=(fill>=.80f&&fill<=.965f)?GREEN(a):(fill>.965f?RED(a):CYAN(a));
         u.box(bx,by,bw*fill,bh,col,2,0,0,-.18f);
-        shade(u,race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE",u.W/2,by-14,20,W(.92f*a),BOLD_I,1);
+        shade(u,race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE",u.W/2,by-14,20,W(.92f*a),BOLD_I,1);
         if(race.shiftMsgT>0){
             const char* sm=race.shiftQuality==2?"PERFECT SHIFT!":race.shiftQuality==1?"GOOD SHIFT":race.shiftQuality==-2?"OVERREV!":"EARLY SHIFT";
             float4 sc=race.shiftQuality==2?GREEN(a):race.shiftQuality==1?CYAN(a):RED(a);
@@ -1037,7 +1070,7 @@ void Game::drawHud(UI&u){
     // Top-right clock + Cash/Style
     { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
-      std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1 KM":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.nearMisses>0) u.text("NEAR MISSES  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
       else u.text("BEST  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
@@ -1082,11 +1115,26 @@ void Game::drawHud(UI&u){
         u.box(cx-ww/2,cy-R-58,ww,38,pwr?CYAN(.94f):rgb(0xFF7B00,.94f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
     }
-    // Compact Rear Tire Temperature readout pill (left of tachometer)
+    // Compact Fuel Gauge (when fuelEnabled) + Rear Tire Temperature pill (left of tachometer)
+    if(race.fuelEnabled){
+        const float f01=std::clamp(race.fuel,0.f,1.f);
+        const bool blink=(race.lowFuel && sinf(t*12.f)>0.f);
+        const float4 fc=race.outOfFuel?RED(.98f):(race.lowFuel?(blink?RED(.98f):GOLD(.95f)):GREEN(.92f));
+        const float fw=116, fh=36, fxP=cx-R-fw-18, fyP=cy+R-82;
+        u.box(fxP,fyP,fw,fh,K(.82f),5,0,0,-.14f);
+        u.box(fxP,fyP,fw,fh,fc,5,0,1.5f,-.14f);
+        char fb[36];
+        if(race.outOfFuel) snprintf(fb,sizeof fb,"PANNE [R]");
+        else if(race.lowFuel) snprintf(fb,sizeof fb,"RÉSERVE %.0f%%",f01*100.f);
+        else snprintf(fb,sizeof fb,"ESSENCE %.0f%%",f01*100.f);
+        u.text(fb,fxP+fw/2,fyP+17,14.5f,fc,BLACK_I,1);
+        u.box(fxP+10,fyP+23,fw-20,7,W(.16f),2);
+        if(f01>.005f) u.box(fxP+10,fyP+23,(fw-20)*f01,7,fc,2);
+    }
     {
         char tb[28]; snprintf(tb,sizeof tb,"PNEU %.0f°C",race.tireTemp);
         const float4 tc=(race.tireTemp>112.f)?RED(.95f):(race.tireTemp>=62.f?GREEN(.95f):CYAN(.85f));
-        const float tw=112, th=28, txP=cx-R-tw-18, tyP=cy+R-40;
+        const float tw=116, th=28, txP=cx-R-tw-18, tyP=cy+R-40;
         u.box(txP,tyP,tw,th,K(.76f),5,0,0,-.14f);
         u.box(txP,tyP,tw,th,tc,5,0,1.4f,-.14f);
         u.text(tb,txP+tw/2,tyP+20,16,tc,BLACK_I,1);
@@ -1236,26 +1284,32 @@ void Game::drawWorldMap(UI&u){
     const float M=64; u.fade(0,0,u.W,u.H,UG_DARK(.94f),UG_DARK(.94f));
     ugLogo(u,M,20,340,1);
     u.box(M,154,68,5,UG_CYAN(),2);
-    u.text("NICE — CÔTE D'AZUR  +  BASSE CORNICHE  +  BAYVIEW VILLAGE",M+82,163,21,W(.94f),BOLD_I,0,2.5f);
+    u.text("AZURIA BAY  +  AUTOROUTE A8  +  DRAG 1000M  +  BAYVIEW VILLAGE",M+82,163,20,W(.94f),BOLD_I,0,2.2f);
     const int stage=storyStage();
-    ugFrame(u,u.W-M-500,32,500,58,1,10,GOLD(.85f),UG_BG(1));
-    u.text(std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash()),u.W-M-250,68,20,GOLD(),BLACK_I,1);
+    ugFrame(u,u.W-M-540,32,540,58,1,10,GOLD(.85f),UG_BG(1));
+    u.text(std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash()),u.W-M-270,68,19,GOLD(),BLACK_I,1);
 
     const CityGrid& G=cityGrid();
     const auto&PL=cityPoiList();
+    const int N=int(PL.size());
     const bool inCity=(R.w&&R.w->trk.def.biome==CITY&&!race.b.empty()&&page==RIDE);
     const float px=inCity?race.b[0].x:120.f;
     const float pz=inCity?race.b[0].z:-430.f;
     const float pyaw=inCity?race.b[0].yaw:1.5708f;
 
-    // Left Column: Selectable POI Directory (11 POIs — hidden shops show as '?' until discovered in Career!)
-    const float lx=M, lw=520, ly0=186, rowH=56, rowSt=62;
-    for(int i=0;i<int(PL.size());i++){
+    // Left Column: Scrollable 12-row POI Directory (16 POIs: Shops, Pubs, Stations Essence, Bike Meet & Courses)
+    const float lx=M, lw=520, ly0=186, rowH=54, rowSt=59;
+    const int vis=12;
+    const int maxScroll=std::max(0,N-vis);
+    const int scroll=std::clamp(mapSel-5,0,maxScroll);
+    for(int v=0;v<vis&&scroll+v<N;v++){
+        const int i=scroll+v;
         const CityPoi&p=PL[size_t(i)];
         const bool found=poiFound(i);
-        const float ry=ly0+i*rowSt;
+        const float ry=ly0+v*rowSt;
         const bool sel=(i==mapSel), isGps=(i==gpsPoi), ov=over(lx,ry,lw,rowH);
         const bool isShop=(p.kind<=POI_SHOP_NEON), isPub=(p.kind==POI_PUB);
+        const bool isGas=(p.kind==POI_GAS), isMeet=(p.kind==POI_MEET);
         const bool locked=(isShop&&!garageUnlocked());
         if(ov){
             mapSel=i;
@@ -1266,13 +1320,13 @@ void Game::drawWorldMap(UI&u){
         else { u.box(lx,ry,lw,rowH,UG_DARK((ov?.85f:.74f)),8); u.box(lx,ry,lw,rowH,isGps?GOLD(.85f):UG_STEEL(1),8,0,isGps?2.2f:1.2f); }
         u.box(lx+2,ry+6,8,rowH-12,rgb(colHex,1),2);
 
-        const char* tag=!found?"?":(isShop?"SHOP":isPub?"PUB":"COURSE");
-        u.box(lx+18,ry+7,62,20,rgb(colHex,.90f),4);
-        u.text(tag,lx+49,ry+22,13.5f,K(),BLACK_I,1);
-        u.text(found?p.name:"SHOP CACHÉ (?)",lx+90,ry+24,20,found?W():W(.76f),BLACK_I);
+        const char* tag=!found?"?":(isShop?"SHOP":isPub?"PUB":isGas?"GAZ":isMeet?"MEET":"COURSE");
+        u.box(lx+18,ry+6,64,20,rgb(colHex,.90f),4);
+        u.text(tag,lx+50,ry+21,13.5f,K(),BLACK_I,1);
+        u.text(found?p.name:"SHOP CACHÉ (?)",lx+92,ry+23,19.5f,found?W():W(.76f),BLACK_I);
         std::string sub=found?(std::string(p.district)+"  ·  "+p.desc):(std::string(p.district)+"  ·  Roule près des néons pour découvrir (+$500)");
-        float ss=14.5f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
-        u.text(sub,lx+18,ry+46,ss,W(.74f),MEDIUM);
+        float ss=14.f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
+        u.text(sub,lx+18,ry+45,ss,W(.74f),MEDIUM);
 
         std::string rtag;
         if(isGps) rtag="GPS ACTIF";
@@ -1284,18 +1338,22 @@ void Game::drawWorldMap(UI&u){
             char b[32]; if(d>=1000.f) snprintf(b,sizeof b,"%.1f KM",d/1000.f); else snprintf(b,sizeof b,"%.0f M",d);
             rtag=b;
         }
-        if(rtag.size()) u.text(rtag,lx+lw-16,ry+24,16,isGps?GOLD():!found?CYAN():locked?RED():GREEN(),BLACK_I,2);
+        if(rtag.size()) u.text(rtag,lx+lw-16,ry+23,15.5f,isGps?GOLD():!found?CYAN():locked?RED():GREEN(),BLACK_I,2);
+    }
+    if(maxScroll>0){
+        char scb[40]; snprintf(scb,sizeof scb,"LIEUX %d–%d / %d  (UP / DOWN)",scroll+1,std::min(N,scroll+vis),N);
+        u.text(scb,lx+lw/2,ly0+vis*rowSt+12,14.5f,W(.55f),BOLD_I,1);
     }
 
-    // Right Canvas: Full Connected Open-World (Nice Côte d'Azur + Docks + Mont Boron + Tunnel 99 + Bayview Village)
+    // Right Canvas: Full Connected Open-World (Azuria Bay + Autoroute Nord A8 + Drag 1000m + Tunnel 99 + Bayview Village)
     const float mx=lx+lw+32, my=186, mw=u.W-M-mx, mh=u.H-my-94;
     ugFrame(u,mx,my,mw,mh,1,12,UG_CYAN(1),UG_BG(1));
     const CityMapRect MR=CityMapRect::fit(mx+32,my+54,mw-64,mh-106);
 
     // Curved Mediterranean Baie des Anges sea + pebble beach shoreline across the entire southern coast
     {
-        const int SLICES=72;
-        const float wx0=-1040.f, wx1=2860.f, wzBot=-640.f, dx=(wx1-wx0)/float(SLICES);
+        const int SLICES=80;
+        const float wx0=-1260.f, wx1=2860.f, wzBot=-640.f, dx=(wx1-wx0)/float(SLICES);
         std::vector<float2> surf; surf.reserve(SLICES+1);
         for(int s=0;s<SLICES;s++){
             float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb);
@@ -1306,22 +1364,34 @@ void Game::drawWorldMap(UI&u){
         }
         surf.push_back(MR.pt(wx1,G.shoreZ(wx1)));
         u.line(surf,3.5f,rgb(0x28D4EC,.72f));
-        float2 wl=MR.pt(-60.f,-580.f);
-        u.text("MER MÉDITERRANÉE  —  BAIE DES ANGES",wl.x,wl.y,15,CYAN(.62f),BOLD_I,1,3);
+        float2 wl=MR.pt(-120.f,-582.f);
+        u.text("MER MÉDITERRANÉE  —  BAIE D'AZURIA",wl.x,wl.y,15,CYAN(.62f),BOLD_I,1,3);
     }
 
-    // Nice Urban Terracotta Footprint + Cimiez Green Hills + Colline du Château Headland + Place Masséna Checkerboard
+    // Azuria Bay Landmarks: Vieille Ville Terracotta, Jardin Albert 1er, Promenade du Paillon + Miroir d'Eau, Colline du Château, Place Masséna
     {
+        // Vieille Ville warm terracotta footprint
         float2 vv0=MR.pt(230.f,-80.f), vv1=MR.pt(630.f,-395.f);
         u.box(vv0.x,vv0.y,vv1.x-vv0.x,vv1.y-vv0.y,rgb(0x4A261E,.48f),14);
+        // Jardin Albert 1er green park (Grande Roue & Arc de Venet)
+        float2 ja0=MR.pt(-24.f,-346.f), ja1=MR.pt(102.f,-432.f);
+        u.box(ja0.x,ja0.y,std::max(6.f,ja1.x-ja0.x),std::max(6.f,ja1.y-ja0.y),rgb(0x226C3C,.82f),6);
+        u.box(ja0.x,ja0.y,std::max(6.f,ja1.x-ja0.x),std::max(6.f,ja1.y-ja0.y),GREEN(.45f),6,0,1.2f);
+        // Promenade du Paillon & Miroir d'Eau turquoise pool
+        float2 pa0=MR.pt(186.f,-292.f), pa1=MR.pt(345.f,-366.f);
+        u.box(pa0.x,pa0.y,std::max(6.f,pa1.x-pa0.x),std::max(6.f,pa1.y-pa0.y),rgb(0x226C3C,.78f),6);
+        float2 me0=MR.pt(212.f,-318.f), me1=MR.pt(318.f,-340.f);
+        u.box(me0.x,me0.y,std::max(4.f,me1.x-me0.x),std::max(4.f,me1.y-me0.y),rgb(0x36D8F4,.76f),3);
+        // Colline du Château parkland headland
         float2 ch=MR.pt(CityGrid::CHATEAU_X,CityGrid::CHATEAU_Z);
         float cr=96.f*MR.sc;
         u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,rgb(0x265834,.85f),cr*.78f);
         u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,GREEN(.35f),cr*.78f,0,1.6f);
+        // Place Masséna red ochre border + white/grey checkerboard plaza
         float2 m0=MR.pt(CityGrid::MASSENA_X-CityGrid::MASSENA_HX,CityGrid::MASSENA_Z+CityGrid::MASSENA_HZ);
         float2 m1=MR.pt(CityGrid::MASSENA_X+CityGrid::MASSENA_HX,CityGrid::MASSENA_Z-CityGrid::MASSENA_HZ);
         u.box(m0.x-3,m0.y-3,(m1.x-m0.x)+6,(m1.y-m0.y)+6,rgb(0xB8422C,.92f),4);
-        u.box(m0.x,m0.y,std::max(6.f,m1.x-m0.x),std::max(6.f,m1.y-m0.y),rgb(0xE8E2D4,.72f),2);
+        u.box(m0.x,m0.y,std::max(6.f,m1.x-m0.x),std::max(6.f,m1.y-m0.y),rgb(0xE8E2D4,.78f),2);
     }
 
     // 4 Shaded Bayview Village Blocks (warm American countryside pine-green tint)
@@ -1332,44 +1402,52 @@ void Game::drawWorldMap(UI&u){
         u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),GOLD(.18f),4,0,1.2f);
     }
 
-    // Full Organic Polyline Road Network: Nice Côte d'Azur + Docks + Mont Boron + Tunnel 99 + Bayview Village
-    for(const auto& e:G.edges){
+    // Full Organic Polyline Road Network: Azuria Bay + Drag 1000m (Crimson) + Autoroute Nord A8 (Emerald) + Basse Corniche (Cyan) + Bayview Village (Gold)
+    for(int ei=0;ei<int(G.edges.size());ei++){
+        const auto& e=G.edges[size_t(ei)];
         if(e.pts.size()<2) continue;
         std::vector<float2> line; line.reserve(e.pts.size());
         for(const auto& q:e.pts) line.push_back(MR.pt(q.x,q.y));
-        const float bgW=(e.zone==1)?12.5f:(e.isMain?9.5f:6.5f);
-        const float fgW=(e.zone==1)?6.2f:(e.isMain?5.0f:3.2f);
-        float4 fg=(e.zone==1)?CYAN(.92f):(e.zone==2)?GOLD(e.isMain?.94f:.76f):(e.seafront?rgb(0xE8FAFF,.94f):W(e.isMain?.88f:.64f));
+        const bool isDrag=(ei==G.dragEdgeIdx);
+        const bool isA8=(e.zone==3);
+        const float bgW=(isDrag||isA8)?13.2f:(e.zone==1)?12.0f:(e.isMain?9.2f:6.2f);
+        const float fgW=(isDrag||isA8)?6.6f:(e.zone==1)?5.8f:(e.isMain?4.8f:3.0f);
+        float4 fg=isDrag?rgb(0xFF3850,.98f)
+                 :isA8?rgb(0x2CF08A,.95f)
+                 :(e.zone==1)?CYAN(.92f)
+                 :(e.zone==2)?GOLD(e.isMain?.94f:.76f)
+                 :(e.seafront?rgb(0xE8FAFF,.94f):W(e.isMain?.88f:.64f));
         u.line(line,bgW,rgb(0,.58f));
         u.line(line,fgW,fg);
     }
 
-    // Region & Nice District Watermark Labels
+    // Region & Azuria Bay District Watermark Labels
     {
-        struct DLabel { const char* name; float wx, wz; bool hi; };
-        const DLabel dl[12]={
-            {"NICE — CÔTE D'AZUR (MAP 1)",      -60.f,  660.f, true},
-            {"VOIE MATHIS · CIMIEZ",            -40.f,  535.f, false},
-            {"AV. JEAN-MÉDECIN",                160.f,  150.f, false},
-            {"GAMBETTA · MUSICIENS",           -560.f,   80.f, false},
-            {"PLACE MASSÉNA",                   120.f, -245.f, false},
-            {"VIEILLE VILLE",                   430.f, -195.f, false},
-            {"COLLINE DU CHÂTEAU",              745.f, -355.f, false},
-            {"DOCKS · ZONE DRIFT",             1235.f, -125.f, false},
-            {"LACETS MONT BORON",              1320.f,  235.f, false},
-            {"TUNNEL CORNICHE · ROUTE 99",     1600.f, -400.f, false},
-            {"BAYVIEW VILLAGE (MAP 2)",        2460.f,   95.f, true},
-            {"STATION · MOTEL · DINER",        2460.f, -160.f, false}
+        struct DLabel { const char* name; float wx, wz; float4 col; float sz; };
+        const DLabel dl[13]={
+            {"AZURIA BAY (MAP 1)",              -120.f,  725.f, GOLD(.92f),           17.5f},
+            {"AUTOROUTE NORD · A8",              960.f,  660.f, rgb(0x3CF89A,.92f),   14.f},
+            {"LIGNE DROITE · DRAG 1000M",       -710.f,  445.f, rgb(0xFF6478,.94f),   13.5f},
+            {"AV. JEAN-MÉDECIN",                 150.f,  150.f, W(.48f),              12.5f},
+            {"GAMBETTA · MUSICIENS",            -560.f,   80.f, W(.48f),              12.5f},
+            {"JARDIN ALBERT 1ER",                -20.f, -315.f, rgb(0x7CF8A4,.74f),   11.5f},
+            {"PLACE MASSÉNA · PAILLON",          215.f, -248.f, W(.56f),              12.5f},
+            {"VIEILLE VILLE · PONCHETTES",       465.f, -185.f, W(.50f),              12.f},
+            {"COLLINE DU CHÂTEAU",               745.f, -355.f, W(.48f),              12.f},
+            {"PORT D'AZURIA · BIKE MEET",       1120.f, -490.f, rgb(0xFF98F0,.82f),   12.5f},
+            {"LACETS MONT BORON",               1320.f,  235.f, W(.48f),              12.f},
+            {"TUNNEL CORNICHE · ROUTE 99",      1620.f, -400.f, CYAN(.62f),           12.5f},
+            {"BAYVIEW VILLAGE (MAP 2)",         2460.f,  115.f, GOLD(.92f),           17.f}
         };
         for(const auto& d:dl){
             float2 p=MR.pt(d.wx,d.wz);
-            u.text(d.name,p.x,p.y,d.hi?18:13.f,d.hi?GOLD(.90f):W(.46f),BLACK_I,1,1.5f);
+            u.text(d.name,p.x,p.y,d.sz,d.col,BLACK_I,1,1.4f);
         }
     }
 
     // Live 2D Dijkstra Shortest-Path GPS Route Preview to selected / active POI
-    const int routeIdx=(mapSel>=0&&mapSel<int(PL.size()))?mapSel:gpsPoi;
-    if(routeIdx>=0&&routeIdx<int(PL.size())){
+    const int routeIdx=(mapSel>=0&&mapSel<N)?mapSel:gpsPoi;
+    if(routeIdx>=0&&routeIdx<N){
         const CityPoi& tp=PL[size_t(routeIdx)];
         const bool fnd=poiFound(routeIdx);
         auto gr=G.route(px,pz,pyaw,tp.wx,tp.wz);
@@ -1387,15 +1465,16 @@ void Game::drawWorldMap(UI&u){
         u.text(gr.nextCue,mx+mw-24,my+30,18,CYAN(.92f),BOLD_I,2);
     }
 
-    // Draw all clickable Shops (hidden shops show '?' until discovered!), Biker Pubs & Mission Meetup icons
-    for(int i=0;i<int(PL.size());i++){
+    // Draw all clickable Shops, Biker Pubs, Gas Stations, Port Bike Meet & Mission icons
+    for(int i=0;i<N;i++){
         const CityPoi&p=PL[size_t(i)];
         const bool found=poiFound(i);
         float2 pos=MR.pt(p.wx,p.wz);
-        const bool sel=(i==mapSel), isGps=(i==gpsPoi), isShop=(p.kind<=POI_SHOP_NEON);
-        float sz=sel?15.f:isGps?13.f:10.5f;
-        float rad=isShop?4.f:sz;
-        if(over(pos.x-22,pos.y-22,44,44)){
+        const bool sel=(i==mapSel), isGps=(i==gpsPoi);
+        const bool isShop=(p.kind<=POI_SHOP_NEON), isGas=(p.kind==POI_GAS), isMeet=(p.kind==POI_MEET);
+        float sz=sel?14.5f:isGps?12.5f:9.5f;
+        float rad=isShop?3.5f:(isGas?2.5f:sz);
+        if(over(pos.x-20,pos.y-20,40,40)){
             mapSel=i;
             if(click&&wipe<0){ Keys kk; kk.pressed={K_ENTER}; panelKeys(kk); return; }
         }
@@ -1403,15 +1482,21 @@ void Game::drawWorldMap(UI&u){
         if(sel||isGps) u.box(pos.x-sz-6,pos.y-sz-6,(sz+6)*2,(sz+6)*2,W(.92f),rad+6,0,2.5f);
         u.box(pos.x-sz-2,pos.y-sz-2,(sz+2)*2,(sz+2)*2,K(.92f),rad+2);
         u.box(pos.x-sz,pos.y-sz,sz*2,sz*2,rgb(colHex,1),rad);
-        if(!found) u.text("?",pos.x,pos.y+6,17,K(),BLACK_I,1);
-        const char* shortLbl=!found?"SHOP CACHÉ ?":(isShop?(p.kind==POI_SHOP_PAINT?"PAINT SHOP":p.kind==POI_SHOP_TUNE?"TUNING SHOP":"NEON SHOP"):p.name);
+        if(!found) u.text("?",pos.x,pos.y+6,16,K(),BLACK_I,1);
+        else if(isGas) u.text("F",pos.x,pos.y+5,14,K(),BLACK_I,1);
+        else if(isMeet) u.text("M",pos.x,pos.y+5,14,K(),BLACK_I,1);
+        const char* shortLbl=!found?"SHOP CACHÉ ?"
+                            :isShop?(p.kind==POI_SHOP_PAINT?"PAINT SHOP":p.kind==POI_SHOP_TUNE?"TUNING SHOP":"NEON SHOP")
+                            :isGas?"STATION ESSENCE"
+                            :isMeet?"BIKE MEET PORT"
+                            :p.name;
         if(sel||isGps){
-            float lw2=u.width(shortLbl,18,BLACK_I)+20;
-            u.box(pos.x-lw2/2,pos.y-sz-32,lw2,25,K(.90f),5);
-            u.box(pos.x-lw2/2,pos.y-sz-32,lw2,25,rgb(colHex,.95f),5,0,1.5f);
-            u.text(shortLbl,pos.x,pos.y-sz-14,18,W(),BLACK_I,1);
+            float lw2=u.width(shortLbl,17,BLACK_I)+20;
+            u.box(pos.x-lw2/2,pos.y-sz-31,lw2,24,K(.92f),5);
+            u.box(pos.x-lw2/2,pos.y-sz-31,lw2,24,rgb(colHex,.95f),5,0,1.5f);
+            u.text(shortLbl,pos.x,pos.y-sz-14,17,W(),BLACK_I,1);
         } else {
-            u.text(shortLbl,pos.x,pos.y+sz+18,14.5f,W(.82f),BOLD_I,1);
+            u.text(shortLbl,pos.x,pos.y+sz+16,13.f,W(.78f),BOLD_I,1);
         }
     }
 
@@ -1438,18 +1523,25 @@ void Game::drawWorldMap(UI&u){
 
     // Legend strip bottom of map canvas
     {
-        const float ly=my+mh-18; float lx2=mx+24;
+        const float ly=my+mh-18; float lx2=mx+20;
         struct Leg { uint32_t hex; const char* lbl; bool sq; };
-        const Leg legs[5]={{0x00E5FF,"PEINTURE & MOTOS",true},{0x28F068,"TUNING MOTEUR",true},{0xFF28B8,"SHOP NÉONS",true},{0xFF8C1A,"PUBS GANGS",false},{0xFFE030,"MISSION HISTOIRE",false}};
-        for(int k=0;k<5;k++){
-            u.box(lx2,ly-13,14,14,rgb(legs[k].hex,1),legs[k].sq?3:7);
-            lx2+=20+u.text(legs[k].lbl,lx2+20,ly,16,W(.82f),BOLD_I)+22;
+        const Leg legs[6]={
+            {0x00E5FF,"SHOPS",true},
+            {0x28F068,"AUTOROUTE A8",true},
+            {0xFF3850,"DRAG 1000M",true},
+            {0xFF8C1A,"PUBS GANGS",false},
+            {0xFFCC28,"STATIONS",true},
+            {0xFF42E8,"BIKE MEET",false}
+        };
+        for(int k=0;k<6;k++){
+            u.box(lx2,ly-12,13,13,rgb(legs[k].hex,1),legs[k].sq?3:6.5f);
+            lx2+=18+u.text(legs[k].lbl,lx2+18,ly,14.5f,W(.84f),BOLD_I)+18;
         }
     }
 
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    ugFooter(u,{{"ENTER",page==HOME?"GPS & ROULER":"DÉFINIR GPS"},{"UP DOWN","CHOISIR POI"},{"C","EFFACER GPS"},{"TAB","FERMER"}},rs,playing,sound.songBpm.load(),1);
+    ugFooter(u,{{"ENTER",page==HOME?"GPS & ROULER":"DÉFINIR GPS"},{"UP DOWN","CHOISIR POI (16)"},{"C","EFFACER GPS"},{"TAB","FERMER"}},rs,playing,sound.songBpm.load(),1);
 }
 
 // ================================================================ BIKER PUB INTERIOR OVERLAY (JOIN A GANG & UNLOCK SHOPS)
@@ -1501,6 +1593,62 @@ void Game::drawPub(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     ugFooter(u,{{"ENTER","REJOINDRE"},{"ESC","RETOUR EN VILLE"}},rs,playing,sound.songBpm.load(),1);
+}
+
+// ================================================================ PORT D'AZURIA BIKE MEET OVERLAY (RASSEMBLEMENT DES MOTARDS)
+void Game::drawMeet(UI&u){
+    u.fade(0,0,u.W,u.H,UG_DARK(.84f),UG_DARK(.84f));
+    static const int MEET_MIS[4]={4, 3, 1, 6}; // Duel du Port (m05), Départ Place Masséna (m04), Soirée Promenade (m02), Drag 1000m (m07)
+    static const char* MEET_TAGS[4]={"PORT · OUTRUN","PLACE MASSÉNA","PROMENADE · SOIR","LIGNE DROITE · 1000M"};
+    const auto&ML=missionList();
+
+    const float w=1040, h=700, x=u.W/2-w/2, y=u.H/2-h/2-10;
+    ugFrame(u,x,y,w,h,1,14,rgb(0xFF42E8,1),UG_BG(1));
+    u.box(x+12,y+4,w-24,6,rgb(0xFF42E8,1),3);
+
+    u.text("PORT D'AZURIA  ·  QUAI DES YACHTS  ·  RASSEMBLEMENT UNDERGROUND",x+44,y+52,19,rgb(0xFF70F0,1),BOLD_I,0,2.5f);
+    u.text("BIKE MEET DU PORT",x+44,y+112,56,W(),BLACK_I);
+    u.text("5 MOTOS CUSTOM SOUS LES NÉONS  ·  CHOISIS UN DÉFI ET LANCE LE DÉPART",x+44,y+148,20,UG_CYAN(.92f),BOLD_I);
+
+    const float rx=x+44, rw=w-88, ry0=y+182, rh=92, rst=104;
+    for(int i=0;i<4;i++){
+        const int mi=MEET_MIS[i];
+        if(mi<0||mi>=int(ML.size())) continue;
+        const MissionSpec&m=ML[size_t(mi)];
+        const CrewSpec&cr=crewList()[size_t(m.crew)];
+        const float ry=ry0+i*rst;
+        const bool sel=(row==i), done=missionDone(mi), ov=over(rx,ry,rw,rh);
+        if(ov){
+            row=i;
+            if(click&&wipe<0){ click=false; sound.play(Sound::CHIME,.9f); launchMission(mi); return; }
+        }
+        if(sel) ugFrame(u,rx,ry,rw,rh,1,10,rgb(cr.hex,1),UG_SEL(1));
+        else { u.box(rx,ry,rw,rh,UG_DARK(.80f),10); u.box(rx,ry,rw,rh,UG_STEEL(1),10,0,1.2f); }
+        u.box(rx+2,ry+8,8,rh-16,rgb(cr.hex,1),2);
+
+        u.box(rx+22,ry+12,172,22,rgb(cr.hex,.92f),4);
+        u.text(MEET_TAGS[i],rx+108,ry+28,13.5f,K(),BLACK_I,1);
+        u.text(std::string(m.title)+(done?"   [TERMINÉE]":""),rx+208,ry+32,26,done?GREEN():W(),BLACK_I);
+        u.text(m.brief,rx+22,ry+64,18.5f,W(.78f),MEDIUM);
+
+        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod),rx+rw-24,ry+34,18,UG_CYAN(.92f),BOLD_I,2);
+        u.text(moneyText(m.cash)+"   +"+std::to_string(m.rep)+" REP",rx+rw-24,ry+68,24,GOLD(),BLACK_I,2);
+    }
+
+    // Bottom buttons
+    const float bw=340, bh=54, by=y+h-76;
+    const float bx1=u.W/2-bw-14, bx2=u.W/2+14;
+    bool ov1=over(bx1,by,bw,bh), ov2=over(bx2,by,bw,bh);
+    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
+    if(ov2&&click){ click=false; panel=NOTHING; sound.play(Sound::CLICK); return; }
+    ugFrame(u,bx1,by,bw,bh,1,9,rgb(0xFF42E8,1),ov1?rgb(0xFF42E8,.90f):UG_SEL(1));
+    u.text("LANCER CE DÉFI",bx1+bw/2,by+36,22,W(),BLACK_I,1);
+    ugFrame(u,bx2,by,bw,bh,1,9,ov2?UG_CYAN(1):UG_STEEL(1),ov2?UG_SEL(1):UG_DARK(1));
+    u.text("RETOUR EN VILLE",bx2+bw/2,by+36,22,W(.92f),BLACK_I,1);
+
+    const RadioStation&rs=radioList()[size_t(radioIdx)];
+    const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
+    ugFooter(u,{{"ENTER","LANCER LE DÉFI"},{"UP DOWN","CHOISIR"},{"ESC","RETOUR EN VILLE"}},rs,playing,sound.songBpm.load(),1);
 }
 
 // ================================================================ TOP BAR & CAREER PANELS (CREWS, MISSIONS, SETTINGS, STATS)
@@ -1561,7 +1709,7 @@ void Game::drawMissions(UI&u){
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    ugFooter(u,{{"ENTER","LANCER LA MISSION"},{"UP DOWN","DÉFILER (16)"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
+    ugFooter(u,{{"ENTER","LANCER LA MISSION"},{"UP DOWN","DÉFILER (20)"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
 }
 
 void Game::drawSettings(UI&u){

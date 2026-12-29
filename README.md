@@ -2,33 +2,24 @@
 
 A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-## What's Inside (v3.1.0 — Pluie, Flammes & Burnout Edition)
+## What's Inside (v4.0.0 — Azuria Bay Edition)
 
-- **Rain & Flames Underground VFX (NEW in v3.1.0):**
-  - **Dynamic Colored Exhaust Flame Reflections on Puddles:** every **NOS boost**, **Pops & Bangs** crackle, and **Anti-Lag** burst projects a real-time colored dynamic `Light` matching your chosen exhaust flame hue directly onto mirror-smooth rain puddles, wet asphalt, nearby cars, and the concrete walls of the Tunnel de la Corniche.
-  - **Enhanced Rain Puddles, Wet Roost Spray & Helmet Visor Raindrops:** deeper mirror puddles (`roughness 0.018`), livelier raindrop ripples, richer tire spray in *Nuit Néon Pluvieuse*, plus animated refracting **raindrops on your helmet visor** in 1st-person (`C`) view.
-  - **Persistent Black Rubber Skidmarks:** drifts, hard braking, and burnouts leave persistent rubber trails on the tarmac (up to 320 fading road decals).
-- **Realistic 4-Step Clutch-Drop Burnout, Tire Temp & Dyno Boost / Anti-Lag (NEW in v3.1.0):**
-  - **Realistic Clutch Burnout:** hold **Front Brake (`Down`/`L2`) + Clutch (`Shift`/`L1`) + Throttle (`Up`/`R2`)** to stage & rev, then **release Clutch** — the rear tire breaks traction *gradually*, spins independently in a **neon-lit smoke cloud**, heats up (`PNEU °C` HUD readout), and hooks into a punchy **Burnout Launch** when you release the front brake (also works on the Drag start grid!).
-  - **Dyno ECU Boost Map (`ÉCO · COUPLE / STREET / RACE · HIGH BOOST`) & Exhaust Mode (`STOCK / POPS & BANGS / ANTI-LAG`)** inside Performance Shops with live HP/Nm curve updates and Anti-Lag sustained turbo spool!
-- **Arcade-Sim Stunts, Pops & Bangs & High-Speed VFX:**
-  - **Stoppies (front-wheel endos)** under hard front braking with 3D front-axle pivot and HUD badge, plus **clutch-kick wheelies**, **footpeg sparks** at deep lean angles, and **exhaust Pops & Bangs** backfire flames + audio crackles on off-throttle decel.
-  - **Radial Motion Blur + Chromatic Aberration + HUD Speed Lines + Screen Shake** at > 210 km/h and under NOS, **Near-Miss micro slow-mo + crisp whoosh**, forgiving wall-scrape bounces, and `< 1.25 s` instant arcade crash respawn.
-- **Adaptive Underground Audio & 2000s FM Radio (6 Stations):**
-  - **Turbocharger spool whine + Blow-Off Valve (`BOV`) flutter** on throttle lift & upshift, **concrete Tunnel Reverb + automatic music ducking (-32%)** inside tunnels/overpasses, and **NOS sub-bass punch**.
-  - **6 persistent 2000s Underground FM stations** (`J`/`K`): *101.9 Underground Breaks*, *95.7 Street Cypher (94 BPM Hip-Hop)*, *107.7 Overdrive Rock*, *98.5 Synthwave Nights*, *104.3 Liquid DnB*, *92.1 Côte d'Azur Drive* + *OFF*.
-- **Deep Underground Customisation, Interactive Dyno Bench & Visual Star Rating:**
-  - **Paint Finishes** (*Gloss, Matte, Metallic Flake, Pearlescent Fresnel, Mirror Chrome*), **5 Procedural 2000s Vinyls** (*Racing Stripes, Street Flames, Tribal 2000s, Checkered Flag, Carbon Fiber*), **Anodized Rim Colours**, **Extended Drag Swingarm** (3D rear-wheel stretch + launch anti-wheelie), and **BPM/RPM-Synced Underglow + Wheel-Rim Neons**.
-  - **Interactive Dyno Test Bench** inside Performance Shops with live **HP / Nm power-curve graph** plus **Gear Ratio** and **Suspension Stiffness** tuning sliders.
-  - **Visual Star Rating (`0.5★..5.0★`)** unlocking full-screen **Magazine Cover** overlays (`MOTO TUNING`, `STREET RIDERS`, `TURBO NIGHTS`, `UNDERGROUND KING`) with Cash & REP bonuses.
-- **3D Holographic GPS, Street X / Drift Mode & Enhanced Drag / Outrun:**
-  - **3D glowing holographic GPS ground chevrons** along your active route from Nice to the Docks, Mont Boron, or Bayview Village.
-  - New **Street X / Drift (`MODE_DRIFT`)** mode with live combo/multiplier (`1x..5x`), wall-proximity (`×1.5`) bonus, crash chain-wipe risk, and 2 new Career Drift missions (`m17`, `m18`).
-  - Enhanced **Drag Race** (launch wheelie control + dense traffic) and **Outrun** (visual headlight flash on `H` + 250–300 m duel target) with balanced AI rubber-banding.
-- **Expanded Mediterranean Open World (`NICE — CÔTE D'AZUR` + `DOCKS` + `MONT BORON` + `BAYVIEW VILLAGE`):**
-  - Organic seafront **Nice** (*Baie des Anges*, *Promenade des Anglais*, *Hôtel Negresco*, *Place Masséna*, *Vieille Ville*, *Colline du Château*, *Port de Nice*) now expanded with the **Zone Industrielle / Docks du Port** (wide drift loop, warehouses, containers, cranes), **Lacets panoramiques du Mont Boron** (technical hillside switchbacks & belvedere), and the 3D **Tunnel de la Corniche** leading seamlessly into **Bayview Village (Map 2)** — 44-node Dijkstra GPS network.
-  - **11 POIs including 3 Hidden Shops (`?`)** to discover in Career Mode (`+$500` bonus on proximity).
-  - **Live Accelerated 24-Hour Cycle (`Matin → Jour → Soir → Nuit`)** PLUS the new **`NUIT NÉON PLUVIEUSE`** preset (mirror-wet neon asphalt, live rain streaks, and rain audio — toggle in Pause / Options or jump time with `T`).
+- **Faithful 3D Mediterranean City — `AZURIA BAY` (NEW in v4.0.0):**
+  - Rebuilt seafront inspired by Nice: **Promenade des Anglais** with planted floral beds, Riviera *Chaises Bleues*, and a continuous golden bay lamp ribbon; **Jardin Albert 1er** with manicured lawns, the **Grande Roue** Ferris wheel, and the monumental **Arc de Venet 115.5°**; **Place Masséna** checkerboard plaza with the **Fontaine du Soleil (Apollo statue)**; **Promenade du Paillon & Miroir d'Eau**; **Les Ponchettes** white arched seafront colonnades; **Vieille Ville** tangerine/ochre/pink facades with wrought-iron Juliet balconies, café parasols, **Cathédrale Sainte-Réparate** Baroque dome, and **Tour Saint-François** belfry; and **Port d'Azuria (Port Lympia)** with 18 yachts, quay trees, and Fort du Mont Alban.
+- **Autoroute Nord A8 & Dedicated 1000 m Straight Drag Strip (NEW in v4.0.0):**
+  - **Autoroute Nord A8 (`A8 · AUTOROUTE AZURIA`)**: full high-speed 2×2 northern motorway with Jersey barriers, viaduct piers, French motorway gantries, **Aire d'Autoroute A8** service station, and **Tunnel Autoroute A8** connecting Azuria Bay North directly into **Bayview Village (Map 2)** alongside the coastal Basse Corniche / Route 99.
+  - **Dedicated 1000 m Dead-Straight Drag Strip (`LIGNE DROITE · DRAG 1000M`)**: exact 1000.0 m flat straightaway with START/FINISH gantries, 250/500/750 m distance arches, Christmas tree, and true open-world `openDrag()` manual-shift physics.
+- **Fuel System, 3 Interactive Gas Stations & Port Bike Meet (NEW in v4.0.0):**
+  - Realistic fuel tank (`ESSENCE XX%` HUD gauge, persistent save, consumption scaled by throttle/RPM/NOS/Dyno Boost Map), blinking `RÉSERVE` warning (`< 18%`), limp mode at `0%` (~47 km/h + `R` roadside tow for `$150`), and **3 interactive 3D Gas Stations** (*Station Promenade Ouest*, *Aire Autoroute A8 Nord*, and *Route 99 Gas & Garage* in Bayview Village).
+  - **Port d'Azuria Bike Meet (`RASSEMBLEMENT DU PORT`)**: waterfront neon-lit meet pad with 5 custom parked motorcycles under floodlights and an interactive `MEET` hub launching **Duel du Port**, **Départ Place Masséna**, **Soirée Promenade**, and **Drag 1000 m**.
+- **7-Chapter Guided Story Career & 20 Azuria Bay Missions (NEW in v4.0.0):**
+  - Guided 7-chapter progression (`Ch.1 Premiers Tours de Roue` → `Ch.2 Rejoindre un Gang` → `Ch.3 Le Plein Avant la Nuit` → `Ch.4 Soirée sur la Promenade` → `Ch.5 Rassemblement Port & Place Masséna` → `Ch.6 Drag 1000m & Autoroute A8 -> Village` → `Ch.7 Roi d'Azuria Bay`) with automatic Dijkstra GPS routing, real landmark starts, and 16 clickable POIs on the full-screen World Map (`TAB`).
+- **Rain & Flames Underground VFX + Realistic 4-Step Clutch-Drop Burnout:**
+  - **Dynamic Colored Exhaust Flame Reflections on Puddles:** every **NOS boost**, **Pops & Bangs** crackle, and **Anti-Lag** burst projects a real-time colored dynamic `Light` matching your chosen exhaust flame hue onto rain puddles, wet asphalt, and tunnel walls, plus persistent rubber skidmarks and 1st-person visor raindrops.
+  - **Realistic Clutch Burnout:** hold **Front Brake (`Down`/`L2`) + Clutch (`Shift`/`L1`) + Throttle (`Up`/`R2`)** to stage & rev, then **release Clutch** — the rear tire breaks traction *gradually*, spins in a neon-lit smoke cloud, warms up (`PNEU °C`), and hooks into a **Burnout Launch** when you release the front brake.
+  - **Dyno ECU Boost Map (`ÉCO / STREET / RACE`) & Exhaust Mode (`STOCK / POPS & BANGS / ANTI-LAG`)** inside Performance Shops with live HP/Nm power curves.
+- **Arcade-Sim Stunts, Adaptive Audio, Deep Customisation & 24h Dynamic Lighting:**
+  - **Stoppies**, **clutch-kick wheelies**, **footpeg sparks**, **turbo spool + BOV flutter**, **Tunnel Reverb + music ducking**, **6 persistent 2000s Underground FM stations** (`J`/`K`), **Visual Star Rating (`0.5★..5.0★`) & Magazine Covers**, **3D Holographic GPS**, **Street X / Drift**, **Live 24h Cycle (`Matin → Jour → Soir → Nuit`)**, and **`NUIT NÉON PLUVIEUSE`** preset.
 
 
 ## Build & Play

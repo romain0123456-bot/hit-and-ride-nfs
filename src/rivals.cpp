@@ -170,6 +170,16 @@ Input Race::rival(int i){
 
     // Drag mode rival: clean straight-line launch & high-speed acceleration
     if(mode==MODE_DRAG&&!cop){
+        if(openDrag()){
+            const float tz=CityGrid::DRAG_Z+m.lane;
+            const float wantYaw=atan2f(42.f, tz-k.z);
+            const float err=remainderf(wantYaw-k.yaw, 6.2831853f);
+            Input in{};
+            in.steer=std::clamp(err*2.4f,-1.f,1.f);
+            in.throttle=1.f; in.brake=0.f;
+            if(k.tanks>0&&k.nitro<=0&&clock>3.5f&&v>38.f) in.nitro=true;
+            return in;
+        }
         Input in=autopilot(i,m.lane,99.f,1.02f);
         in.throttle=1.f; in.brake=0.f;
         if(k.tanks>0&&k.nitro<=0&&clock>3.5f&&v>40.f) in.nitro=true;
@@ -223,16 +233,24 @@ bool Race::enter(Car&c,float from,float to){
 void Race::traffic(){
     const Track&T=*trk;
 
-    // Open-world Neon Bay City 2D Street-Grid Traffic (drives all 6 E-W avenues & 7 N-S streets + 2D Near-Miss & collisions!)
-    if(openCity()){
+    // Open-world Azuria Bay 2D Road-Network Traffic (+ 1000 m Drag Strip outer-lane cars!)
+    if(openCity()||openDrag()){
         const CityGrid& G=cityGrid();
-        if(carNav.size()!=car.size()){ carNav.resize(car.size()); for(size_t i=0;i<car.size();i++) spawnGridCar(i,65.f,380.f); }
+        if(!openDrag()&&carNav.size()!=car.size()){ carNav.resize(car.size()); for(size_t i=0;i<car.size();i++) spawnGridCar(i,65.f,380.f); }
         const float px=b.empty()?-140.f:b[0].x, pz=b.empty()?-480.f:b[0].z;
         for(size_t ci=0;ci<car.size();ci++){
             Car& c=car[ci]; GridNav& g=carNav[ci];
             const CarSpec& S=carList()[c.model];
-            if(hypotf(c.x-px,c.z-pz)>460.f){ spawnGridCar(ci,100.f,340.f); continue; }
             c.stop=std::max(0.f,c.stop-DT); c.hurt=std::max(0.f,c.hurt-DT);
+            if(openDrag()){
+                c.x+=float(c.way)*c.v*DT;
+                if(c.x<CityGrid::DRAG_X0+45.f) c.x=CityGrid::DRAG_X1-45.f;
+                if(c.x>CityGrid::DRAG_X1-45.f) c.x=CityGrid::DRAG_X0+45.f;
+                c.y=G.elevation(c.x,c.z)+.036f;
+                c.wheel=fmodf(c.wheel+c.v*DT/.33f,6.2831853f);
+                continue;
+            }
+            if(hypotf(c.x-px,c.z-pz)>460.f){ spawnGridCar(ci,100.f,340.f); continue; }
             float want=c.stop>0?0.f:c.want;
             // Follow distance behind cars on the same street
             for(size_t j=0;j<car.size();j++) if(j!=ci){

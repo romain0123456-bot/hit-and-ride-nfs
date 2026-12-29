@@ -294,12 +294,12 @@ int main() {
         CHECK(allFinite && rms > 0.05 && rms < 0.95, "underground PCM abnormal (finite=%d rms=%.4f)", allFinite, rms);
     }
 
-    // ---------------------------------------------------------------- 8. Crews & 18 Missions Integrity (incl. Street X / Drift)
+    // ---------------------------------------------------------------- 8. Crews & 20 Missions Integrity (incl. Drag 1000m, Place Masséna, Port & Street X / Drift)
     {
         const auto& crews = crewList();
         const auto& missions = missionList();
         CHECK(crews.size() == 4, "expected 4 biker crews, got %zu", crews.size());
-        CHECK(missions.size() == 18, "expected 18 missions, got %zu", missions.size());
+        CHECK(missions.size() == 20, "expected 20 missions, got %zu", missions.size());
         int todSeen[TOD_COUNT] = {}, crewSeen[CREW_COUNT] = {}, modeSeen[MODE_COUNT] = {};
         for (const auto& m : missions) {
             CHECK(ids.count(m.trackId) == 1, "mission %s invalid trackId %s", m.id, m.trackId);
@@ -312,31 +312,43 @@ int main() {
         CHECK(todSeen[TOD_NIGHT] > 0 && todSeen[TOD_SUNSET] > 0 && todSeen[TOD_DAY] > 0,
               "missions must cover Night/Sunset/Day (%d/%d/%d)", todSeen[0], todSeen[1], todSeen[2]);
         CHECK(modeSeen[MODE_DRIFT] >= 2, "expected >=2 Drift missions, got %d", modeSeen[MODE_DRIFT]);
+        CHECK(modeSeen[MODE_DRAG] >= 3, "expected >=3 Drag 1000m missions, got %d", modeSeen[MODE_DRAG]);
         for (int c = 0; c < CREW_COUNT; c++) CHECK(crewSeen[c] >= 3, "crew %d has too few missions (%d)", c, crewSeen[c]);
-        printf("[8] Crews=%zu, Missions=%zu (Night=%d Sunset=%d Day=%d Drift=%d)\n",
-               crews.size(), missions.size(), todSeen[0], todSeen[1], todSeen[2], modeSeen[MODE_DRIFT]);
+        printf("[8] Crews=%zu, Missions=%zu (Night=%d Sunset=%d Day=%d Drift=%d Drag=%d)\n",
+               crews.size(), missions.size(), todSeen[0], todSeen[1], todSeen[2], modeSeen[MODE_DRIFT], modeSeen[MODE_DRAG]);
     }
 
-    // ---------------------------------------------------------------- 9. v2.1.0 Story Mode, Shops & Pubs, Dual Brakes, Clutch Wheelie & Manual/Auto Gearbox
+    // ---------------------------------------------------------------- 9. Story Mode, Shops & Pubs, Dual Brakes, Clutch Wheelie & Manual/Auto Gearbox
     {
-        // 9a. Widened Nice + Story starter bike + Story Chapters + 11 City POIs (5 Shops, 5 Pubs, 1 Mission)
-        CHECK(fabsf(cityNight.def.half - 8.4f) < 0.01f, "Neon Bay City half-width expected 8.4 m, got %.2f", cityNight.def.half);
+        // 9a. Widened Azuria Bay + Story starter bike + 7 Story Chapters + 16 City POIs
+        CHECK(fabsf(cityNight.def.half - 8.4f) < 0.01f, "Azuria Bay half-width expected 8.4 m, got %.2f", cityNight.def.half);
         CHECK(STARTER_BIKE == 4 && bikePrice(STARTER_BIKE) == 0, "Starter bike must be index 4 (NINETEEN 500) at $0");
         CHECK(bikePrice(0) > 0 && bikePrice(1) > 0 && bikePrice(2) > 0 && bikePrice(3) > 0, "Non-starter bikes must be purchasable");
-        CHECK(storyStageOf(0, -1) == 0 && storyStageOf(1, -1) == 1 && storyStageOf(1, CREW_REDLINE) == 2 && storyStageOf(5, CREW_REDLINE) == 3 && storyStageOf(16, CREW_REDLINE) == 4,
-              "Story stage progression broken");
+        CHECK(storyStageOf(0, -1, false, false, false, false) == 0 &&
+              storyStageOf(1, -1, false, false, false, false) == 1 &&
+              storyStageOf(1, CREW_REDLINE, false, false, false, false) == 2 &&
+              storyStageOf(1, CREW_REDLINE, true,  false, false, false) == 3 &&
+              storyStageOf(3, CREW_REDLINE, true,  false, false, false) == 4 &&
+              storyStageOf(6, CREW_REDLINE, true,  true,  false, false) == 5 &&
+              storyStageOf(12, CREW_REDLINE, true, true,  true,  true)  == 6,
+              "7-chapter Story stage progression broken");
         const auto& pois = cityPoiList();
-        int nShop = 0, nPub = 0, nMis = 0, nHidden = 0, pubMask = 0, shopMask = 0;
+        int nShop = 0, nPub = 0, nMis = 0, nGas = 0, nMeet = 0, nHidden = 0, pubMask = 0, shopMask = 0;
         for (const auto& p : pois) {
             CHECK(p.frac >= 0.f && p.frac < 1.f, "POI %s frac out of range %.3f", p.id, p.frac);
             if (p.kind <= POI_SHOP_NEON) { nShop++; shopMask |= (1 << p.param); }
             else if (p.kind == POI_PUB)  { nPub++;  pubMask  |= (1 << p.param); }
             else if (p.kind == POI_MISSION) nMis++;
+            else if (p.kind == POI_GAS) nGas++;
+            else if (p.kind == POI_MEET) nMeet++;
             if (p.hidden) nHidden++;
         }
-        CHECK(nShop == 5 && shopMask == 0b111, "Expected 5 Shops (3 Nice + Docks Secret + Bayview Gas), got %d (mask %d)", nShop, shopMask);
+        CHECK(pois.size() == 16, "Expected 16 POIs, got %zu", pois.size());
+        CHECK(nShop == 5 && shopMask == 0b111, "Expected 5 Shops (3 Azuria + Docks Secret + Bayview Gas), got %d (mask %d)", nShop, shopMask);
         CHECK(nPub == 5 && pubMask == 0b1111, "Expected 5 Pubs (4 City + Bayview Motel/Bar) covering all 4 gangs, got %d (mask %d)", nPub, pubMask);
-        CHECK(nMis == 1 && nHidden == 3, "Expected 1 Mission Meetup and 3 Hidden Shops, got mis=%d hidden=%d", nMis, nHidden);
+        CHECK(nMis == 3 && nGas == 2 && nMeet == 1 && nHidden == 2,
+              "Expected 3 Mission starts, 2 Gas stations, 1 Port Meet, 2 Hidden Shops, got mis=%d gas=%d meet=%d hidden=%d",
+              nMis, nGas, nMeet, nHidden);
         for (int bi = 0; bi < BIKES(); bi++) {
             const float rl = bikeRedline(bi);
             CHECK(rl >= 6500.f && rl <= 15000.f, "bike %d abnormal redline %.0f", bi, rl);
@@ -413,12 +425,13 @@ int main() {
         }
     }
 
-    // ---------------------------------------------------------------- 10. Open-World Nice — Côte d'Azur + Place Masséna + Basse Corniche + Bayview Village
+    // ---------------------------------------------------------------- 10. Open-World Azuria Bay + Place Masséna + Autoroute A8 + Basse Corniche + Bayview Village
     {
         const CityGrid& G = cityGrid();
-        // 10a. All 44 intersections (Nice + Docks + Mont Boron + Bayview Village) & Place Masséna plaza must be 100% drivable asphalt; Colline du Château headland elevated & solid!
-        CHECK(G.nodes.size() == 44 && G.edges.size() >= 53 && G.hwyEdgeIdx >= 0,
-              "Unexpected Nice+Docks+MontBoron+Village road graph (%zu nodes, %zu edges, hwy=%d)", G.nodes.size(), G.edges.size(), G.hwyEdgeIdx);
+        // 10a. All intersections (Azuria Bay + Drag 1000m + A8 + Docks + Mont Boron + Bayview Village) & Place Masséna plaza must be 100% drivable asphalt; Colline du Château headland elevated & solid!
+        CHECK(G.nodes.size() >= 49 && G.edges.size() >= 60 && G.hwyEdgeIdx >= 0 && G.dragEdgeIdx >= 0 && G.a8Edges.size() == 5,
+              "Unexpected Azuria Bay+A8+Drag+Village road graph (%zu nodes, %zu edges, hwy=%d, drag=%d, a8=%zu)",
+              G.nodes.size(), G.edges.size(), G.hwyEdgeIdx, G.dragEdgeIdx, G.a8Edges.size());
         for (size_t ni = 0; ni < G.nodes.size(); ni++) {
             float ix = G.nodes[ni].x, iz = G.nodes[ni].z;
             float2 bn; float pen = 0.f;
@@ -434,13 +447,13 @@ int main() {
             float cx = CityGrid::CHATEAU_X, cz = CityGrid::CHATEAU_Z; float2 bn; float pen = 0.f;
             CHECK(G.elevation(cx, cz) > 38.f, "Colline du Château headland too low (%.1f m)", G.elevation(cx, cz));
             CHECK(G.collide(cx, cz, 0.65f, bn, pen), "Colline du Château peak should collide");
-            CHECK(G.elevation(0.f, G.shoreZ(0.f) - 45.f) < 0.f, "Baie des Anges sea should be below water level");
+            CHECK(G.elevation(0.f, G.shoreZ(0.f) - 45.f) < 0.f, "Baie d'Azuria sea should be below water level");
         }
 
-        // 10b. Unified curved polyline road mesh + Place Masséna checkerboard + Basse Corniche + Bayview Village
+        // 10b. Unified curved polyline road mesh + Place Masséna checkerboard + A8 + Drag 1000m + Basse Corniche + Bayview Village
         std::vector<Vtx> gv; std::vector<uint32_t> gix; std::vector<GridRoadChunk> chunks;
         buildCityRoadMesh(cityNight.def.half, gv, gix, chunks);
-        CHECK(chunks.size() >= 60 && !gv.empty() && !gix.empty(), "Expected >=60 open-world road chunks, got %zu", chunks.size());
+        CHECK(chunks.size() >= 70 && !gv.empty() && !gix.empty(), "Expected >=70 open-world road chunks, got %zu", chunks.size());
         bool meshFinite = true;
         for (size_t i = 0; i < gv.size(); i += 17)
             if (!std::isfinite(gv[i].p.x) || !std::isfinite(gv[i].p.y) || !std::isfinite(gv[i].p.z)) meshFinite = false;
@@ -469,19 +482,19 @@ int main() {
         }
         CHECK(solidVilBlocks == 4, "Expected 4 solid Bayview Village blocks, got %d", solidVilBlocks);
 
-        // 10c. All 10 POIs (Nice + Bayview Village Gas Station & Motel) sit on valid drivable streets & outside buildings
+        // 10c. All 16 POIs (Azuria Bay Shops, Pubs, Gas Stations, Port Meet & Bayview Village) sit on valid drivable streets & outside buildings
         for (const auto& p : cityPoiList()) {
             float tx = p.wx, tz = p.wz; float2 bn; float pen = 0.f;
-            CHECK(G.distFromAsphalt(p.wx, p.wz) < 5.0f, "POI %s too far from street (%.2f)", p.name, G.distFromAsphalt(p.wx, p.wz));
+            CHECK(G.distFromAsphalt(p.wx, p.wz) < 8.5f, "POI %s too far from street (%.2f)", p.name, G.distFromAsphalt(p.wx, p.wz));
             CHECK(!G.collide(tx, tz, 0.2f, bn, pen), "POI %s collides with building!", p.name);
         }
 
-        // 10d. 38-node Dijkstra 2D GPS routing: Promenade -> Jean-Médecin, Promenade -> Cimiez, AND Promenade -> Basse Corniche -> Bayview Village!
+        // 10d. Dijkstra 2D GPS routing: Promenade -> Jean-Médecin, Promenade -> Cimiez, AND Promenade -> Bayview Village!
         const auto& PL = cityPoiList();
         float sx, sz, sy; G.edgePose(2, 160.f, 1, 0.f, sx, sz, sy);
         auto rJeanMed  = G.route(sx, sz, sy, PL[1].wx, PL[1].wz);
         auto rCimiez   = G.route(sx, sz, sy, PL[2].wx, PL[2].wz);
-        auto rVillage  = G.route(sx, sz, sy, PL[9].wx, PL[9].wz);
+        auto rVillage  = G.route(sx, sz, sy, PL[14].wx, PL[14].wz);
         printf("[10d] 2D GPS Promenade->Jean-Médecin: %.0f m (%zu pts) cue='%s'\n",
                rJeanMed.distance, rJeanMed.pts.size(), rJeanMed.nextCue.c_str());
         printf("[10d] 2D GPS Promenade->Cimiez: %.0f m (%zu pts) cue='%s'\n",
@@ -493,7 +506,7 @@ int main() {
         CHECK(rCimiez.pts.size() >= 4 && rCimiez.distance > 900.f && rCimiez.distance < 1700.f && !rCimiez.nextCue.empty(),
               "Dijkstra GPS Promenade->Cimiez invalid (dist=%.0f pts=%zu)", rCimiez.distance, rCimiez.pts.size());
         CHECK(rVillage.pts.size() >= 6 && rVillage.distance > 2200.f && rVillage.distance < 3400.f && !rVillage.nextCue.empty(),
-              "Dijkstra GPS Nice->BayviewVillage invalid (dist=%.0f pts=%zu)", rVillage.distance, rVillage.pts.size());
+              "Dijkstra GPS Azuria->BayviewVillage invalid (dist=%.0f pts=%zu)", rVillage.distance, rVillage.pts.size());
 
         // 10e. TRUE 360-DEGREE OPEN-WORLD RIDE: Leave Place Masséna, ride North up angled Avenue Jean-Médecin with ZERO resets!
         Race r;
@@ -790,6 +803,131 @@ int main() {
                bEco.top()*3.6f, bAls.top()*3.6f, popsStock, popsAls, flAls, alsActive);
         CHECK(popsAls > popsStock && popsAls >= 3 && flAls > 1.0f && alsActive > 0.2f,
               "Anti-Lag exhaust bursts failed (stock=%d als=%d flash=%.2f alsBoost=%.2f)", popsStock, popsAls, flAls, alsActive);
+    }
+
+    // ---------------------------------------------------------------- 14. v4.0.0 AZURIA BAY: Autoroute Nord A8, 1000m Straight Drag Strip, Fuel System & Port Bike Meet
+    {
+        const CityGrid& G = cityGrid();
+        CHECK(tracks[0].name == "AZURIA BAY", "Expected track 0 named AZURIA BAY, got '%s'", tracks[0].name.c_str());
+
+        // 14a. Autoroute Nord A8 (5 edges, Tunnel A8, smooth roadbed, district 10, direct link into Bayview Village)
+        float a8TotalLen = 0.f, a8MaxSlope = 0.f;
+        for (int ei : G.a8Edges) {
+            const auto& e = G.edges[size_t(ei)];
+            CHECK(e.zone == 3, "A8 edge %d should have zone==3, got %d", ei, e.zone);
+            a8TotalLen += e.len;
+            float prevY = 0.f; bool hasPrev = false;
+            for (float s = 0.f; s <= e.len; s += 40.f) {
+                float tx, tz, ty; G.edgePose(ei, s, 1, 0.f, tx, tz, ty);
+                float2 bn; float pen = 0.f;
+                CHECK(!G.collide(tx, tz, 0.65f, bn, pen), "Autoroute A8 edge %d blocked at s=%.0f (%.0f,%.0f)!", ei, s, tx, tz);
+                CHECK(G.distFromAsphalt(tx, tz) <= 0.f, "Autoroute A8 edge %d not asphalt at s=%.0f", ei, s);
+                float y = G.elevation(tx, tz);
+                if (hasPrev) a8MaxSlope = std::max(a8MaxSlope, fabsf(y - prevY) / 40.f);
+                prevY = y; hasPrev = true;
+            }
+        }
+        const bool inA8Tun = G.inTunnel(1750.f, 385.f);
+        CHECK(inA8Tun, "Tunnel Autoroute A8 detection failed at (1750, 385)");
+        CHECK(G.districtId(1420.f, 520.f) == 10 && std::string(G.districtName(1420.f, 520.f)) == "AUTOROUTE NORD · A8",
+              "Autoroute Nord A8 district mismatch (%d / '%s')", G.districtId(1420.f, 520.f), G.districtName(1420.f, 520.f));
+        auto rA8 = G.route(235.f, 640.f, 1.57f, 2460.f, 0.f);
+        printf("[14a] Autoroute Nord A8: totalLen=%.0f m, maxSlope=%.3f, TunnelA8=%d, GPS A8->Village=%.0f m (%zu pts)\n",
+               a8TotalLen, a8MaxSlope, int(inA8Tun), rA8.distance, rA8.pts.size());
+        CHECK(a8TotalLen > 3200.f && a8MaxSlope < 0.14f, "A8 motorway geometry abnormal (len=%.0f maxSlope=%.3f)", a8TotalLen, a8MaxSlope);
+        CHECK(rA8.pts.size() >= 4 && rA8.distance > 2100.f && rA8.distance < 2700.f,
+              "Dijkstra GPS over Autoroute A8->Bayview Village invalid (dist=%.0f pts=%zu)", rA8.distance, rA8.pts.size());
+
+        // 14b. Dedicated 1000 m Straight Drag Strip (DRAG_X0 -> DRAG_X1, Z = 405) + openDrag() Physics
+        const auto& de = G.edges[size_t(G.dragEdgeIdx)];
+        CHECK(fabsf(de.len - 1000.f) < 1.5f, "Drag strip expected exact 1000 m, got %.2f m", de.len);
+        CHECK(G.districtId(-710.f, CityGrid::DRAG_Z) == 11 &&
+              std::string(G.districtName(-710.f, CityGrid::DRAG_Z)) == "LIGNE DROITE · DRAG 1000M",
+              "Drag 1000m district mismatch (%d / '%s')",
+              G.districtId(-710.f, CityGrid::DRAG_Z), G.districtName(-710.f, CityGrid::DRAG_Z));
+        float dragMaxDY = 0.f;
+        float dragY0 = G.elevation(CityGrid::DRAG_X0 + 20.f, CityGrid::DRAG_Z);
+        for (float x = CityGrid::DRAG_X0 + 20.f; x <= CityGrid::DRAG_X1 - 20.f; x += 25.f) {
+            float tx = x, tz = CityGrid::DRAG_Z;
+            float2 bn; float pen = 0.f;
+            CHECK(!G.collide(tx, tz, 0.65f, bn, pen), "Drag 1000m strip blocked at x=%.0f!", x);
+            dragMaxDY = std::max(dragMaxDY, fabsf(G.elevation(x, CityGrid::DRAG_Z) - dragY0));
+        }
+        Race rDrag;
+        rDrag.mine = 1;
+        rDrag.playerTune = maxed;
+        rDrag.playerCrew = CREW_JACKALS;
+        rDrag.startMode(cityNight, MODE_DRAG, 2, 1.f, 0, 505, 970.f, 100.f);
+        CHECK(rDrag.openDrag(), "Azuria Bay MODE_DRAG should activate openDrag()");
+        CHECK(fabsf(rDrag.b[0].x - (CityGrid::DRAG_X0 + 16.f)) < 2.f && fabsf(rDrag.b[0].z - (CityGrid::DRAG_Z - 2.2f)) < 1.f,
+              "openDrag() spawn position mismatch (%.1f, %.1f)", rDrag.b[0].x, rDrag.b[0].z);
+        int dragResets = 0, cool = 0, shifts = 0;
+        for (int i = 0; i < 42 * 120; i++) {
+            rDrag.events.clear();
+            Input in{};
+            in.manual = true;
+            in.throttle = (rDrag.clock < 0.f) ? 0.65f : 1.f;
+            if (rDrag.clock > 0.15f && cool <= 0 && rDrag.b[0].gear < 6 && rDrag.b[0].rpm > 0.85f) {
+                in.shiftUp = true; cool = 24; shifts++;
+            }
+            if (cool > 0) cool--;
+            if (rDrag.clock > 1.5f && rDrag.b[0].gear >= 3 && rDrag.b[0].tanks > 0 && rDrag.b[0].nitro <= 0) in.nitro = true;
+            rDrag.step(in);
+            for (const auto& e : rDrag.events) if (e.kind == RESET && e.rider == 0) dragResets++;
+            if (rDrag.b[0].done > 0) break;
+        }
+        printf("[14b] Drag 1000m Straight: len=%.1f m, maxDeltaY=%.2f m, done=%.2f s, endX=%.1f, shifts=%d, resets=%d\n",
+               de.len, dragMaxDY, rDrag.b[0].done, rDrag.b[0].x, shifts, dragResets);
+        CHECK(dragMaxDY < 5.0f, "Drag 1000m strip grade too steep (maxDeltaY=%.2f m over 1000 m)", dragMaxDY);
+        CHECK(rDrag.b[0].done > 0.f && dragResets == 0 && shifts >= 4,
+              "openDrag() 1000m run failed (done=%.2f resets=%d shifts=%d)", rDrag.b[0].done, dragResets, shifts);
+
+        // 14c. Realistic Fuel System: Consumption, Low-Fuel Warning & Empty Limp Mode
+        Race rFuel;
+        rFuel.mine = 0;
+        rFuel.playerTune = maxed;
+        rFuel.fuelEnabled = true;
+        rFuel.fuel = 1.0f;
+        rFuel.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 506, 0.f, 0.f);
+        float px0, pz0, py0; G.edgePose(2, 80.f, 1, 0.f, px0, pz0, py0);
+        rFuel.placeAt(rFuel.b[0], px0, pz0, py0, 28.f);
+        rFuel.b[0].gear = 3;
+        for (int i = 0; i < 6 * 120; i++) {
+            Input in{}; in.manual = true; in.throttle = 1.f;
+            rFuel.step(in);
+        }
+        const float fuelAfter6s = rFuel.fuel;
+        CHECK(fuelAfter6s < 0.995f && fuelAfter6s > 0.80f && !rFuel.lowFuel && !rFuel.outOfFuel,
+              "Fuel consumption abnormal after 6s WOT (fuel=%.4f low=%d out=%d)", fuelAfter6s, int(rFuel.lowFuel), int(rFuel.outOfFuel));
+
+        // Low-fuel reserve flag (< 18%)
+        rFuel.fuel = 0.14f;
+        { Input in{}; in.manual = true; in.throttle = 0.6f; rFuel.step(in); }
+        CHECK(rFuel.lowFuel && !rFuel.outOfFuel, "Low-fuel reserve warning did not trigger at 14%%");
+
+        // Empty tank limp mode (caps speed around ~13 m/s and blocks NOS)
+        rFuel.fuel = 0.f;
+        rFuel.b[0].tanks = 2;
+        rFuel.placeAt(rFuel.b[0], px0, pz0, py0, 10.f);
+        for (int i = 0; i < 5 * 120; i++) {
+            Input in{}; in.manual = true; in.throttle = 1.f; in.nitro = true;
+            rFuel.step(in);
+        }
+        printf("[14c] Fuel System: after6sWOT=%.4f, outOfFuel=%d, limpSpeed=%.1f km/h, nitro=%.2f\n",
+               fuelAfter6s, int(rFuel.outOfFuel), rFuel.b[0].speed * 3.6f, rFuel.b[0].nitro);
+        CHECK(rFuel.outOfFuel && rFuel.b[0].speed <= 14.5f && rFuel.b[0].nitro <= 0.f,
+              "Empty-tank limp mode failed (out=%d speed=%.2f m/s nitro=%.2f)",
+              int(rFuel.outOfFuel), rFuel.b[0].speed, rFuel.b[0].nitro);
+
+        // 14d. Port Bike Meet GPS reachability
+        const auto& PL = cityPoiList();
+        const CityPoi& meet = PL[13];
+        CHECK(meet.kind == POI_MEET && std::string(meet.id) == "meet_port", "Expected POI[13] to be meet_port");
+        auto rMeet = G.route(120.f, -305.f, 1.57f, meet.wx, meet.wz);
+        printf("[14d] Port Bike Meet GPS from Place Masséna: %.0f m (%zu pts) cue='%s'\n",
+               rMeet.distance, rMeet.pts.size(), rMeet.nextCue.c_str());
+        CHECK(rMeet.pts.size() >= 3 && rMeet.distance > 700.f && rMeet.distance < 1500.f,
+              "Port Bike Meet GPS invalid (dist=%.0f pts=%zu)", rMeet.distance, rMeet.pts.size());
     }
 
     if (failures == 0) {

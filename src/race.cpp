@@ -27,12 +27,13 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; clutchSlip=0; clutchRev=0;
     frontBrakeNow=0; rearBrakeNow=0; rearSlide=0; powerSlide=0; driftAngle=0; prevThrottle=0; popTimer=0; popFlash=0; wallScrapeT=0; prevGear=1; wasClutch=false;
     burnout=0; burnArm=0; burnSpin=0; tireTemp=32.f; alsBoost=0;
+    fuel=std::clamp(fuel,0.f,1.f); lowFuel=fuelEnabled&&(fuel<.18f); outOfFuel=fuelEnabled&&(fuel<=.0001f);
     driftScore=0; driftChain=0; driftMul=1.f; driftHoldT=0; driftTarget=10000.f; driftWallBonus=false;
     shiftBoost=0; shiftMsgT=0; shiftQuality=0; dragLaunch=false;
     outrunRival=-1; nearRival=-1; outrunResult=0; outrunGap=0; outrunTarget=250.f; outrunBase=0;
     if(mode==MODE_CIRCUIT){ laps=distOrLaps>=1.f?int(distOrLaps):tr.def.laps; targetDist=0; }
     else if(mode==MODE_SPRINT){ laps=0; targetDist=distOrLaps>400.f?distOrLaps:std::min(tr.len*.58f,3600.f); }
-    else if(mode==MODE_DRAG){ laps=0; targetDist=distOrLaps>350.f?distOrLaps:1000.f; }
+    else if(mode==MODE_DRAG){ laps=0; targetDist=openDrag()?(distOrLaps>350.f?std::min(distOrLaps,970.f):970.f):(distOrLaps>350.f?distOrLaps:1000.f); }
     else if(mode==MODE_OUTRUN){ laps=0; targetDist=0; outrunTarget=distOrLaps>60.f?distOrLaps:250.f; }
     else if(mode==MODE_DRIFT){ laps=0; targetDist=2200.f; driftTarget=distOrLaps>1000.f?distOrLaps:10000.f; }
     else { laps=0; targetDist=0; }
@@ -46,8 +47,13 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         if(i==cop||(i==COP()&&cop<0)){ b[i].state=AWAY; continue; }
         Mind&m=mind[i]; m.habit=rnd()*2-1; m.late=.06f+.32f*rnd()*(1.15f-riderList()[i].skill); m.rest=9+16*rnd();
         if(mode==MODE_DRAG){
-            const float lane=i==0?-2.0f:2.0f;
-            place(b[i],startS,lane,0); b[i].prog=0; b[i].gear=1; m.lane=lane; m.late=.04f+.10f*rnd();
+            const float lane=i==0?-2.2f:2.2f;
+            if(openDrag()){
+                placeAt(b[i], CityGrid::DRAG_X0+16.f, CityGrid::DRAG_Z+lane, 1.5707963f, 0.f);
+            } else {
+                place(b[i],startS,lane,0);
+            }
+            b[i].prog=0; b[i].gear=1; m.lane=lane; m.late=.04f+.10f*rnd();
         } else if(mode==MODE_OUTRUN){
             const float ahead=i==0?0.f:10.f, lane=i==0?-1.8f:1.8f;
             place(b[i],startS+ahead,lane,24.f); b[i].prog=ahead; b[i].gear=3; m.lane=lane;
@@ -73,12 +79,22 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         }
     }
     if(mode==MODE_OUTRUN&&outrunRival>0) outrunBase=0;          // rival starts 10 m ahead; player must reach +250 m
-    // Traffic setup (10 civilian cars on Drag strips for exciting traffic dodging; 8 in Drift)
-    const int nCars=mode==MODE_DRAG?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars);
+    // Traffic setup (6 outer-lane cars on 1000m Drag strip; 8 in Drift)
+    const int nCars=openDrag()?std::min(cars,6):(mode==MODE_DRAG?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
     car.assign(nCars,{}); carNav.assign(nCars,{});
     const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
     for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
-    if(openCity()){ for(size_t i=0;i<car.size();i++) spawnGridCar(i,65.f,380.f); }
+    if(openDrag()){
+        const CityGrid& G=cityGrid();
+        for(size_t i=0;i<car.size();i++){
+            Car& c=car[i];
+            const float cx=CityGrid::DRAG_X0+220.f+float(i)*125.f;
+            const float cz=CityGrid::DRAG_Z+((i&1)?5.4f:-5.4f);
+            c.x=cx; c.z=cz; c.y=G.elevation(cx,cz)+.036f;
+            c.way=(i&1)?-1:1; c.yaw=(c.way>0)?1.5707963f:-1.5707963f;
+            c.v=c.want=12.f+4.f*rnd(); c.s=0; c.d=0; c.hint=0;
+        }
+    } else if(openCity()){ for(size_t i=0;i<car.size();i++) spawnGridCar(i,65.f,380.f); }
     else { for(auto&c:car) enter(c,c.way>0?230:250,AHEAD); }
     copAt=(cop>0&&(mode==MODE_CIRCUIT||mode==MODE_SPRINT))?PACK.first+45*rnd():0;
     item.clear();
@@ -100,7 +116,10 @@ float3 Race::focus(int i) const { const Body&k=b[i]; if(k.state==RIDING||k.state
 
 // laps, sprint/drag/drift distance finish, thirds of a lap
 void Race::count(int i,float s){
-    Body&k=b[i]; const Track&T=*trk; k.prog+=gap(s,k.s); k.s=s; if(k.done||clock<0||i==COP()) return;
+    Body&k=b[i]; const Track&T=*trk;
+    if(openDrag()) k.prog=std::max(0.f, k.x-(CityGrid::DRAG_X0+16.f));
+    else k.prog+=gap(s,k.s);
+    k.s=s; if(k.done||clock<0||i==COP()) return;
     if(mode==MODE_SPRINT||mode==MODE_DRAG||mode==MODE_DRIFT){
         if(targetDist>0&&k.prog>=targetDist){
             if(mode==MODE_DRIFT&&i==0&&driftChain>0.f){ driftScore+=driftChain*driftMul; driftChain=0.f; driftMul=1.f; driftWallBonus=false; }
@@ -159,7 +178,7 @@ void Race::move(int i,Input in){
     }
     for(float*q:{&k.cool,&k.sore,&k.safe,&k.shield,&k.nitro}) *q=std::max(0.f,*q-DT);
     k.hp=1.f; k.wob*=expf(-1.8f*DT); k.shove*=expf(-4.8f*DT); k.weapon=FIST; k.act=0;
-    const bool open=openCity(), isCity=(T.def.biome==CITY);
+    const bool open=openCity()||openDrag(), isCity=(T.def.biome==CITY);
     auto q=T.project(k.x,k.z,k.hint); float th=atan2f(lerpf(T.t[q.i].x,T.t[T.wrap(q.i+1)].x,.5f),lerpf(T.t[q.i].y,T.t[T.wrap(q.i+1)].y,.5f)), e=remainderf(k.yaw-th,6.2831853f), a=fabsf(q.d);
     k.off=isCity?sstep(.45f,3.0f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(H+.1f,H+2.2f,a);
     const float soft=std::min(1.2f,k.off*B.dirt);
@@ -267,7 +286,17 @@ void Race::move(int i,Input in){
 
     const float nosDur=NITRO_T+playerTune.level[UP_TURBO]*.35f;
     const float nosPush=8.8f+playerTune.level[UP_TURBO]*1.35f;
-    if(in.nitro&&k.tanks>0&&k.nitro<=.15f&&!k.done){ k.tanks--; k.nitro=(i==0?nosDur:NITRO_T); events.push_back({BOOST,i,.75f}); }
+    if(i==0&&in.manual&&fuelEnabled&&!k.done&&clock>=0){
+        const float bmFuel=(playerTune.boostMap==0)?.82f:(playerTune.boostMap==2?1.24f:1.f);
+        const float burnRate=.00038f+.0033f*in.throttle*(.45f+.55f*k.rpm)*bmFuel+(k.nitro>.1f?.0042f:0.f)+burnout*.0028f;
+        fuel=std::max(0.f,fuel-burnRate*DT);
+        lowFuel=(fuel<.18f);
+        outOfFuel=(fuel<=.0001f);
+        if(outOfFuel) k.nitro=0.f;
+    } else if(i==0&&!fuelEnabled){
+        lowFuel=false; outOfFuel=false;
+    }
+    if(in.nitro&&k.tanks>0&&k.nitro<=.15f&&!k.done&&!(i==0&&outOfFuel)){ k.tanks--; k.nitro=(i==0?nosDur:NITRO_T); events.push_back({BOOST,i,.75f}); }
     if(fb>.5f) k.nitro=0;
     const float kick=std::min(1.f,k.nitro*4)*(1-sstep(top*1.12f,top*1.34f,av));
     k.throttle=mix(k.throttle,in.throttle,ease(10));
@@ -281,6 +310,11 @@ void Race::move(int i,Input in){
     const float warmGrip=(i==0)?(1.f+.08f*sstep(45.f,88.f,tireTemp)-.04f*sstep(114.f,130.f,tireTemp)):1.f;
     const float alsPunch=(i==0&&alsBoost>0.f&&in.throttle>.4f)?1.10f:1.f;
     float push=(k.throttle*driveEngage*revCut*warmGrip*alsPunch*std::min(B.pull,boost*B.power/std::max(av,8.f))+((i==0?nosPush:8.5f)*kick)+dragBonus)*(1-.45f*soft);
+    if(i==0&&outOfFuel){
+        // Tank dry: bike sputters in limp mode (~47 km/h) until you reach a gas station or press R for roadside tow!
+        if(av>13.0f) push=0.f;
+        else push*=.38f;
+    }
     if(burningNow||burnStage){
         // Locked front brake holds the bike in place (slight rolling creep only if front brake is feathered 0.45..0.68)
         push*=(fb>.70f?0.f:std::clamp((.70f-fb)*2.8f,0.f,.22f));
@@ -445,7 +479,7 @@ void Race::move(int i,Input in){
         k.yaw=remainderf(k.yaw+rate_*DT+dDrift+burnYaw,6.2831853f);
         moveYaw=(i==0)?remainderf(k.yaw-driftAngle,6.2831853f):k.yaw;
         // Gentle lane-assist in Drag so players focus on shifting & dodging cars cleanly
-        if(mode==MODE_DRAG&&fabsf(in.steer)<.05f&&av>10){ k.yaw=remainderf(k.yaw+remainderf(th-k.yaw,6.2831853f)*ease(2.2f),6.2831853f); moveYaw=k.yaw; }
+        if(mode==MODE_DRAG&&fabsf(in.steer)<.05f&&av>10){ const float dragTh=openDrag()?1.5707963f:th; k.yaw=remainderf(k.yaw+remainderf(dragTh-k.yaw,6.2831853f)*ease(2.2f),6.2831853f); moveYaw=k.yaw; }
     } else if(open){
         float up=fabsf(in.steer)>fabsf(k.steer)&&in.steer*k.steer>=0?4.5f:8.0f;
         k.steer+=std::clamp(in.steer*hold-k.steer,-up*DT,up*DT);
@@ -571,7 +605,7 @@ void Race::fights(){}
 // handlebars and elbows: clean wheel-to-wheel rubbing physics without health/knockouts
 void Race::contact(){
     const Track&T=*trk; const int n=int(b.size());
-    if(openCity()){
+    if(openCity()||openDrag()){
         for(int i=0;i<n;i++) for(int j=i+1;j<n;j++){
             Body&p=b[i], &q=b[j]; if(p.state!=RIDING||q.state!=RIDING) continue;
             float dx=q.x-p.x, dz=q.z-p.z, d=hypotf(dx,dz); if(d>=1.35f||d<1e-4f) continue;
