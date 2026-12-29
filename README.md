@@ -2,8 +2,15 @@
 
 A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-## What's Inside (v3.0.0 — Moto Underground Edition)
+## What's Inside (v3.1.0 — Pluie, Flammes & Burnout Edition)
 
+- **Rain & Flames Underground VFX (NEW in v3.1.0):**
+  - **Dynamic Colored Exhaust Flame Reflections on Puddles:** every **NOS boost**, **Pops & Bangs** crackle, and **Anti-Lag** burst projects a real-time colored dynamic `Light` matching your chosen exhaust flame hue directly onto mirror-smooth rain puddles, wet asphalt, nearby cars, and the concrete walls of the Tunnel de la Corniche.
+  - **Enhanced Rain Puddles, Wet Roost Spray & Helmet Visor Raindrops:** deeper mirror puddles (`roughness 0.018`), livelier raindrop ripples, richer tire spray in *Nuit Néon Pluvieuse*, plus animated refracting **raindrops on your helmet visor** in 1st-person (`C`) view.
+  - **Persistent Black Rubber Skidmarks:** drifts, hard braking, and burnouts leave persistent rubber trails on the tarmac (up to 320 fading road decals).
+- **Realistic 4-Step Clutch-Drop Burnout, Tire Temp & Dyno Boost / Anti-Lag (NEW in v3.1.0):**
+  - **Realistic Clutch Burnout:** hold **Front Brake (`Down`/`L2`) + Clutch (`Shift`/`L1`) + Throttle (`Up`/`R2`)** to stage & rev, then **release Clutch** — the rear tire breaks traction *gradually*, spins independently in a **neon-lit smoke cloud**, heats up (`PNEU °C` HUD readout), and hooks into a punchy **Burnout Launch** when you release the front brake (also works on the Drag start grid!).
+  - **Dyno ECU Boost Map (`ÉCO · COUPLE / STREET / RACE · HIGH BOOST`) & Exhaust Mode (`STOCK / POPS & BANGS / ANTI-LAG`)** inside Performance Shops with live HP/Nm curve updates and Anti-Lag sustained turbo spool!
 - **Arcade-Sim Stunts, Pops & Bangs & High-Speed VFX:**
   - **Stoppies (front-wheel endos)** under hard front braking with 3D front-axle pivot and HUD badge, plus **clutch-kick wheelies**, **footpeg sparks** at deep lean angles, and **exhaust Pops & Bangs** backfire flames + audio crackles on off-throttle decel.
   - **Radial Motion Blur + Chromatic Aberration + HUD Speed Lines + Screen Shake** at > 210 km/h and under NOS, **Near-Miss micro slow-mo + crisp whoosh**, forgiving wall-scrape bounces, and `< 1.25 s` instant arcade crash respawn.

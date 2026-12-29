@@ -56,6 +56,8 @@ struct Tuning {
     int rimNeon=0;                            // 0=Off, 1=Néons Jantes ON
     float gearRatio=0.f;                      // -1.0 (Accél / Drag) .. +1.0 (V.Max / Autoroute)
     float suspStiff=0.f;                      // -1.0 (Souple / Stunt) .. +1.0 (Ferme / Piste)
+    int boostMap=1;                           // 0=Éco / Couple, 1=Street, 2=Race / High Boost
+    int exhaustMode=1;                        // 0=Stock, 1=Pops & Bangs, 2=Anti-Lag
     int totalLevel() const { int s=0; for(int l:level) s+=l; return s; }
     int maxTanks() const { return 1 + std::clamp(level[UP_TURBO], 0, 3); }          // 1..4 bottles
 };
@@ -70,10 +72,14 @@ constexpr int FINISH_COUNT = 5;
 constexpr int VINYL_COUNT  = 6;
 constexpr int NEON_MODE_COUNT = 3;
 constexpr int SWINGARM_COUNT  = 3;
+constexpr int BOOST_MAP_COUNT = 3;
+constexpr int EXHAUST_MODE_COUNT = 3;
 const char* finishName(int f);
 const char* vinylName(int v);
 const char* neonModeName(int m);
 const char* swingarmName(int s);
+const char* boostMapName(int m);
+const char* exhaustModeName(int m);
 
 struct AccentSpec { const char* name; float3 col; uint32_t hex; };
 const std::vector<AccentSpec>& accentList();

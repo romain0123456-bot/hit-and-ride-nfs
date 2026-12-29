@@ -530,48 +530,62 @@ void Game::drawShed(UI&u){
             u.text("<  "+pr[i].val+"  >",tx+rw-16,py+28,20,UG_CYAN(in),BOLD_I,2);
         }
     } else if(garageTab==1){
-        y=508; const float pw=670, ph=44;
+        y=476; const float pw=670, ph=39, step=43;
         for(int i=0;i<UP_COUNT;i++){
-            const float py=y+i*48; bool on=i==garageRow, ov=over(tx,py,pw,ph);
+            const float py=y+i*step; bool on=i==garageRow, ov=over(tx,py,pw,ph);
             if(ov&&click&&wipe<0){ garageRow=i; Keys kk; kk.pressed={K_ENTER}; shedPage(kk,0,false); }
             int lv=tu.level[i], cost=partCost(i,lv+1);
-            if(on) ugFrame(u,tx,py,pw,ph,in,8,UG_CYAN(1),UG_SEL(1));
-            else { u.box(tx,py,pw,ph,UG_DARK((ov?.85f:.72f)*in),8); u.box(tx,py,pw,ph,UG_STEEL(in),8,0,1.2f); }
-            u.text(partName(i),tx+18,py+29,22,W(in),BLACK_I);
-            for(int s=0;s<3;s++) u.box(tx+235+s*26,py+14,20,15,s<lv?GREEN(in):W(.18f*in),2);
-            u.text(stageName(lv),tx+330,py+29,18,W(.82f*in),BOLD_I);
+            if(on) ugFrame(u,tx,py,pw,ph,in,7,UG_CYAN(1),UG_SEL(1));
+            else { u.box(tx,py,pw,ph,UG_DARK((ov?.85f:.72f)*in),7); u.box(tx,py,pw,ph,UG_STEEL(in),7,0,1.1f); }
+            u.text(partName(i),tx+16,py+26,20,W(in),BLACK_I);
+            for(int s=0;s<3;s++) u.box(tx+226+s*24,py+12,18,14,s<lv?GREEN(in):W(.18f*in),2);
+            u.text(stageName(lv),tx+316,py+26,17,W(.82f*in),BOLD_I);
             std::string right=lv>=3?"MAX":(moneyText(cost)+"  [AMÉLIORER]");
-            u.text(right,tx+pw-16,py+29,20,lv>=3?GREEN(in):(cash()>=cost?GOLD(in):RED(in)),BLACK_I,2);
+            u.text(right,tx+pw-14,py+26,19,lv>=3?GREEN(in):(cash()>=cost?GOLD(in):RED(in)),BLACK_I,2);
         }
-        // Dyno Sliders (Rows 5 & 6): Gear Ratio (Accel <-> Top Speed) & Suspension (Stunt <-> Track)
+        // Dyno Sliders (Rows 5 & 6): Gear Ratio & Suspension
         const char* const dNames[2]={"DYNO · RAPPORTS BOÎTE","DYNO · SUSPENSIONS"};
         const char* const dLo[2]={"ACCÉL / DRAG","SOUPLE / STUNT"};
         const char* const dHi[2]={"V.MAX / ROUTE","FERME / PISTE"};
         const float dVal[2]={tu.gearRatio, tu.suspStiff};
         for(int k=0;k<2;k++){
-            const int rowIdx=UP_COUNT+k; const float py=y+rowIdx*48+4;
+            const int rowIdx=UP_COUNT+k; const float py=y+rowIdx*step+3;
             bool on=rowIdx==garageRow, ov=over(tx,py,pw,ph);
             if(ov&&click&&wipe<0){ garageRow=rowIdx; Keys kk; kk.pressed={K_ENTER}; shedPage(kk,0,false); }
-            if(on) ugFrame(u,tx,py,pw,ph,in,8,GOLD(1),UG_SEL(1));
-            else { u.box(tx,py,pw,ph,UG_DARK((ov?.85f:.72f)*in),8); u.box(tx,py,pw,ph,UG_STEEL(in),8,0,1.2f); }
-            u.text(dNames[k],tx+18,py+28,19,GOLD(in),BLACK_I);
+            if(on) ugFrame(u,tx,py,pw,ph,in,7,GOLD(1),UG_SEL(1));
+            else { u.box(tx,py,pw,ph,UG_DARK((ov?.85f:.72f)*in),7); u.box(tx,py,pw,ph,UG_STEEL(in),7,0,1.1f); }
+            u.text(dNames[k],tx+16,py+26,18,GOLD(in),BLACK_I);
             const float sx0=tx+330, sw=200, mid=sx0+sw*.5f;
-            u.text(dLo[k],sx0-8,py+27,13,W(.68f*in),BOLD,2);
-            u.box(sx0,py+17,sw,10,W(.18f*in),5);
-            u.box(mid-1,py+13,2,18,W(.45f*in),1);
+            u.text(dLo[k],sx0-8,py+25,13,W(.68f*in),BOLD,2);
+            u.box(sx0,py+15,sw,10,W(.18f*in),5);
+            u.box(mid-1,py+11,2,18,W(.45f*in),1);
             const float kn=sx0+((dVal[k]+1.f)*.5f)*sw;
-            u.box(kn-7,py+11,14,22,UG_CYAN(in),4);
-            u.text(dHi[k],sx0+sw+8,py+27,13,W(.68f*in),BOLD);
+            u.box(kn-7,py+9,14,22,UG_CYAN(in),4);
+            u.text(dHi[k],sx0+sw+8,py+25,13,W(.68f*in),BOLD);
+        }
+        // Dyno ECU Boost Map (Row 7) & Exhaust Pops/Anti-Lag Mode (Row 8)
+        const char* const eNames[2]={"DYNO · CARTO TURBO","ÉCHAPPEMENT · FLAMMES"};
+        const std::string eVals[2]={boostMapName(tu.boostMap), exhaustModeName(tu.exhaustMode)};
+        const uint32_t eHex[2]={tu.boostMap==2?0xFF5A1Fu:(tu.boostMap==0?0x28F068u:0x00E5FFu), tu.exhaustMode==2?0xFF2860u:(tu.exhaustMode==1?0xFFB020u:0x708090u)};
+        for(int k=0;k<2;k++){
+            const int rowIdx=UP_COUNT+2+k; const float py=y+rowIdx*step+6;
+            bool on=rowIdx==garageRow, ov=over(tx,py,pw,ph);
+            if(ov&&click&&wipe<0){ garageRow=rowIdx; Keys kk; kk.pressed={K_ENTER}; shedPage(kk,0,false); }
+            if(on) ugFrame(u,tx,py,pw,ph,in,7,rgb(eHex[k],1),UG_SEL(1));
+            else { u.box(tx,py,pw,ph,UG_DARK((ov?.85f:.72f)*in),7); u.box(tx,py,pw,ph,UG_STEEL(in),7,0,1.1f); }
+            u.box(tx+14,py+10,20,20,rgb(eHex[k],in),4);
+            u.text(eNames[k],tx+44,py+26,18,W(in),BLACK_I);
+            u.text("<  "+eVals[k]+"  >",tx+pw-14,py+26,18,rgb(eHex[k],in),BOLD_I,2);
         }
         // Live Dyno Test Bench Graph (Right side panel showing real HP & Torque curves!)
-        const float dx=u.W-530, dy=490, dw=458, dh=286;
+        const float dx=u.W-530, dy=490, dw=458, dh=292;
         ugFrame(u,dx,dy,dw,dh,in,11,UG_CYAN(.9f),UG_DARK(.92f));
         const BikeSpec BT=tunedBike(bike,tu,crew);
         const float peakHp=BT.power*.28f*(1.f+.04f*tu.level[UP_TURBO]);
         const float peakNm=BT.pull*12.5f*(1.f+.06f*tu.level[UP_ENGINE]);
         char dynoHdr[64]; snprintf(dynoHdr,sizeof dynoHdr,"BANC DYNO  ·  %.0f CH  /  %.0f NM",peakHp,peakNm);
         u.text(dynoHdr,dx+18,dy+32,21,UG_CYAN(in),BLACK_I,0,1);
-        const float gx=dx+24, gy=dy+54, gw=dw-48, gh=dh-104;
+        const float gx=dx+24, gy=dy+54, gw=dw-48, gh=dh-108;
         u.box(gx,gy,gw,gh,rgb(0x030810,.95f),6);
         for(int g=1;g<=4;g++){
             u.line({simd_make_float2(gx,gy+gh*g/5.f),simd_make_float2(gx+gw,gy+gh*g/5.f)},1.f,W(.10f*in));
@@ -579,21 +593,22 @@ void Game::drawShed(UI&u){
         }
         std::vector<float2> hpPts, tqPts;
         const float gShift=tu.gearRatio*.08f;
+        const float bmHi=(tu.boostMap==2?.11f:(tu.boostMap==0?-.05f:0.f));
+        const float bmLo=(tu.boostMap==0?.09f:0.f);
         for(int s=0;s<=28;s++){
             const float uR=float(s)/28.f;
-            const float tqN=std::clamp(.48f+.52f*sinf(uR*3.14159f*.92f+.22f-gShift),0.f,1.f)*(peakNm/180.f);
-            const float hpN=std::clamp(tqN*(.30f+.92f*uR)*(1.f+.08f*tu.level[UP_TURBO]*sstep(.45f,.9f,uR)),0.f,1.f);
+            const float tqN=std::clamp(.48f+.52f*sinf(uR*3.14159f*.92f+.22f-gShift)+bmLo*(1.f-uR),0.f,1.f)*(peakNm/180.f);
+            const float hpN=std::clamp(tqN*(.30f+.92f*uR)*(1.f+(.08f*tu.level[UP_TURBO]+bmHi)*sstep(.42f,.90f,uR)),0.f,1.f);
             hpPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(hpN,.05f,.96f)*gh));
             tqPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(tqN,.05f,.96f)*gh));
         }
         u.line(tqPts,3.2f,GOLD(.92f*in));
         u.line(hpPts,3.8f,UG_CYAN(.98f*in));
-        // Live rev cursor on Dyno graph when revving the engine!
         const float revX=gx+std::clamp(revs,0.f,1.f)*gw;
         u.line({simd_make_float2(revX,gy),simd_make_float2(revX,gy+gh)},2.2f,RED(.85f*in));
         u.text("PUISSANCE (CH)",dx+24,dy+dh-18,16,UG_CYAN(in),BOLD);
-        u.text("COUPLE (NM)",dx+172,dy+dh-18,16,GOLD(in),BOLD);
-        u.text("RPM →",dx+dw-24,dy+dh-18,16,W(.65f*in),BOLD,2);
+        u.text("COUPLE (NM)",dx+168,dy+dh-18,16,GOLD(in),BOLD);
+        u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+dh-18,15,rgb(eHex[1],in),BOLD_I,2);
     } else {
         y=516; const float vw=670, vh=54;
         struct VRow { const char* name; std::string val; uint32_t hex; };
@@ -961,7 +976,7 @@ void Game::drawModeHud(UI&u,float a){
         float fill=std::clamp(me.rpm,0.f,1.f);
         float4 col=(fill>=.80f&&fill<=.965f)?GREEN(a):(fill>.965f?RED(a):CYAN(a));
         u.box(bx,by,bw*fill,bh,col,2,0,0,-.18f);
-        shade(u,race.clock<0?"HOLD LAUNCH RPM IN GREEN ZONE":"DRAG MANUAL SHIFT  —  X / R1 UP  ·  Z / SQUARE DOWN",u.W/2,by-14,22,W(.92f*a),BOLD_I,1);
+        shade(u,race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE",u.W/2,by-14,20,W(.92f*a),BOLD_I,1);
         if(race.shiftMsgT>0){
             const char* sm=race.shiftQuality==2?"PERFECT SHIFT!":race.shiftQuality==1?"GOOD SHIFT":race.shiftQuality==-2?"OVERREV!":"EARLY SHIFT";
             float4 sc=race.shiftQuality==2?GREEN(a):race.shiftQuality==1?CYAN(a):RED(a);
@@ -1033,12 +1048,22 @@ void Game::drawHud(UI&u){
     if(race.clock>0) drawAhead(u);
 
     // ================================================================ MOTORCYCLE ANALOG + DIGITAL TACHOMETER & SPEEDOMETER CLUSTER
-    const Body&b=race.b[0]; char s[32];
+    const Body&b=race.b[0]; char s[64];
     const float cx=u.W-212, cy=u.H-206, R=148;
     u.fade(u.W-560,u.H-420,560,420,K(0),K(.42f));
 
-    // Wheelie / Stoppie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
-    if(race.wheelie>.08f){
+    // Burnout / Wheelie / Stoppie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
+    if(race.burnout>.04f){
+        snprintf(s,sizeof s,"BURNOUT  %.0f%%  ·  %.0f°C",race.burnout*100.f,race.tireTemp);
+        const float ww=u.width(s,24,BLACK_I)+32;
+        u.box(cx-ww/2,cy-R-58,ww,38,rgb(0xFF5A10,.96f),7,0,0,-.14f);
+        u.text(s,cx,cy-R-31,24,W(),BLACK_I,1);
+    } else if(race.burnArm>.25f&&race.clutchSlip>.5f){
+        snprintf(s,sizeof s,"PRÊT BURN  ·  LÂCHE EMBRAYAGE");
+        const float ww=u.width(s,21,BLACK_I)+28;
+        u.box(cx-ww/2,cy-R-58,ww,36,GOLD(.95f),7,0,0,-.14f);
+        u.text(s,cx,cy-R-33,21,K(),BLACK_I,1);
+    } else if(race.wheelie>.08f){
         const float deg=race.wheelie*57.2958f;
         snprintf(s,sizeof s,"WHEELIE  %.0f°  +NOS",deg);
         const float ww=u.width(s,24,BLACK_I)+32;
@@ -1056,6 +1081,15 @@ void Game::drawHud(UI&u){
         const float ww=u.width(s,24,BLACK_I)+32;
         u.box(cx-ww/2,cy-R-58,ww,38,pwr?CYAN(.94f):rgb(0xFF7B00,.94f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
+    }
+    // Compact Rear Tire Temperature readout pill (left of tachometer)
+    {
+        char tb[28]; snprintf(tb,sizeof tb,"PNEU %.0f°C",race.tireTemp);
+        const float4 tc=(race.tireTemp>112.f)?RED(.95f):(race.tireTemp>=62.f?GREEN(.95f):CYAN(.85f));
+        const float tw=112, th=28, txP=cx-R-tw-18, tyP=cy+R-40;
+        u.box(txP,tyP,tw,th,K(.76f),5,0,0,-.14f);
+        u.box(txP,tyP,tw,th,tc,5,0,1.4f,-.14f);
+        u.text(tb,txP+tw/2,tyP+20,16,tc,BLACK_I,1);
     }
 
     // Circular Dial Housing

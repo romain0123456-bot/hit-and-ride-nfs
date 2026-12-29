@@ -18,22 +18,26 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
         const float fb=std::max(g.frontBrakeNow,b.brake*.85f), rb=g.rearBrakeNow;
         n.roll=std::min(1.2f,v/60)*nr; n.gravel=b.off*std::min(1.f,v/14)*nr*1.5f;
         n.brakePad=std::clamp(fb+rb*.65f,0.f,1.2f)*std::clamp((v-.7f)/4.5f,0.f,1.f)*nr;
-        n.brakeSpd=std::clamp(v/55.f,0.f,1.2f);
+        n.brakeSpd=std::max(std::clamp(v/55.f,0.f,1.2f), g.burnout>.03f?(.22f+.62f*g.burnout):0.f);
         n.frontLoad=std::clamp((fb-.32f)/.68f,0.f,1.f)*std::clamp((v-4.5f)/14.f,0.f,1.f)*nr*(1-b.off);
         const float slideAmt=std::max(std::max(g.rearSlide,g.powerSlide), std::clamp((fb-.88f)*4.f,0.f,.45f)*std::clamp((v-14.f)/16.f,0.f,1.f));
-        n.skid=std::clamp(slideAmt,0.f,1.f)*std::clamp((v-4.f)/9.f,0.f,1.f)*nr*(1-b.off);
+        const float movingSkid=std::clamp(slideAmt,0.f,1.f)*std::clamp((v-4.f)/9.f,0.f,1.f)*nr*(1-b.off);
+        const float burnSkid=std::clamp(g.burnout*.96f,0.f,1.f)*nr*(1-b.off);
+        n.skid=std::max(movingSkid,burnSkid);
         n.wetRoad=rainOn?0.95f:(g.trk?std::clamp(g.trk->def.wet,0.f,1.f):0.f);
-        // Phase 2 Adaptive Audio: Turbo Spool + Blow-Off Valve (BOV) flutter + NOS Bass Boost + Tunnel Acoustics
+        // Phase 2+5 Adaptive Audio: Turbo Spool (scaled by Dyno boostMap + Anti-Lag hold) + Blow-Off Valve (BOV) + Tunnel Acoustics
         bovCd=std::max(0.f,bovCd-std::max(dt,0.f));
         if(turboOn&&b.state==RIDING){
-            const float targetSpool=std::clamp((b.rpm-.28f)/.72f,0.f,1.f)*(.22f+.78f*b.throttle)*nr;
+            const float bmMul=(g.playerTune.boostMap==2)?1.22f:(g.playerTune.boostMap==0?.78f:1.f);
+            const float alsHold=(g.playerTune.exhaustMode==2&&g.alsBoost>0.f)?.68f:0.f;
+            const float targetSpool=std::min(1.2f,std::max(alsHold,std::clamp((b.rpm-.28f)/.72f,0.f,1.f)*(.22f+.78f*b.throttle)*bmMul)*nr);
             prevTurbo+=(targetSpool-prevTurbo)*std::min(1.f,std::max(dt,0.016f)*6.5f);
             n.turboSpool=prevTurbo;
             const bool liftOff=(prevGas>.52f&&b.throttle<.18f);
             if((liftOff||upshift0)&&prevTurbo>.38f&&bovCd<=0.f){
                 play(BOV,std::clamp(prevTurbo*1.15f,.38f,1.f),0.f);
                 bovCd=.36f;
-                prevTurbo*=.35f;
+                prevTurbo*=(g.playerTune.exhaustMode==2?.72f:.35f);
             }
             prevGas=b.throttle;
         } else { prevTurbo*=.85f; n.turboSpool=0.f; prevGas=b.throttle; }

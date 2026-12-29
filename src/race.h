@@ -71,7 +71,9 @@ struct Race {
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
-    float prevThrottle=0, popTimer=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
+    float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
+    // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
+    float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
     // Drag & manual shifting state
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)

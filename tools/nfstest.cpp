@@ -730,6 +730,68 @@ int main() {
         }
     }
 
+    // ---------------------------------------------------------------- 13. v3.1.0 Realistic 4-Step Clutch-Drop Burnout, Tire Temp, Dyno Boost Map & Anti-Lag
+    {
+        // 13a. Realistic 4-step burnout: Front Brake + Clutch + Throttle -> Release Clutch -> Gradual Burnout -> Release Front Brake = Launch!
+        Race rb; rb.mine = 0; rb.playerTune = maxed;
+        rb.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 404, 0.f, 220.f);
+        rb.place(rb.b[0], 220.f, 0.f, 0.f); rb.b[0].gear = 1;
+        // Without staging clutch first, front brake + throttle does NOT jump into burnout
+        for (int i = 0; i < 30; i++) { Input in{}; in.manual = true; in.frontBrake = 1.f; in.throttle = 1.f; rb.step(in); }
+        CHECK(rb.burnout < 0.01f, "Burnout started without clutch staging (burnout=%.3f)", rb.burnout);
+
+        // Step 1-2: Hold Front Brake + Clutch + Throttle for 0.4s -> stages cleanly (engine revs, bike stays still)
+        for (int i = 0; i < 48; i++) { Input in{}; in.manual = true; in.frontBrake = 1.f; in.clutch = 1.f; in.throttle = 1.f; rb.step(in); }
+        CHECK(rb.burnArm > 0.50f && rb.b[0].rpm > 0.70f && fabsf(rb.b[0].speed) < 0.3f && rb.burnout < 0.01f,
+              "Burnout staging failed (arm=%.2f rpm=%.2f v=%.2f burn=%.2f)", rb.burnArm, rb.b[0].rpm, rb.b[0].speed, rb.burnout);
+
+        // Step 3: Release Clutch while holding Front Brake + Throttle -> burnout starts GENTLY then ramps up & warms rear tire!
+        for (int i = 0; i < 30; i++) { Input in{}; in.manual = true; in.frontBrake = 1.f; in.clutch = 0.f; in.throttle = 1.f; rb.step(in); }
+        const float burnEarly = rb.burnout;
+        for (int i = 0; i < 210; i++) { Input in{}; in.manual = true; in.frontBrake = 1.f; in.clutch = 0.f; in.throttle = 1.f; rb.step(in); }
+        const float burnPeak = rb.burnout, hotTemp = rb.tireTemp, heldSpd = fabsf(rb.b[0].speed);
+
+        // Step 4: Release Front Brake while staying on Throttle -> hot-tire Burnout Launch!
+        for (int i = 0; i < 60; i++) { Input in{}; in.manual = true; in.frontBrake = 0.f; in.throttle = 1.f; rb.step(in); }
+        printf("[13a] Clutch-Drop Burnout: early=%.2f -> peak=%.2f (heldV=%.2f m/s), tireTemp=%.1f C, launchV=%.1f m/s\n",
+               burnEarly, burnPeak, heldSpd, hotTemp, rb.b[0].speed);
+        CHECK(burnEarly > 0.08f && burnEarly < 0.55f, "Burnout did not start gently (early=%.3f)", burnEarly);
+        CHECK(burnPeak > 0.65f && heldSpd < 0.5f && hotTemp > 75.f, "Burnout failed to ramp up & heat tire (peak=%.2f v=%.2f temp=%.1f)", burnPeak, heldSpd, hotTemp);
+        CHECK(rb.b[0].speed > 4.0f, "Burnout launch failed on releasing front brake (v=%.2f)", rb.b[0].speed);
+
+        // 13b. Dyno Boost Map & Anti-Lag Exhaust Mode
+        Tuning tEco = maxed; tEco.boostMap = 0; tEco.exhaustMode = 0;
+        Tuning tAls = maxed; tAls.boostMap = 2; tAls.exhaustMode = 2;
+        BikeSpec bEco = tunedBike(0, tEco, CREW_APEX);
+        BikeSpec bAls = tunedBike(0, tAls, CREW_APEX);
+        CHECK(bAls.top() > bEco.top() + 2.5f && bEco.pull > bAls.pull,
+              "Boost Map Eco vs Race scaling broken (eco=%.1f/%.2f vs race=%.1f/%.2f)", bEco.top()*3.6f, bEco.pull, bAls.top()*3.6f, bAls.pull);
+
+        auto countPops = [&](const Tuning& tu, float& peakFlash, float& peakAls) {
+            Race rx; rx.mine = 1; rx.playerTune = tu;
+            rx.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 405, 0.f, 240.f);
+            rx.place(rx.b[0], 240.f, 0.f, 38.f); rx.b[0].gear = 2;
+            for (int i = 0; i < 36; i++) { Input in{}; in.manual = true; in.throttle = 1.f; rx.step(in); }
+            int pops = 0; peakFlash = 0.f; peakAls = 0.f;
+            for (int i = 0; i < 180; i++) {
+                rx.events.clear();
+                Input in{}; in.manual = true; in.throttle = 0.f;
+                rx.step(in);
+                for (const auto& e : rx.events) if (e.kind == BACKFIRE && e.rider == 0) pops++;
+                peakFlash = std::max(peakFlash, rx.popFlash);
+                peakAls = std::max(peakAls, rx.alsBoost);
+            }
+            return pops;
+        };
+        float flStock = 0.f, alsStock = 0.f, flAls = 0.f, alsActive = 0.f;
+        int popsStock = countPops(tEco, flStock, alsStock);
+        int popsAls   = countPops(tAls, flAls, alsActive);
+        printf("[13b] Dyno Boost/Exhaust: Eco=%.1f km/h vs Race=%.1f km/h | Pops Stock=%d vs Anti-Lag=%d (flash=%.2f als=%.2f)\n",
+               bEco.top()*3.6f, bAls.top()*3.6f, popsStock, popsAls, flAls, alsActive);
+        CHECK(popsAls > popsStock && popsAls >= 3 && flAls > 1.0f && alsActive > 0.2f,
+              "Anti-Lag exhaust bursts failed (stock=%d als=%d flash=%.2f alsBoost=%.2f)", popsStock, popsAls, flAls, alsActive);
+    }
+
     if (failures == 0) {
         printf("\nALL_NFSTEST_PASSED\n");
         return 0;

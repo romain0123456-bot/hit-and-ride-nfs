@@ -48,6 +48,8 @@ Tuning Game::tuningOf(int b) const {
     t.rimNeon=std::clamp(int(save.get("rneo_"+id,0)),0,1);
     t.gearRatio=std::clamp(save.get("gear_"+id,0.f),-1.f,1.f);
     t.suspStiff=std::clamp(save.get("susp_"+id,0.f),-1.f,1.f);
+    t.boostMap=std::clamp(int(save.get("bmap_"+id,1.f)),0,BOOST_MAP_COUNT-1);
+    t.exhaustMode=std::clamp(int(save.get("exh_"+id,1.f)),0,EXHAUST_MODE_COUNT-1);
     return t;
 }
 Look Game::lookOf(int b) const {
@@ -540,16 +542,18 @@ void Game::update(float dt,const Keys&k){
     }
     for(auto&e:race.events){ if(!onTv()) hear(race,e); if(e.kind==RESET&&e.rider==0&&!onTv()){ cut=true; rig.fresh=true; } if(page==RIDE) happened(e); }
     if(page==RIDE&&demo==ME&&!replay) score(save.n,race,dt*pace);
-    if(page==RIDE){ watch(dt*pace); const Body&b=race.b[0]; if(b.state==RIDING&&race.clock>0){ const float slip=std::max(race.rearSlide,race.powerSlide); shake[1]=std::max(shake[1],std::min(.34f,b.off*fabsf(b.speed)*.014f+slip*.16f)); if(b.nitro>0) shake[0]=std::max(shake[0],.28f); } }
+    if(page==RIDE){ watch(dt*pace); const Body&b=race.b[0]; if(b.state==RIDING&&(race.clock>0||race.burnout>.05f)){ const float slip=std::max(race.rearSlide,race.powerSlide); shake[1]=std::max(shake[1],std::min(.40f,b.off*fabsf(b.speed)*.014f+slip*.16f+race.burnout*.32f)); if(b.nitro>0) shake[0]=std::max(shake[0],.28f); } }
     if(page==HOME){ static const int plan[3]={POSTER,LOW,POSTER}; static const float end[3]={15,21,33}; if(pageT>=end[2]&&loaded==pick){ attract(); dim=1; } int s=0; while(s<2&&pageT>=end[s]) s++; if(s!=lastShot){ lastShot=s; cam=plan[s]; rig.fresh=true; cut=true; } }
     int mode=cam; if(page==RIDE&&race.clock<-3.1f){ mode=race.clock<-4.5f?GRID:LOW; if(mode!=lastShot){ rig.fresh=true; cut=true; } lastShot=mode; } else if(page==RIDE&&lastShot>=0){ rig.fresh=true; cut=true; lastShot=-1; }
     if(page==RESULT){ static const int plan[4]={ROADSIDE,DRONE,LOW,ROADSIDE}; int s=int(pageT/6); if(!onTv()&&s!=lastShot){ lastShot=s; cam=plan[s%4]; rig.fresh=true; cut=true; } mode=cam;
         if(pageT>1&&!busy){ if(tvFull){ if(hit(K_ESC,K_V)||hit(K_ENTER,K_SPACE)){ tvFull=false; sound.play(Sound::CLICK); } if(onTv()&&hit(K_RIGHT,2)) tv.show(tv.k+1); if(onTv()&&hit(K_LEFT,0)) tv.show(tv.k-1); } else if(hit(K_V)&&tv.state==2){ tvFull=true; tv.show(0); sound.play(Sound::CLICK); } else if(hit(K_ENTER,K_SPACE)) go([&]{ ride(); }); else if(hit(K_ESC)) go([&]{ attract(); }); }
-        if(page==RESULT&&tv.state==2){ std::vector<Event> ev; if(tv.step(dt,ev)||tv.fresh){ tv.fresh=false; cut=true; tvT=0; } tvT+=dt; tv.view.events=ev; const float slow=dt*tv.pace(); shot=tv.camera(dt); show.step(tv.view,*R.w,slow,shot,cut); for(auto&e:ev) hear(tv.view,e); startLamps(tv.view); glow.insert(glow.end(),show.spr.begin(),show.spr.end()); return; } }
+        if(page==RESULT&&tv.state==2){ std::vector<Event> ev; if(tv.step(dt,ev)||tv.fresh){ tv.fresh=false; cut=true; tvT=0; } tvT+=dt; tv.view.events=ev; const float slow=dt*tv.pace(); shot=tv.camera(dt); show.step(tv.view,*R.w,slow,shot,cut,cycleMode==2); for(auto&e:ev) hear(tv.view,e); startLamps(tv.view); glow.insert(glow.end(),show.spr.begin(),show.spr.end()); return; } }
     if(race.b[0].state!=RIDING&&page!=HOME) mode=CRASH;
     if((page==HOME&&panel==SETTINGS)!=behind){ behind=!behind; rig.fresh=true; cut=true; } if(behind) mode=BACKVIEW;
     const float u=std::clamp(replay&&page==RIDE?(steps%2+acc/DT)*.5f:acc/DT,0.f,1.f); if(cut||was.b.size()!=race.b.size()) view=race; else { between(was,race,u,view); view.events=race.events; }
-    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut); if(cycleMode==2){ const bool inTun=(R.w->trk.def.biome==CITY&&!view.b.empty()&&cityGrid().inTunnel(view.b[0].x,view.b[0].z)); show.rain=inTun?0.f:.88f; } startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
+    const bool inTunNow=(R.w->trk.def.biome==CITY&&!view.b.empty()&&cityGrid().inTunnel(view.b[0].x,view.b[0].z));
+    const bool rainNow=(cycleMode==2&&!inTunNow);
+    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut,rainNow); if(cycleMode==2) show.rain=inTunNow?0.f:.88f; startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
 
 void Game::hear(const Race&race,const Event&e){
@@ -1051,8 +1055,8 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                     }
                 }
             } else if(garageTab==1){
-                // APEX PERFORMANCE & DYNO BENCH (5 upgrade stages + Gear Ratio slider + Suspension slider)
-                const int TROWS=UP_COUNT+2;
+                // APEX PERFORMANCE & DYNO BENCH (5 upgrade stages + Gear Ratio + Suspension + Boost Map + Exhaust/Anti-Lag)
+                const int TROWS=UP_COUNT+4;
                 if(hit(K_UP,13)){ garageRow=(garageRow+TROWS-1)%TROWS; sound.play(Sound::CLICK); }
                 if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%TROWS; sound.play(Sound::CLICK); }
                 if(hit(K_ENTER,K_SPACE)){
@@ -1067,13 +1071,18 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                             else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(cost),1.8f); }
                         }
                     } else if(garageRow==UP_COUNT){
-                        // Cycle Dyno Gear Ratio (-1.0 Accel .. +1.0 Top Speed in 0.25 steps)
                         float g=tuningOf(bike).gearRatio+.25f; if(g>1.05f) g=-1.f;
                         save.n["gear_"+bid]=roundf(g*4.f)/4.f; save.store(); blip=.75f; sound.play(Sound::CLICK);
-                    } else {
-                        // Cycle Dyno Suspension (-1.0 Stunt/Soft .. +1.0 Track/Stiff in 0.25 steps)
+                    } else if(garageRow==UP_COUNT+1){
                         float s=tuningOf(bike).suspStiff+.25f; if(s>1.05f) s=-1.f;
                         save.n["susp_"+bid]=roundf(s*4.f)/4.f; save.store(); sound.play(Sound::CLICK);
+                    } else if(garageRow==UP_COUNT+2){
+                        int bm=(tuningOf(bike).boostMap+1)%BOOST_MAP_COUNT;
+                        save.n["bmap_"+bid]=float(bm); save.store(); blip=1.05f; sound.play(Sound::CLICK);
+                    } else {
+                        int ex=(tuningOf(bike).exhaustMode+1)%EXHAUST_MODE_COUNT;
+                        save.n["exh_"+bid]=float(ex); save.store(); blip=1.15f;
+                        if(ex>=1) sound.play(Sound::BACKFIRE, ex==2?1.0f:.75f); else sound.play(Sound::CLICK);
                     }
                 }
             } else {

@@ -29,11 +29,40 @@ float4 post_fs(FS v){
     const float4 eye=F4R(SB(1)).v[0]; if(FRAME.art.x==1) return float4(saturate(textureLod(sampler2D(TEX(0),smpC),v.uv,0).rgb),1);
     float2 uv=v.uv, sz=FRAME.res.xy, ir=FRAME.inres.xy-1;
     if(FRAME.art.w>.001f){ float sh=FRAME.art.w*.0075f; uv+=float2(sin(FRAME.eye.w*67.f+1.1f),cos(FRAME.eye.w*83.f+2.3f))*sh; uv=saturate(uv); }
+    float visorGlint=0.f;
+    if(FRAME.roof.w>.02f){
+        float vr=saturate(FRAME.roof.w);
+        float edge=smoothstep(.16f,.52f,length(uv-.5f));
+        float2 aspect=float2(sz.x/max(sz.y,1.f),1.f);
+        float2 dropOff=float2(0);
+        for(int ly=0;ly<2;ly++){
+            float sc=(ly==0?11.f:19.f);
+            float2 gu=uv*aspect*sc;
+            float colId=floor(gu.x);
+            float spd=(.35f+.55f*h01(int(colId)+ly*31,7))*(1.f+FRAME.art.y*1.4f);
+            gu.y-=FRAME.eye.w*spd + h01(int(colId)+ly*17,13)*10.f;
+            float rowId=floor(gu.y);
+            float2 lc=fract(gu)-.5f;
+            float seed=h01(int(colId)*73+int(rowId)*19+ly*101,5);
+            if(seed>.58f){
+                float2 ctr=float2((h01(int(colId)*29+int(rowId),11)-.5f)*.45f, sin(FRAME.eye.w*2.2f+seed*9.f)*.12f);
+                float2 dd=(lc-ctr)*float2(1.15f,.78f);
+                float dr=length(dd);
+                float rad=.14f+.10f*h01(int(rowId)*41+int(colId),3);
+                float bead=smoothstep(rad,rad*.35f,dr);
+                dropOff-=dd*bead*(.028f*(ly==0?1.f:.65f));
+                visorGlint+=bead*smoothstep(.02f,rad,dd.y+rad*.4f)*.14f;
+            }
+        }
+        uv=saturate(uv+dropOff*vr*(.35f+.65f*edge));
+        visorGlint*=vr*(.30f+.70f*edge);
+    }
     float nz=ign(v.pos.xy,FRAME.jitter.z);
     float2 radDir=(uv-.5f); float spdVfx=saturate(FRAME.art.y), nosVfx=saturate(FRAME.art.z);
     float2 vel=mvAt(TEX(1),ir,uv)*.16f + radDir*(spdVfx*.018f + nosVfx*.032f)*dot(radDir,radDir)*4.f;
     float len=length(vel*sz), cap=sz.y*(.014f + nosVfx*.014f); if(len>cap) vel*=cap/len; len=min(len,cap);
     float3 c=textureLod(sampler2D(TEX(0),smpC),uv,0).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(mvAt(TEX(1),ir,q)*sz)*.16f/len*1.25f-.12f + (spdVfx+nosVfx)*.45f); c+=textureLod(sampler2D(TEX(0),smpC),q,0).rgb*w; W+=w; } } c/=W;
+    if(visorGlint>.001f) c+=float3(.75f,.92f,1.f)*visorGlint;
     float ca=(spdVfx*.0032f + nosVfx*.0095f)*smoothstep(.12f,.72f,length(radDir));
     if(ca>.0004f){ float2 co=radDir*ca; c.r=mix(c.r,textureLod(sampler2D(TEX(0),smpC),saturate(uv+co),0).r,.82f); c.b=mix(c.b,textureLod(sampler2D(TEX(0),smpC),saturate(uv-co),0).b,.82f); }
     { float2 px=1/sz; float3 A=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,-px.y),0).rgb),B=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,px.y),0).rgb),L=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(-px.x,0),0).rgb),Q=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(px.x,0),0).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.19f*saturate(1.2f-len*.1f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }

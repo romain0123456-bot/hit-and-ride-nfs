@@ -25,7 +25,8 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
     nosCharge=0; styleScore=0; slipT=0; nearMisses=0; perfectShifts=0;
     wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; clutchSlip=0; clutchRev=0;
-    frontBrakeNow=0; rearBrakeNow=0; rearSlide=0; powerSlide=0; driftAngle=0; prevThrottle=0; popTimer=0; wallScrapeT=0; prevGear=1; wasClutch=false;
+    frontBrakeNow=0; rearBrakeNow=0; rearSlide=0; powerSlide=0; driftAngle=0; prevThrottle=0; popTimer=0; popFlash=0; wallScrapeT=0; prevGear=1; wasClutch=false;
+    burnout=0; burnArm=0; burnSpin=0; tireTemp=32.f; alsBoost=0;
     driftScore=0; driftChain=0; driftMul=1.f; driftHoldT=0; driftTarget=10000.f; driftWallBonus=false;
     shiftBoost=0; shiftMsgT=0; shiftQuality=0; dragLaunch=false;
     outrunRival=-1; nearRival=-1; outrunResult=0; outrunGap=0; outrunTarget=250.f; outrunBase=0;
@@ -124,16 +125,31 @@ void Race::move(int i,Input in){
     if(i==0){ shiftBoost=std::max(0.f,shiftBoost-DT); shiftMsgT=std::max(0.f,shiftMsgT-DT); }
     if(clock<0){
         k.throttle=mix(k.throttle,in.throttle,ease(10));
-        // On grid (especially Drag): smooth rev building for Launch Control
+        if(i==0&&in.manual){
+            float fb0=in.frontBrake; if(fb0<=0&&in.rearBrake<=0&&in.brake>0) fb0=in.brake;
+            const bool cl0=in.clutch>.5f;
+            frontBrakeNow=mix(frontBrakeNow,fb0,ease(22)); clutchSlip=mix(clutchSlip,in.clutch,ease(20));
+            if(fb0>.45f&&cl0&&in.throttle>.25f){ burnArm=std::min(1.f,burnArm+DT*2.6f); }
+            else if(fb0>.45f&&!cl0&&in.throttle>.25f&&(burnArm>.18f||burnout>.02f)){
+                if(burnout<.08f) burnout=.08f;
+                burnout+=(std::clamp(in.throttle,0.1f,1.f)-burnout)*std::min(1.f,DT*.95f);
+                burnSpin=fmodf(burnSpin+(7.f+54.f*burnout)*DT,6.2831853f);
+                tireTemp=std::min(130.f,tireTemp+(16.f+24.f*burnout)*DT);
+                k.shake=std::min(1.f,burnout*.28f);
+            } else { burnout=std::max(0.f,burnout-DT*3.f); burnArm=std::max(0.f,burnArm-DT*1.4f); }
+            wasClutch=cl0;
+        }
+        // On grid (especially Drag): smooth rev building for Launch Control (or burnout spin)
         const float targetRpm = .13f + .82f*in.throttle*(.90f+.10f*sinf(t*21+i));
         k.rpm=mix(k.rpm,targetRpm,ease(in.throttle>.1f?8:3.5f));
         k.brake=0; return;
     }
     if(i==0&&mode==MODE_DRAG&&!dragLaunch&&in.manual){
-        dragLaunch=true;
+        dragLaunch=true; burnout=0; burnArm=0;
         const float swDamp=1.f-.28f*float(std::clamp(playerTune.swingarm,0,2));
+        const float warmBonus=sstep(55.f,92.f,tireTemp)*.12f;
         if(k.rpm>=.58f&&k.rpm<=.88f){
-            shiftBoost=.45f; shiftQuality=2; shiftMsgT=1.5f; perfectShifts++;
+            shiftBoost=.45f+warmBonus; shiftQuality=2; shiftMsgT=1.5f; perfectShifts++;
             wheelieVel+=1.35f*swDamp;
             nosCharge=std::min(100.f,nosCharge+20.f);
             events.push_back({PERFECT_SHIFT,0,0});
@@ -179,33 +195,72 @@ void Race::move(int i,Input in){
     r=av/(top*gear[k.gear]);
     const bool overRev=manualShift&&r>1.01f&&k.gear<6;
 
-    // Clutch & separated Front / Rear Brakes (player 0)
+    // Clutch, separated Front / Rear Brakes & Realistic 4-Step Clutch-Drop Burnout (player 0)
     float fb=in.frontBrake, rb=in.rearBrake;
     if(fb<=0&&rb<=0&&in.brake>0){ fb=in.brake; rb=in.brake*.45f; }
     const float cl=(i==0&&in.manual)?std::clamp(in.clutch,0.f,1.f):0.f;
     const bool clutchHeld=cl>.5f;
+    bool burningNow=false, burnStage=false;
     if(i==0){
         clutchSlip=mix(clutchSlip,cl,ease(20));
         frontBrakeNow=mix(frontBrakeNow,fb,ease(22));
         rearBrakeNow=mix(rearBrakeNow,rb,ease(22));
+        popFlash=std::max(0.f,popFlash-DT*6.5f);
+        alsBoost=std::max(0.f,alsBoost-DT);
+        burnStage=(in.manual&&fb>.45f&&clutchHeld&&in.throttle>.25f&&av<3.5f&&!k.air&&k.off<.35f);
         if(clutchHeld){
-            // Engine free-revs while clutch is pulled; store flywheel energy for a clutch-kick wheelie
+            // Engine free-revs while clutch is pulled; store flywheel energy for clutch-kick wheelie OR burnout staging!
             const float freeRpm=std::clamp(.15f+.87f*in.throttle,.12f,1.03f);
             k.rpm=mix(k.rpm,freeRpm,ease(18));
             const float revMargin=std::clamp((k.rpm-std::min(r,.85f))*1.55f,0.f,1.f);
             clutchRev=mix(clutchRev,std::max(revMargin,in.throttle*.65f),ease(10));
+            if(burnStage) burnArm=std::min(1.f,burnArm+DT*2.6f);
+            else burnArm=std::max(0.f,burnArm-DT*1.6f);
+            burnout=std::max(0.f,burnout-DT*3.2f);
         } else {
-            if(wasClutch&&in.throttle>.30f&&!k.air&&v>2.0f&&v<62.f&&k.gear<=4){
-                // CLUTCH-KICK WHEELIE! Releasing clutch while revving pops the front wheel up smoothly
-                const float gearMul=std::clamp(1.22f-.16f*float(k.gear),.52f,1.15f);
-                const float kickW=(2.15f+2.65f*clutchRev)*gearMul*std::clamp(B.pull/8.8f,.85f,1.35f);
-                wheelieVel=std::max(wheelieVel,kickW);
-                k.speed+=1.1f*clutchRev*gearMul;          // crisp clutch snap surge
+            // 1. Realistic Burnout: front brake held + throttle ON + clutch released after staging -> rear tire begins spinning gently then builds!
+            if(in.manual&&fb>.45f&&in.throttle>.25f&&av<4.2f&&!k.air&&k.off<.35f&&(burnArm>.18f||burnout>.02f)){
+                burningNow=true;
+                burnArm=1.f;
+                if(burnout<.08f) burnout=.08f;                                                  // gentle initial tire bite/slip!
+                const float targetBurn=std::clamp(in.throttle*(.82f+.18f*sstep(35.f,85.f,tireTemp)),.10f,1.f);
+                burnout+=(targetBurn-burnout)*std::min(1.f,DT*(targetBurn>burnout?.85f:2.2f));  // smooth progressive ramp-up!
+                burnSpin=fmodf(burnSpin+(7.f+56.f*burnout*(.35f+.65f*in.throttle))*DT,6.2831853f);
+                tireTemp=std::min(130.f,tireTemp+(14.f+26.f*burnout)*DT);
+                const float burnRpm=std::clamp(.36f+.62f*in.throttle*(.48f+.52f*burnout),.22f,1.02f);
+                k.rpm=mix(k.rpm,burnRpm,ease(9.f));
+                if(!k.done&&clock>0){
+                    nosCharge=std::min(100.f,nosCharge+5.5f*burnout*DT*(playerCrew==CREW_APEX?1.15f:1.f));
+                    styleScore+=32.f*burnout*DT;
+                }
+            } else {
+                // Burnout Launch: releasing front brake mid-burnout hooks the hot rear tire into a punchy launch!
+                if(in.manual&&burnout>.16f&&fb<.35f&&in.throttle>.35f&&av<5.5f&&!k.air){
+                    k.speed=std::max(k.speed,2.4f+3.6f*burnout);
+                    wheelieVel=std::max(wheelieVel,1.05f*burnout);
+                    powerSlide=std::max(powerSlide,.48f*burnout);
+                }
+                burnout=std::max(0.f,burnout-DT*3.0f);
+                burnArm=std::max(0.f,burnArm-DT*1.4f);
+                if(wasClutch&&fb<.35f&&in.throttle>.30f&&!k.air&&v>2.0f&&v<62.f&&k.gear<=4){
+                    // CLUTCH-KICK WHEELIE! Releasing clutch while revving pops the front wheel up smoothly
+                    const float gearMul=std::clamp(1.22f-.16f*float(k.gear),.52f,1.15f);
+                    const float kickW=(2.15f+2.65f*clutchRev)*gearMul*std::clamp(B.pull/8.8f,.85f,1.35f);
+                    wheelieVel=std::max(wheelieVel,kickW);
+                    k.speed+=1.1f*clutchRev*gearMul;          // crisp clutch snap surge
+                }
+                k.rpm=mix(k.rpm,std::clamp(std::max(r,.14f+.55f*in.throttle*std::max(0.f,1-av/9)),.12f,1.03f),ease(14));
             }
             clutchRev*=expf(-6.f*DT);
-            k.rpm=mix(k.rpm,std::clamp(std::max(r,.14f+.55f*in.throttle*std::max(0.f,1-av/9)),.12f,1.03f),ease(14));
         }
         wasClutch=clutchHeld;
+        // Normal tire temperature dynamics (warms with cornering/slides/braking, cools smoothly toward ambient)
+        if(!burningNow){
+            const float ambT=30.f-5.f*T.def.wet;
+            const float heatLoad=std::max(rearSlide,powerSlide)*18.f+fabsf(k.lean)*av*.08f+(fb+rb)*av*.04f;
+            const float coolRate=(1.4f+.9f*T.def.wet)*std::max(0.f,tireTemp-ambT)/55.f;
+            tireTemp=std::clamp(tireTemp+(heatLoad-coolRate)*DT,22.f,130.f);
+        }
     } else {
         k.rpm=mix(k.rpm,std::clamp(std::max(r,.14f+.55f*in.throttle*std::max(0.f,1-av/9)),.12f,1.03f),ease(14));
     }
@@ -222,28 +277,42 @@ void Race::move(int i,Input in){
     const float dragBonus=(i==0&&shiftBoost>0)?(shiftQuality==2?4.8f:1.8f):0.f;
     const float revCut=overRev?.18f:1.f;
     const float driveEngage=1.f-cl;
-    float push=(k.throttle*driveEngage*revCut*std::min(B.pull,boost*B.power/std::max(av,8.f))+((i==0?nosPush:8.5f)*kick)+dragBonus)*(1-.45f*soft);
+    // Warm rear tire (+8% traction around 85-105 C) & Anti-Lag instant turbo reprise (+10% brief surge!)
+    const float warmGrip=(i==0)?(1.f+.08f*sstep(45.f,88.f,tireTemp)-.04f*sstep(114.f,130.f,tireTemp)):1.f;
+    const float alsPunch=(i==0&&alsBoost>0.f&&in.throttle>.4f)?1.10f:1.f;
+    float push=(k.throttle*driveEngage*revCut*warmGrip*alsPunch*std::min(B.pull,boost*B.power/std::max(av,8.f))+((i==0?nosPush:8.5f)*kick)+dragBonus)*(1-.45f*soft);
+    if(burningNow||burnStage){
+        // Locked front brake holds the bike in place (slight rolling creep only if front brake is feathered 0.45..0.68)
+        push*=(fb>.70f?0.f:std::clamp((.70f-fb)*2.8f,0.f,.22f));
+    }
     // Separated Front Brake (strong ~78% stopping power; +18% bite during controlled Stoppie) + Rear Brake (~40%, stabilizes corners & balances wheelies)
     const float stoppieBite=(i==0&&in.manual)?(1.f+.18f*sstep(.06f,.28f,stoppie)):1.f;
     const float brkDecel=in.manual?(frontBrakeNow*.78f*stoppieBite+rearBrakeNow*.40f)*B.brake*ARC.brake:k.brake*B.brake;
     float hold_=brkDecel*(1-.5f*soft)+B.drag*(1-.35f*kick)*v*v+.25f+(1-k.throttle)*(1-kick)*(in.manual?ARC.coast*(1.f-.55f*cl):.9f)*std::min(1.f,av/6)+(in.manual?ARC.scrub*sstep(.25f,1.f,fabsf(k.steer))*sstep(14,42,av):0.f)+soft*(.20f*av+.5f)*(in.manual?.8f:1.f);
-    if(in.manual&&(fb>.5f||rb>.5f)&&in.throttle<.1f&&v<.35f){ k.stuck+=DT; if(k.stuck>.22f||v<-.05f) k.speed=std::max(-4.2f,v-3.0f*DT); else k.speed=std::max(0.f,v-6*DT); k.brake=mix(k.brake,0,ease(30)); }
+    if(burnStage||(burningNow&&fb>.70f)){ k.stuck=0; k.speed*=expf(-14.f*DT); }
+    else if(in.manual&&(fb>.5f||rb>.5f)&&in.throttle<.1f&&v<.35f){ k.stuck+=DT; if(k.stuck>.22f||v<-.05f) k.speed=std::max(-4.2f,v-3.0f*DT); else k.speed=std::max(0.f,v-6*DT); k.brake=mix(k.brake,0,ease(30)); }
     else { if(in.manual) k.stuck=0; float acc=push-sinf(k.grade)*G*(av>.5f||push>0?1.f:0.f)-dir*hold_; float nv=v+acc*DT; if(push<=.01f&&nv*v<=0) nv=0; k.speed=in.manual?nv:std::max(0.f,nv); if(in.manual&&v<0&&in.throttle>.1f) k.speed=std::min(k.speed+6*DT,v+9*DT); }
 
-    // Wheelie, Stoppie & Pops-and-Bangs dynamics for player
+    // Wheelie, Stoppie & Pops-and-Bangs / Anti-Lag dynamics for player
     if(i==0&&in.manual){
         wallScrapeT=std::max(0.f,wallScrapeT-DT);
         popTimer=std::max(0.f,popTimer-DT);
-        // Pops & Bangs (exhaust backfire on sharp throttle lift-off from high RPM OR gear shift at speed!)
-        const bool gearPop=(k.gear!=prevGear&&av>11.f&&k.rpm>.42f);
-        const bool decelPop=(prevThrottle>.55f&&in.throttle<.18f&&k.rpm>.52f&&av>10.f);
+        // Exhaust Mode: 0 = Stock (subtle), 1 = Pops & Bangs, 2 = Anti-Lag (aggressive bursts + sustained turbo pressure!)
+        const int exMode=std::clamp(playerTune.exhaustMode,0,EXHAUST_MODE_COUNT-1);
+        const bool gearPop=(k.gear!=prevGear&&av>10.f&&k.rpm>(exMode==0?.86f:.40f));
+        const bool decelPop=(exMode>=1&&prevThrottle>.52f&&in.throttle<.20f&&k.rpm>(exMode==2?.42f:.52f)&&av>9.f);
         if((gearPop||decelPop)&&popTimer<=0.f){
-            const float pwr=std::clamp(.55f+k.rpm*.45f+playerTune.level[UP_ENGINE]*.08f,.55f,1.25f);
+            const float pwr=std::clamp(.55f+k.rpm*.45f+playerTune.level[UP_ENGINE]*.08f+(exMode==2?.22f:0.f),.55f,1.40f);
             events.push_back({BACKFIRE,0,pwr});
-            popTimer=gearPop?.16f:.24f;
-        } else if(in.throttle<.15f&&k.rpm>.58f&&av>16.f&&popTimer<=0.f&&rnd()<DT*1.65f){
-            events.push_back({BACKFIRE,0,.65f+.35f*k.rpm});
-            popTimer=.28f+.22f*rnd();
+            popFlash=std::max(popFlash,exMode==2?1.35f:1.0f);
+            if(exMode==2) alsBoost=.55f;
+            popTimer=(exMode==2)?(gearPop?.09f:.11f):(gearPop?.16f:.24f);
+        } else if(exMode>=1&&in.throttle<.18f&&k.rpm>(exMode==2?.44f:.58f)&&av>13.f&&popTimer<=0.f&&rnd()<DT*(exMode==2?5.8f:1.65f)){
+            const float pwr=(exMode==2?.85f:.65f)+.35f*k.rpm;
+            events.push_back({BACKFIRE,0,pwr});
+            popFlash=std::max(popFlash,exMode==2?1.25f:.90f);
+            if(exMode==2) alsBoost=.48f;
+            popTimer=(exMode==2)?(.09f+.10f*rnd()):(.28f+.22f*rnd());
         }
         prevThrottle=mix(prevThrottle,in.throttle,ease(10.f));
         prevGear=k.gear;
@@ -372,7 +441,8 @@ void Race::move(int i,Input in){
             driftAngle=mix(driftAngle,wantDrift,ease(fabsf(wantDrift)>fabsf(driftAngle)?7.5f:11.5f));
             dDrift=driftAngle-oldDrift;
         }
-        k.yaw=remainderf(k.yaw+rate_*DT+dDrift,6.2831853f);
+        const float burnYaw=(i==0&&burnout>.03f)?(in.steer*.92f*burnout*DT):0.f;
+        k.yaw=remainderf(k.yaw+rate_*DT+dDrift+burnYaw,6.2831853f);
         moveYaw=(i==0)?remainderf(k.yaw-driftAngle,6.2831853f):k.yaw;
         // Gentle lane-assist in Drag so players focus on shifting & dodging cars cleanly
         if(mode==MODE_DRAG&&fabsf(in.steer)<.05f&&av>10){ k.yaw=remainderf(k.yaw+remainderf(th-k.yaw,6.2831853f)*ease(2.2f),6.2831853f); moveYaw=k.yaw; }
@@ -397,17 +467,19 @@ void Race::move(int i,Input in){
     float2 rt=open?simd_make_float2(cosf(moveYaw),-sinf(moveYaw)):simd_make_float2(T.t[q.i].y,-T.t[q.i].x);
     k.x+=sinf(moveYaw)*k.speed*DT+rt.x*k.shove*DT; k.z+=cosf(moveYaw)*k.speed*DT+rt.y*k.shove*DT;
     k.lat=open?k.shove:(sinf(e)*k.speed+k.shove);
-    // Speed-scaled pitch + real wheelie & stoppie angles!
+    // Speed-scaled pitch + real wheelie, stoppie & burnout front-fork compression!
     if(i==0&&in.manual&&wheelie>.005f){
         k.pitch=mix(k.pitch,-wheelie,ease(26));
     } else if(i==0&&in.manual&&stoppie>.005f){
         k.pitch=mix(k.pitch,stoppie,ease(20));
+    } else if(i==0&&in.manual&&(burnStage||burnout>.02f)){
+        k.pitch=mix(k.pitch,.040f*frontBrakeNow+.015f*burnout,ease(12));
     } else {
         const float dive=(i==0&&in.manual)?(frontBrakeNow*sstep(4.5f,15.f,av)*.058f-rearBrakeNow*.012f):k.brake*sstep(4.5f,15.f,av)*.052f;
         const float lift=k.throttle*driveEngage*std::min(1.f,18/std::max(av,9.f))*.055f;
         k.pitch=mix(k.pitch,-(lift-dive),ease(8));
     }
-    k.shake=mix(k.shake,k.off*std::min(1.f,av/20)+.45f*std::min(1.f,k.wob)+.16f*std::max(rearSlide,powerSlide)+.38f*wallScrapeT,ease(9));
+    k.shake=mix(k.shake,k.off*std::min(1.f,av/20)+.45f*std::min(1.f,k.wob)+.16f*std::max(rearSlide,powerSlide)+.38f*wallScrapeT+(i==0?.30f*burnout:0.f),ease(9));
 
     // NFSU2 Style NOS recharge for player: clean cornering + slipstream + speed + wheelies + stoppies
     if(i==0&&!k.done&&clock>0&&av>20.f&&k.off<.15f){

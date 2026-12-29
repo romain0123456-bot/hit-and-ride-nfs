@@ -216,6 +216,14 @@ const char* swingarmName(int s){
     static const char* const N[SWINGARM_COUNT]={"ORIGINE","DRAG +16 CM","PRO DRAG +28 CM"};
     return N[std::clamp(s,0,SWINGARM_COUNT-1)];
 }
+const char* boostMapName(int m){
+    static const char* const N[BOOST_MAP_COUNT]={"ÉCO · COUPLE","STREET · ÉQUILIBRÉ","RACE · HIGH BOOST"};
+    return N[std::clamp(m,0,BOOST_MAP_COUNT-1)];
+}
+const char* exhaustModeName(int m){
+    static const char* const N[EXHAUST_MODE_COUNT]={"STOCK (SOBRE)","POPS & BANGS","ANTI-LAG (RAFALE)"};
+    return N[std::clamp(m,0,EXHAUST_MODE_COUNT-1)];
+}
 const std::vector<AccentSpec>& accentList(){
     static const std::vector<AccentSpec> L={
         {"BLANC PUR",    v3(.92f,.94f,.98f), 0xEDF4FF},
