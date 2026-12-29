@@ -1,4 +1,8 @@
-// Implementation of Unified Open-World Road Network: Neon Bay City (6x7 grid) + Route 99 Coastal Highway (1.2 km) + Bayview Village (3x3 American village grid), O(1) collision & 51-node Dijkstra GPS router.
+// Unified Open-World Road Network:
+// - Zone 0: NICE — CÔTE D'AZUR (curved Baie des Anges / Promenade des Anglais, Place Masséna, Vieille Ville,
+//           Colline du Château, Avenue Jean-Médecin, Promenade du Paillon, Port de Nice & curved Voie Mathis)
+// - Zone 1: BASSE CORNICHE / ROUTE 99 (scenic Mediterranean coastal link from Port de Nice to Bayview Village)
+// - Zone 2: BAYVIEW VILLAGE (3x3 American village grid — gas station, motel, diner, zero skyscrapers)
 #include "citygrid.h"
 #include <algorithm>
 #include <cmath>
@@ -9,118 +13,276 @@ const CityGrid& cityGrid() {
     return G;
 }
 
-float CityGrid::elevation(float x, float z) const {
-    float q = z + 545.f;
-    if (q < 0.f) return -9.f;
-    // Neon Bay City gentle terraced bay hill
-    float hx = (x - 160.f) / 560.f;
-    float hz = (z - 320.f) / 480.f;
-    float hill = 19.f * expf(-(hx * hx + hz * hz) * .85f);
-    // Gentle rolling plateau under Bayview Village (x = 2460, z = -240)
-    float vx = (x - 2460.f) / 520.f;
-    float vz = (z + 180.f) / 420.f;
-    float vHill = 4.2f * expf(-(vx * vx + vz * vz) * .90f);
-    // Keep mountain ring cleanly outside City, Route 99 Highway, and Bayview Village
-    float dCity = sqrtf(x * x + (z - 220.f) * (z - 220.f));
-    float dVil  = sqrtf((x - 2460.f) * (x - 2460.f) + (z + 240.f) * (z + 240.f));
-    float cxHwy = std::clamp(x, HWY_X0, HWY_X1);
-    float dHwy  = hypotf(x - cxHwy, (z - HWY_Z) * 1.4f);
-    float dNet  = std::min({dCity, dVil + 420.f, dHwy + 1100.f});
-    float far = sstep(1550.f, 3200.f, dNet);
-    return 6.8f + hill + vHill + far * (30.f + 220.f * ridge((x + 1053.6f) * .0011f, (z - 570.4f) * .0011f, 7));
+static float2 f2(float x, float z) { return simd_make_float2(x, z); }
+
+// Smooth distance from point p to segment (a, b), returning closest point too
+static float segDist(float2 p, float2 a, float2 b, float2& outClosest) {
+    float2 ab = b - a;
+    float l2 = simd_dot(ab, ab);
+    float t = (l2 > 1e-6f) ? std::clamp(simd_dot(p - a, ab) / l2, 0.f, 1.f) : 0.f;
+    outClosest = a + ab * t;
+    return simd_distance(p, outClosest);
 }
 
-float CityGrid::distToStreet(float x, float z, float* outHalf, bool* outIsEW, int* outIdx, int* outZone) const {
+CityGrid::CityGrid() {
+    nodes.clear();
+    edges.clear();
+
+    auto addNode = [&](float x, float z, int zone, float radius = 8.6f) -> int {
+        RoadNode n; n.x = x; n.z = z; n.zone = zone; n.radius = radius;
+        int id = int(nodes.size());
+        nodes.push_back(n);
+        return id;
+    };
+
+    // Add straight or quadratic-bezier curved street edge between node a and node b
+    auto addEdge = [&](int a, int b, int zone, float halfW, const char* name, bool seafront, bool raisedCurb, bool isMain, float bend = 0.f, int sub = 1) -> int {
+        RoadEdge e;
+        e.a = a; e.b = b; e.zone = zone; e.halfW = halfW; e.name = name;
+        e.seafront = seafront; e.raisedCurb = raisedCurb; e.isMain = isMain;
+        float2 pa = f2(nodes[size_t(a)].x, nodes[size_t(a)].z);
+        float2 pb = f2(nodes[size_t(b)].x, nodes[size_t(b)].z);
+        float2 ab = pb - pa;
+        float L = std::max(1.f, simd_length(ab));
+        float2 rt = f2(ab.y / L, -ab.x / L);
+        float2 ctrl = (pa + pb) * .5f + rt * bend;
+        int segs = std::max(1, sub);
+        e.pts.reserve(size_t(segs + 1));
+        e.cumLen.reserve(size_t(segs + 1));
+        float acc = 0.f;
+        for (int i = 0; i <= segs; i++) {
+            float t = float(i) / float(segs);
+            float u = 1.f - t;
+            float2 pt = pa * (u * u) + ctrl * (2.f * u * t) + pb * (t * t);
+            if (i > 0) acc += simd_distance(e.pts.back(), pt);
+            e.pts.push_back(pt);
+            e.cumLen.push_back(acc);
+        }
+        e.len = acc;
+        int eid = int(edges.size());
+        edges.push_back(std::move(e));
+        nodes[size_t(a)].adj.push_back(eid);
+        nodes[size_t(b)].adj.push_back(eid);
+        return eid;
+    };
+
+    // ==================== ZONE 0: NICE — CÔTE D'AZUR (29 organic non-square nodes) ====================
+    // Curved Baie des Anges seafront (Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port de Nice)
+    const int nFabronSea  = addNode(-1100.f, -645.f, 0, 9.2f); // 0
+    const int nMagnanSea  = addNode( -735.f, -525.f, 0, 9.2f); // 1
+    const int nNegresco   = addNode( -340.f, -455.f, 0, 9.2f); // 2
+    const int nOperaSea   = addNode(   80.f, -425.f, 0, 9.6f); // 3
+    const int nSaleyaSea  = addNode(  420.f, -438.f, 0, 9.2f); // 4
+    const int nQuaiUS     = addNode(  665.f, -478.f, 0, 9.0f); // 5
+    const int nRaubaCapeu = addNode(  835.f, -545.f, 0, 9.2f); // 6 (#ILoveNICE cape around Colline du Château)
+    const int nPortNice   = addNode(  980.f, -480.f, 0, 9.6f); // 7 (Port Lympia -> Route 99 East)
+
+    // Place Masséna, Rue de France, Gambetta Sud & Vieille Ville
+    const int nMassena    = addNode(  120.f, -305.f, 0, 12.f); // 8 (Place Masséna checkerboard plaza!)
+    const int nFrance     = addNode( -320.f, -280.f, 0, 8.6f); // 9
+    const int nGambettaS  = addNode( -685.f, -310.f, 0, 8.6f); // 10
+    const int nCalifornie = addNode( -990.f, -415.f, 0, 8.6f); // 11
+    const int nVieuxNice  = addNode(  435.f, -285.f, 0, 8.2f); // 12 (Vieille Ville / Place Rossetti)
+    const int nGaribaldiS = addNode(  580.f, -210.f, 0, 8.4f); // 13
+
+    // Carré d'Or, Boulevard Victor Hugo, Avenue Jean-Médecin, Promenade du Paillon & Port Nord
+    const int nGambettaM  = addNode( -665.f,  -75.f, 0, 8.6f); // 14
+    const int nVictorHugo = addNode( -285.f,  -60.f, 0, 8.6f); // 15
+    const int nJeanMedM   = addNode(  155.f,  -75.f, 0, 9.2f); // 16 (Av. Jean-Médecin)
+    const int nPaillon    = addNode(  395.f, -155.f, 0, 8.8f); // 17 (Av. Félix Faure / Paillon)
+    const int nGaribaldi  = addNode(  605.f,  -15.f, 0, 9.2f); // 18 (Place Garibaldi)
+    const int nPortNord   = addNode(  975.f, -160.f, 0, 8.8f); // 19 (Port Nord / Mont Boron Sud)
+
+    // Gare de Nice-Ville (Thiers), Carabacel, Riquier & Voie Mathis West
+    const int nMathisW    = addNode( -920.f, -145.f, 0, 8.8f); // 20
+    const int nParcImp    = addNode( -610.f,  160.f, 0, 8.8f); // 21
+    const int nThiersW    = addNode( -245.f,  175.f, 0, 8.6f); // 22
+    const int nGareNice   = addNode(  190.f,  185.f, 0, 9.2f); // 23 (Gare de Nice-Ville)
+    const int nCarabacel  = addNode(  580.f,  200.f, 0, 8.8f); // 24 (Bd Carabacel)
+    const int nRiquier    = addNode(  860.f,  175.f, 0, 8.8f); // 25 (Riquier / Mont Boron)
+
+    // Curved Northern Foothills Expressway (Voie Mathis / Cimiez — zero square corners!)
+    const int nValrose    = addNode( -210.f,  405.f, 0, 9.0f); // 26
+    const int nCimiez     = addNode(  235.f,  465.f, 0, 9.2f); // 27 (Libération / Cimiez)
+    const int nPasteur    = addNode(  635.f,  425.f, 0, 9.0f); // 28
+    niceNodeCount = int(nodes.size());
+
+    // ---- Promenade des Anglais & Quai des États-Unis (gracefully curved along Baie des Anges)
+    addEdge(nFabronSea,  nMagnanSea,  0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -18.f, 8);
+    addEdge(nMagnanSea,  nNegresco,   0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -16.f, 8);
+    addEdge(nNegresco,   nOperaSea,   0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -12.f, 8);
+    addEdge(nOperaSea,   nSaleyaSea,  0, 8.6f, "QUAI DES ÉTATS-UNIS",   true,  true, true,   -6.f, 6);
+    addEdge(nSaleyaSea,  nQuaiUS,     0, 8.4f, "QUAI DES ÉTATS-UNIS",   true,  true, true,   -6.f, 6);
+    addEdge(nQuaiUS,     nRaubaCapeu, 0, 8.2f, "QUAI RAUBA-CAPEÙ",      true,  true, true,   22.f, 8);
+    addEdge(nRaubaCapeu, nPortNice,   0, 8.2f, "QUAI LUNEL · PORT",     true,  true, true,   24.f, 8);
+
+    // ---- Avenue Jean-Médecin (iconic central N-NNE artery from Sea -> Place Masséna -> Gare -> Cimiez)
+    addEdge(nOperaSea,   nMassena,    0, 8.6f, "AVENUE DE VERDUN",      false, true, true,    0.f, 4);
+    addEdge(nMassena,    nJeanMedM,   0, 8.6f, "AVENUE JEAN-MÉDECIN",   false, true, true,    0.f, 5);
+    addEdge(nJeanMedM,   nGareNice,   0, 8.6f, "AVENUE JEAN-MÉDECIN",   false, true, true,    0.f, 5);
+    addEdge(nGareNice,   nCimiez,     0, 8.4f, "AVENUE MALAUSSÉNA",     false, true, true,    0.f, 5);
+
+    // ---- Promenade du Paillon / Avenue Félix Faure (diagonal NE boulevard along Vieille Ville!)
+    addEdge(nMassena,    nPaillon,    0, 8.4f, "AVENUE FÉLIX FAURE",    false, true, true,   -8.f, 6);
+    addEdge(nPaillon,    nGaribaldi,  0, 8.2f, "PROMENADE DU PAILLON",  false, true, true,   -6.f, 6);
+    addEdge(nGaribaldi,  nCarabacel,  0, 7.8f, "AV. DE LA RÉPUBLIQUE",  false, true, true,    0.f, 5);
+    addEdge(nCarabacel,  nPasteur,    0, 7.8f, "BD DE CIMIEZ",          false, true, false,   0.f, 5);
+
+    // ---- Vieille Ville (narrower Mediterranean streets behind Cours Saleya)
+    addEdge(nSaleyaSea,  nVieuxNice,  0, 6.8f, "COURS SALEYA",          false, true, false,   0.f, 4);
+    addEdge(nVieuxNice,  nPaillon,    0, 6.8f, "RUE DE LA PRÉFECTURE",  false, true, false,   0.f, 4);
+    addEdge(nVieuxNice,  nGaribaldiS, 0, 6.8f, "RUE PAIROLIÈRE",        false, true, false,   0.f, 4);
+    addEdge(nGaribaldiS, nGaribaldi,  0, 7.0f, "PLACE GARIBALDI",       false, true, false,   0.f, 4);
+    addEdge(nGaribaldi,  nPortNord,   0, 7.6f, "RUE CASSINI · PORT",    false, true, true,    8.f, 6);
+    addEdge(nPortNice,   nPortNord,   0, 8.0f, "QUAI DES DEUX-EMMANUEL",false, true, true,   10.f, 6);
+
+    // ---- West / Carré d'Or / Rue de France / Boulevard Victor Hugo / Gambetta / Thiers
+    addEdge(nFabronSea,  nCalifornie, 0, 7.6f, "AV. DE LA CALIFORNIE",  false, true, false,   0.f, 5);
+    addEdge(nCalifornie, nGambettaS,  0, 7.6f, "RUE DE FRANCE",         false, true, false,  -6.f, 5);
+    addEdge(nGambettaS,  nFrance,     0, 7.6f, "RUE DE FRANCE",         false, true, true,   -4.f, 5);
+    addEdge(nFrance,     nMassena,    0, 8.0f, "RUE DE LA LIBERTÉ",     false, true, true,    0.f, 5);
+
+    addEdge(nMagnanSea,  nGambettaS,  0, 7.8f, "BOULEVARD GAMBETTA",    false, true, true,    0.f, 4);
+    addEdge(nGambettaS,  nGambettaM,  0, 7.8f, "BOULEVARD GAMBETTA",    false, true, true,    0.f, 4);
+    addEdge(nGambettaM,  nParcImp,    0, 7.6f, "BOULEVARD GAMBETTA",    false, true, true,    0.f, 4);
+
+    addEdge(nNegresco,   nFrance,     0, 7.4f, "RUE DU CONGRÈS",        false, true, false,   0.f, 4);
+    addEdge(nFrance,     nVictorHugo, 0, 7.6f, "RUE MACÉ · CARRÉ D'OR", false, true, false,   0.f, 4);
+    addEdge(nVictorHugo, nThiersW,    0, 7.4f, "BD TZAREWITCH",         false, true, false,   0.f, 4);
+    addEdge(nThiersW,    nValrose,    0, 7.4f, "AV. DE VALROSE",        false, true, false,   0.f, 4);
+
+    addEdge(nGambettaM,  nVictorHugo, 0, 7.8f, "BD VICTOR HUGO",        false, true, true,    0.f, 5);
+    addEdge(nVictorHugo, nJeanMedM,   0, 8.0f, "BD VICTOR HUGO",        false, true, true,    0.f, 5);
+    addEdge(nJeanMedM,   nPaillon,    0, 7.6f, "BD DUBOUCHAGE",         false, true, false,   0.f, 4);
+    addEdge(nJeanMedM,   nGaribaldi,  0, 7.6f, "BD CARABACEL",          false, true, false,  12.f, 6);
+
+    addEdge(nParcImp,    nThiersW,    0, 7.8f, "AVENUE THIERS",         false, true, true,    0.f, 5);
+    addEdge(nThiersW,    nGareNice,   0, 8.0f, "AVENUE THIERS · GARE",  false, true, true,    0.f, 5);
+    addEdge(nGareNice,   nCarabacel,  0, 7.8f, "BD RAIMBALDI",          false, true, true,    0.f, 5);
+    addEdge(nCarabacel,  nRiquier,    0, 7.8f, "BD DE RIQUIER",         false, true, true,    0.f, 5);
+
+    // ---- Curved Northern Voie Mathis Expressway & Mont Boron Ring (no square corners!)
+    addEdge(nCalifornie, nMathisW,    0, 8.2f, "VOIE PIERRE MATHIS",    false, true, true,  -16.f, 6);
+    addEdge(nMathisW,    nGambettaM,  0, 7.6f, "AV. DES FLEURS",        false, true, false,   0.f, 5);
+    addEdge(nMathisW,    nParcImp,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -28.f, 8);
+    addEdge(nParcImp,    nValrose,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -30.f, 8);
+    addEdge(nValrose,    nCimiez,     0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -18.f, 8);
+    addEdge(nCimiez,     nPasteur,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -16.f, 8);
+    addEdge(nPasteur,    nRiquier,    0, 8.2f, "CORNICHE MONT BORON",   false, true, true,  -22.f, 8);
+    addEdge(nRiquier,    nPortNord,   0, 8.2f, "BD MONT BORON",         false, true, true,  -16.f, 7);
+
+    // ==================== ZONE 2: BAYVIEW VILLAGE (3x3 American roadside village) ====================
+    int vNodes[VZ][VX];
+    for (int r = 0; r < VZ; r++) {
+        for (int c = 0; c < VX; c++) {
+            vNodes[r][c] = addNode(vxAt[c], vzAt[r], 2, 8.0f);
+        }
+    }
+    static const char* const vzName[VZ] = {"ROUTE 99 MAIN ST", "MOTEL LANE", "PINEWOOD AVENUE"};
+    static const char* const vxName[VX] = {"WEST VILLAGE RD", "STATION ROAD", "BAYVIEW EAST RD"};
+    for (int r = 0; r < VZ; r++)
+        for (int c = 0; c < VX - 1; c++)
+            addEdge(vNodes[r][c], vNodes[r][c + 1], 2, vzHalf[r], vzName[r], r == 0, false, r == 0, 0.f, 4);
+    for (int c = 0; c < VX; c++)
+        for (int r = 0; r < VZ - 1; r++)
+            addEdge(vNodes[r][c], vNodes[r + 1][c], 2, vxHalf[c], vxName[c], false, false, c == 1, 0.f, 4);
+
+    // ==================== ZONE 1: BASSE CORNICHE / ROUTE 99 (Port de Nice <-> Bayview Village) ====================
+    hwyEdgeIdx = addEdge(nPortNice, vNodes[0][0], 1, HWY_HALF, "BASSE CORNICHE · ROUTE 99", true, false, true, -24.f, 16);
+}
+
+static float smoothstep_clamp(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
+
+// Curved Mediterranean Baie des Anges shoreline Z(x) — water is South (z < shoreZ(x))
+float CityGrid::shoreZ(float x) const {
+    if (x >= 1020.f) {
+        // Gentle coastal curve along Basse Corniche / Route 99 & Bayview Village
+        float t = std::clamp((x - HWY_X0) / (HWY_X1 - HWY_X0), 0.f, 1.f);
+        float bend = 12.f * 4.f * t * (1.f - t);
+        return -522.f + bend;
+    }
+    // Curved Baie des Anges bay sweep (-1200 .. +665) + Colline du Château cape jutting South at x ~ 835!
+    float bay = -444.f - 235.f * powf(std::clamp((120.f - x) / 1320.f, 0.f, 1.6f), 1.85f);
+    float eastDip = -46.f * sstep(340.f, 680.f, x);
+    float cape = -102.f * expf(-((x - 835.f) * (x - 835.f)) / (2.f * 135.f * 135.f));
+    return bay + eastDip + cape;
+}
+
+float CityGrid::elevation(float x, float z) const {
+    const float sh = shoreZ(x);
+    const float inland = z - sh;
+    // Smooth Mediterranean pebble beach sloping cleanly into turquoise Baie des Anges sea!
+    if (inland < -22.f) return -9.5f;
+    if (inland < 0.f)   return lerpf(-9.5f, 0.2f, smoothstep_clamp((inland + 22.f) / 22.f));
+    float beachRamp = 5.4f * sstep(0.f, 24.f, inland);
+
+    // Colline du Château: iconic 56 m limestone headland overlooking Baie des Anges & Port de Nice!
+    // Shaped cleanly inside the loop between Vieille Ville, Quai Rauba-Capeù & Port de Nice so streets stay gentle.
+    float chx = (x - CHATEAU_X) / 115.f, chz = (z - CHATEAU_Z) / 96.f;
+    float chDist2 = chx * chx + chz * chz;
+    float chateau = 54.f * expf(-chDist2 * 1.45f) * sstep(0.f, 18.f, inland);
+
+    // Gentle Nice coastal plain rising gracefully northward toward Gare Thiers & Cimiez foothills
+    float northRise = 14.f * sstep(-200.f, 520.f, z) * sstep(1150.f, 700.f, fabsf(x));
+
+    // Gentle plateau under Bayview Village (Map 2)
+    float vx = (x - 2460.f) / 520.f, vz = (z + 180.f) / 420.f;
+    float vHill = 4.0f * expf(-(vx * vx + vz * vz) * .90f);
+
+    // Cimiez, Fabron & Mont Boron Mediterranean hills rising as an amphitheater behind the city (never under the sea!)
+    float dNice = hypotf(x * .82f, (z - 40.f) * 1.05f);
+    float dVil  = hypotf(x - 2460.f, z + 240.f);
+    float hx    = std::clamp(x, HWY_X0, HWY_X1);
+    float dHwy  = hypotf(x - hx, (z - HWY_Z) * 1.55f);
+    float dNet  = std::min({dNice, dVil + 420.f, dHwy + 950.f});
+    float hills = sstep(780.f, 2100.f, dNet) * sstep(15.f, 120.f, inland)
+                * (42.f + 210.f * ridge((x + 1053.6f) * .0012f, (z - 570.4f) * .0012f, 7));
+
+    return 0.4f + beachRamp + northRise + chateau + vHill + hills;
+}
+
+float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int* outZone, float2* outClosest) const {
+    const float2 p = f2(x, z);
     float best = 1e9f;
     float bHalf = 7.8f;
-    bool bEW = true;
-    int bIdx = 0;
-    int bZone = 0; // 0 = City, 1 = Route 99 Highway, 2 = Bayview Village
+    int bEdge = 0;
+    int bZone = 0;
+    float2 bClosest = p;
 
-    // 1. Neon Bay City: 6 E-W avenues & 7 N-S streets
-    const float cx = std::clamp(x, xAt[0], xAt[NX - 1]);
-    const float dxCap = x - cx;
-    for (int r = 0; r < NZ; r++) {
-        const float d = hypotf(dxCap, z - zAt[r]);
-        if (d < best) { best = d; bHalf = zHalf[r]; bEW = true; bIdx = r; bZone = 0; }
+    for (int ei = 0; ei < int(edges.size()); ei++) {
+        const RoadEdge& e = edges[size_t(ei)];
+        for (size_t k = 0; k + 1 < e.pts.size(); k++) {
+            float2 cl;
+            float d = segDist(p, e.pts[k], e.pts[k + 1], cl);
+            if (d < best) {
+                best = d; bHalf = e.halfW; bEdge = ei; bZone = e.zone; bClosest = cl;
+            }
+        }
     }
-    const float cz = std::clamp(z, zAt[0], zAt[NZ - 1]);
-    const float dzCap = z - cz;
-    for (int c = 0; c < NX; c++) {
-        const float d = hypotf(x - xAt[c], dzCap);
-        if (d < best) { best = d; bHalf = xHalf[c]; bEW = false; bIdx = c; bZone = 0; }
-    }
-
-    // 2. Route 99 Coastal Highway linking City (960, -480) <-> Bayview Village (2160, -480)
-    {
-        const float hx = std::clamp(x, HWY_X0, HWY_X1);
-        const float d = hypotf(x - hx, z - HWY_Z);
-        if (d < best) { best = d; bHalf = HWY_HALF; bEW = true; bIdx = 0; bZone = 1; }
-    }
-
-    // 3. Bayview Village: 3 E-W streets & 3 N-S streets
-    const float vcx = std::clamp(x, vxAt[0], vxAt[VX - 1]);
-    const float vdx = x - vcx;
-    for (int r = 0; r < VZ; r++) {
-        const float d = hypotf(vdx, z - vzAt[r]);
-        if (d < best) { best = d; bHalf = vzHalf[r]; bEW = true; bIdx = r; bZone = 2; }
-    }
-    const float vcz = std::clamp(z, vzAt[0], vzAt[VZ - 1]);
-    const float vdz = z - vcz;
-    for (int c = 0; c < VX; c++) {
-        const float d = hypotf(x - vxAt[c], vdz);
-        if (d < best) { best = d; bHalf = vxHalf[c]; bEW = false; bIdx = c; bZone = 2; }
-    }
-
     if (outHalf) *outHalf = bHalf;
-    if (outIsEW) *outIsEW = bEW;
-    if (outIdx)  *outIdx  = bIdx;
+    if (outEdge) *outEdge = bEdge;
     if (outZone) *outZone = bZone;
+    if (outClosest) *outClosest = bClosest;
     return best;
 }
 
 float CityGrid::distFromAsphalt(float x, float z) const {
-    float best = 1e9f;
-    // City
-    const float cx = std::clamp(x, xAt[0], xAt[NX - 1]);
-    const float dxCap = x - cx;
-    for (int r = 0; r < NZ; r++) {
-        float d = hypotf(dxCap, z - zAt[r]) - zHalf[r];
-        if (d < best) best = d;
-    }
-    const float cz = std::clamp(z, zAt[0], zAt[NZ - 1]);
-    const float dzCap = z - cz;
-    for (int c = 0; c < NX; c++) {
-        float d = hypotf(x - xAt[c], dzCap) - xHalf[c];
-        if (d < best) best = d;
-    }
-    // Route 99 Highway
-    {
-        const float hx = std::clamp(x, HWY_X0, HWY_X1);
-        float d = hypotf(x - hx, z - HWY_Z) - HWY_HALF;
-        if (d < best) best = d;
-    }
-    // Bayview Village
-    const float vcx = std::clamp(x, vxAt[0], vxAt[VX - 1]);
-    const float vdx = x - vcx;
-    for (int r = 0; r < VZ; r++) {
-        float d = hypotf(vdx, z - vzAt[r]) - vzHalf[r];
-        if (d < best) best = d;
-    }
-    const float vcz = std::clamp(z, vzAt[0], vzAt[VZ - 1]);
-    const float vdz = z - vcz;
-    for (int c = 0; c < VX; c++) {
-        float d = hypotf(x - vxAt[c], vdz) - vxHalf[c];
-        if (d < best) best = d;
+    // Open drivable Place Masséna checkerboard plaza!
+    float mx = fabsf(x - MASSENA_X) - MASSENA_HX;
+    float mz = fabsf(z - MASSENA_Z) - MASSENA_HZ;
+    float dMassena = (mx <= 0.f && mz <= 0.f) ? std::max(mx, mz) : hypotf(std::max(mx, 0.f), std::max(mz, 0.f));
+    if (dMassena <= 0.f) return dMassena;
+
+    const float2 p = f2(x, z);
+    float best = dMassena;
+    for (const auto& e : edges) {
+        for (size_t k = 0; k + 1 < e.pts.size(); k++) {
+            float2 cl;
+            float d = segDist(p, e.pts[k], e.pts[k + 1], cl) - e.halfW;
+            if (d < best) best = d;
+        }
     }
     return best;
-}
-
-void CityGrid::blockBounds(int col, int row, float& x0, float& x1, float& z0, float& z1, float extraInset) const {
-    x0 = xAt[col]     + xHalf[col]     + WALK + extraInset;
-    x1 = xAt[col + 1] - xHalf[col + 1] - WALK - extraInset;
-    z0 = zAt[row]     + zHalf[row]     + WALK + extraInset;
-    z1 = zAt[row + 1] - zHalf[row + 1] - WALK - extraInset;
 }
 
 void CityGrid::villageBlockBounds(int col, int row, float& x0, float& x1, float& z0, float& z1, float extraInset) const {
@@ -131,86 +293,67 @@ void CityGrid::villageBlockBounds(int col, int row, float& x0, float& x1, float&
 }
 
 bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, float& outPen) const {
-    bool hit = false;
-    outNormal = simd_make_float2(0.f, 0.f);
+    outNormal = f2(0.f, 0.f);
     outPen = 0.f;
 
-    auto pushWall = [&](float pen, float nx, float nz) {
-        if (pen > outPen) { outPen = pen; outNormal = simd_make_float2(nx, nz); }
-        hit = true;
-    };
+    // Inside Place Masséna open plaza (minus radius margin)? Completely open & drivable!
+    const float mx = fabsf(x - MASSENA_X) - (MASSENA_HX - radius);
+    const float mz = fabsf(z - MASSENA_Z) - (MASSENA_HZ - radius);
+    if (mx <= 0.f && mz <= 0.f) return false;
 
-    const float hwyLoZ = HWY_Z - HWY_HALF - WALK + radius;
-    const float hwyHiZ = HWY_Z + HWY_HALF + WALK - radius;
-    const bool inHwyBand = (z >= hwyLoZ - 0.1f && z <= hwyHiZ + 0.1f);
+    const float2 p = f2(x, z);
+    float bestExcess = 1e9f;
+    float2 bestAnchor = p;
+    float bestLimit = 0.f;
 
-    // 1. Outer perimeter per zone, with open Highway portals connecting City East <-> Route 99 <-> Village West
-    if (x <= maxX() + 0.5f) {
-        const float loX = minX() + radius, hiX = maxX() - radius;
-        const float loZ = minZ() + radius, hiZ = maxZ() - radius;
-        if (x < loX) { float p = loX - x; x = loX; pushWall(p, 1.f, 0.f); }
-        if (z < loZ) { float p = loZ - z; z = loZ; pushWall(p, 0.f, 1.f); }
-        if (z > hiZ) { float p = z - hiZ; z = hiZ; pushWall(p, 0.f, -1.f); }
-        if (x > hiX && !inHwyBand) { float p = x - hiX; x = hiX; pushWall(p, -1.f, 0.f); }
-        if (x > hiX && inHwyBand) {
-            if (z < hwyLoZ) { float p = hwyLoZ - z; z = hwyLoZ; pushWall(p, 0.f, 1.f); }
-            if (z > hwyHiZ) { float p = z - hwyHiZ; z = hwyHiZ; pushWall(p, 0.f, -1.f); }
-        }
-    } else if (x < vMinX() - 0.5f) {
-        // Route 99 Coastal Highway corridor (open East-West, bounded North embankment & South coastal guardrail)
-        if (z < hwyLoZ) { float p = hwyLoZ - z; z = hwyLoZ; pushWall(p, 0.f, 1.f); }
-        if (z > hwyHiZ) { float p = z - hwyHiZ; z = hwyHiZ; pushWall(p, 0.f, -1.f); }
-        return hit;
-    } else {
-        // Bayview Village outer boundaries (open West portal onto Route 99)
-        const float loX = vMinX() + radius, hiX = vMaxX() - radius;
-        const float loZ = vMinZ() + radius, hiZ = vMaxZ() - radius;
-        if (x > hiX) { float p = x - hiX; x = hiX; pushWall(p, -1.f, 0.f); }
-        if (z < loZ) { float p = loZ - z; z = loZ; pushWall(p, 0.f, 1.f); }
-        if (z > hiZ) { float p = z - hiZ; z = hiZ; pushWall(p, 0.f, -1.f); }
-        if (x < loX && !inHwyBand) { float p = loX - x; x = loX; pushWall(p, 1.f, 0.f); }
-        if (x < loX && inHwyBand) {
-            if (z < hwyLoZ) { float p = hwyLoZ - z; z = hwyLoZ; pushWall(p, 0.f, 1.f); }
-            if (z > hwyHiZ) { float p = z - hwyHiZ; z = hwyHiZ; pushWall(p, 0.f, -1.f); }
+    // 1. Check Place Masséna anchor
+    {
+        float cx = std::clamp(x, MASSENA_X - MASSENA_HX, MASSENA_X + MASSENA_HX);
+        float cz = std::clamp(z, MASSENA_Z - MASSENA_HZ, MASSENA_Z + MASSENA_HZ);
+        float2 cl = f2(cx, cz);
+        float d = simd_distance(p, cl);
+        float excess = d + radius; // plaza boundary is exact building arcade line
+        if (excess < bestExcess) { bestExcess = excess; bestAnchor = cl; bestLimit = 0.f; }
+    }
+
+    // 2. Check all road edges (Nice curved streets, Basse Corniche / Route 99, Bayview Village)
+    for (const auto& e : edges) {
+        const float corridor = e.halfW + (e.zone == 2 ? (WALK + 1.6f) : WALK);
+        for (size_t k = 0; k + 1 < e.pts.size(); k++) {
+            float2 cl;
+            float d = segDist(p, e.pts[k], e.pts[k + 1], cl);
+            float excess = d - (corridor - radius);
+            if (excess < bestExcess) {
+                bestExcess = excess;
+                bestAnchor = cl;
+                bestLimit = corridor - radius;
+            }
         }
     }
 
-    auto collideRect = [&](float x0, float x1, float z0, float z1) {
-        const float bx0 = x0 - radius, bx1 = x1 + radius;
-        const float bz0 = z0 - radius, bz1 = z1 + radius;
-        if (x > bx0 && x < bx1 && z > bz0 && z < bz1) {
-            const float dL = x - bx0, dR = bx1 - x, dB = z - bz0, dT = bz1 - z;
-            const float m = std::min({dL, dR, dB, dT});
-            if (m == dL)      { x = bx0; pushWall(m, -1.f, 0.f); }
-            else if (m == dR) { x = bx1; pushWall(m,  1.f, 0.f); }
-            else if (m == dB) { z = bz0; pushWall(m,  0.f, -1.f); }
-            else              { z = bz1; pushWall(m,  0.f,  1.f); }
+    // 3. Check intersection round plazas at every node so corner turns never clip!
+    for (const auto& n : nodes) {
+        float2 np = f2(n.x, n.z);
+        float d = simd_distance(p, np);
+        float corridor = n.radius + WALK;
+        float excess = d - (corridor - radius);
+        if (excess < bestExcess) {
+            bestExcess = excess;
+            bestAnchor = np;
+            bestLimit = corridor - radius;
         }
-    };
+    }
 
-    // 2. O(1) collision with enclosing City block (30 blocks)
-    if (x <= xAt[NX - 1] + 20.f) {
-        int col = -1, row = -1;
-        for (int c = 0; c < NX - 1; c++) if (x >= xAt[c] && x <= xAt[c + 1]) { col = c; break; }
-        for (int r = 0; r < NZ - 1; r++) if (z >= zAt[r] && z <= zAt[r + 1]) { row = r; break; }
-        if (col >= 0 && row >= 0) {
-            float x0, x1, z0, z1;
-            blockBounds(col, row, x0, x1, z0, z1, -0.4f);
-            collideRect(x0, x1, z0, z1);
-        }
-    }
-    // 3. O(1) collision with enclosing Bayview Village block (4 spacious village blocks with small front aprons)
-    else if (x >= vxAt[0] - 20.f) {
-        int col = -1, row = -1;
-        for (int c = 0; c < VX - 1; c++) if (x >= vxAt[c] && x <= vxAt[c + 1]) { col = c; break; }
-        for (int r = 0; r < VZ - 1; r++) if (z >= vzAt[r] && z <= vzAt[r + 1]) { row = r; break; }
-        if (col >= 0 && row >= 0) {
-            float x0, x1, z0, z1;
-            villageBlockBounds(col, row, x0, x1, z0, z1, 1.8f); // generous gravel/parking apron in front of gas station & motel!
-            collideRect(x0, x1, z0, z1);
-        }
-    }
-    return hit;
+    if (bestExcess <= 0.f) return false;
+
+    float2 toCenter = bestAnchor - p;
+    float len = simd_length(toCenter);
+    float2 nrm = (len > 1e-5f) ? (toCenter / len) : f2(0.f, 1.f);
+    x = bestAnchor.x - nrm.x * bestLimit;
+    z = bestAnchor.y - nrm.y * bestLimit;
+    outNormal = nrm;
+    outPen = bestExcess;
+    return true;
 }
 
 void CityGrid::clampCamera(float& x, float& z) const {
@@ -218,39 +361,55 @@ void CityGrid::clampCamera(float& x, float& z) const {
     collide(x, z, 0.65f, n, pen);
 }
 
+void CityGrid::edgePose(int edgeIdx, float sAlong, int dir, float lane, float& outX, float& outZ, float& outYaw) const {
+    const RoadEdge& e = edges[size_t(std::clamp(edgeIdx, 0, int(edges.size()) - 1))];
+    float s = std::clamp(sAlong, 0.f, e.len);
+    size_t k = 0;
+    while (k + 2 < e.pts.size() && e.cumLen[k + 1] < s) k++;
+    float segL = std::max(1e-4f, e.cumLen[k + 1] - e.cumLen[k]);
+    float u = std::clamp((s - e.cumLen[k]) / segL, 0.f, 1.f);
+    float2 pos = e.pts[k] + (e.pts[k + 1] - e.pts[k]) * u;
+    float2 fwd = (e.pts[k + 1] - e.pts[k]) / segL;
+    if (dir < 0) fwd = -fwd;
+    float2 rt = f2(fwd.y, -fwd.x);
+    pos += rt * lane;
+    outX = pos.x;
+    outZ = pos.y;
+    outYaw = atan2f(fwd.x, fwd.y);
+}
+
 int CityGrid::districtId(float x, float z) const {
-    if (x >= vMinX() - 25.f) return 7;        // BAYVIEW VILLAGE (Map 2 American Village)
-    if (x > maxX() + 10.f)   return 6;        // BAYVIEW HIGHWAY (Route 99 Coastal Link)
-    if (z < -360.f) return 0;                 // HARBOURFRONT
-    if (x < -480.f && z < 340.f) return 4;    // PORT DOCKS
-    if (z > 590.f) return 5;                  // NORTH RING
-    if (x >= -180.f && x <= 480.f && z >= 80.f && z <= 420.f) return 2; // DOWNTOWN CORE
-    if (z > 320.f) return 3;                  // NEON MARKET
-    return 1;                                 // OLD TOWN
+    if (x >= vxAt[0] - 35.f) return 7;        // BAYVIEW VILLAGE (Map 2)
+    if (x > HWY_X0 + 18.f)   return 6;        // BASSE CORNICHE · ROUTE 99
+    if (inMassena(x, z, 36.f)) return 2;      // PLACE MASSÉNA
+    if (z < shoreZ(x) + 62.f && x < 710.f) return 0; // PROMENADE DES ANGLAIS
+    if (x > 640.f && z < -110.f) return 4;    // PORT & COLLINE DU CHÂTEAU
+    if (x > 260.f && x <= 680.f && z < -110.f) return 1; // VIEILLE VILLE
+    if (z > 280.f) return 5;                  // CIMIEZ · VOIE MATHIS
+    return 3;                                 // JEAN-MÉDECIN · CARRÉ D'OR
 }
 
 const char* CityGrid::districtName(float x, float z) const {
     static const char* const D[8] = {
-        "HARBOURFRONT", "OLD TOWN", "DOWNTOWN CORE",
-        "NEON MARKET", "PORT DOCKS", "NORTH RING",
-        "ROUTE 99 HIGHWAY", "BAYVIEW VILLAGE"
+        "PROMENADE DES ANGLAIS", "VIEILLE VILLE", "PLACE MASSÉNA",
+        "JEAN-MÉDECIN · CARRÉ D'OR", "PORT & CHÂTEAU", "CIMIEZ · VOIE MATHIS",
+        "BASSE CORNICHE · ROUTE 99", "BAYVIEW VILLAGE"
     };
     return D[std::clamp(districtId(x, z), 0, 7)];
 }
 
 std::string CityGrid::streetName(float x, float z) const {
-    bool isEW = true; int idx = 0, zone = 0;
-    distToStreet(x, z, nullptr, &isEW, &idx, &zone);
-    if (zone == 1) return "ROUTE 99 COASTAL HWY";
-    if (zone == 2) return isEW ? vzName[std::clamp(idx, 0, VZ - 1)] : vxName[std::clamp(idx, 0, VX - 1)];
-    return isEW ? zName[std::clamp(idx, 0, NZ - 1)] : xName[std::clamp(idx, 0, NX - 1)];
+    if (inMassena(x, z, 10.f)) return "PLACE MASSÉNA";
+    int eIdx = 0;
+    distToStreet(x, z, nullptr, &eIdx, nullptr, nullptr);
+    return edges[size_t(std::clamp(eIdx, 0, int(edges.size()) - 1))].name;
 }
 
 int CityGrid::nearestNode(float x, float z) const {
     int best = 0; float bd = 1e18f;
-    for (int i = 0; i < TOTAL_NODES; i++) {
-        float2 p = nodePos(i);
-        float d = (p.x - x) * (p.x - x) + (p.y - z) * (p.y - z);
+    for (int i = 0; i < int(nodes.size()); i++) {
+        float dx = nodes[size_t(i)].x - x, dz = nodes[size_t(i)].z - z;
+        float d = dx * dx + dz * dz;
         if (d < bd) { bd = d; best = i; }
     }
     return best;
@@ -260,117 +419,85 @@ CityGrid::GpsRoute CityGrid::route(float x0, float z0, float yaw, float x1, floa
     GpsRoute res;
     const float direct = hypotf(x1 - x0, z1 - z0);
     if (direct < 55.f) {
-        res.pts = {simd_make_float2(x0, z0), simd_make_float2(x1, z1)};
+        res.pts = {f2(x0, z0), f2(x1, z1)};
         res.distance = direct;
-        res.nextCue = "ARRIVED — ENTER";
+        res.nextCue = "ARRIVÉE — ENTRER";
         return res;
     }
 
-    // Snap any coordinate onto its nearest road edge across City (0..41), Route 99 Highway (6 <-> 42), or Village (42..50)
-    auto snap = [&](float x, float z, int& nA, int& nB, float2& proj) {
-        bool ew = true; int idx = 0, zone = 0;
-        distToStreet(x, z, nullptr, &ew, &idx, &zone);
-        if (zone == 1) {
-            float sx = std::clamp(x, HWY_X0, HWY_X1);
-            proj = simd_make_float2(sx, HWY_Z);
-            nA = NX - 1;          // City East Harbour (node 6)
-            nB = CITY_NODES;      // Village West Entrance (node 42)
-        } else if (zone == 2) {
-            if (ew) {
-                float sx = std::clamp(x, vxAt[0], vxAt[VX - 1]);
-                proj = simd_make_float2(sx, vzAt[idx]);
-                int c = 0; while (c + 1 < VX - 1 && sx > vxAt[c + 1]) c++;
-                nA = CITY_NODES + idx * VX + c;
-                nB = CITY_NODES + idx * VX + (c + 1);
-            } else {
-                float sz = std::clamp(z, vzAt[0], vzAt[VZ - 1]);
-                proj = simd_make_float2(vxAt[idx], sz);
-                int r = 0; while (r + 1 < VZ - 1 && sz > vzAt[r + 1]) r++;
-                nA = CITY_NODES + r * VX + idx;
-                nB = CITY_NODES + (r + 1) * VX + idx;
-            }
-        } else {
-            if (ew) {
-                float sx = std::clamp(x, xAt[0], xAt[NX - 1]);
-                proj = simd_make_float2(sx, zAt[idx]);
-                int c = 0; while (c + 1 < NX - 1 && sx > xAt[c + 1]) c++;
-                nA = idx * NX + c; nB = idx * NX + (c + 1);
-            } else {
-                float sz = std::clamp(z, zAt[0], zAt[NZ - 1]);
-                proj = simd_make_float2(xAt[idx], sz);
-                int r = 0; while (r + 1 < NZ - 1 && sz > zAt[r + 1]) r++;
-                nA = r * NX + idx; nB = (r + 1) * NX + idx;
-            }
-        }
-    };
+    int e0 = 0, e1 = 0; float2 p0, p1;
+    distToStreet(x0, z0, nullptr, &e0, nullptr, &p0);
+    distToStreet(x1, z1, nullptr, &e1, nullptr, &p1);
+    const RoadEdge& se = edges[size_t(e0)];
+    const RoadEdge& ge = edges[size_t(e1)];
 
-    int sA, sB, gA, gB; float2 sProj, gProj;
-    snap(x0, z0, sA, sB, sProj);
-    snap(x1, z1, gA, gB, gProj);
-
-    if ((sA == gA && sB == gB) || (sA == gB && sB == gA)) {
-        res.pts = {simd_make_float2(x0, z0), simd_make_float2(x1, z1)};
+    if (e0 == e1) {
+        res.pts = {f2(x0, z0), f2(x1, z1)};
         res.distance = direct;
     } else {
-        float dist[TOTAL_NODES];
-        int prev[TOTAL_NODES];
-        bool vis[TOTAL_NODES] = {};
-        for (int i = 0; i < TOTAL_NODES; i++) { dist[i] = 1e9f; prev[i] = -1; }
+        const int N = int(nodes.size());
+        std::vector<float> dist(size_t(N), 1e9f);
+        std::vector<int> prev(size_t(N), -1);
+        std::vector<int> prevEdge(size_t(N), -1);
+        std::vector<uint8_t> vis(size_t(N), 0);
 
-        dist[sA] = simd_distance(sProj, nodePos(sA));
-        dist[sB] = simd_distance(sProj, nodePos(sB));
+        dist[size_t(se.a)] = simd_distance(p0, nodePos(se.a));
+        dist[size_t(se.b)] = simd_distance(p0, nodePos(se.b));
 
-        for (int it = 0; it < TOTAL_NODES; it++) {
+        for (int it = 0; it < N; it++) {
             int u = -1; float best = 1e9f;
-            for (int i = 0; i < TOTAL_NODES; i++) if (!vis[i] && dist[i] < best) { best = dist[i]; u = i; }
+            for (int i = 0; i < N; i++) if (!vis[size_t(i)] && dist[size_t(i)] < best) { best = dist[size_t(i)]; u = i; }
             if (u < 0) break;
-            vis[u] = true;
-            auto relax = [&](int v, float w) {
-                if (!vis[v] && dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; }
-            };
-            if (u < CITY_NODES) {
-                const int uc = u % NX, ur = u / NX;
-                if (uc > 0)      relax(ur * NX + (uc - 1), xAt[uc] - xAt[uc - 1]);
-                if (uc + 1 < NX) relax(ur * NX + (uc + 1), xAt[uc + 1] - xAt[uc]);
-                if (ur > 0)      relax((ur - 1) * NX + uc, zAt[ur] - zAt[ur - 1]);
-                if (ur + 1 < NZ) relax((ur + 1) * NX + uc, zAt[ur + 1] - zAt[ur]);
-                // Route 99 Highway bridge from City East Harbour (node 6) -> Village West Entrance (node 42)
-                if (u == NX - 1) relax(CITY_NODES, HWY_X1 - HWY_X0);
-            } else {
-                const int vu = u - CITY_NODES;
-                const int vc = vu % VX, vr = vu / VX;
-                if (vc > 0)      relax(CITY_NODES + vr * VX + (vc - 1), vxAt[vc] - vxAt[vc - 1]);
-                if (vc + 1 < VX) relax(CITY_NODES + vr * VX + (vc + 1), vxAt[vc + 1] - vxAt[vc]);
-                if (vr > 0)      relax(CITY_NODES + (vr - 1) * VX + vc, vzAt[vr] - vzAt[vr - 1]);
-                if (vr + 1 < VZ) relax(CITY_NODES + (vr + 1) * VX + vc, vzAt[vr + 1] - vzAt[vr]);
-                // Route 99 Highway bridge from Village West Entrance (node 42) -> City East Harbour (node 6)
-                if (u == CITY_NODES) relax(NX - 1, HWY_X1 - HWY_X0);
+            vis[size_t(u)] = 1;
+            for (int eid : nodes[size_t(u)].adj) {
+                const RoadEdge& ed = edges[size_t(eid)];
+                int v = (ed.a == u) ? ed.b : ed.a;
+                if (!vis[size_t(v)] && dist[size_t(u)] + ed.len < dist[size_t(v)]) {
+                    dist[size_t(v)] = dist[size_t(u)] + ed.len;
+                    prev[size_t(v)] = u;
+                    prevEdge[size_t(v)] = eid;
+                }
             }
         }
 
-        const float toGA = dist[gA] + simd_distance(nodePos(gA), gProj);
-        const float toGB = dist[gB] + simd_distance(nodePos(gB), gProj);
-        int endNode = (toGA <= toGB) ? gA : gB;
+        float toA = dist[size_t(ge.a)] + simd_distance(nodePos(ge.a), p1);
+        float toB = dist[size_t(ge.b)] + simd_distance(nodePos(ge.b), p1);
+        int endNode = (toA <= toB) ? ge.a : ge.b;
 
-        std::vector<int> nodes;
-        for (int cur = endNode; cur >= 0; cur = prev[cur]) nodes.push_back(cur);
-        std::reverse(nodes.begin(), nodes.end());
-
-        res.pts.push_back(simd_make_float2(x0, z0));
-        for (int id : nodes) {
-            float2 np = nodePos(id);
-            if (simd_distance(res.pts.back(), np) > 8.f) res.pts.push_back(np);
+        std::vector<int> pathNodes, pathEdges;
+        for (int cur = endNode; cur >= 0; cur = prev[size_t(cur)]) {
+            pathNodes.push_back(cur);
+            if (prevEdge[size_t(cur)] >= 0) pathEdges.push_back(prevEdge[size_t(cur)]);
         }
-        if (simd_distance(res.pts.back(), gProj) > 6.f) res.pts.push_back(gProj);
-        if (simd_distance(res.pts.back(), simd_make_float2(x1, z1)) > 3.f) res.pts.push_back(simd_make_float2(x1, z1));
+        std::reverse(pathNodes.begin(), pathNodes.end());
+        std::reverse(pathEdges.begin(), pathEdges.end());
+
+        res.pts.push_back(f2(x0, z0));
+        if (!pathNodes.empty()) {
+            float2 firstN = nodePos(pathNodes[0]);
+            if (simd_distance(res.pts.back(), firstN) > 8.f) res.pts.push_back(firstN);
+        }
+        for (size_t i = 0; i < pathEdges.size(); i++) {
+            const RoadEdge& ed = edges[size_t(pathEdges[i])];
+            const bool forward = (ed.a == pathNodes[i]);
+            if (forward) {
+                for (size_t k = 1; k < ed.pts.size(); k++)
+                    if (simd_distance(res.pts.back(), ed.pts[k]) > 6.f) res.pts.push_back(ed.pts[k]);
+            } else {
+                for (int k = int(ed.pts.size()) - 2; k >= 0; k--)
+                    if (simd_distance(res.pts.back(), ed.pts[size_t(k)]) > 6.f) res.pts.push_back(ed.pts[size_t(k)]);
+            }
+        }
+        if (simd_distance(res.pts.back(), p1) > 6.f) res.pts.push_back(p1);
+        if (simd_distance(res.pts.back(), f2(x1, z1)) > 3.f) res.pts.push_back(f2(x1, z1));
 
         res.distance = 0.f;
         for (size_t i = 1; i < res.pts.size(); i++) res.distance += simd_distance(res.pts[i - 1], res.pts[i]);
     }
 
-    // Turn-by-turn guidance cue from current heading (sin(yaw), cos(yaw))
-    const float2 fwd = simd_make_float2(sinf(yaw), cosf(yaw));
-    const float2 rt  = simd_make_float2(cosf(yaw), -sinf(yaw));
+    // Turn-by-turn guidance cue from current heading
+    const float2 fwd = f2(sinf(yaw), cosf(yaw));
+    const float2 rt  = f2(cosf(yaw), -sinf(yaw));
     if (res.pts.size() >= 2) {
         float2 seg0 = res.pts[1] - res.pts[0];
         float len0 = simd_length(seg0);
@@ -378,27 +505,30 @@ CityGrid::GpsRoute CityGrid::route(float x0, float z0, float yaw, float x1, floa
         const float dot0 = simd_dot(fwd, seg0);
         if (dot0 < -0.35f) {
             res.turnAround = true;
-            res.nextCue = "<<< TURN AROUND";
+            res.nextCue = "<<< DEMI-TOUR";
             return res;
         }
-        if (res.pts.size() >= 3 && len0 < 220.f) {
-            float2 seg1 = res.pts[2] - res.pts[1];
-            float len1 = simd_length(seg1);
-            if (len1 > 1e-3f) {
-                seg1 /= len1;
-                float turnSide = seg0.x * seg1.y - seg0.y * seg1.x;
-                if (fabsf(turnSide) > 0.45f) {
-                    const std::string nextSt = streetName((res.pts[1].x + res.pts[2].x) * .5f, (res.pts[1].y + res.pts[2].y) * .5f);
+        // Look ahead along polyline for first significant turn (>32 deg)
+        float accum = len0;
+        for (size_t i = 1; i + 1 < res.pts.size() && accum < 240.f; i++) {
+            float2 a = res.pts[i] - res.pts[i - 1], b = res.pts[i + 1] - res.pts[i];
+            float la = simd_length(a), lb = simd_length(b);
+            if (la > 1.f && lb > 1.f) {
+                a /= la; b /= lb;
+                float turnSide = a.x * b.y - a.y * b.x;
+                if (fabsf(turnSide) > 0.52f) {
+                    const std::string nextSt = streetName((res.pts[i].x + res.pts[i + 1].x) * .5f, (res.pts[i].y + res.pts[i + 1].y) * .5f);
                     char buf[96];
-                    snprintf(buf, sizeof buf, "%s IN %.0f M -> %s", turnSide < 0 ? "TURN RIGHT" : "TURN LEFT", len0, nextSt.c_str());
+                    snprintf(buf, sizeof buf, "%s DANS %.0f M -> %s", turnSide < 0 ? "À DROITE" : "À GAUCHE", accum, nextSt.c_str());
                     res.nextCue = buf;
                     return res;
                 }
             }
+            accum += lb;
         }
         float side0 = simd_dot(rt, seg0);
-        if (dot0 < 0.55f) res.nextCue = (side0 > 0 ? "TURN RIGHT >>>" : "<<< TURN LEFT");
-        else res.nextCue = "STRAIGHT AHEAD >>>";
+        if (dot0 < 0.55f) res.nextCue = (side0 > 0 ? "À DROITE >>>" : "<<< À GAUCHE");
+        else res.nextCue = "TOUT DROIT >>>";
     }
     return res;
 }
@@ -412,70 +542,92 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
         return simd_normalize(simd_make_float3((l - r) * .5f, 1.f, (d - u) * .5f));
     };
 
-    auto addStreetSeg = [&](float2 A, float2 B, float halfW, bool raisedCurb) {
-        const float2 dv = B - A;
-        const float len = simd_length(dv);
-        if (len < 2.f) return;
-        const float2 fwd = dv / len;
-        const float2 rt  = simd_make_float2(fwd.y, -fwd.x);
-        const float F = halfW + VERGE;
+    // Extrude any curved or straight RoadEdge polyline into a smooth frustum-culled road mesh chunk
+    auto addEdgeMesh = [&](const CityGrid::RoadEdge& e) {
+        if (e.len < 4.f || e.pts.size() < 2) return;
+        const float halfW = e.halfW, F = halfW + VERGE;
         const float a1[8] = {F + 3.4f, F + 3.2f, halfW + .66f, halfW + .61f, halfW + .30f, halfW, halfW * .66f, halfW * .33f};
         float at[17];
         for (int j = 0; j < 8; j++) { at[j] = -a1[j]; at[16 - j] = a1[j]; }
         at[8] = 0.f;
 
         const int X = 17;
-        const int steps = std::max(2, int(ceilf(len / 8.f)));
-        const uint32_t baseV = uint32_t(verts.size());
-        const int offI = int(idx.size());
         const float uvScale = shaderHalf / std::max(1.f, halfW);
+        const int numSub = (e.zone == 1) ? 4 : 1; // split long Basse Corniche into 4 frustum-culled chunks
+        for (int sub = 0; sub < numSub; sub++) {
+            float s0 = e.len * (float(sub) / float(numSub));
+            float s1 = e.len * (float(sub + 1) / float(numSub));
+            int steps = std::max(4, int(ceilf((s1 - s0) / 9.f)));
+            const uint32_t baseV = uint32_t(verts.size());
+            const int offI = int(idx.size());
+            float2 minP = f2(1e9f, 1e9f), maxP = f2(-1e9f, -1e9f);
 
-        for (int i = 0; i <= steps; i++) {
-            const float s = len * (float(i) / float(steps));
-            const float2 center = A + fwd * s;
-            for (int j = 0; j < X; j++) {
-                const float d = at[j];
-                const float2 q = center + rt * d;
-                float y = elev(q.x, q.y) + 0.03f;
-                if (j == 0 || j == X - 1) y -= 1.8f;
-                else if (fabsf(d) > halfW + .64f) y += raisedCurb ? .15f : .04f;
-                else y += .014f * (1.f - std::min(1.f, fabsf(d) / std::max(1.f, F)));
-                float3 nn = normAt(q.x, q.y);
-                Vtx v{};
-                v.p = {q.x, y, q.y};
-                v.n = {nn.x, nn.y, nn.z};
-                v.uv = {s + 12.f, d * uvScale};
-                v.col = {0, 128, 0, 0};
-                v.jn = {uint8_t((fwd.x + 1.f) * 127.5f), uint8_t((fwd.y + 1.f) * 127.5f), 0, 0};
-                verts.push_back(v);
+            for (int i = 0; i <= steps; i++) {
+                float s = lerpf(s0, s1, float(i) / float(steps));
+                float cx, cz, cyaw;
+                G.edgePose(int(&e - G.edges.data()), s, 1, 0.f, cx, cz, cyaw);
+                float2 center = f2(cx, cz);
+                float2 fwd = f2(sinf(cyaw), cosf(cyaw));
+                float2 rt  = f2(fwd.y, -fwd.x);
+                minP = simd_min(minP, center);
+                maxP = simd_max(maxP, center);
+
+                for (int j = 0; j < X; j++) {
+                    float d = at[j];
+                    float2 q = center + rt * d;
+                    float y = elev(q.x, q.y) + 0.032f;
+                    if (j == 0 || j == X - 1) y -= 1.8f;
+                    else if (fabsf(d) > halfW + .64f) y += e.raisedCurb ? .15f : .04f;
+                    else y += .014f * (1.f - std::min(1.f, fabsf(d) / std::max(1.f, F)));
+                    float3 nn = normAt(q.x, q.y);
+                    Vtx v{};
+                    v.p = {q.x, y, q.y};
+                    v.n = {nn.x, nn.y, nn.z};
+                    v.uv = {s + 12.f, d * uvScale};
+                    v.col = {0, 128, 0, 0};
+                    v.jn = {uint8_t((fwd.x + 1.f) * 127.5f), uint8_t((fwd.y + 1.f) * 127.5f), 0, 0};
+                    verts.push_back(v);
+                }
             }
-        }
-        for (int i = 0; i < steps; i++) {
-            for (int j = 0; j < X - 1; j++) {
-                uint32_t A0 = baseV + uint32_t(i * X + j);
-                uint32_t B0 = baseV + uint32_t((i + 1) * X + j);
-                uint32_t q[6] = {A0, B0, A0 + 1, A0 + 1, B0, B0 + 1};
-                idx.insert(idx.end(), q, q + 6);
+            for (int i = 0; i < steps; i++) {
+                for (int j = 0; j < X - 1; j++) {
+                    uint32_t A0 = baseV + uint32_t(i * X + j);
+                    uint32_t B0 = baseV + uint32_t((i + 1) * X + j);
+                    uint32_t q[6] = {A0, B0, A0 + 1, A0 + 1, B0, B0 + 1};
+                    idx.insert(idx.end(), q, q + 6);
+                }
             }
+            float2 mid = (minP + maxP) * .5f;
+            float rad = simd_distance(minP, maxP) * .55f + 26.f;
+            chunks.push_back({simd_make_float4(mid.x, elev(mid.x, mid.y), mid.y, rad), offI, int(idx.size()) - offI});
         }
-        float2 mid = (A + B) * .5f;
-        chunks.push_back({simd_make_float4(mid.x, elev(mid.x, mid.y), mid.y, len * .55f + 24.f), offI, int(idx.size()) - offI});
     };
 
-    auto addIntersection = [&](float cx, float cz, float hx, float hz) {
-        const int S = 4;
+    // Smooth paved intersection disc at every node (handles 3-way, 4-way, Y-junctions & angled Nice boulevards cleanly!)
+    auto addNodeDisc = [&](const CityGrid::RoadNode& nd) {
+        const int RINGS = 2, SEGS = 18;
+        const float R = nd.radius + 1.4f;
         const uint32_t baseV = uint32_t(verts.size());
         const int offI = int(idx.size());
-        for (int iz = 0; iz <= S; iz++) {
-            float tz = float(iz) / float(S);
-            float z = cz - hz + tz * 2.f * hz;
-            for (int ix = 0; ix <= S; ix++) {
-                float tx = float(ix) / float(S);
-                float x = cx - hx + tx * 2.f * hx;
-                float y = elev(x, z) + 0.036f;
+        // Center vertex
+        {
+            float3 nn = normAt(nd.x, nd.z);
+            Vtx v{};
+            v.p = {nd.x, elev(nd.x, nd.z) + 0.044f, nd.z};
+            v.n = {nn.x, nn.y, nn.z};
+            v.uv = {nd.x + 1200.f, 3.0f};
+            v.col = {0, 128, 0, 0};
+            v.jn = {255, 128, 0, 0};
+            verts.push_back(v);
+        }
+        for (int r = 1; r <= RINGS; r++) {
+            float rad = R * (float(r) / float(RINGS));
+            for (int k = 0; k < SEGS; k++) {
+                float a = float(k) * 6.2831853f / float(SEGS);
+                float x = nd.x + cosf(a) * rad, z = nd.z + sinf(a) * rad;
                 float3 nn = normAt(x, z);
                 Vtx v{};
-                v.p = {x, y, z};
+                v.p = {x, elev(x, z) + (r == RINGS ? 0.030f : 0.042f), z};
                 v.n = {nn.x, nn.y, nn.z};
                 v.uv = {x + 1200.f, 3.0f};
                 v.col = {0, 128, 0, 0};
@@ -483,68 +635,18 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
                 verts.push_back(v);
             }
         }
-        for (int iz = 0; iz < S; iz++) {
-            for (int ix = 0; ix < S; ix++) {
-                uint32_t A0 = baseV + uint32_t(iz * (S + 1) + ix);
-                uint32_t B0 = baseV + uint32_t((iz + 1) * (S + 1) + ix);
-                uint32_t q[6] = {A0, B0, A0 + 1, A0 + 1, B0, B0 + 1};
-                idx.insert(idx.end(), q, q + 6);
-            }
+        for (int k = 0; k < SEGS; k++) {
+            int kn = (k + 1) % SEGS;
+            uint32_t t0[3] = {baseV, baseV + 1 + uint32_t(k), baseV + 1 + uint32_t(kn)};
+            idx.insert(idx.end(), t0, t0 + 3);
+            uint32_t a0 = baseV + 1 + uint32_t(k), a1 = baseV + 1 + uint32_t(kn);
+            uint32_t b0 = baseV + 1 + SEGS + uint32_t(k), b1 = baseV + 1 + SEGS + uint32_t(kn);
+            uint32_t q[6] = {a0, b0, a1, a1, b0, b1};
+            idx.insert(idx.end(), q, q + 6);
         }
-        chunks.push_back({simd_make_float4(cx, elev(cx, cz), cz, 26.f), offI, int(idx.size()) - offI});
+        chunks.push_back({simd_make_float4(nd.x, elev(nd.x, nd.z), nd.z, R + 8.f), offI, int(idx.size()) - offI});
     };
 
-    // 1. Neon Bay City: 36 E-W segments + 35 N-S segments + 42 intersections = 113 chunks
-    for (int r = 0; r < CityGrid::NZ; r++) {
-        const float z = G.zAt[r], h = G.zHalf[r];
-        for (int c = 0; c < CityGrid::NX - 1; c++) {
-            float x0 = G.xAt[c] + G.xHalf[c] + .55f;
-            float x1 = G.xAt[c + 1] - G.xHalf[c + 1] - .55f;
-            addStreetSeg(simd_make_float2(x0, z), simd_make_float2(x1, z), h, true);
-        }
-    }
-    for (int c = 0; c < CityGrid::NX; c++) {
-        const float x = G.xAt[c], h = G.xHalf[c];
-        for (int r = 0; r < CityGrid::NZ - 1; r++) {
-            float z0 = G.zAt[r] + G.zHalf[r] + .55f;
-            float z1 = G.zAt[r + 1] - G.zHalf[r + 1] - .55f;
-            addStreetSeg(simd_make_float2(x, z0), simd_make_float2(x, z1), h, true);
-        }
-    }
-    for (int r = 0; r < CityGrid::NZ; r++)
-        for (int c = 0; c < CityGrid::NX; c++)
-            addIntersection(G.xAt[c], G.zAt[r], G.xHalf[c] + .62f, G.zHalf[r] + .62f);
-
-    // 2. Route 99 Coastal Highway: 4 frustum-culled 296 m segments linking City East -> Bayview Village West
-    {
-        const float xStart = G.xAt[CityGrid::NX - 1] + G.xHalf[CityGrid::NX - 1] + .55f;
-        const float xEnd   = G.vxAt[0] - G.vxHalf[0] - .55f;
-        const int SEG = 4;
-        for (int s = 0; s < SEG; s++) {
-            float a = lerpf(xStart, xEnd, float(s) / float(SEG));
-            float b = lerpf(xStart, xEnd, float(s + 1) / float(SEG));
-            addStreetSeg(simd_make_float2(a, CityGrid::HWY_Z), simd_make_float2(b, CityGrid::HWY_Z), CityGrid::HWY_HALF, false);
-        }
-    }
-
-    // 3. Bayview Village (Map 2): 6 E-W segments + 6 N-S segments + 9 intersections = 21 chunks
-    for (int r = 0; r < CityGrid::VZ; r++) {
-        const float z = G.vzAt[r], h = G.vzHalf[r];
-        for (int c = 0; c < CityGrid::VX - 1; c++) {
-            float x0 = G.vxAt[c] + G.vxHalf[c] + .55f;
-            float x1 = G.vxAt[c + 1] - G.vxHalf[c + 1] - .55f;
-            addStreetSeg(simd_make_float2(x0, z), simd_make_float2(x1, z), h, false);
-        }
-    }
-    for (int c = 0; c < CityGrid::VX; c++) {
-        const float x = G.vxAt[c], h = G.vxHalf[c];
-        for (int r = 0; r < CityGrid::VZ - 1; r++) {
-            float z0 = G.vzAt[r] + G.vzHalf[r] + .55f;
-            float z1 = G.vzAt[r + 1] - G.vzHalf[r + 1] - .55f;
-            addStreetSeg(simd_make_float2(x, z0), simd_make_float2(x, z1), h, false);
-        }
-    }
-    for (int r = 0; r < CityGrid::VZ; r++)
-        for (int c = 0; c < CityGrid::VX; c++)
-            addIntersection(G.vxAt[c], G.vzAt[r], G.vxHalf[c] + .62f, G.vzHalf[r] + .62f);
+    for (const auto& e : G.edges) addEdgeMesh(e);
+    for (const auto& n : G.nodes) addNodeDisc(n);
 }

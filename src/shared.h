@@ -74,6 +74,8 @@ struct Frame {
     float4 roof;                   // the covered stretch of the road: from, to (metres), brightness of the sky under it
     float4 roadc;                  // half width, length of the lap, biome, texture lod bias
     float4 art;                    // for films about how it works: x = 1: only the triangles, as a drawing; x = 2: every flat tree in orange
+    float4 skyZ;                   // live 24h cycle procedural zenith sky RGB, w = dynamic sky mix (0..1)
+    float4 skyH;                   // live 24h cycle procedural horizon sky RGB, w = night starfield amount (0..1)
 };
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
 struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinned, pad; };

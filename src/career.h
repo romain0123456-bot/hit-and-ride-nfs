@@ -12,12 +12,33 @@ enum RaceMode { MODE_ROAM=0, MODE_CIRCUIT=1, MODE_SPRINT=2, MODE_DRAG=3, MODE_OU
 const char* modeName(int mode);
 const char* modeDesc(int mode);
 
-// ---------------------------------------------------------------- time of day: night, sunset, day
-enum TimeOfDay { TOD_NIGHT=0, TOD_SUNSET=1, TOD_DAY=2, TOD_COUNT=3 };
+// ---------------------------------------------------------------- time of day & live accelerated 24h cycle (morning, day, evening, night)
+enum TimeOfDay { TOD_NIGHT=0, TOD_SUNSET=1, TOD_DAY=2, TOD_MORNING=3, TOD_COUNT=4 };
 const char* todName(int tod);
+float todToHour(int tod);
+const char* dayPhaseName(float hour);
 TrackDef trackAtTime(const TrackDef& base, int tod);
 
-// ---------------------------------------------------------------- Neon Bay City named districts (0..1 around the city loop)
+struct DayLight {
+    float3 sunDir;                            // normalized world direction toward sun / moon
+    float3 sunCol;                            // direct sun / moon radiance
+    float3 skyZenith;                         // procedural zenith sky colour
+    float3 skyHorizon;                        // procedural horizon sky colour
+    float  skyMix;                            // 0 = pure HDR skybox, 1 = procedural dynamic sky
+    float  starAmt;                           // 0..1 night starfield visibility
+    float  night;                             // 0 = bright day, 1 = deep night (drives lamps, emissives, headlights)
+    float  wet;                               // 0..1 road dampness / reflection
+    float  haze;                              // fog/haze multiplier
+    float  exposure;                          // camera exposure
+    float  key;                               // auto-exposure key
+    float  fill;                              // ambient sky/bounce fill scale
+    float  skyCol;                            // sky contribution to ambient
+    float  fillCol;                           // diffuse saturation/fill
+    float4 grade;                             // colour grade RGB + contrast/lift W
+};
+DayLight evalDayCycle(float hour, int biome);
+
+// ---------------------------------------------------------------- Nice Côte d'Azur named districts (0..1 around the city loop)
 const char* cityDistrictName(float frac);
 
 // ---------------------------------------------------------------- garage tuning & visual customisation per bike

@@ -12,10 +12,10 @@ static const float WALK=4.2f;                                                   
 static const u8x4 STEEL={92,96,98,255}, DARK={26,27,29,255}, SM={200,90,0,0}, DM={120,130,0,0};
 // ---------------------------------------------------------------- every glowing sign (all names invented), painted once into one picture
 struct Tint { uint32_t h; float3 l; }; static const Tint NEON[9]={{0xFF2E88,{1,.10f,.34f}},{0x19E3FF,{.06f,.72f,1}},{0xFFB000,{1,.50f,.03f}},{0xFF2A1F,{1,.07f,.03f}},{0x35FF6B,{.08f,1,.22f}},{0x9B5CFF,{.38f,.14f,1}},{0xFFF1DC,{1,.86f,.64f}},{0x2F6BFF,{.06f,.20f,1}},{0xFF6A13,{1,.22f,.02f}}};
-static const char*SHOP[20]={"NO SLEEP NOODLES","Last Call","BAD IDEA TATTOO","PAWN & GONE","EVERYTHING FRIED","The Wet Clutch","LUCKY PISTON ARCADE","Loud Eel Karaoke","CHAIN & SPROCKET","MIDNIGHT MART","Second Helpings","GOLDEN GASKET","GLASS JAW GYM","SOFT LANDING HELMETS","Wrong Speed Records","HOTEL INSOMNIA","COLD CUTS BARBER","DUMPLING DEPARTMENT","LOST KEYS LOCKSMITH","SPARE PARTS DINER"};
-static const char*BLADE[16]={"HOTEL","NOODLES","BAR","ARCADE","KARAOKE","TATTOO","PAWN","DINER","GARAGE","24 HOURS","CLUB","SUSHI","PIZZA","CINEMA","ROOMS","BILLIARDS"}; static const int BLADEC[16]={3,2,0,1,5,3,4,8,2,6,0,1,3,2,7,4};
-static const char*BIG[8][2]={{GAME_NAME,"OWN THE STREETS."},{"APEX TUNING","STAGE 3 ECU & NOS"},{"MIDNIGHT GARAGE","CUSTOM NEON & PAINT"},{"REDLINE SYNDICATE","HARBOUR SPRINT TONIGHT"},{"IRON JACKALS","QUARTER MILE KINGS"},{"NEON PHANTOMS","MARKET TOUGE CREW"},{"NITRO EXPRESS","FULL THROTTLE ALL NIGHT"},{"BAYVIEW SOUND","98.5 FM UNDERGROUND"}};
-static const char*WAY[4][2]={{"HARBOUR BLVD","OLD TOWN"},{"DOWNTOWN","NEON MARKET"},{"PORT DOCKS","EL-WAY EXP"},{"BAYVIEW VILLAGE","ROUTE 99 EAST"}};
+static const char*SHOP[20]={"CAFÉ MASSÉNA","La Promenade","ATELIER RIVIERA","BOULANGERIE AZUR","SOCCA DU COURS","Le Bar du Port","GLACIER NIÇOIS","Bistrot Saleya","GARAGE CÔTE D'AZUR","MOTO RIVIERA","Chez Marco","PALACE GARIBALDI","ESPRESSO BAR","CASQUES & CUIR","Disques du Soleil","HÔTEL DES ANGES","BARBIER DU PORT","PIZZA BELLANDA","FLEURS SALEYA","ROUTE 99 DINER"};
+static const char*BLADE[16]={"HOTEL","CAFE","BAR","GLACES","BISTRO","MOTO","PIZZA","DINER","GARAGE","OUVERT","CLUB","TAPAS","PLAGE","CINEMA","ROOMS","PORT"}; static const int BLADEC[16]={3,2,0,1,5,3,4,8,2,6,0,1,3,2,7,4};
+static const char*BIG[8][2]={{GAME_NAME,"NICE — CÔTE D'AZUR"},{"APEX TUNING","STAGE 3 ECU & NOS"},{"ATELIER MASSÉNA","PEINTURE & NÉONS"},{"REDLINE SYNDICATE","SPRINT PROMENADE"},{"IRON JACKALS","PORT DE NICE · DRAG"},{"NEON PHANTOMS","CORNICHE & CIMIEZ"},{"NITRO RIVIERA","JOUR · SOIR · NUIT"},{"BAYVIEW SOUND","98.5 FM UNDERGROUND"}};
+static const char*WAY[4][2]={{"PROMENADE","PLACE MASSÉNA"},{"VIEILLE VILLE","JEAN-MÉDECIN"},{"PORT DE NICE","CIMIEZ · MATHIS"},{"BAYVIEW VILLAGE","ROUTE 99 EST"}};
 static R4 shopR(int i){ return {(i%4)*.25f+.001f,(i/4)*96/2048.f+.001f,(i%4)*.25f+.249f,((i/4)*96+96)/2048.f-.001f}; } static R4 bladeR(int i){ return {i/16.f+.001f,.25f,i/16.f+.0615f,.4995f}; } static R4 bigR(int i){ return {(i%4)*.25f,(1024+(i/4)*256)/2048.f,(i%4)*.25f+.25f,(1280+(i/4)*256)/2048.f}; } static R4 wayR(int i){ return {i*.25f,.75f,i*.25f+.25f,.875f}; } static const R4 ARR={.001f,.876f,.124f,.999f}, ARL={.124f,.876f,.001f,.999f};
 #ifdef __APPLE__
 id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){
@@ -28,7 +28,7 @@ id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string
     for(int i=0;i<20;i++){ float x=(i%4)*512,y=(i/4)*96; int k=int(h01(i,77)*9), m=i%3; bool script=SHOP[i][1]>='a'; CGContextSaveGState(c); CGContextClipToRect(c,CGRectMake(x,y,512,96)); if(m==0&&!script){ fill(i%2?0xFFE9C0:0xFFC21A,CGRectMake(x,y,512,96)); fill(0x7A1208,CGRectMake(x,y+84,512,6)); text(SHOP[i],0,x+256,y+66,56,i%2?0xB01208:0x1A0F08,470,0); } else { fill(0x07070A,CGRectMake(x,y,512,96)); text(SHOP[i],script?2:0,x+256,y+(script?64:68),script?58:56,NEON[k].h,452,m==1&&!script?2:1); CGColorRef b=C(NEON[(k+3)%9].h); CGContextSetStrokeColorWithColor(c,b); CGContextSetLineWidth(c,3); CGContextSetShadowWithColor(c,CGSizeMake(0,0),12,b); CGContextStrokeRect(c,CGRectMake(x+9,y+9,494,78)); CGContextSetShadowWithColor(c,CGSizeMake(0,0),0,nullptr); CGColorRelease(b); } CGContextRestoreGState(c); }
     for(int i=0;i<16;i++){ float x=i*128,y=512; CGContextSaveGState(c); CGContextClipToRect(c,CGRectMake(x,y,128,512)); bool lit=i%4==1; uint32_t h=NEON[BLADEC[i]].h; fill(lit?h:0x08080B,CGRectMake(x,y,128,512)); int n=int(strlen(BLADE[i])); float st=std::min(100.f,460.f/n), sz=std::min(96.f,st*1.02f); for(int j=0;j<n;j++){ char s[2]={BLADE[i][j],0}; float yy=y+256-(n*st)/2+st*(j+.86f); if(s[0]!=' ') text(s,0,x+64,yy,sz,lit?0x120A08:h,96,lit?0:i%3==0?2:1); } if(!lit){ CGColorRef b=C(NEON[(BLADEC[i]+2)%9].h); CGContextSetStrokeColorWithColor(c,b); CGContextSetLineWidth(c,4); CGContextSetShadowWithColor(c,CGSizeMake(0,0),14,b); CGContextStrokeRect(c,CGRectMake(x+10,y+10,108,492)); CGContextSetShadowWithColor(c,CGSizeMake(0,0),0,nullptr); CGColorRelease(b); } CGContextRestoreGState(c); }
     const uint32_t bg[8]={0xFF4F00,0x101820,0xE8B500,0x3A1410,0x0B3A44,0x1B0E33,0xB3140C,0xF1EDE4}, fg[8]={0xFFFFFF,0xFFC21A,0x14100A,0xFFD9A0,0xFFFFFF,0xFF2E88,0xFFF1DC,0x141210}, sm[8]={0x141210,0xFFFFFF,0xB3200E,0xFF6A13,0x19E3FF,0x19E3FF,0xFFC21A,0xFF4F00}; for(int i=0;i<8;i++){ float x=(i%4)*512,y=1024+(i/4)*256; CGContextSaveGState(c); CGContextClipToRect(c,CGRectMake(x,y,512,256)); fill(bg[i],CGRectMake(x,y,512,256)); CGColorRef k=C(sm[i],.55f); CGContextSetFillColorWithColor(c,k); CGContextBeginPath(c); CGPoint p[4]={{x+330,y},{x+420,y},{x+250,y+256},{x+160,y+256}}; CGContextAddLines(c,p,4); CGContextFillPath(c); CGColorRelease(k); text(BIG[i][0],3,x+256,y+146,118,fg[i],470,0); fill(sm[i],CGRectMake(x+26,y+172,460,5)); text(BIG[i][1],3,x+256,y+222,46,fg[i],440,0); CGContextRestoreGState(c); }
-    for(int i=0;i<4;i++){ float x=i*512,y=1536; fill(0x05603A,CGRectMake(x,y,512,256)); CGContextSetRGBStrokeColor(c,1,1,1,1); CGContextSetLineWidth(c,7); CGContextStrokeRect(c,CGRectMake(x+10,y+10,492,236)); for(int j=0;j<2;j++){ float yy=y+100+j*104; text(WAY[i][j],3,x+286,yy,84,0xFFFFFF,360,0); CGContextSetRGBFillColor(c,1,1,1,1); CGContextBeginPath(c); float ax=x+68,ay=yy-30; if(j){ CGPoint p[7]={{ax-34,ay-9},{ax+4,ay-9},{ax+4,ay-28},{ax+36,ay},{ax+4,ay+28},{ax+4,ay+9},{ax-34,ay+9}}; CGContextAddLines(c,p,7); } else { CGPoint p[7]={{ax-9,ay+34},{ax-9,ay-4},{ax-28,ay-4},{ax,ay-36},{ax+28,ay-4},{ax+9,ay-4},{ax+9,ay+34}}; CGContextAddLines(c,p,7); } CGContextFillPath(c); } }
+    for(int i=0;i<4;i++){ float x=i*512,y=1536; fill(0x0A4F8C,CGRectMake(x,y,512,256)); CGContextSetRGBStrokeColor(c,1,1,1,1); CGContextSetLineWidth(c,7); CGContextStrokeRect(c,CGRectMake(x+10,y+10,492,236)); for(int j=0;j<2;j++){ float yy=y+100+j*104; text(WAY[i][j],3,x+286,yy,84,0xFFFFFF,360,0); CGContextSetRGBFillColor(c,1,1,1,1); CGContextBeginPath(c); float ax=x+68,ay=yy-30; if(j){ CGPoint p[7]={{ax-34,ay-9},{ax+4,ay-9},{ax+4,ay-28},{ax+36,ay},{ax+4,ay+28},{ax+4,ay+9},{ax-34,ay+9}}; CGContextAddLines(c,p,7); } else { CGPoint p[7]={{ax-9,ay+34},{ax-9,ay-4},{ax-28,ay-4},{ax,ay-36},{ax+28,ay-4},{ax+9,ay-4},{ax+9,ay+34}}; CGContextAddLines(c,p,7); } CGContextFillPath(c); } }
     { float y=1792; fill(0x060403,CGRectMake(0,y,256,256)); CGContextSetRGBFillColor(c,1,.60,.03,1); for(int j=0;j<13;j++)for(int i=0;i<13;i++){ int a=i-(6-abs(j-6)); if(a>=2&&a<=5) CGContextFillEllipseInRect(c,CGRectMake(12+i*18,y+11+j*18,14,14)); } }        // an arrow of lamps
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB width:S height:S mipmapped:YES]; id<MTLTexture> x=[d newTextureWithDescriptor:t]; [x replaceRegion:MTLRegionMake2D(0,0,S,S) mipmapLevel:0 withBytes:px.data() bytesPerRow:S*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; CGContextRelease(c); CGColorSpaceRelease(cs); for(auto f:F) CFRelease(f); return x;
 }
@@ -38,8 +38,8 @@ id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string
 #include "../win/paint_neon.h"
 #endif
 
-// ---------------------------------------------------------------- one house
-struct Spec { int style=0, mat=0, nf=5, gk=1, recess=18, seed=0, unit=1; float fh=3.3f, bay=2.8f, ww=.5f, wh=.56f, sill=.24f, gh=4.4f, lit=.45f; float3 tint=v3(.8f,.8f,.8f); };
+// ---------------------------------------------------------------- one Niçois Mediterranean house
+struct Spec { int style=0, mat=1, nf=5, gk=1, recess=18, seed=0, unit=1; float fh=3.2f, bay=2.7f, ww=.48f, wh=.58f, sill=.22f, gh=4.3f, lit=.42f; float3 tint=v3(.85f,.68f,.44f); bool terracotta=true; bool shutters=true; };
 static u8x4 pack(float3 l,int a){ auto k=[](float v){ return uint8_t(std::clamp(sqrtf(std::max(v,0.f)),0.f,1.f)*255); }; return {k(l.x),k(l.y),k(l.z),uint8_t(a)}; }
 static float3 along(float3 n){ return v3(-n.z,0,n.x); } static float yawOf(float3 t){ return atan2f(-t.z,t.x); }
 static void wall(Geo&g,float3 a,float3 b,float y0,float y1,float base,int bays,const Spec&s,bool shops){
@@ -49,56 +49,101 @@ static void wall(Geo&g,float3 a,float3 b,float y0,float y1,float base,int bays,c
 }
 static void quad(Geo&g,float3 a,float3 b,float3 c,float3 d,u8x4 col,u8x4 mr){ float3 n=normalize(cross(b-a,c-a)); uint32_t k=uint32_t(g.v.size()); for(float3 p:{a,b,c,d}){ Vtx v={}; v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z}; v.col=col; v.mr=mr; g.v.push_back(v); } uint32_t t[6]={k,k+1,k+2,k+1,k+3,k+2}; g.i.insert(g.i.end(),t,t+6); }
 static int baysOf(float w,const Spec&s){ int u=std::max(1,int(roundf(6.4f/s.bay))); return std::max(1,int(roundf(w/s.bay/u)))*u; }
-static float heightOf(const Spec&s){ return s.gh+s.nf*s.fh+.9f; }
+static float heightOf(const Spec&s){ return s.gh+s.nf*s.fh+.75f; }
+static void terracottaRoof(Geo&P, float3 mid, float3 t, float3 n, float w, float dep, float H, float rise, int seed){
+    // Classic Mediterranean hipped terracotta-tile roof with overhanging eaves
+    const float ov=0.55f, hw=w*.5f+ov, hd=dep*.5f+ov;
+    const float rw=std::max(0.6f, hw - hd*.55f), rd=std::max(0.4f, hd - hw*.35f);
+    const float3 e0=mid-t*hw+n*hd+v3(0,H,0), e1=mid+t*hw+n*hd+v3(0,H,0), e2=mid+t*hw-n*hd+v3(0,H,0), e3=mid-t*hw-n*hd+v3(0,H,0);
+    const float3 r0=mid-t*rw+n*rd+v3(0,H+rise,0), r1=mid+t*rw+n*rd+v3(0,H+rise,0), r2=mid+t*rw-n*rd+v3(0,H+rise,0), r3=mid-t*rw-n*rd+v3(0,H+rise,0);
+    static const u8x4 TILES[4]={{182,82,46,255},{196,96,52,255},{166,74,42,255},{188,104,58,255}};
+    const u8x4 tc=TILES[seed&3], tm={0,210,0,0};
+    quad(P,e0,e1,r0,r1,tc,tm); quad(P,e1,e2,r1,r2,tc,tm);
+    quad(P,e2,e3,r2,r3,tc,tm); quad(P,e3,e0,r3,r0,tc,tm);
+    quad(P,r0,r1,r3,r2,tc,tm);
+}
 static void house(Geo&F,Geo&P,float3 c,float3 n,float w,float dep,Spec s,bool close,float foot=7){                                          // c = middle of the front, at street level; n = towards the street
-    float3 t=along(n), A=c-t*(w/2), B=c+t*(w/2), C=B-n*dep, D=A-n*dep; float H=heightOf(s), y0=c.y-foot, y1=c.y+H; s.unit=std::clamp(int(roundf(6.4f/s.bay)),1,15); int nb=baysOf(w,s), nd=std::max(1,int(roundf(dep/s.bay))); auto R=[&](int k){ return h01(s.seed*31+k,int(w*10)+k*3); };
-    wall(F,A,B,y0,y1,c.y,nb,s,close); Spec z=s; z.lit*=.8f; wall(F,B,C,y0,y1,c.y,nd,z,close&&s.gk==2); wall(F,C,D,y0,y1,c.y,nb,z,false); wall(F,D,A,y0,y1,c.y,nd,z,close&&s.gk==2);
-    { uint32_t k=uint32_t(F.v.size()); for(float3 p:{A,B,D,C}){ Vtx v={}; v.p={p.x,y1-.6f,p.z}; v.n={0,1,0}; v.col=pack(s.tint,s.style); F.v.push_back(v); } uint32_t q[6]={k,k+1,k+2,k+1,k+3,k+2}; F.i.insert(F.i.end(),q,q+6); }
-    float yw=yawOf(t); float3 mid=c-n*(dep/2); u8x4 st=pack(s.style==2?v3(.03f,.032f,.036f):s.tint*.34f+v3(.05f,.05f,.05f),255), sm={uint8_t(s.style==2?160:0),uint8_t(s.style==2?90:190),0,0};
-    if(!close){ if(s.style!=2) box(P,mid+v3(0,H,0),v3(w+.5f,.4f,dep+.5f),yw,st,sm); return; }
-    if(s.style==0||s.style==3){ float o=s.mat==0?.42f:.20f; box(P,mid+v3(0,H-.10f,0),v3(w+2*o,.36f,dep+2*o),yw,st,sm); if(s.mat==0){ box(P,c+n*.16f+v3(0,H-.62f,0),v3(w+.3f,.22f,.5f),yw,st,sm); for(float x=-w/2+.4f;x<w/2;x+=.8f) box(P,c+t*x+n*.20f+v3(0,H-.42f,0),v3(.24f,.3f,.42f),yw,st,sm); } box(P,c+n*.08f+v3(0,s.gh-.10f,0),v3(w+.1f,.34f,.36f),yw,st,sm);
-        if(s.mat!=0) for(int k=1;k<=s.nf;k++) box(P,c+n*.06f+v3(0,s.gh+k*s.fh,0),v3(w+.06f,.13f,.30f),yw,st,sm); else for(int k=2;k<s.nf;k+=2) box(P,c+n*.05f+v3(0,s.gh+k*s.fh,0),v3(w+.06f,.18f,.24f),yw,st,sm); }
-    else if(s.style==1){ box(P,mid+v3(0,H-.10f,0),v3(w+.3f,.5f,dep+.3f),yw,st,sm); for(int k=0;k<=s.nf;k++) box(P,c+n*.11f+v3(0,s.gh+k*s.fh,0),v3(w+.1f,.42f,.40f),yw,st,sm); }
-    else { bool fins=R(5)<.55f; if(fins) for(int k=0;k<=nb;k++) box(P,c+t*(w*(float(k)/nb-.5f))+n*.14f+v3(0,(H+s.gh)/2,0),v3(.09f,H-s.gh,.34f),yw,st,sm); box(P,c+n*.3f+v3(0,s.gh-.3f,0),v3(w+.4f,.45f,.9f),yw,st,sm); }
-    // things on the roof
-    if(R(7)<.6f){ float x=(R(8)-.5f)*w*.5f; box(P,mid+t*x+v3(0,H+1.0f,0),v3(3.4f,3.2f,3.0f),yw,st,sm); if(s.style==0&&R(9)<.6f){ float3 b=mid-t*x+v3(0,H+1.6f,0); lathe(P,b,{simd_make_float2(0,0),simd_make_float2(1.5f,0),simd_make_float2(1.45f,2.7f),simd_make_float2(.1f,3.7f)},14,[](int){return u8x4{72,52,38,255};},{0,220,0,0}); for(int k=0;k<4;k++) box(P,b+v3(k&1?1.f:-1.f,-1.1f,k>>1?1.f:-1.f),v3(.14f,2.2f,.14f),yw,DARK,DM); } }
+    float3 t=along(n), A=c-t*(w/2), B=c+t*(w/2), C=B-n*dep, D=A-n*dep; float H=heightOf(s), y0=c.y-foot, y1=c.y+H; s.unit=std::clamp(int(roundf(6.4f/s.bay)),1,15); int nb=baysOf(w,s), nd=std::max(1,int(roundf(dep/s.bay)));
+    wall(F,A,B,y0,y1,c.y,nb,s,close); Spec z=s; z.lit*=.8f; wall(F,B,C,y0,y1,c.y,nd,z,false); wall(F,C,D,y0,y1,c.y,nb,z,false); wall(F,D,A,y0,y1,c.y,nd,z,false);
+    float yw=yawOf(t); float3 mid=c-n*(dep/2);
+    const u8x4 creamTrim={238,228,204,255}, sm={0,190,0,0};
+    // Terracotta Mediterranean pitched roof on Nice buildings!
+    if(s.terracotta){
+        terracottaRoof(P, mid, t, n, w, dep, H-.12f, std::clamp(std::min(w,dep)*.18f, 1.8f, 3.6f), s.seed);
+    } else {
+        uint32_t k=uint32_t(F.v.size()); for(float3 p:{A,B,D,C}){ Vtx v={}; v.p={p.x,y1-.4f,p.z}; v.n={0,1,0}; v.col=pack(s.tint,s.style); F.v.push_back(v); } uint32_t q[6]={k,k+1,k+2,k+1,k+3,k+2}; F.i.insert(F.i.end(),q,q+6);
+        box(P,mid+v3(0,H,0),v3(w+.5f,.4f,dep+.5f),yw,creamTrim,sm);
+    }
+    if(!close) return;
+    // White/cream Riviera cornice, balcony ledges & classic Provençal green shutters
+    box(P,c+n*.14f+v3(0,H-.18f,0),v3(w+.35f,.34f,.48f),yw,creamTrim,sm);
+    box(P,c+n*.10f+v3(0,s.gh-.08f,0),v3(w+.18f,.32f,.36f),yw,creamTrim,sm);
+    for(int k=1;k<s.nf;k+=2) box(P,c+n*.08f+v3(0,s.gh+k*s.fh,0),v3(w+.10f,.14f,.30f),yw,creamTrim,sm);
+    if(s.shutters){
+        static const u8x4 SHUT[3]={{54,104,70,255},{62,118,86,255},{74,116,134,255}};
+        u8x4 sc=SHUT[s.seed%3];
+        const float bayW=w/std::max(1,nb);
+        for(int f=0;f<s.nf;f++){
+            float wy=s.gh+(f+.54f)*s.fh;
+            for(int b=0;b<nb;b++){
+                float bx=-w*.5f+(b+.5f)*bayW;
+                for(int sd=-1;sd<=1;sd+=2)
+                    box(P,c+t*(bx+sd*(bayW*s.ww*.52f+.18f))+n*.08f+v3(0,wy,0),v3(.32f,s.fh*s.wh*.94f,.07f),yw,sc,{0,205,0,0});
+            }
+        }
+    }
 }
-// shops at street level: name boards, awnings, signs that stick out over the pavement
+// Mediterranean street-level cafés, striped Riviera awnings & warm signage
 static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w,const Spec&s,bool busy,float&lastLight,float here){
-    float3 t=along(n); float yw=yawOf(t); int un=std::clamp(int(roundf(6.4f/s.bay)),1,15), nb=baysOf(w,s), units=nb/un; float W=w/units, top=std::min(s.gh-1.15f,3.05f); auto R=[&](int u,int k){ return h01(s.seed*53+u*7+k*101,k*13+u); };
-    for(int u=0;u<units;u++){ bool open=h01(u+s.seed*17,3)<.72f; float x=(u+.5f)*W-w/2; float3 q=c+t*x; if(open){ int id=int(R(u,1)*20); float bw=std::min(W-.5f,4.6f), bh=bw/5.33f; box(P,q+n*.10f+v3(0,top+.12f+bh/2,0),v3(bw+.10f,bh+.10f,.16f),yw,DARK,DM); board(E,q+n*.19f+v3(0,top+.12f+bh/2,0),bw,bh,t,v3(0,1,0),shopR(id),{uint8_t(R(u,2)<.12f?1:0),uint8_t(R(u,3)*255),uint8_t(s.seed%3?46:60),0});
-            if(R(u,4)<.34f){ float d=1.35f, y=top+.06f; u8x4 c0=pack(R(u,5)<.5f?v3(.30f,.02f,.015f):v3(.01f,.10f,.07f),255), c1={214,206,188,255}; int m=int((W-.6f)/.5f); for(int k=0;k<m;k++){ float a=-(m*.5f)/2+k*.5f; float3 A=q+t*a+v3(0,y,0),B=A+t*.5f,o=n*d-v3(0,.55f,0); quad(P,A,B,A+o,B+o,k&1?c1:c0,{0,200,0,0}); quad(P,A+o,B+o,A+o-v3(0,.24f,0),B+o-v3(0,.24f,0),k&1?c1:c0,{0,200,0,0}); } }
-            if(here-lastLight>13){ lastLight=here; float3 k=NEON[int(h01(id,77)*9)].l*.5f+v3(1,.80f,.58f)*.5f; L.push_back({make_float4(q+n*1.5f+v3(0,2.5f,0),9),make_float4(k*26,0),make_float4(0,-1,0,-1)}); } } }
-    int m=busy?1+int(R(90,6)*2.4f):R(90,6)<.45f?1:0; for(int k=0;k<m;k++){ int id=int(R(k,7)*16); float x=(R(k,8)-.5f)*(w-2), y=s.gh+2.3f+k*4.7f*(R(k,9)<.6f)+R(k,10)*1.6f, bw=1.12f, bh=4.48f; if(y+bh/2>heightOf(s)+2) continue; float3 q=c+t*x+n*(.42f+bw/2)+v3(0,y,0); uint8_t f=R(k,11)<.16f?1:0, i=uint8_t(R(k,12)*255); box(P,q,v3(.18f,bh+.12f,bw+.12f),yw,DARK,DM); board(E,q+t*.10f,bw,bh,-n,v3(0,1,0),bladeR(id),{f,i,52,0}); board(E,q-t*.10f,bw,bh,n,v3(0,1,0),bladeR(id),{f,i,52,0}); for(int z=-1;z<=1;z+=2) box(P,c+t*x+n*.3f+v3(0,y+z*1.7f,0),v3(.06f,.06f,.7f),yw,DARK,DM); if(k==0) L.push_back({make_float4(q+n*.8f-v3(0,1.2f,0),12.5f),make_float4(NEON[BLADEC[id]].l*52,0),make_float4(0,-1,0,-1)}); }
+    float3 t=along(n); float yw=yawOf(t); int un=std::clamp(int(roundf(6.4f/s.bay)),1,15), nb=baysOf(w,s), units=std::max(1,nb/un); float W=w/units, top=std::min(s.gh-1.05f,3.15f); auto R=[&](int u,int k){ return h01(s.seed*53+u*7+k*101,k*13+u); };
+    for(int u=0;u<units;u++){ bool open=h01(u+s.seed*17,3)<.76f; float x=(u+.5f)*W-w/2; float3 q=c+t*x; if(open){ int id=int(R(u,1)*20); float bw=std::min(W-.5f,4.5f), bh=bw/5.33f; box(P,q+n*.10f+v3(0,top+.14f+bh/2,0),v3(bw+.10f,bh+.10f,.16f),yw,DARK,DM); board(E,q+n*.19f+v3(0,top+.14f+bh/2,0),bw,bh,t,v3(0,1,0),shopR(id),{0,uint8_t(R(u,3)*255),uint8_t(s.seed%3?36:48),0});
+            if(R(u,4)<.56f){ float d=1.55f, y=top+.06f; u8x4 c0=pack(R(u,5)<.45f?v3(.62f,.10f,.07f):R(u,5)<.78f?v3(.06f,.26f,.48f):v3(.76f,.42f,.08f),255), c1={242,236,220,255}; int m=std::max(2,int((W-.6f)/.55f)); for(int k=0;k<m;k++){ float a=-(m*.55f)/2+k*.55f; float3 A=q+t*a+v3(0,y,0),B=A+t*.55f,o=n*d-v3(0,.52f,0); quad(P,A,B,A+o,B+o,k&1?c1:c0,{0,200,0,0}); quad(P,A+o,B+o,A+o-v3(0,.24f,0),B+o-v3(0,.24f,0),k&1?c1:c0,{0,200,0,0}); } }
+            if(here-lastLight>16){ lastLight=here; float3 k=v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),10),make_float4(k*28,0),make_float4(0,-1,0,-1)}); } } }
+    if(busy && R(90,6)<.38f){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); } }
 }
-static void escape(Geo&P,float3 c,float3 n,float x,const Spec&s){                       // iron stairs outside an old brick house
-    float3 t=along(n); float yw=yawOf(t); u8x4 k={30,30,32,255}, m={90,150,0,0}; const float w=4.4f,d=1.15f; float3 b=c+t*x+n*(d/2+.05f); for(int f=1;f<s.nf;f++){ float y=s.gh+f*s.fh+.02f; float3 q=b+v3(0,y,0); box(P,q,v3(w,.05f,d),yw,k,m); for(float h:{.52f,1.02f}){ box(P,q+n*(d/2)+v3(0,h,0),v3(w,.035f,.035f),yw,k,m); for(int z=-1;z<=1;z+=2) box(P,q+t*(z*w/2)+v3(0,h,0),v3(.035f,.035f,d),yw,k,m); } for(int i=0;i<=11;i++) box(P,q+t*(w*(i/11.f-.5f))+n*(d/2)+v3(0,.52f,0),v3(.022f,1.02f,.022f),yw,k,m);
-        if(f+1<s.nf){ float sg=f&1?1:-1; float3 a=q+t*(-sg*1.5f)+n*.25f, e=q+t*(sg*1.35f)+n*.25f+v3(0,s.fh,0); for(int z=-1;z<=1;z+=2) tube(P,{a+n*(z*.28f),e+n*(z*.28f)},.035f,.035f,5,k,m); for(int i=1;i<11;i++) box(P,a+(e-a)*(i/11.f),v3(.24f,.03f,.56f),yw,k,m); } }
-}
-// ---------------------------------------------------------------- what kind of house stands where
-static int district(float f){ return f<.16f||f>.95f?0:f<.34f?1:f<.54f?2:f<.72f?3:4; }        // harbour boulevard, old town, downtown core, neon market, port docks
-static Spec specFor(int d,int seed,bool tall=false){
+// ---------------------------------------------------------------- Mediterranean Niçois building palette (warm ochre, terracotta, rose, cream — zero Manhattan skyscrapers!)
+static Spec specFor(int d,int seed,bool belleEpoque=false){
     auto R=[&](int k){ return h01(seed*13+k*3,seed*7+k*5+1); }; Spec s; s.seed=int(R(0)*255);
-    const float3 pastel[6]={v3(.78f,.70f,.56f),v3(.44f,.56f,.54f),v3(.74f,.50f,.38f),v3(.62f,.63f,.68f),v3(.80f,.76f,.70f),v3(.42f,.46f,.40f)};
-    auto brick=[&]{ s.style=0; s.mat=0; s.nf=4+int(R(1)*3.6f); s.fh=3.2f+.3f*R(2); s.bay=2.3f+.9f*R(3); s.ww=.44f+.10f*R(4); s.wh=.56f; s.sill=.22f; s.gh=4.4f; s.recess=20; s.lit=.40f; s.tint=R(5)<.7f?v3(.86f,.84f,.82f)*(.70f+.4f*R(6)):R(5)<.86f?v3(.9f,.9f,.9f):v3(.42f,.40f,.40f); };
-    auto plaster=[&]{ s.style=0; s.mat=R(7)<.6f?1:3; s.nf=6+int(R(1)*7); s.fh=2.9f+.3f*R(2); s.bay=2.2f+1.1f*R(3); s.ww=.56f+.14f*R(4); s.wh=.52f; s.sill=.30f; s.gh=4.5f; s.recess=13; s.lit=.46f; s.tint=pastel[int(R(5)*6)]*(.65f+.35f*R(6)); };
-    auto office=[&]{ s.style=1; s.mat=2; s.nf=8+int(R(1)*12); s.fh=3.6f; s.bay=5.4f; s.ww=.94f; s.wh=.50f; s.sill=.27f; s.gh=5.4f; s.recess=24; s.lit=.34f; s.gk=R(8)<.5f?2:1; s.tint=v3(.66f,.66f,.68f)*(.6f+.5f*R(6)); };
-    auto glass=[&]{ s.style=2; s.mat=2; s.nf=16+int(R(1)*26); s.fh=3.9f; s.bay=1.5f+R(3)*1.6f; s.ww=1; s.wh=.76f; s.sill=.20f; s.gh=6.6f; s.recess=5; s.lit=.30f; s.gk=2; s.tint=R(5)<.5f?v3(.10f,.14f,.17f):v3(.12f,.12f,.12f); };
-    auto shed=[&]{ s.style=R(8)<.5f?3:0; s.mat=R(7)<.5f?0:2; s.nf=1+int(R(1)*2.6f); s.fh=4.4f; s.bay=5.6f; s.ww=.62f; s.wh=.34f; s.sill=.50f; s.gh=5.2f; s.recess=22; s.lit=.22f; s.gk=1; s.tint=v3(.62f,.58f,.54f)*(.6f+.4f*R(6)); };
-    float r=R(9); switch(d){ case 0: r<.45f?plaster():r<.75f?office():glass(); if(s.style==0) s.nf+=3; s.gk=2; break; case 1: r<.74f?brick():plaster(); break; case 2: r<.62f?glass():r<.92f?office():brick(); break; case 3: r<.72f?plaster():r<.9f?brick():office(); break; default: r<.55f?shed():r<.85f?brick():office(); if(s.style==1) s.nf=std::min(s.nf,9); } if(tall&&s.style==0) s.nf+=2; return s;
+    static const float3 NICOIS[8]={
+        v3(.88f,.62f,.30f), // Ocre jaune niçois
+        v3(.82f,.34f,.24f), // Rouge terracotta / Place Masséna
+        v3(.90f,.52f,.34f), // Abricot Méditerranée
+        v3(.86f,.50f,.44f), // Rose niçois
+        v3(.92f,.86f,.74f), // Crème Belle-Époque
+        v3(.86f,.76f,.54f), // Sable doré
+        v3(.78f,.44f,.30f), // Terre de Sienne
+        v3(.88f,.80f,.68f), // Pierre calcaire claire
+    };
+    s.style=0; s.mat=1; s.terracotta=true; s.shutters=true;
+    s.fh=3.1f+.25f*R(2); s.bay=2.5f+.65f*R(3); s.ww=.44f+.08f*R(4); s.wh=.60f; s.sill=.20f; s.gh=4.3f; s.recess=16; s.lit=.44f; s.gk=1;
+    if(d==0 || belleEpoque){
+        // Promenade des Anglais / Carré d'Or: stately 5-7 storey Belle-Époque cream, golden ochre & rose palaces
+        s.nf=5+int(R(1)*2.4f);
+        s.tint=(R(5)<.55f)?NICOIS[4]:(R(5)<.80f?NICOIS[5]:NICOIS[3]);
+        s.gk=(R(6)<.65f)?1:2;
+    } else if(d==1){
+        // Vieille Ville: tighter 4-6 storey warm terracotta, ochre, apricot & sienna facades
+        s.nf=4+int(R(1)*2.6f); s.bay=2.3f+.45f*R(3);
+        s.tint=NICOIS[int(R(5)*4)];
+    } else if(d==4){
+        // Port de Nice (Port Lympia): iconic yellow-ochre and Pompeian red quayside facades
+        s.nf=4+int(R(1)*2.2f);
+        s.tint=(R(5)<.55f)?NICOIS[0]:NICOIS[1];
+    } else if(d==5){
+        // Cimiez / Foothills: sunlit cream, yellow & rose Niçois villas/apartments (3-5 storeys)
+        s.nf=3+int(R(1)*2.4f);
+        s.tint=NICOIS[4+int(R(5)*4)];
+    } else {
+        // Jean-Médecin / Carré d'Or / Centre: 5-6 storey Haussmann/Niçois mixed palette
+        s.nf=4+int(R(1)*2.6f);
+        s.tint=NICOIS[int(R(5)*8)];
+    }
+    return s;
 }
-struct Occ { static constexpr int N=2600; std::vector<uint8_t> g=std::vector<uint8_t>(size_t(N)*N,0); uint8_t*at(float x,float z){ int i=int(x/2+N/2),j=int(z/2+N/2); static uint8_t full; full=1; return i<0||j<0||i>=N||j>=N?&full:&g[size_t(j)*N+i]; } };
-template<class F> static bool overRect(float3 c,float3 t,float3 n,float w,float dep,F f){ int a=std::max(2,int(w/1.8f)),b=std::max(2,int(dep/1.8f)); for(int j=0;j<=b;j++)for(int i=0;i<=a;i++){ float3 p=c+t*(w*(float(i)/a-.5f))-n*(dep*j/b); if(!f(p)) return false; } return true; }
 
 bool cityBend(const Track&T,int i,int side){ float sg=side?1:-1; for(int q=-14;q<=14;q+=2) if(T.curv[T.wrap(i+q)]*sg<-1/85.f) return true; return false; }
-static void barriers(const Track&T,int c,Geo&P,Geo&E){                                       // concrete on tight outside bends, low railing only at harbour edge, open urban curbs everywhere else
-    const float prof[8][2]={{-.05f,-.15f},{-.05f,.08f},{.12f,.32f},{.19f,.92f},{.35f,.92f},{.42f,.32f},{.60f,.08f},{.60f,-.15f}}; const float bar=T.bar(); int i0=c*100,i1=std::min(T.n,i0+100);
-    for(int s=0;s<2;s++){ float sd=s?1:-1; for(int i=i0;i<i1;i+=2){ bool con=cityBend(T,i,s), nx=cityBend(T,i+2,s); float s0=i*T.ds,s1=(i+2)*T.ds; float3 a=T.at(s0,sd*bar),b=T.at(s1,sd*bar),oa=normalize(T.at(s0,sd*(bar+1))-a),ob=normalize(T.at(s1,sd*(bar+1))-b); oa.y=ob.y=0;
-            if(con){ bool red=(i/2)%2; u8x4 col=red?u8x4{168,40,26,255}:u8x4{208,204,196,255}; for(int k=0;k<7;k++){ float3 p[4]={a+oa*prof[k][0]+v3(0,prof[k][1],0),b+ob*prof[k][0]+v3(0,prof[k][1],0),a+oa*prof[k+1][0]+v3(0,prof[k+1][1],0),b+ob*prof[k+1][0]+v3(0,prof[k+1][1],0)}; float3 n=oa*-(prof[k+1][1]-prof[k][1])+v3(0,prof[k+1][0]-prof[k][0],0); n=normalize(n); uint32_t q=uint32_t(P.v.size()); for(int j=0;j<4;j++){ Vtx v={}; v.p={p[j].x,p[j].y,p[j].z}; v.n={n.x,n.y,n.z}; v.col=col; v.mr={0,uint8_t(120+h01(i,k)*40),0,0}; P.v.push_back(v); } uint32_t t[6]={q,q+1,q+2,q+1,q+3,q+2}; P.i.insert(P.i.end(),t,t+6); } }
-            else if(a.z<-518.f){ u8x4 gv={150,154,156,255}; for(float h:{1.04f,.62f,.24f}){ float r=h>1?.034f:.022f; tube(P,{a+oa*.05f+v3(0,h,0),(nx?b:b)+ob*.05f+v3(0,h,0)},r,r,6,gv,{230,95,0,0}); } float yw=T.dir(i); box(P,a+oa*.05f+v3(0,.48f,0),v3(.06f,1.15f,.07f),yw,gv,{230,100,0,0}); } } }
-    for(int i=(i0+8)/9*9;i<i1;i+=9){ float cv=T.curv[i]; if(fabsf(cv)>1/70.f){ float sd=cv>0?-1:1; float3 p=T.at(i*T.ds,sd*(bar+.95f)); float th=T.dir(i)+sd*.45f; float3 rt=v3(cosf(th),0,-sinf(th)), bk=v3(sinf(th),0,cosf(th)); box(P,p+v3(0,1.62f,0)+bk*.05f,v3(1.16f,1.16f,.10f),th,DARK,DM); board(E,p+v3(0,1.62f,0)-bk*.01f,1.08f,1.08f,rt,v3(0,1,0),cv>0?ARR:ARL,{0,uint8_t(i),30,0}); for(int z=-1;z<=1;z+=2) box(P,p+rt*(z*.4f)+v3(0,.5f,0),v3(.06f,1.3f,.06f),th,STEEL,SM); } }
-}
-static void lamp(Geo&P,std::vector<Light>&L,float3 p,float3 in,float reach,float3 col,float power){ float yw=yawOf(in); u8x4 k={44,50,48,255}; const float H=8.6f; tube(P,{p-v3(0,.3f,0),p+v3(0,1.1f,0)},.13f,.12f,10,k,DM); tube(P,{p+v3(0,1.1f,0),p+v3(0,H-1,0),p+in*.25f+v3(0,H-.35f,0),p+in*.9f+v3(0,H,0),p+in*reach+v3(0,H+.12f,0)},.075f,.045f,10,k,DM); float3 h=p+in*(reach+.30f)+v3(0,H+.12f,0); box(P,h,v3(.95f,.10f,.34f),yw,k,DM); box(P,h-v3(0,.065f,0),v3(.74f,.04f,.24f),yw,pack(col,255),{0,60,150,255}); L.push_back({make_float4(h-v3(0,.25f,0),28),make_float4(col*power,0),make_float4(0,-1,0,.10f)}); }
+static void barriers(const Track&T,int c,Geo&P,Geo&E){ (void)T; (void)c; (void)P; (void)E; }
+static void lamp(Geo&P,std::vector<Light>&L,float3 p,float3 in,float reach,float3 col,float power){ float yw=yawOf(in); u8x4 k={46,56,52,255}; const float H=8.4f; tube(P,{p-v3(0,.3f,0),p+v3(0,1.1f,0)},.14f,.12f,10,k,DM); tube(P,{p+v3(0,1.1f,0),p+v3(0,H-1,0),p+in*.25f+v3(0,H-.35f,0),p+in*.9f+v3(0,H,0),p+in*reach+v3(0,H+.12f,0)},.075f,.045f,10,k,DM); float3 h=p+in*(reach+.28f)+v3(0,H+.12f,0); box(P,h,v3(.72f,.14f,.36f),yw,k,DM); box(P,h-v3(0,.07f,0),v3(.58f,.08f,.28f),yw,pack(col,255),{0,55,160,255}); L.push_back({make_float4(h-v3(0,.25f,0),30),make_float4(col*power,0),make_float4(0,-1,0,.10f)}); }
 
 void buildCity(const Track&T,CityGeo&O){
     const CityGrid& G=cityGrid();
@@ -111,283 +156,63 @@ void buildCity(const Track&T,CityGeo&O){
     auto blk=[&](float3 p){ int i=std::clamp(int((p.x+2400)/300),0,BC-1), j=std::clamp(int((p.z+2400)/240),0,BC-1); return j*BC+i; };
 
     int bldCount=0;
-    // Helper: fill a straight building frontage from (ax,az) to (bx,bz) with outward street normal n
-    auto buildFrontage=[&](float ax,float az,float bx,float bz,float3 n,int dt,int seedBase,bool isMain){
-        const float dx=bx-ax, dz=bz-az, totalLen=hypotf(dx,dz);
-        if(totalLen<18.f) return;
-        const float ux=dx/totalLen, uz=dz/totalLen;
-        float pos=2.5f, lastL=-99.f;
-        int k=0;
-        const int specDt = (dt==5)?0:dt;
-        while(pos<totalLen-14.f){
-            k++;
-            const int seed=seedBase*41+k*7+sd0*19;
-            Spec sp=specFor(specDt,seed,dt==2);
-            float w = (dt==2)?(22.f+14.f*R(seed,1)):(dt==3)?(16.f+12.f*R(seed,1)):(dt==4)?(24.f+16.f*R(seed,1)):(18.f+14.f*R(seed,1));
-            if(pos+w>totalLen-2.f) w=totalLen-2.f-pos;
-            if(w<11.f) break;
-            float dep = (dt==2)?26.f:(18.f+7.f*R(seed,2));
-            const float mid=pos+w*.5f;
-            float3 c=v3(ax+ux*mid, G.elevation(ax+ux*mid,az+uz*mid)+.18f, az+uz*mid);
-            int bk=blk(c);
-            if(sp.style==2&&dt==2&&R(seed,3)<.55f){
-                Spec pod=sp; pod.nf=2+int(R(seed,4)*2);
-                house(O.bFront[bk],O.bPlain[bk],c,n,w,dep,pod,true);
-                float3 up=c-n*4.f+v3(0,heightOf(pod)-.5f,0);
-                sp.gk=0; sp.gh=1;
-                house(O.bFront[bk],O.bPlain[bk],up,n,w*.76f,dep*.72f,sp,false,.2f);
-            } else {
-                house(O.bFront[bk],O.bPlain[bk],c,n,w,dep,sp,true);
-            }
-            bldCount++;
-            if(sp.gk==1 && (isMain || R(seed,5)<.72f)){
-                shopfront(O.bPlain[bk],O.bNeon[bk],O.lamps,c,n,w,sp,dt==3||(dt==1&&R(seed,6)<.45f),lastL,mid);
-            } else if(mid-lastL>22.f && sp.gk==2){
-                lastL=mid;
-                O.lamps.push_back({make_float4(c+n*1.8f+v3(0,3.6f,0),12),make_float4(v3(1,.78f,.52f)*36,0),make_float4(0,-1,0,-1)});
-            }
-            if(sp.style==0&&sp.mat==0&&dt==1&&w>12.f&&R(seed,7)<.45f)
-                escape(O.bPlain[bk],c,n,(R(seed,8)-.5f)*(w-6.f),sp);
-            if((dt==2||dt==0||dt==5)&&sp.style==2&&R(seed,9)<.55f){
-                int ci=int(R(seed,10)*9); u8x4 col=pack(NEON[ci].l,255);
-                float3 t=along(n); float H=heightOf(sp)+(dt==2?4.f:0.f);
-                for(int e=-1;e<=1;e+=2) box(O.bPlain[bk],c+t*(e*(w/2+.06f))+n*.10f+v3(0,sp.gh+(H-sp.gh)*.32f+2.5f,0),v3(.16f,(H-sp.gh)*.58f,.16f),yawOf(t),col,{0,60,34,255});
-                box(O.bPlain[bk],c+n*.75f+v3(0,6.2f,0),v3(w+.3f,.12f,.12f),yawOf(t),col,{0,60,40,255});
-            }
-            if((dt==2||dt==3||dt==0)&&R(seed,11)<.28f){
-                float bw=std::min(w-2.f,10.f), bh=bw*.5f; int id=int(R(seed,12)*8);
-                float y=sp.gh+4.0f+R(seed,13)*6.f+bh*.5f;
-                float3 q=c+n*.42f+v3(0,y,0);
-                box(O.bPlain[bk],q-n*.16f,v3(bw+.4f,bh+.4f,.3f),yawOf(along(n)),DARK,DM);
-                board(O.bNeon[bk],q,bw,bh,along(n),v3(0,1,0),bigR(id),{2,uint8_t(R(seed,14)*255),26,0});
-            }
-            pos += w + (R(seed,15)<.22f ? 1.8f+2.5f*R(seed,16) : 0.25f);
+    O.wheelAt = v3(0.f, -999.f, 0.f);
+
+    // ---- Mediterranean & Coastal Vegetation Helpers
+    auto addPalm=[&](Geo& P, float x, float z, float scale, int seed){
+        float y=G.elevation(x,z);
+        float h=scale*(8.5f+3.2f*h01(seed,11));
+        float leanA=h01(seed,13)*6.2831853f, leanR=scale*(0.7f+1.1f*h01(seed,15));
+        u8x4 bark={126,96,68,255}, bm={0,230,0,0};
+        u8x4 frond={56,118,52,255}, frond2={74,136,58,255}, fm={0,220,0,0};
+        std::vector<float3> tr;
+        for(int i=0;i<=5;i++){
+            float t=i/5.f;
+            float bend=t*t*leanR;
+            tr.push_back(v3(x+cosf(leanA)*bend, y-.4f+t*h, z+sinf(leanA)*bend));
+        }
+        tube(P,tr,.30f*scale,.17f*scale,7,bark,bm);
+        float3 top=tr.back();
+        // 9 radiating arched palm fronds
+        for(int k=0;k<9;k++){
+            float a=k*(6.2831853f/9.f)+h01(seed,17)*.6f;
+            float fl=scale*(2.8f+1.1f*h01(seed+k,19));
+            float3 d=v3(cosf(a),0,sinf(a)), rt=v3(-d.z,0,d.x);
+            float3 p1=top+d*(fl*.42f)+v3(0,fl*.26f,0);
+            float3 p2=top+d*(fl*.82f)+v3(0,fl*.06f,0);
+            float3 p3=top+d*fl-v3(0,fl*.34f,0);
+            u8x4 fc=(k&1)?frond:frond2;
+            quad(P, top-rt*.12f, top+rt*.12f, p1-rt*(.42f*scale), p1+rt*(.42f*scale), fc, fm);
+            quad(P, p1-rt*(.42f*scale), p1+rt*(.42f*scale), p2-rt*(.32f*scale), p2+rt*(.32f*scale), fc, fm);
+            quad(P, p2-rt*(.32f*scale), p2+rt*(.32f*scale), p3-rt*.06f, p3+rt*.06f, fc, fm);
         }
     };
-
-    // 1. ALL 30 SOLID OPEN-WORLD CITY BLOCKS (6 cols x 5 rows) — 4-sided street frontages + interior skyline towers!
-    for(int row=0;row<CityGrid::NZ-1;row++){
-        for(int col=0;col<CityGrid::NX-1;col++){
-            float x0,x1,z0,z1;
-            G.blockBounds(col,row,x0,x1,z0,z1,0.f);
-            const float cx=(x0+x1)*.5f, cz=(z0+z1)*.5f;
-            const int dt=G.districtId(cx,cz);
-            const int bId=row*10+col+1;
-            // 4 outer street facades facing South (-Z), North (+Z), West (-X), East (+X)
-            buildFrontage(x0,z0,x1,z0,v3(0,0,-1),dt,bId*4+0,row==0||row==2||row==3);
-            buildFrontage(x1,z1,x0,z1,v3(0,0, 1),dt,bId*4+1,row==1||row==2||row==3);
-            buildFrontage(x0,z1,x0,z0,v3(-1,0,0),dt,bId*4+2,col==3||col==4);
-            buildFrontage(x1,z0,x1,z1,v3( 1,0,0),dt,bId*4+3,col==2||col==3);
-
-            // Interior skyline core towers inside the block (giving every district its iconic silhouette)
-            for(int iz=0;iz<2;iz++) for(int ix=0;ix<3;ix++){
-                const int tk=bId*17+iz*5+ix;
-                const float tx=lerpf(x0+48.f,x1-48.f,(ix+.5f)/3.f)+(R(tk,20)-.5f)*14.f;
-                const float tz=lerpf(z0+44.f,z1-44.f,(iz+.5f)/2.f)+(R(tk,21)-.5f)*12.f;
-                const float tw=28.f+16.f*R(tk,22), td=26.f+14.f*R(tk,23);
-                const float dCore=hypotf(tx-120.f,tz-240.f);
-                const float core=expf(-(dCore*dCore)/(2.f*420.f*420.f));
-                Spec s=specFor(core>.32f?2:(dt==5?0:dt),tk+3000);
-                float want = 22.f+24.f*R(tk,24) + (45.f+155.f*R(tk,25)*R(tk,25))*core;
-                if(dt==4) want=std::min(want,42.f);
-                s.nf=std::clamp(int((want-s.gh)/s.fh),3,56); s.gk=0;
-                float3 n=(tk&1)?v3(0,0,-1):v3(1,0,0);
-                float3 c=v3(tx,G.elevation(tx,tz)+.15f,tz)+n*(td*.5f);
-                int bk=blk(c);
-                house(O.bFront[bk],O.bPlain[bk],c,n,tw,td,s,false,10);
-                bldCount++;
-                float H=heightOf(s);
-                float3 t=along(n), m=c-n*(td*.5f);
-                if(want>72.f && R(tk,26)<.65f){
-                    u8x4 colN=pack(NEON[int(R(tk,27)*9)].l,255);
-                    box(O.bPlain[bk],m+v3(0,H+.45f,0),v3(tw+.4f,1.1f,td+.4f),yawOf(t),colN,{0,60,44,255});
-                    if(R(tk,28)<.45f) for(int e=0;e<4;e++){
-                        float3 q=m+t*((e&1?1:-1)*tw*.5f)+n*((e>>1?1:-1)*td*.5f);
-                        box(O.bPlain[bk],q+v3(0,H*.5f,0),v3(.48f,H,.48f),yawOf(t),colN,{0,60,36,255});
-                    }
-                }
-                if(want>65.f){
-                    float3 top=m+v3(0,H+4.5f,0);
-                    box(O.bPlain[bk],top,v3(.28f,9.f,.28f),0,DARK,DM);
-                    box(O.bPlain[bk],top+v3(0,4.8f,0),v3(.75f,.75f,.75f),0,{255,24,12,255},{0,60,255,255});
-                }
-            }
-        }
-    }
-
-    // 2. OUTER CITY PERIMETER FRONTAGES (North of North Ring, West of West Docks, East of East Bayside — South Harbour stays open to the bay!)
-    for(int c=0;c<CityGrid::NX-1;c++){
-        float x0=G.xAt[c]+G.xHalf[c]+WALK, x1=G.xAt[c+1]-G.xHalf[c+1]-WALK;
-        float zN=G.zAt[CityGrid::NZ-1]+G.zHalf[CityGrid::NZ-1]+WALK;
-        buildFrontage(x0,zN,x1,zN,v3(0,0,-1),G.districtId((x0+x1)*.5f,zN),700+c,false);
-    }
-    for(int r=0;r<CityGrid::NZ-1;r++){
-        float z0=G.zAt[r]+G.zHalf[r]+WALK, z1=G.zAt[r+1]-G.zHalf[r+1]-WALK;
-        float xW=G.xAt[0]-G.xHalf[0]-WALK, xE=G.xAt[CityGrid::NX-1]+G.xHalf[CityGrid::NX-1]+WALK;
-        buildFrontage(xW,z0,xW,z1,v3(1,0,0),G.districtId(xW,(z0+z1)*.5f),740+r,false);
-        buildFrontage(xE,z1,xE,z0,v3(-1,0,0),G.districtId(xE,(z0+z1)*.5f),780+r,false);
-    }
-
-    // 3. STREETLAMPS & SIDEWALK FURNITURE ALONG ALL 6 E-W AVENUES AND 7 N-S CROSS-STREETS
-    for(int r=0;r<CityGrid::NZ;r++){
-        const float z=G.zAt[r], hw=G.zHalf[r];
-        for(int c=0;c<CityGrid::NX-1;c++){
-            float xA=G.xAt[c]+G.xHalf[c]+22.f, xB=G.xAt[c+1]-G.xHalf[c+1]-22.f;
-            int idx=0;
-            for(float x=xA;x<=xB;x+=46.f,idx++){
-                float sd=(idx&1)?1.f:-1.f;
-                float zp=z+sd*(hw+2.0f);
-                float3 p=v3(x,G.elevation(x,zp)+.16f,zp);
-                int bk=blk(p);
-                int dt=G.districtId(x,z);
-                lamp(O.bPlain[bk],O.lamps,p,v3(0,0,-sd),2.4f,dt==2?COOL:SOD,560);
-                // Curb props on sidewalks
-                float h=R(r*100+c*17+idx,81);
-                if(h<.42f){
-                    float3 sp=v3(x+14.f,G.elevation(x+14.f,zp)+.16f,z+sd*(hw+2.6f));
-                    const char* w=h<.08f?"hydrant":h<.18f?"planter":h<.30f?"can":"box";
-                    O.things[w].push_back({make_float4(sp,1),make_float4(sd>0?0:float(M_PI),0,0,R(idx,83))});
-                }
-            }
-        }
-    }
-    for(int c=0;c<CityGrid::NX;c++){
-        const float x=G.xAt[c], hw=G.xHalf[c];
-        for(int r=0;r<CityGrid::NZ-1;r++){
-            float zA=G.zAt[r]+G.zHalf[r]+22.f, zB=G.zAt[r+1]-G.zHalf[r+1]-22.f;
-            int idx=0;
-            for(float z=zA;z<=zB;z+=48.f,idx++){
-                float sd=(idx&1)?1.f:-1.f;
-                float xp=x+sd*(hw+2.0f);
-                float3 p=v3(xp,G.elevation(xp,z)+.16f,z);
-                int bk=blk(p);
-                int dt=G.districtId(x,z);
-                lamp(O.bPlain[bk],O.lamps,p,v3(-sd,0,0),2.4f,dt==2?COOL:SOD,540);
-            }
-        }
-    }
-
-    // 4. ALL 42 INTERSECTIONS: TRAFFIC LIGHTS + WHITE ZEBRA CROSSWALKS
-    const u8x4 STRIPE={215,212,205,255};
-    for(int r=0;r<CityGrid::NZ;r++){
-        for(int c=0;c<CityGrid::NX;c++){
-            const float ix=G.xAt[c], iz=G.zAt[r], hx=G.xHalf[c], hz=G.zHalf[r];
-            const float y0=G.elevation(ix,iz);
-            int bk=blk(v3(ix,y0,iz));
-            Geo& P=O.bPlain[bk];
-            // 2 diagonal traffic-light masts per intersection (clean framing without visual clutter)
-            for(int d=0;d<2;d++){
-                float sx=d?1.f:-1.f, sz=d?1.f:-1.f;
-                float px=ix+sx*(hx+1.45f), pz=iz+sz*(hz+1.45f);
-                float3 base=v3(px,G.elevation(px,pz)+.16f,pz);
-                tube(P,{base-v3(0,.3f,0),base+v3(0,5.2f,0)},.085f,.070f,8,DARK,DM);
-                // Cantilever arm reaching over the street
-                float3 armDir=v3(-sx,0,0);
-                tube(P,{base+v3(0,4.9f,0),base+v3(0,4.9f,0)+armDir*4.2f},.065f,.05f,6,DARK,DM);
-                float3 head=base+v3(0,4.55f,0)+armDir*3.4f;
-                box(P,head,v3(.36f,1.08f,.32f),0,{20,22,20,255},DM);
-                bool green=((r+c+d)&1)==0;
-                for(int z=0;z<3;z++){
-                    u8x4 lc=(z==0)?(green?u8x4{70,18,12,255}:u8x4{255,36,18,255}):(z==1)?u8x4{85,55,10,255}:(green?u8x4{24,255,90,255}:u8x4{12,55,26,255});
-                    uint8_t em=(z==0&&!green)||(z==2&&green)?255:0;
-                    box(P,head+v3(0,.32f-z*.32f,0),v3(.22f,.20f,.36f),0,lc,{0,60,uint8_t(em?80:0),em});
-                }
-            }
-            // Crisp zebra crosswalk strips at all valid entering street arms
-            const float cwY=0.052f;
-            if(c>0) for(float oz=-hz+1.4f;oz<=hz-1.4f;oz+=1.9f){ float x=ix-hx-2.6f,z=iz+oz; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(2.8f,.02f,.72f),0,STRIPE,{0,210,0,0}); }
-            if(c+1<CityGrid::NX) for(float oz=-hz+1.4f;oz<=hz-1.4f;oz+=1.9f){ float x=ix+hx+2.6f,z=iz+oz; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(2.8f,.02f,.72f),0,STRIPE,{0,210,0,0}); }
-            if(r>0) for(float ox=-hx+1.4f;ox<=hx-1.4f;ox+=1.9f){ float x=ix+ox,z=iz-hz-2.6f; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(.72f,.02f,2.8f),0,STRIPE,{0,210,0,0}); }
-            if(r+1<CityGrid::NZ) for(float ox=-hx+1.4f;ox<=hx-1.4f;ox+=1.9f){ float x=ix+ox,z=iz+hz+2.6f; box(P,v3(x,G.elevation(x,z)+cwY,z),v3(.72f,.02f,2.8f),0,STRIPE,{0,210,0,0}); }
-        }
-    }
-
-    // 5. NEON MARKET LANTERN STRINGS (spanning across Neon Market St z = 480)
-    for(int c=1;c<4;c++){
-        float x0=G.xAt[c]+G.xHalf[c]+18.f, x1=G.xAt[c+1]-G.xHalf[c+1]-18.f;
-        const float z=G.zAt[4], hw=G.zHalf[4]+WALK-.2f;
-        for(float x=x0;x<x1;x+=18.f){
-            float y=G.elevation(x,z)+7.8f;
-            int bk=blk(v3(x,y,z)); Geo& P=O.bPlain[bk];
-            float3 a=v3(x,y,z-hw), b=v3(x,y,z+hw);
-            std::vector<float3> w;
-            for(int j=0;j<=12;j++){ float t=j/12.f; float3 p=a+(b-a)*t; p.y-=1.0f*4*t*(1-t); w.push_back(p); }
-            tube(P,w,.014f,.014f,5,{16,16,17,255},{0,170,0,100});
-            for(int j=2;j<=10;j+=2){
-                u8x4 col=(j+int(x))%4==0?pack(v3(1,.55f,.08f),255):pack(v3(1,.10f,.02f),255);
-                lathe(P,w[j]-v3(0,.78f,0),{simd_make_float2(.10f,0),simd_make_float2(.24f,.08f),simd_make_float2(.33f,.30f),simd_make_float2(.24f,.52f),simd_make_float2(.10f,.60f)},10,[&](int){return col;},{0,70,56,255});
-            }
-            if(int(x)%36<18) O.lamps.push_back({make_float4(v3(x,y-1.6f,z),16),make_float4(v3(1,.24f,.07f)*85,0),make_float4(0,-1,0,-1)});
-        }
-    }
-
-    // 6. OVERHEAD AVENUE & ROUTE 99 HIGHWAY SIGN GANTRIES
-    struct GantryPos { float x,z,hw; bool isEW; int way; };
-    const GantryPos gpos[9]={
-        {-160,-480,8.4f,true,0}, {480,-480,8.4f,true,1},
-        {-160, 240,8.4f,true,1}, {480, 240,8.4f,true,2},
-        {   0,-120,8.4f,false,1},{  0, 360,8.4f,false,3},
-        { 910,-480,8.4f,true,3}, {1560,-480,8.0f,true,3}, {2120,-480,8.0f,true,0}
+    auto addCypress=[&](Geo& P, float x, float z, float scale, int seed){
+        float y=G.elevation(x,z);
+        float h=scale*(10.5f+4.5f*h01(seed,31));
+        uint8_t s=uint8_t(h01(seed,33)*16);
+        u8x4 leaf={uint8_t(32+s/2), uint8_t(76+s), uint8_t(42+s/2), 255}, lm={0,235,0,0};
+        tube(P,{v3(x,y-.5f,z),v3(x,y+1.8f*scale,z)},.20f*scale,.16f*scale,6,{94,72,52,255},{0,230,0,0});
+        lathe(P,v3(x,y+1.1f*scale,z),{
+            simd_make_float2(.12f,0), simd_make_float2(.88f*scale,h*.14f),
+            simd_make_float2(.96f*scale,h*.42f), simd_make_float2(.72f*scale,h*.74f),
+            simd_make_float2(.28f*scale,h*.92f), simd_make_float2(.04f,h)
+        },8,[&](int){return leaf;},lm);
     };
-    for(const auto& gp:gpos){
-        float y=G.elevation(gp.x,gp.z);
-        int bk=blk(v3(gp.x,y,gp.z));
-        Geo& P=O.bPlain[bk]; Geo& E=O.bNeon[bk];
-        float yw=gp.isEW?1.5708f:0.f;
-        float3 r=gp.isEW?v3(0,0,1):v3(1,0,0), f=gp.isEW?v3(1,0,0):v3(0,0,1);
-        float3 p=v3(gp.x,y,gp.z);
-        for(int s=-1;s<=1;s+=2) box(P,p+r*(s*(gp.hw+2.4f))+v3(0,3.5f,0),v3(.30f,7.4f,.30f),yw,STEEL,SM);
-        for(float h:{6.2f,7.0f}) box(P,p+v3(0,h,0),v3(2*(gp.hw+2.4f),.16f,.16f),yw,STEEL,SM);
-        for(int s=-1;s<=1;s+=2){
-            box(P,p+r*(s*3.0f)+v3(0,6.6f,0)-f*.16f,v3(4.8f,2.4f,.08f),yw,DARK,DM);
-            board(E,p+r*(s*3.0f)+v3(0,6.6f,0)-f*.22f,4.7f,2.35f,r,v3(0,1,0),wayR((gp.way+(s>0))%4),{0,3,7,0});
-            board(E,p+r*(s*3.0f)+v3(0,6.6f,0)+f*.22f,4.7f,2.35f,-r,v3(0,1,0),wayR((gp.way+(s>0))%4),{0,3,7,0});
-        }
-    }
-
-    // 7. ACROSS THE WATER: DISTANT BAY SKYLINE TOWERS (facing Neon Bay City only — Bayview Village overlooks open sea)
-    for(int k=0;k<420;k++){
-        float x=-2000+3200*R(k,70), row=R(k,71), z=-1640-560*row;
-        float env=.25f+.75f*powf(vnoise(x*.0021f+4,3),1.4f)*1.5f, h=(34+210*R(k,72)*R(k,72)*env)*(.7f+.6f*row);
-        float w=22+16*R(k,73); Spec s=specFor(R(k,74)<.6f?2:R(k,74)<.8f?3:0,k+9000);
-        s.nf=std::clamp(int(h/s.fh),4,70); s.gk=0;
-        float3 c=v3(x,2.5f,z), n=normalize(v3((R(k,75)-.5f)*.5f,0,1));
-        int b=blk(c);
-        house(O.bFront[b],O.bPlain[b],c,n,w,24,s,false,6);
-        float H=heightOf(s); float3 t=along(n), m=c-n*12;
-        if(h>70&&R(k,76)<.55f){ u8x4 col=pack(NEON[int(R(k,77)*9)].l,255); box(O.bPlain[b],m+v3(0,H+1,0),v3(w+.6f,2.2f,24.6f),yawOf(t),col,{0,60,60,255}); }
-        if(h>120) box(O.bPlain[b],m+v3(0,H+12,0),v3(2.2f,2.2f,2.2f),0,{255,24,12,255},{0,60,255,255});
-    }
-    for(int b=0;b<12;b++){ float x=-2250+300*(b+.5f); int bk=blk(v3(x,-1.5f,-1930)); box(O.bPlain[bk],v3(x,-1.5f,-1930),v3(302,8,640),0,{40,40,42,255},{0,200,0,0}); }
-
-    // 8. HARBOURFRONT QUAY, RAILING & PROMENADE (extending along City Harbour, Route 99 Highway & Bayview Village)
-    for(int b=0;b<BC;b++){
-        float x=-2400+300*(b+.5f);
-        int bk=blk(v3(x,2.4f,-547.2f));
-        box(O.bPlain[bk],v3(x,2.4f,-547.2f),v3(302,8.6f,2.6f),0,{104,102,98,255},{0,170,0,0});
-        for(int k=0;k<36;k++) box(O.bPlain[bk],v3(x-150+k*8.2f,2.0f,-548.6f),v3(.5f,3.4f,.5f),0,{24,23,22,255},{0,210,0,0});
-    }
-    for(int k=0;k<64;k++){
-        float x=-960+k*30.f;
-        float3 p=v3(x,G.elevation(x,-493.5f)+.15f,-493.5f);
-        int b=blk(p);
-        for(int z=0;z<15;z++){ float3 q=p+v3(z*2.f,0,-1.5f); box(O.bPlain[b],q+v3(0,.55f,0),v3(.06f,1.1f,.06f),0,STEEL,SM); }
-        for(float h:{1.08f,.6f}) box(O.bPlain[b],p+v3(15,h,-1.5f),v3(30,.05f,.05f),0,STEEL,SM);
-    }
-
-    // 9. ICONIC NEON FERRIS WHEEL ON HARBOURFRONT PROMENADE
-    { const float RW=25; float3 at=v3(-220.f,G.elevation(-220.f,-520.f)+RW+4.5f,-520.f); O.wheelAt=at; Geo&W=O.wheel; const int K=24;
-      for(int r=0;r<2;r++) for(int z=-1;z<=1;z+=2){ float q=r?RW-2.2f:RW; for(int k=0;k<K*3;k++){ float a=k*6.2831853f/(K*3),b=(k+1)*6.2831853f/(K*3); float3 A=v3(cosf(a)*q,sinf(a)*q,z*1.1f),B=v3(cosf(b)*q,sinf(b)*q,z*1.1f); tube(W,{A,B},.10f,.10f,6,{190,190,196,255},{120,110,0,0}); if(!r) tube(W,{A+v3(0,0,z*.16f),B+v3(0,0,z*.16f)},.07f,.07f,5,pack(NEON[(k/6)%2?1:0].l,255),{0,60,150,255}); } }
-      for(int k=0;k<K;k++){ float a=k*6.2831853f/K; float3 e=v3(cosf(a)*RW,sinf(a)*RW,0); for(int z=-1;z<=1;z+=2){ tube(W,{v3(0,0,z*1.6f),e+v3(0,0,z*1.1f)},.05f,.05f,5,{190,190,196,255},{120,110,0,0}); tube(W,{e*.12f+v3(0,0,z*1.75f),e*.90f+v3(0,0,z*1.30f)},.05f,.05f,4,pack(NEON[k%3==0?6:k%3==1?0:1].l,255),{0,60,110,255}); } lathe(W,e-v3(0,1.5f,0),{simd_make_float2(.1f,2.0f),simd_make_float2(1.05f,1.75f),simd_make_float2(1.2f,.9f),simd_make_float2(1.0f,.15f),simd_make_float2(.1f,0)},10,[&](int i){ return i==1?u8x4{255,226,176,255}:u8x4{uint8_t(k&1?180:40),50,uint8_t(k&1?40:120),255}; },{0,80,30,0}); }
-      lathe(W,v3(0,0,0),{simd_make_float2(0,-1.2f),simd_make_float2(1.6f,-1.2f),simd_make_float2(1.6f,1.2f),simd_make_float2(0,1.2f)},20,[&](int){return u8x4{255,240,210,255};},{0,60,40,255});
-      float ax=.72f; float3 dirW=v3(sinf(ax),0,cosf(ax)); int b=blk(at);
-      for(int z=-1;z<=1;z+=2)for(int x=-1;x<=1;x+=2){ float3 top=at+dirW*(z*2.1f), f=at+dirW*(z*4.5f)+v3(cosf(ax),0,-sinf(ax))*(x*9.f); f.y=G.elevation(at.x,at.z)-1; tube(O.bPlain[b],{f,top},.42f,.28f,10,{200,200,206,255},{100,110,0,0}); }
-      O.lamps.push_back({make_float4(at-v3(0,RW-3,0),32),make_float4(v3(1,.45f,.75f)*420,0),make_float4(0,-1,0,-1)}); }
-
-    // 10. PORT DOCKS CONTAINER CRANES (West waterfront only — East now opens onto scenic Route 99 Highway!)
-    for(int k=0;k<3;k++){ float x=-1070-k*105; float3 p=v3(x,6,-524); int b=blk(p); Geo&P=O.bPlain[b]; u8x4 red={150,46,22,255}; for(int a=0;a<4;a++) box(P,p+v3(a&1?9:-9,18,a>>1?8:-8),v3(1.3f,38,1.3f),0,red,{60,150,0,0}); for(int a=0;a<2;a++) box(P,p+v3(a?9:-9,36,-10),v3(1.5f,2.2f,64),0,red,{60,150,0,0}); box(P,p+v3(0,36,4),v3(19,2,2),0,red,{60,150,0,0}); box(P,p+v3(0,40,8),v3(6,5,9),0,{200,196,188,255},{0,170,0,0}); for(int q=0;q<2;q++) box(P,p+v3(0,38,q?-41:21),v3(1.1f,1.1f,1.1f),0,{255,24,12,255},{0,60,255,255}); for(int q=0;q<3;q++) box(P,p+v3(-9+q*9,34,-10+q*8),v3(1.4f,.3f,.8f),0,{255,238,210,255},{0,60,150,255}); }
-
-    // Helper: evergreen coastal pine tree (used along Route 99 Highway and throughout Bayview Village)
+    auto addUmbrellaPine=[&](Geo& P, float x, float z, float scale, int seed){
+        float y=G.elevation(x,z);
+        float h=scale*(10.f+4.5f*h01(seed,41));
+        uint8_t s=uint8_t(h01(seed,43)*18);
+        u8x4 bark={118,82,56,255}, leaf={uint8_t(44+s/2), uint8_t(96+s), uint8_t(46+s/2), 255};
+        tube(P,{v3(x,y-.5f,z),v3(x+.3f*scale,y+h*.52f,z-.2f*scale),v3(x,y+h*.82f,z)},.30f*scale,.18f*scale,7,bark,{0,230,0,0});
+        // Broad parasol Mediterranean canopy
+        lathe(P,v3(x,y+h*.76f,z),{
+            simd_make_float2(.2f,0), simd_make_float2(3.6f*scale,.6f*scale),
+            simd_make_float2(4.2f*scale,1.5f*scale), simd_make_float2(2.8f*scale,2.4f*scale),
+            simd_make_float2(.2f,2.75f*scale)
+        },10,[&](int){return leaf;},{0,232,0,0});
+    };
+    // Coastal evergreen pine tree (used along Basse Corniche / Route 99 and throughout Bayview Village)
     auto addPine=[&](Geo& P, float x, float z, float scale, int seed){
         float y=G.elevation(x,z);
         u8x4 bark={92,66,44,255}, bm={0,225,0,0};
@@ -395,14 +220,12 @@ void buildCity(const Track&T,CityGeo&O){
         u8x4 leaf={uint8_t(34+gShift/2), uint8_t(76+gShift), uint8_t(36+gShift/3), 255}, lm={0,235,0,0};
         float h=scale*(9.5f+4.0f*h01(seed,23));
         tube(P,{v3(x,y-.6f,z),v3(x,y+h*.68f,z)},.28f*scale,.10f*scale,7,bark,bm);
-        // 4 layered conical pine tiers
         for(int tier=0;tier<4;tier++){
             float ty=y+h*(.26f+.19f*tier), tr=scale*(2.8f-.55f*tier), th=h*(.28f-.02f*tier);
             lathe(P,v3(x,ty,z),{simd_make_float2(.05f,th),simd_make_float2(tr,0.f),simd_make_float2(.1f,-.15f)},9,[&](int){return leaf;},lm);
         }
     };
-
-    // Helper: pitched gable roof (two sloping halves) for authentic American small-town village buildings
+    // Pitched gable roof (two sloping halves) for Bayview Village American buildings
     auto addGableRoof=[&](Geo& P, float3 c, float yw, float w, float d, float rise, float over, u8x4 col){
         float3 rt=v3(cosf(yw),0,-sinf(yw)), fw=v3(sinf(yw),0,cosf(yw));
         float hw=w*.5f+over, hd=d*.5f+over;
@@ -411,7 +234,6 @@ void buildCity(const Track&T,CityGeo&O){
             quad(P,e-fw*hd,e+fw*hd,r-fw*hd,r+fw*hd,col,{0,215,0,0});
             quad(P,r-fw*hd,r+fw*hd,e-fw*hd,e+fw*hd,col,{0,215,0,0});
         }
-        // Triangular gable end walls
         for(int s=-1;s<=1;s+=2){
             float3 A=c-rt*(w*.5f)+fw*(s*d*.5f), B=c+rt*(w*.5f)+fw*(s*d*.5f), C=c+v3(0,rise,0)+fw*(s*d*.5f);
             float3 n=fw*float(s); uint32_t k=uint32_t(P.v.size());
@@ -420,31 +242,379 @@ void buildCity(const Track&T,CityGeo&O){
         }
     };
 
-    // 11. ROUTE 99 COASTAL HIGHWAY (x = 980 .. 2140, z = -480): guardrails, wooden utility poles, pines & warm highway lights
+    // Footprint safety check: never overlap any Nice road, Place Masséna, Colline du Château, or the sea!
+    auto plotClear=[&](float3 c, float3 t, float3 n, float w, float dep) -> bool {
+        for(float u : {-0.48f, 0.f, 0.48f}) for(float v : {0.0f, 0.5f, 1.0f}){
+            float3 p = c + t*(u*w) - n*(v*dep);
+            if(p.z < G.shoreZ(p.x) + 12.f) return false;
+            if(G.distFromAsphalt(p.x, p.z) < 2.9f) return false;
+            if(G.inMassena(p.x, p.z, 12.f)) return false;
+            float chx=(p.x-CityGrid::CHATEAU_X)/108.f, chz=(p.z-CityGrid::CHATEAU_Z)/88.f;
+            if(chx*chx+chz*chz < 1.08f) return false;
+            // Keep Negresco palace footprint clear
+            if(fabsf(p.x+340.f)<42.f && fabsf(p.z+410.f)<24.f) return false;
+        }
+        return true;
+    };
+
+    // 1. NICE MEDITERRANEAN STREET FRONTAGES ALONG EVERY CURVED & DIAGONAL NICE ROAD (Zone 0)
+    for(int ei=0; ei<int(G.edges.size()); ei++){
+        const auto& e = G.edges[size_t(ei)];
+        if(e.zone != 0) continue;
+        const float off = e.halfW + WALK;
+        for(int side=-1; side<=1; side+=2){
+            // Seafront edges run West -> East, so right (+1) faces the Mediterranean Sea — keep it 100% open!
+            if(e.seafront && side > 0) continue;
+            float sPos = 22.f, lastL = -99.f;
+            int k = 0;
+            while(sPos < e.len - 22.f){
+                k++;
+                const int seed = ei*67 + (side>0?31:7) + k*13 + sd0*19;
+                float w = 15.f + 11.f * R(seed, 1);
+                float dep = 14.f + 6.f * R(seed, 2);
+                const float midS = sPos + w*.5f;
+                if(midS + w*.5f > e.len - 18.f) break;
+                float fx, fz, fyaw;
+                G.edgePose(ei, midS, 1, float(side)*off, fx, fz, fyaw);
+                float3 fwd = v3(sinf(fyaw), 0, cosf(fyaw));
+                float3 rt  = v3(fwd.z, 0, -fwd.x);
+                float3 n   = rt * float(-side); // outward normal facing toward the street
+                float3 t   = along(n);
+                float3 c   = v3(fx, G.elevation(fx, fz)+.15f, fz);
+                if(plotClear(c, t, n, w, dep)){
+                    int dt = G.districtId(fx, fz);
+                    Spec sp = specFor(dt, seed, e.seafront);
+                    house(O.bFront[blk(c)], O.bPlain[blk(c)], c, n, w, dep, sp, true);
+                    bldCount++;
+                    if(sp.gk==1 && (e.isMain || R(seed,5)<.68f))
+                        shopfront(O.bPlain[blk(c)], O.bNeon[blk(c)], O.lamps, c, n, w, sp, dt==1||dt==3, lastL, midS);
+                }
+                sPos += w + 0.6f + (R(seed,6)<.20f ? 2.8f : 0.f);
+            }
+        }
+    }
+
+    // 2. INTERIOR NIÇOIS TERRACOTTA BLOCK INFILL (dense Mediterranean red-tile roofs between curved & diagonal avenues!)
+    for(float iz=-410.f; iz<=430.f; iz+=32.f){
+        for(float ix=-1040.f; ix<=940.f; ix+=34.f){
+            int seed = int(ix*3.f + iz*7.f) + 4100;
+            float x = ix + (R(seed,1)-.5f)*8.f, z = iz + (R(seed,2)-.5f)*8.f;
+            if(z < G.shoreZ(x) + 34.f) continue;
+            if(G.distFromAsphalt(x, z) < 16.5f) continue;
+            if(G.inMassena(x, z, 28.f)) continue;
+            float chx=(x-CityGrid::CHATEAU_X)/112.f, chz=(z-CityGrid::CHATEAU_Z)/94.f;
+            if(chx*chx+chz*chz < 1.15f) continue;
+            if(fabsf(x+340.f)<46.f && fabsf(z+410.f)<28.f) continue;
+            // Outside organic perimeter of Nice -> scatter hills trees instead of buildings
+            if(hypotf(x*.82f, (z-30.f)*1.06f) > 840.f) continue;
+            float w = 18.f + 10.f*R(seed,3), dep = 16.f + 8.f*R(seed,4);
+            float ang = (R(seed,5) < .5f) ? 0.f : 1.5708f;
+            if(x > 250.f && z < -80.f) ang = 0.58f; // Vieille Ville / Paillon diagonal alignment!
+            float3 n = v3(sinf(ang), 0, cosf(ang));
+            float3 t = along(n);
+            float3 c = v3(x, G.elevation(x, z)+.15f, z) + n*(dep*.5f);
+            if(!plotClear(c, t, n, w, dep)) continue;
+            int dt = G.districtId(x, z);
+            Spec sp = specFor(dt, seed+88, false);
+            sp.gk = 0; sp.shutters = false;
+            house(O.bFront[blk(c)], O.bPlain[blk(c)], c, n, w, dep, sp, false, 9.f);
+            bldCount++;
+        }
+    }
+
+    // 3. ICONIC PLACE MASSÉNA LANDMARK (120, -305):
+    //    Black-and-white checkerboard plaza, red-ochre arched buildings with yellow cornices & green shutters,
+    //    7 tall masts with glowing seated Jaume Plensa statues & warm Belle-Époque globe lamps!
     {
+        const float mx=CityGrid::MASSENA_X, mz=CityGrid::MASSENA_Z;
+        const float hx=CityGrid::MASSENA_HX, hz=CityGrid::MASSENA_HZ;
+        const float my=G.elevation(mx, mz);
+        int bk=blk(v3(mx, my, mz));
+        Geo& P=O.bPlain[bk];
+
+        // 3A. Black-and-white checkerboard Mediterranean plaza tiles (raised cleanly 4.5 cm above asphalt)
+        const float tile=3.5f;
+        const u8x4 tileW={234,228,214,255}, tileB={36,38,44,255}, tm={0,140,0,0};
+        const int nx=int(2.f*hx/tile), nz=int(2.f*hz/tile);
+        for(int j=0;j<nz;j++) for(int i=0;i<nx;i++){
+            float tx = mx - hx + (i+.5f)*tile;
+            float tz = mz - hz + (j+.5f)*tile;
+            float ty = G.elevation(tx, tz) + 0.055f;
+            box(P, v3(tx, ty, tz), v3(tile-.04f, .04f, tile-.04f), 0, ((i+j)&1)?tileW:tileB, tm);
+        }
+
+        // 3B. Signature Place Masséna red-ochre arched buildings with golden-yellow trim & green shutters!
+        auto massenaFacade=[&](float3 c, float3 n, float w, float dep, int seed){
+            float3 t=along(n); float yw=yawOf(t);
+            const u8x4 redWall={184,52,36,255}, yelTrim={240,198,96,255}, shutG={52,102,68,255};
+            const u8x4 warmWin={255,222,150,255}, archDark={34,26,24,255};
+            const u8x4 wm={0,190,0,0}, litM={0,40,95,255};
+            const float H=18.2f;
+            float3 mid=c-n*(dep*.5f);
+            // Main red-ochre palazzo body + terracotta roof
+            box(P, mid+v3(0,H*.5f-1.f,0), v3(w,H+2.f,dep), yw, redWall, wm);
+            terracottaRoof(P, mid, t, n, w, dep, H-.05f, 3.0f, seed);
+            // Golden-yellow cornice, horizontal stringcourses & vertical pilasters
+            box(P, c+n*.18f+v3(0,H-.15f,0), v3(w+.5f,.52f,.62f), yw, yelTrim, wm);
+            box(P, c+n*.14f+v3(0,5.2f,0), v3(w+.3f,.36f,.42f), yw, yelTrim, wm);
+            int bays=std::max(3, int(w/3.4f));
+            float bw=w/bays;
+            for(int b=0;b<=bays;b++){
+                float bx=-w*.5f+b*bw;
+                box(P, c+t*bx+n*.12f+v3(0,H*.5f,0), v3(.38f,H,.32f), yw, yelTrim, wm);
+            }
+            // Ground-floor glowing arcades + upper floors with warm windows & Provençal green shutters
+            for(int b=0;b<bays;b++){
+                float bx=-w*.5f+(b+.5f)*bw;
+                box(P, c+t*bx+n*.06f+v3(0,2.3f,0), v3(bw*.68f,4.1f,.16f), yw, archDark, wm);
+                box(P, c+t*bx+n*.09f+v3(0,2.2f,0), v3(bw*.48f,3.0f,.12f), yw, warmWin, litM);
+                for(int fl=0;fl<3;fl++){
+                    float wy=7.1f+fl*3.5f;
+                    bool lit=((b+fl+seed)%3)!=0;
+                    box(P, c+t*bx+n*.09f+v3(0,wy,0), v3(1.15f,1.95f,.12f), yw, lit?warmWin:u8x4{42,48,58,255}, lit?litM:u8x4{0,40,180,0});
+                    for(int sd=-1;sd<=1;sd+=2)
+                        box(P, c+t*(bx+sd*.82f)+n*.11f+v3(0,wy,0), v3(.42f,2.0f,.08f), yw, shutG, wm);
+                }
+            }
+            O.lamps.push_back({make_float4(c+n*3.5f+v3(0,4.5f,0),26),make_float4(v3(1,.74f,.38f)*260,0),make_float4(0,-1,0,-1)});
+            bldCount++;
+        };
+        // Frame Place Masséna leaving wide clear street portals for Jean-Médecin (N/S), Liberté (W), Félix Faure (E)!
+        massenaFacade(v3(mx-28.f, my, mz+hz+5.f), v3(0,0,-1), 28.f, 16.f, 1);
+        massenaFacade(v3(mx+28.f, my, mz+hz+5.f), v3(0,0,-1), 28.f, 16.f, 2);
+        massenaFacade(v3(mx-28.f, my, mz-hz-5.f), v3(0,0, 1), 28.f, 16.f, 3);
+        massenaFacade(v3(mx+28.f, my, mz-hz-5.f), v3(0,0, 1), 28.f, 16.f, 4);
+        massenaFacade(v3(mx-hx-5.f, my, mz+17.f), v3( 1,0,0), 18.f, 15.f, 5);
+        massenaFacade(v3(mx+hx+5.f, my, mz+17.f), v3(-1,0,0), 18.f, 15.f, 6);
+
+        // 3C. 7 Iconic Jaume Plensa tall silver masts + glowing seated sculptures ("Conversation à Nice")!
+        static const float PLENSA[7][2]={
+            {mx-26.f, mz-14.f}, {mx-12.f, mz-18.f}, {mx+14.f, mz-18.f},
+            {mx+28.f, mz-12.f}, {mx+26.f, mz+14.f}, {mx-26.f, mz+14.f}, {mx, mz+20.f}
+        };
+        static const float3 PLENSA_COL[7]={
+            v3(1.f,.92f,.76f), v3(.55f,.86f,1.f), v3(1.f,.58f,.78f),
+            v3(1.f,.82f,.42f), v3(.72f,.62f,1.f), v3(.52f,1.f,.82f), v3(1.f,.94f,.82f)
+        };
+        for(int k=0;k<7;k++){
+            float px=PLENSA[k][0], pz=PLENSA[k][1], py=G.elevation(px,pz);
+            // Tall slender brushed-steel mast (10.5 m)
+            tube(P, {v3(px,py-.2f,pz), v3(px,py+10.5f,pz)}, .16f, .10f, 10, {186,190,196,255}, {210,80,0,0});
+            // Glowing seated humanoid figure perched atop the mast!
+            u8x4 sc = pack(PLENSA_COL[k], 255);
+            u8x4 sem = {0, 40, 210, 255};
+            box(P, v3(px, py+11.0f, pz), v3(.82f, .95f, .62f), 0, sc, sem);          // torso
+            box(P, v3(px, py+10.75f, pz+.42f), v3(.78f, .44f, .62f), 0, sc, sem);    // bent knees
+            lathe(P, v3(px, py+11.55f, pz), {simd_make_float2(.05f,0), simd_make_float2(.30f,.18f), simd_make_float2(.28f,.44f), simd_make_float2(.05f,.60f)}, 10, [&](int){return sc;}, sem); // head
+            O.lamps.push_back({make_float4(v3(px,py+11.2f,pz),26), make_float4(PLENSA_COL[k]*240,0), make_float4(0,-1,0,-1)});
+        }
+        // Belle-Époque warm globe lamps + ornamental palms framing Place Masséna corners
+        for(float ox : {-36.f, 36.f}) for(float oz : {-22.f, 22.f}){
+            float lx=mx+ox, lz=mz+oz, ly=G.elevation(lx,lz);
+            tube(P,{v3(lx,ly-.2f,lz),v3(lx,ly+5.2f,lz)},.13f,.08f,8,{38,44,42,255},DM);
+            lathe(P,v3(lx,ly+5.1f,lz),{simd_make_float2(.05f,0),simd_make_float2(.34f,.24f),simd_make_float2(.34f,.52f),simd_make_float2(.05f,.76f)},10,[](int){return u8x4{255,232,174,255};},{0,30,220,255});
+            addPalm(P, lx + (ox>0?4.5f:-4.5f), lz, 0.92f, 800+int(ox+oz));
+        }
+    }
+
+    // 4. HÔTEL NEGRESCO LANDMARK (-340, -410) — iconic Belle-Époque white palace + rose-pink dome on Promenade des Anglais!
+    {
+        const float nx=-340.f, nz=-406.f, ny=G.elevation(nx, nz);
+        int bk=blk(v3(nx,ny,nz)); Geo& P=O.bPlain[bk];
+        const u8x4 whiteW={244,238,226,255}, roseDome={206,96,108,255}, goldT={234,194,94,255}, warmW={255,224,154,255};
+        box(P, v3(nx, ny+9.5f, nz), v3(54.f, 20.f, 20.f), 0, whiteW, {0,180,0,0});
+        box(P, v3(nx, ny+19.6f, nz), v3(55.f, .8f, 21.f), 0, goldT, {0,160,0,0});
+        // Iconic central rose dome cupola + 2 corner mansard domes
+        lathe(P, v3(nx, ny+19.8f, nz-4.f), {
+            simd_make_float2(7.5f,0), simd_make_float2(7.2f,3.2f), simd_make_float2(5.4f,6.8f),
+            simd_make_float2(2.4f,9.2f), simd_make_float2(.35f,10.5f), simd_make_float2(.1f,12.8f)
+        }, 16, [&](int){return roseDome;}, {40,140,0,0});
+        for(float sx : {-22.f, 22.f})
+            lathe(P, v3(nx+sx, ny+19.8f, nz-5.f), {simd_make_float2(4.4f,0), simd_make_float2(3.6f,3.5f), simd_make_float2(1.2f,5.6f), simd_make_float2(.15f,7.2f)}, 12, [&](int){return roseDome;}, {40,140,0,0});
+        // Lit Belle-Époque arched windows facing Promenade des Anglais
+        for(int fl=0;fl<4;fl++) for(int k=-6;k<=6;k++)
+            box(P, v3(nx+k*3.8f, ny+3.8f+fl*3.8f, nz-10.08f), v3(1.5f, 2.2f, .12f), 0, warmW, {0,40,95,255});
+        O.lamps.push_back({make_float4(v3(nx,ny+12.f,nz-14.f),42), make_float4(v3(1,.82f,.56f)*420,0), make_float4(0,-1,0,-1)});
+        bldCount++;
+    }
+
+    // 5. CURVED PROMENADE DES ANGLAIS & BAIE DES ANGES SEAFRONT (Palms, white Riviera balustrade, stone seawall & beach pergolas!)
+    {
+        const u8x4 stone={226,220,206,255}, balW={244,242,236,255}, bluePerg={28,112,188,255};
+        // Follow the curved Baie des Anges seafront edges (edges 0..6)
+        for(int ei=0; ei<int(G.edges.size()); ei++){
+            const auto& e = G.edges[size_t(ei)];
+            if(!e.seafront || e.zone != 0) continue;
+            // Promenade palm trees & Riviera lamps every 24 m along the sea edge
+            for(float s=12.f; s<e.len-8.f; s+=24.f){
+                float px, pz, pyaw;
+                G.edgePose(ei, s, 1, e.halfW + 3.2f, px, pz, pyaw);
+                float py = G.elevation(px, pz);
+                int bk = blk(v3(px, py, pz));
+                Geo& P = O.bPlain[bk];
+                // Iconic Promenade des Anglais palm tree!
+                addPalm(P, px, pz, 0.95f + 0.30f*R(ei*97+int(s), 44), ei*100+int(s));
+                // White Promenade deck pad & Riviera balustrade segment
+                float3 fwd = v3(sinf(pyaw), 0, cosf(pyaw));
+                float3 sea = v3(fwd.z, 0, -fwd.x); // right side = South toward sea
+                float3 edgeP = v3(px, py, pz) + sea*3.8f;
+                box(P, edgeP + v3(0, -.35f, 0), v3(24.5f, 1.2f, 8.2f), yawOf(fwd), stone, {0,200,0,0});
+                box(P, edgeP + sea*3.9f + v3(0, .92f, 0), v3(24.4f, .18f, .24f), yawOf(fwd), balW, {0,185,0,0});
+                for(float bp=-10.f; bp<=10.f; bp+=2.5f)
+                    box(P, edgeP + fwd*bp + sea*3.9f + v3(0, .48f, 0), v3(.16f, .86f, .16f), yawOf(fwd), balW, {0,185,0,0});
+                // Riviera blue pergola every ~96 m on Promenade des Anglais
+                if(ei <= 4 && int(s)%96 < 24){
+                    float3 pg = edgeP + sea*1.0f;
+                    for(int px_=-1;px_<=1;px_+=2) for(int pz_=-1;pz_<=1;pz_+=2)
+                        box(P, pg + fwd*(px_*3.2f) + sea*(pz_*1.4f) + v3(0,1.6f,0), v3(.18f,3.2f,.18f), yawOf(fwd), balW, {0,180,0,0});
+                    box(P, pg + v3(0,3.25f,0), v3(7.2f,.22f,3.4f), yawOf(fwd), bluePerg, {0,190,0,0});
+                }
+                // Warm Promenade streetlamp every 48 m
+                if(int(s)%48 < 24)
+                    lamp(P, O.lamps, v3(px, py+.1f, pz) - sea*1.0f, -sea, 2.2f, COOL, 520);
+            }
+        }
+    }
+
+    // 6. COLLINE DU CHÂTEAU HEADLAND (745, -355), TOUR BELLANDA, CYPRESS/PINE FOREST & #ILoveNICE AT RAUBA-CAPEÙ!
+    {
+        const float cx=CityGrid::CHATEAU_X, cz=CityGrid::CHATEAU_Z, cy=G.elevation(cx, cz);
+        int bk=blk(v3(cx, cy, cz)); Geo& P=O.bPlain[bk];
+        const u8x4 lime={214,202,178,255}, limeD={186,172,148,255}, terra={182,82,46,255};
+        // Citadel stone rampart walls & watchtower crowning Colline du Château
+        box(P, v3(cx, cy+2.8f, cz), v3(46.f, 7.5f, 32.f), 0.18f, lime, {0,225,0,0});
+        box(P, v3(cx-16.f, cy+8.5f, cz-10.f), v3(11.f, 16.f, 11.f), 0.18f, limeD, {0,220,0,0});
+        terracottaRoof(P, v3(cx-16.f, cy+16.4f, cz-10.f), v3(1,0,0), v3(0,0,1), 11.f, 11.f, 0.f, 3.2f, 7);
+        // Tour Bellanda overlooking Quai des États-Unis / Rauba-Capeù
+        float bx=710.f, bz=-432.f, by=G.elevation(bx, bz);
+        lathe(P, v3(bx, by-2.f, bz), {simd_make_float2(6.5f,0), simd_make_float2(6.0f,14.f), simd_make_float2(6.8f,15.5f), simd_make_float2(.2f,15.5f)}, 14, [&](int){return lime;}, {0,220,0,0});
+        O.lamps.push_back({make_float4(v3(cx,cy+12.f,cz),55), make_float4(v3(1,.78f,.44f)*420,0), make_float4(0,-1,0,-1)});
+
+        // Lush Mediterranean Umbrella Pines & slender Italian Cypresses covering Colline du Château!
+        for(int k=0;k<72;k++){
+            float a = R(k,60)*6.2831853f;
+            float r = 24.f + 78.f*sqrtf(R(k,61));
+            float tx = cx + cosf(a)*r*1.12f, tz = cz + sinf(a)*r*0.92f;
+            if(G.distFromAsphalt(tx, tz) < 7.f || tz < G.shoreZ(tx)+6.f) continue;
+            int tb = blk(v3(tx, G.elevation(tx, tz), tz));
+            if(k%3==0) addCypress(O.bPlain[tb], tx, tz, .85f+.55f*R(k,62), 3000+k);
+            else       addUmbrellaPine(O.bPlain[tb], tx, tz, .80f+.55f*R(k,63), 3200+k);
+        }
+
+        // Iconic #ILoveNICE waterfront monument on Quai Rauba-Capeù terrace (835, -562) overlooking the sea!
+        float lx=835.f, lz=-560.f, ly=G.elevation(lx, lz);
+        int lb=blk(v3(lx,ly,lz)); Geo& LP=O.bPlain[lb];
+        box(LP, v3(lx, ly-.2f, lz), v3(22.f, 2.2f, 9.f), 0.f, lime, {0,200,0,0});
+        const u8x4 wLit={250,248,244,255}, rHeart={236,34,42,255};
+        // Sculpted glowing white & red monument blocks (# I ♥ N I C E)
+        box(LP, v3(lx-7.2f, ly+2.2f, lz), v3(1.1f, 3.0f, .75f), 0, wLit, {0,50,110,255});   // I
+        box(LP, v3(lx-4.2f, ly+2.3f, lz), v3(2.4f, 2.4f, .85f), 0.785f, rHeart, {0,40,140,255}); // ♥
+        box(LP, v3(lx-0.8f, ly+2.2f, lz), v3(2.2f, 3.0f, .75f), 0, wLit, {0,50,110,255});   // N
+        box(LP, v3(lx+1.9f, ly+2.2f, lz), v3(1.1f, 3.0f, .75f), 0, wLit, {0,50,110,255});   // I
+        box(LP, v3(lx+4.4f, ly+2.2f, lz), v3(2.1f, 3.0f, .75f), 0, wLit, {0,50,110,255});   // C
+        box(LP, v3(lx+7.2f, ly+2.2f, lz), v3(2.1f, 3.0f, .75f), 0, wLit, {0,50,110,255});   // E
+        O.lamps.push_back({make_float4(v3(lx,ly+3.8f,lz+2.f),28), make_float4(v3(1,.92f,.84f)*280,0), make_float4(0,-1,0,-1)});
+    }
+
+    // 7. PORT DE NICE (PORT LYMPIA) PIER & MEDITERRANEAN YACHTS + CIMIEZ / MONT BORON FOOTHILL CYPRESSES & PINES
+    {
+        // Port breakwater quay & docked Riviera yachts in the Baie / Port Lympia basin
+        int pb = blk(v3(950.f, 1.f, -545.f));
+        box(O.bPlain[pb], v3(955.f, 1.2f, -548.f), v3(95.f, 3.4f, 11.f), 0.12f, {206,198,184,255}, {0,210,0,0});
+        for(int k=0;k<9;k++){
+            float yx = 890.f + k*24.f, yz = -575.f - (k%3)*26.f;
+            int yb = blk(v3(yx, 0.f, yz)); Geo& YP = O.bPlain[yb];
+            float yw = 0.25f + (k%2)*2.8f;
+            box(YP, v3(yx, .85f, yz), v3(3.4f, 1.6f, 12.f), yw, {244,244,246,255}, {20,110,0,0});   // white hull
+            box(YP, v3(yx, 2.2f, yz-1.f), v3(2.4f, 1.5f, 5.2f), yw, {236,240,244,255}, {30,90,0,0}); // cabin
+            tube(YP, {v3(yx,2.5f,yz+1.f), v3(yx,12.5f,yz+1.f)}, .09f, .05f, 6, {210,212,216,255}, SM); // sailboat mast
+        }
+        // Mediterranean hills backdrop: umbrella pines & Italian cypresses on Cimiez, Fabron & Mont Boron foothills!
+        for(int k=0;k<190;k++){
+            float a = lerpf(0.08f, 3.06f, R(k,65)); // West -> North -> East arc behind Nice
+            float r = 740.f + 560.f*R(k,66);
+            float tx = 60.f + cosf(a)*r*1.22f, tz = 40.f + sinf(a)*r*0.88f;
+            if(tz < G.shoreZ(tx)+22.f || G.distFromAsphalt(tx, tz) < 12.f) continue;
+            int tb = blk(v3(tx, G.elevation(tx, tz), tz));
+            if(k%3==0) addCypress(O.bPlain[tb], tx, tz, .95f+.70f*R(k,67), 4100+k);
+            else       addUmbrellaPine(O.bPlain[tb], tx, tz, .90f+.75f*R(k,68), 4400+k);
+        }
+    }
+
+    // 8. NICE STREETLAMPS, INTERSECTION SIGNALS & FRENCH BLUE MOTORWAY/BOULEVARD SIGN GANTRIES
+    for(int ei=0; ei<int(G.edges.size()); ei++){
+        const auto& e = G.edges[size_t(ei)];
+        if(e.zone != 0 || e.seafront) continue;
+        float step = e.isMain ? 44.f : 56.f;
+        int idx=0;
+        for(float s=24.f; s<e.len-22.f; s+=step, idx++){
+            float sd = (idx&1)?1.f:-1.f;
+            float px, pz, pyaw;
+            G.edgePose(ei, s, 1, sd*(e.halfW + 1.9f), px, pz, pyaw);
+            if(G.inMassena(px, pz, 8.f)) continue;
+            float3 p = v3(px, G.elevation(px, pz)+.14f, pz);
+            float3 fwd = v3(sinf(pyaw), 0, cosf(pyaw));
+            float3 inDir = v3(-fwd.z*sd, 0, fwd.x*sd);
+            lamp(O.bPlain[blk(p)], O.lamps, p, inDir, 2.2f, SOD, 500);
+        }
+    }
+    // Overhead French blue direction gantries on Promenade, Avenue Jean-Médecin, Voie Mathis & Basse Corniche
+    struct NiceGantry { int edgeIdx; float frac; int way; };
+    const NiceGantry gList[6]={{1,.55f,0}, {3,.50f,1}, {8,.55f,1}, {44,.50f,2}, {6,.60f,3}, {G.hwyEdgeIdx,.48f,3}};
+    for(const auto& gp : gList){
+        if(gp.edgeIdx < 0 || gp.edgeIdx >= int(G.edges.size())) continue;
+        const auto& e = G.edges[size_t(gp.edgeIdx)];
+        float gx, gz, gyaw;
+        G.edgePose(gp.edgeIdx, e.len*gp.frac, 1, 0.f, gx, gz, gyaw);
+        float gy = G.elevation(gx, gz);
+        int bk = blk(v3(gx, gy, gz));
+        Geo& P = O.bPlain[bk]; Geo& E = O.bNeon[bk];
+        float3 f = v3(sinf(gyaw), 0, cosf(gyaw)), r = v3(f.z, 0, -f.x);
+        float3 p = v3(gx, gy, gz);
+        float yw = yawOf(r);
+        for(int s=-1;s<=1;s+=2) box(P,p+r*(s*(e.halfW+2.4f))+v3(0,3.5f,0),v3(.30f,7.4f,.30f),yw,STEEL,SM);
+        for(float h:{6.2f,7.0f}) box(P,p+v3(0,h,0),v3(2*(e.halfW+2.4f),.16f,.16f),yw,STEEL,SM);
+        for(int s=-1;s<=1;s+=2){
+            box(P,p+r*(s*3.0f)+v3(0,6.6f,0)-f*.16f,v3(4.8f,2.4f,.08f),yw,DARK,DM);
+            board(E,p+r*(s*3.0f)+v3(0,6.6f,0)-f*.22f,4.7f,2.35f,r,v3(0,1,0),wayR((gp.way+(s>0))%4),{0,3,7,0});
+            board(E,p+r*(s*3.0f)+v3(0,6.6f,0)+f*.22f,4.7f,2.35f,-r,v3(0,1,0),wayR((gp.way+(s>0))%4),{0,3,7,0});
+        }
+    }
+
+    // 9. CURVED BASSE CORNICHE / ROUTE 99 (Port de Nice <-> Bayview Village): coastal guardrails, utility poles & Mediterranean pines!
+    if(G.hwyEdgeIdx >= 0){
+        const auto& he = G.edges[size_t(G.hwyEdgeIdx)];
         const u8x4 wood={114,92,68,255}, wm={0,225,0,0}, railCol={182,184,186,255}, rm={220,105,0,0};
-        for(float x=985.f;x<2140.f;x+=20.f){
-            float y=G.elevation(x,-489.6f);
-            int bk=blk(v3(x,y,-489.6f));
-            // Steel W-beam coastal guardrail along South ocean edge
-            box(O.bPlain[bk],v3(x+10.f,y+.62f,-489.6f),v3(20.2f,.32f,.10f),0,railCol,rm);
-            for(int p=0;p<4;p++) box(O.bPlain[bk],v3(x+p*5.f,y+.38f,-489.75f),v3(.12f,.95f,.12f),0,DARK,DM);
-            if(int(x)%60<20) box(O.bPlain[bk],v3(x,y+.65f,-489.5f),v3(.10f,.10f,.06f),0,{255,140,20,255},{0,50,200,255});
+        for(float s=12.f; s<he.len-12.f; s+=18.f){
+            float rx, rz, ryaw;
+            G.edgePose(G.hwyEdgeIdx, s, 1, he.halfW+1.6f, rx, rz, ryaw); // right side = South ocean edge
+            float ry = G.elevation(rx, rz);
+            int bk = blk(v3(rx, ry, rz));
+            float3 fwd = v3(sinf(ryaw), 0, cosf(ryaw));
+            box(O.bPlain[bk], v3(rx, ry+.62f, rz), v3(18.4f, .32f, .10f), yawOf(fwd), railCol, rm);
+            box(O.bPlain[bk], v3(rx, ry+.38f, rz), v3(.12f, .95f, .12f), yawOf(fwd), DARK, DM);
+            if(int(s)%54 < 18) box(O.bPlain[bk], v3(rx, ry+.68f, rz), v3(.12f, .12f, .12f), 0, {255,140,20,255}, {0,50,200,255});
         }
-        // Wooden American roadside utility poles & rural lamps on North verge
-        for(float x=1010.f;x<2130.f;x+=55.f){
-            float zP=-468.5f, y=G.elevation(x,zP);
-            int bk=blk(v3(x,y,zP)); Geo& P=O.bPlain[bk];
-            tube(P,{v3(x,y-.6f,zP),v3(x,y+9.2f,zP)},.17f,.11f,8,wood,wm);
-            box(P,v3(x,y+8.4f,zP),v3(.14f,.14f,2.3f),0,wood,wm);
-            if(int(x)%110<55) lamp(P,O.lamps,v3(x+6.f,G.elevation(x+6.f,-469.5f),-469.5f),v3(0,0,-1),2.2f,SOD,460);
+        for(float s=30.f; s<he.len-30.f; s+=56.f){
+            float px, pz, pyaw;
+            G.edgePose(G.hwyEdgeIdx, s, 1, -(he.halfW+3.5f), px, pz, pyaw); // North hillside verge
+            float py = G.elevation(px, pz);
+            int bk = blk(v3(px, py, pz)); Geo& P = O.bPlain[bk];
+            tube(P, {v3(px,py-.6f,pz), v3(px,py+9.0f,pz)}, .16f, .11f, 8, wood, wm);
+            box(P, v3(px,py+8.2f,pz), v3(.14f,.14f,2.2f), 0, wood, wm);
+            if(int(s)%112 < 56){
+                float3 fwd = v3(sinf(pyaw), 0, cosf(pyaw));
+                lamp(P, O.lamps, v3(px, py, pz), v3(fwd.z, 0, -fwd.x), 2.2f, SOD, 460);
+            }
         }
-        // Coastal pine groves along the northern hillside overlooking Route 99
-        for(int k=0;k<85;k++){
+        // Mediterranean umbrella pines & coastal pines along northern Corniche hillside
+        for(int k=0;k<90;k++){
             float x=1015.f+1110.f*R(k,91);
             float z=-454.f+180.f*powf(R(k,92),1.25f);
+            if(G.distFromAsphalt(x, z) < 10.f) continue;
             int bk=blk(v3(x,G.elevation(x,z),z));
-            addPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
+            if(x < 1600.f) addUmbrellaPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
+            else           addPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
         }
     }
 
@@ -648,5 +818,5 @@ void buildCity(const Track&T,CityGeo&O){
     }
 
     size_t tv=0; for(auto*v:{&O.plain,&O.front,&O.neon,&O.bPlain,&O.bFront,&O.bNeon}) for(auto&g:*v) tv+=g.i.size()/3;
-    printf("Open-world Neon Bay City + Route 99 + Bayview Village: %d buildings, %zu lamps, %zu triangles\n",bldCount,O.lamps.size(),tv);
+    printf("Open-world Nice Côte d'Azur + Basse Corniche / Route 99 + Bayview Village: %d buildings, %zu lamps, %zu triangles\n",bldCount,O.lamps.size(),tv);
 }

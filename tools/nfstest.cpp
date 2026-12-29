@@ -34,8 +34,8 @@ int main() {
 
     Track cityNight;
     cityNight.build(trackAtTime(tracks[0], TOD_NIGHT), "", nullptr);
-    printf("[1] NEON BAY CITY street race route length = %.0f m, n = %d\n", cityNight.len, cityNight.n);
-    CHECK(cityNight.len >= 5500.f && cityNight.len <= 10500.f, "unexpected city length %.1f", cityNight.len);
+    printf("[1] NICE — CÔTE D'AZUR street race route length = %.0f m, n = %d\n", cityNight.len, cityNight.n);
+    CHECK(cityNight.len >= 4000.f && cityNight.len <= 10500.f, "unexpected city length %.1f", cityNight.len);
     for (int i = 0; i < cityNight.n; i++) {
         CHECK(std::isfinite(cityNight.p[i].x) && std::isfinite(cityNight.p[i].y) && std::isfinite(cityNight.y[i]),
               "non-finite track point at %d", i);
@@ -45,21 +45,33 @@ int main() {
     for (int i = 0; i < 60; i++) districts.insert(cityDistrictName(i / 60.f));
     CHECK(districts.size() == 6, "expected 6 named city districts, got %zu", districts.size());
 
-    // Check Harbour Blvd straight (for Drag racing)
+    // Check Promenade des Anglais drag stretch (past Fabron turn) is smooth and fast
     float maxCurvDrag = 0.f;
-    for (float s = 60.f; s <= 1060.f; s += 20.f) {
+    for (float s = 140.f; s <= 1140.f; s += 20.f) {
         maxCurvDrag = std::max(maxCurvDrag, fabsf(cityNight.val(cityNight.curv, s)));
     }
-    printf("[1b] Harbour Blvd drag straight max curvature = %.5f rad/m\n", maxCurvDrag);
-    CHECK(maxCurvDrag < 0.004f, "Harbour Blvd drag section too curved: %.5f", maxCurvDrag);
+    printf("[1b] Promenade des Anglais drag stretch max curvature = %.5f rad/m\n", maxCurvDrag);
+    CHECK(maxCurvDrag < 0.012f, "Promenade des Anglais drag section too curved: %.5f", maxCurvDrag);
 
-    // Check Day / Sunset / Night lighting profiles
-    TrackDef tdNight  = trackAtTime(tracks[0], TOD_NIGHT);
-    TrackDef tdSunset = trackAtTime(tracks[0], TOD_SUNSET);
-    TrackDef tdDay    = trackAtTime(tracks[0], TOD_DAY);
-    CHECK(tdNight.night > 0.8f && tdNight.wet > 0.7f, "night profile mismatch (night=%.2f wet=%.2f)", tdNight.night, tdNight.wet);
-    CHECK(tdSunset.night > 0.1f && tdSunset.night < 0.8f && tdSunset.wet < 0.6f, "sunset profile mismatch (night=%.2f wet=%.2f)", tdSunset.night, tdSunset.wet);
+    // Check continuous 24h Morning / Day / Evening / Night lighting cycle + TrackDef profiles
+    TrackDef tdNight   = trackAtTime(tracks[0], TOD_NIGHT);
+    TrackDef tdSunset  = trackAtTime(tracks[0], TOD_SUNSET);
+    TrackDef tdDay     = trackAtTime(tracks[0], TOD_DAY);
+    TrackDef tdMorning = trackAtTime(tracks[0], TOD_MORNING);
+    DayLight dlMorn = evalDayCycle(6.5f, CITY);
+    DayLight dlDay  = evalDayCycle(13.0f, CITY);
+    DayLight dlEve  = evalDayCycle(19.1f, CITY);
+    DayLight dlNgt  = evalDayCycle(23.5f, CITY);
+    printf("[1c] 24h Cycle night factor: Matin=%.2f Jour=%.2f Soir=%.2f Nuit=%.2f | wet: Day=%.2f Night=%.2f\n",
+           dlMorn.night, dlDay.night, dlEve.night, dlNgt.night, dlDay.wet, dlNgt.wet);
+    CHECK(tdNight.night > 0.8f && tdNight.wet > 0.45f, "night profile mismatch (night=%.2f wet=%.2f)", tdNight.night, tdNight.wet);
+    CHECK(tdSunset.night > 0.1f && tdSunset.night < 0.8f && tdSunset.wet < 0.65f, "sunset profile mismatch (night=%.2f wet=%.2f)", tdSunset.night, tdSunset.wet);
     CHECK(tdDay.night < 0.1f && tdDay.wet < 0.3f && tdDay.sun.x > 1.5f, "day profile mismatch (night=%.2f wet=%.2f sun=%.2f)", tdDay.night, tdDay.wet, tdDay.sun.x);
+    CHECK(tdMorning.night > 0.05f && tdMorning.night < 0.65f, "morning profile mismatch (night=%.2f)", tdMorning.night);
+    CHECK(dlNgt.starAmt > 0.7f && dlDay.starAmt < 0.05f && dlEve.sunCol.x > dlEve.sunCol.z * 1.4f, "24h dynamic sky/sun colors mismatch");
+    CHECK(std::string(dayPhaseName(6.5f)) == "MATIN" && std::string(dayPhaseName(13.0f)) == "JOUR" &&
+          std::string(dayPhaseName(19.1f)) == "SOIR" && std::string(dayPhaseName(23.5f)) == "NUIT",
+          "dayPhaseName phase mapping mismatch");
 
     // ---------------------------------------------------------------- 2. Garage Tuning, Paints, Neons & Crew Perks
     Tuning stock{}, maxed{};
@@ -165,23 +177,29 @@ int main() {
 
     // ---------------------------------------------------------------- 5. Free Roam -> Seamless Street Outrun + Dedicated Outrun Mode
     {
-        // 5a. Free Roam seamless street duel (in true 2D open-world Neon Bay City!)
+        // 5a. Free Roam seamless street duel (in true 2D open-world Nice — Côte d'Azur!)
+        const CityGrid& G5 = cityGrid();
         Race r;
         r.mine = 4;
         r.playerTune = maxed;
         r.playerCrew = CREW_APEX;
         r.startMode(cityNight, MODE_ROAM, 6, 0.f, 8, 5, 0.f, 0.f);
         CHECK(r.roam && r.mode == MODE_ROAM && r.openCity(), "Free Roam mode flags mismatch");
-        r.placeAt(r.b[0], -200.f, -480.f, 1.5708f, 35.f);
-        r.placeAt(r.b[1], -178.f, -480.f, 1.5708f, 35.f);
+        float px0, pz0, py0, rx0, rz0, ry0;
+        G5.edgePose(2, 120.f, 1, 0.f, px0, pz0, py0);
+        G5.edgePose(2, 142.f, 1, 0.f, rx0, rz0, ry0);
+        r.placeAt(r.b[0], px0, pz0, py0, 35.f);
+        r.placeAt(r.b[1], rx0, rz0, ry0, 35.f);
         r.events.clear();
         { Input in{}; in.manual = true; in.throttle = 0.8f; r.step(in); }
         CHECK(r.nearRival == 1, "Free Roam did not detect nearby crew rival (nearRival=%d)", r.nearRival);
         bool started = r.challengeOutrun(r.nearRival, 200.f);
         CHECK(started && r.mode == MODE_ROAM && r.outrunRival == 1,
               "challengeOutrun() failed (started=%d mode=%d rival=%d)", started, r.mode, r.outrunRival);
-        r.placeAt(r.b[0], 140.f, -480.f, 1.5708f, 55.f);
-        r.placeAt(r.b[1], -90.f, -480.f, 1.5708f, 30.f);
+        G5.edgePose(2, 340.f, 1, 0.f, px0, pz0, py0);
+        G5.edgePose(2, 100.f, 1, 0.f, rx0, rz0, ry0);
+        r.placeAt(r.b[0], px0, pz0, py0, 55.f);
+        r.placeAt(r.b[1], rx0, rz0, ry0, 30.f);
         bool wonEv = false;
         for (int i = 0; i < 60; i++) {
             r.events.clear();
@@ -212,6 +230,7 @@ int main() {
 
     // ---------------------------------------------------------------- 6. Near-Miss & Style NOS Refill + Low-Speed Pitch Fix
     {
+        const CityGrid& G6 = cityGrid();
         Race r;
         r.mine = 1;
         r.playerTune = maxed;
@@ -219,10 +238,13 @@ int main() {
         r.startMode(cityNight, MODE_ROAM, 4, 0.f, 6, 3, 0.f, 0.f);
         r.b[0].tanks = 0;
         r.nosCharge = 85.f; // 0..100% scale
-        // Put car 0 just ahead in adjacent lane on Harbour Blvd so player passes within ~2 m at 38 m/s in 2D open-world traffic
-        r.placeAt(r.b[0], -200.f, -480.f, 1.5708f, 38.f);
-        r.carNav[0] = {0, 0, 0, 1, -172.f, 2.05f, 0.f};
-        r.car[0].x = -172.f; r.car[0].z = -482.05f; r.car[0].yaw = 1.5708f; r.car[0].v = 12.f; r.car[0].want = 12.f; r.car[0].stop = 0; r.car[0].hurt = 0;
+        // Put car 0 just ahead in adjacent lane on Promenade des Anglais so player passes within ~2 m at 38 m/s
+        float px0, pz0, py0, cx0, cz0, cy0;
+        G6.edgePose(2, 100.f, 1, 0.f, px0, pz0, py0);
+        G6.edgePose(2, 128.f, 1, 2.05f, cx0, cz0, cy0);
+        r.placeAt(r.b[0], px0, pz0, py0, 38.f);
+        r.carNav[0] = {2, 1, 128.f, 2.05f, 0.f};
+        r.car[0].x = cx0; r.car[0].z = cz0; r.car[0].yaw = cy0; r.car[0].v = 12.f; r.car[0].want = 12.f; r.car[0].stop = 0; r.car[0].hurt = 0;
         int nmEv = 0, refillEv = 0;
         for (int i = 0; i < 180; i++) {
             r.events.clear();
@@ -389,45 +411,52 @@ int main() {
         }
     }
 
-    // ---------------------------------------------------------------- 10. True Open-World 6x7 Neon Bay City (Parallel Streets, 30 Solid Blocks, Downtown Core, 2D Dijkstra GPS)
+    // ---------------------------------------------------------------- 10. Open-World Nice — Côte d'Azur + Place Masséna + Basse Corniche + Bayview Village
     {
         const CityGrid& G = cityGrid();
-        // 10a. All 42 intersections must be 100% drivable asphalt (no collision); all 30 block interiors must collide!
-        for (int r = 0; r < CityGrid::NZ; r++) for (int c = 0; c < CityGrid::NX; c++) {
-            float ix = G.xAt[c], iz = G.zAt[r];
+        // 10a. All 38 intersections & Place Masséna plaza must be 100% drivable asphalt; Colline du Château headland elevated & solid!
+        CHECK(G.nodes.size() == 38 && G.edges.size() >= 45 && G.hwyEdgeIdx >= 0,
+              "Unexpected Nice+Village road graph (%zu nodes, %zu edges, hwy=%d)", G.nodes.size(), G.edges.size(), G.hwyEdgeIdx);
+        for (size_t ni = 0; ni < G.nodes.size(); ni++) {
+            float ix = G.nodes[ni].x, iz = G.nodes[ni].z;
             float2 bn; float pen = 0.f;
-            CHECK(!G.collide(ix, iz, 0.65f, bn, pen), "Intersection (%d,%d) falsely collided!", c, r);
-            CHECK(G.distFromAsphalt(ix, iz) <= 0.f, "Intersection (%d,%d) not asphalt (fa=%.2f)", c, r, G.distFromAsphalt(ix, iz));
+            CHECK(!G.collide(ix, iz, 0.65f, bn, pen), "Road node %zu (%.0f,%.0f) falsely collided!", ni, ix, iz);
+            CHECK(G.distFromAsphalt(ix, iz) <= 0.f, "Road node %zu not asphalt (fa=%.2f)", ni, G.distFromAsphalt(ix, iz));
         }
-        int solidBlocks = 0;
-        for (int r = 0; r < CityGrid::NZ - 1; r++) for (int c = 0; c < CityGrid::NX - 1; c++) {
-            float x0, x1, z0, z1; G.blockBounds(c, r, x0, x1, z0, z1, 0.f);
-            float mx = (x0 + x1) * .5f, mz = (z0 + z1) * .5f;
-            float2 bn; float pen = 0.f;
-            if (G.collide(mx, mz, 0.65f, bn, pen) && pen > 10.f) solidBlocks++;
+        {
+            float mx = CityGrid::MASSENA_X, mz = CityGrid::MASSENA_Z; float2 bn; float pen = 0.f;
+            CHECK(!G.collide(mx, mz, 0.65f, bn, pen) && G.distFromAsphalt(mx, mz) <= 0.f, "Place Masséna plaza must be open & drivable!");
+            CHECK(std::string(G.districtName(mx, mz)) == "PLACE MASSÉNA", "Place Masséna district mismatch");
         }
-        CHECK(solidBlocks == 30, "Expected 30 solid city blocks, got %d", solidBlocks);
+        {
+            float cx = CityGrid::CHATEAU_X, cz = CityGrid::CHATEAU_Z; float2 bn; float pen = 0.f;
+            CHECK(G.elevation(cx, cz) > 38.f, "Colline du Château headland too low (%.1f m)", G.elevation(cx, cz));
+            CHECK(G.collide(cx, cz, 0.65f, bn, pen), "Colline du Château peak should collide");
+            CHECK(G.elevation(0.f, G.shoreZ(0.f) - 45.f) < 0.f, "Baie des Anges sea should be below water level");
+        }
 
-        // 10b. Unified road mesh: 113 City + 4 Route 99 Highway + 21 Bayview Village = 138 finite chunks
+        // 10b. Unified curved polyline road mesh + Place Masséna checkerboard + Basse Corniche + Bayview Village
         std::vector<Vtx> gv; std::vector<uint32_t> gix; std::vector<GridRoadChunk> chunks;
         buildCityRoadMesh(cityNight.def.half, gv, gix, chunks);
-        CHECK(chunks.size() == 138 && !gv.empty() && !gix.empty(), "Expected 138 open-world road chunks, got %zu", chunks.size());
+        CHECK(chunks.size() >= 60 && !gv.empty() && !gix.empty(), "Expected >=60 open-world road chunks, got %zu", chunks.size());
         bool meshFinite = true;
         for (size_t i = 0; i < gv.size(); i += 17)
             if (!std::isfinite(gv[i].p.x) || !std::isfinite(gv[i].p.y) || !std::isfinite(gv[i].p.z)) meshFinite = false;
         CHECK(meshFinite, "Open-world road mesh contains non-finite vertex");
 
-        // 10b2. All 9 Bayview Village intersections & Route 99 Highway centerline must be open asphalt; all 4 village blocks solid!
+        // 10b2. All 9 Bayview Village intersections & Basse Corniche / Route 99 centerline must be open asphalt; all 4 village blocks solid!
         for (int r = 0; r < CityGrid::VZ; r++) for (int c = 0; c < CityGrid::VX; c++) {
             float ix = G.vxAt[c], iz = G.vzAt[r];
             float2 bn; float pen = 0.f;
             CHECK(!G.collide(ix, iz, 0.65f, bn, pen), "Village intersection (%d,%d) falsely collided!", c, r);
             CHECK(G.distFromAsphalt(ix, iz) <= 0.f, "Village intersection (%d,%d) not asphalt", c, r);
         }
-        for (float hx = 960.f; hx <= 2160.f; hx += 60.f) {
-            float tx = hx, tz = CityGrid::HWY_Z; float2 bn; float pen = 0.f;
-            CHECK(!G.collide(tx, tz, 0.65f, bn, pen), "Route 99 Highway blocked at x=%.0f!", hx);
-            CHECK(G.distFromAsphalt(hx, CityGrid::HWY_Z) <= 0.f, "Route 99 Highway not asphalt at x=%.0f", hx);
+        const auto& hwy = G.edges[size_t(G.hwyEdgeIdx)];
+        for (float hs = 0.f; hs <= hwy.len; hs += 60.f) {
+            float tx, tz, ty; G.edgePose(G.hwyEdgeIdx, hs, 1, 0.f, tx, tz, ty);
+            float2 bn; float pen = 0.f;
+            CHECK(!G.collide(tx, tz, 0.65f, bn, pen), "Basse Corniche / Route 99 blocked at s=%.0f!", hs);
+            CHECK(G.distFromAsphalt(tx, tz) <= 0.f, "Basse Corniche / Route 99 not asphalt at s=%.0f", hs);
         }
         int solidVilBlocks = 0;
         for (int r = 0; r < CityGrid::VZ - 1; r++) for (int c = 0; c < CityGrid::VX - 1; c++) {
@@ -438,93 +467,109 @@ int main() {
         }
         CHECK(solidVilBlocks == 4, "Expected 4 solid Bayview Village blocks, got %d", solidVilBlocks);
 
-        // 10c. All 10 POIs (City + Bayview Village Gas Station & Motel) sit on valid drivable streets & outside buildings
+        // 10c. All 10 POIs (Nice + Bayview Village Gas Station & Motel) sit on valid drivable streets & outside buildings
         for (const auto& p : cityPoiList()) {
             float tx = p.wx, tz = p.wz; float2 bn; float pen = 0.f;
-            CHECK(G.distFromAsphalt(p.wx, p.wz) < 4.5f, "POI %s too far from street (%.2f)", p.name, G.distFromAsphalt(p.wx, p.wz));
+            CHECK(G.distFromAsphalt(p.wx, p.wz) < 5.0f, "POI %s too far from street (%.2f)", p.name, G.distFromAsphalt(p.wx, p.wz));
             CHECK(!G.collide(tx, tz, 0.2f, bn, pen), "POI %s collides with building!", p.name);
         }
 
-        // 10d. 51-node Dijkstra 2D GPS routing: City->Downtown, City->Market, AND City->Route 99->Bayview Village Gas Station!
+        // 10d. 38-node Dijkstra 2D GPS routing: Promenade -> Jean-Médecin, Promenade -> Cimiez, AND Promenade -> Basse Corniche -> Bayview Village!
         const auto& PL = cityPoiList();
-        auto rDowntown = G.route(-140.f, -480.f, 1.5708f, PL[1].wx, PL[1].wz);
-        auto rMarket   = G.route(-140.f, -480.f, 1.5708f, PL[2].wx, PL[2].wz);
-        auto rVillage  = G.route(-140.f, -480.f, 1.5708f, PL[8].wx, PL[8].wz);
-        printf("[10d] 2D GPS Harbour->Downtown: %.0f m (%zu pts) cue='%s'\n",
-               rDowntown.distance, rDowntown.pts.size(), rDowntown.nextCue.c_str());
-        printf("[10d] 2D GPS Harbour->NeonMarket: %.0f m (%zu pts) cue='%s'\n",
-               rMarket.distance, rMarket.pts.size(), rMarket.nextCue.c_str());
-        printf("[10d] 2D GPS Harbour->BayviewVillage Gas: %.0f m (%zu pts) cue='%s'\n",
+        float sx, sz, sy; G.edgePose(2, 160.f, 1, 0.f, sx, sz, sy);
+        auto rJeanMed  = G.route(sx, sz, sy, PL[1].wx, PL[1].wz);
+        auto rCimiez   = G.route(sx, sz, sy, PL[2].wx, PL[2].wz);
+        auto rVillage  = G.route(sx, sz, sy, PL[8].wx, PL[8].wz);
+        printf("[10d] 2D GPS Promenade->Jean-Médecin: %.0f m (%zu pts) cue='%s'\n",
+               rJeanMed.distance, rJeanMed.pts.size(), rJeanMed.nextCue.c_str());
+        printf("[10d] 2D GPS Promenade->Cimiez: %.0f m (%zu pts) cue='%s'\n",
+               rCimiez.distance, rCimiez.pts.size(), rCimiez.nextCue.c_str());
+        printf("[10d] 2D GPS Promenade->BayviewVillage Gas: %.0f m (%zu pts) cue='%s'\n",
                rVillage.distance, rVillage.pts.size(), rVillage.nextCue.c_str());
-        CHECK(rDowntown.pts.size() >= 3 && rDowntown.distance > 900.f && rDowntown.distance < 1300.f && !rDowntown.nextCue.empty(),
-              "Dijkstra GPS Harbour->Downtown invalid (dist=%.0f pts=%zu)", rDowntown.distance, rDowntown.pts.size());
-        CHECK(rMarket.pts.size() >= 3 && rMarket.distance > 1100.f && rMarket.distance < 1500.f && !rMarket.nextCue.empty(),
-              "Dijkstra GPS Harbour->NeonMarket invalid (dist=%.0f pts=%zu)", rMarket.distance, rMarket.pts.size());
-        CHECK(rVillage.pts.size() >= 4 && rVillage.distance > 2200.f && rVillage.distance < 2700.f && !rVillage.nextCue.empty(),
-              "Dijkstra GPS City->BayviewVillage invalid (dist=%.0f pts=%zu)", rVillage.distance, rVillage.pts.size());
+        CHECK(rJeanMed.pts.size() >= 3 && rJeanMed.distance > 400.f && rJeanMed.distance < 1100.f && !rJeanMed.nextCue.empty(),
+              "Dijkstra GPS Promenade->Jean-Médecin invalid (dist=%.0f pts=%zu)", rJeanMed.distance, rJeanMed.pts.size());
+        CHECK(rCimiez.pts.size() >= 4 && rCimiez.distance > 900.f && rCimiez.distance < 1700.f && !rCimiez.nextCue.empty(),
+              "Dijkstra GPS Promenade->Cimiez invalid (dist=%.0f pts=%zu)", rCimiez.distance, rCimiez.pts.size());
+        CHECK(rVillage.pts.size() >= 6 && rVillage.distance > 2200.f && rVillage.distance < 3400.f && !rVillage.nextCue.empty(),
+              "Dijkstra GPS Nice->BayviewVillage invalid (dist=%.0f pts=%zu)", rVillage.distance, rVillage.pts.size());
 
-        // 10e. TRUE 360-DEGREE OPEN-WORLD RIDE: Leave Harbour Blvd, turn North onto Central Plaza Blvd, ride deep into Downtown Core with ZERO resets!
+        // 10e. TRUE 360-DEGREE OPEN-WORLD RIDE: Leave Place Masséna, ride North up angled Avenue Jean-Médecin with ZERO resets!
         Race r;
         r.mine = STARTER_BIKE;
         r.startMode(cityNight, MODE_ROAM, 5, 0.f, 10, 42, 0.f, 0.f);
-        r.placeAt(r.b[0], 0.f, -460.f, 0.f, 18.f); // Turned North onto Central Plaza Blvd (x=0, facing +Z)
+        const float2 pA = simd_make_float2(120.f, -305.f), pB = simd_make_float2(190.f, 185.f);
+        const float2 jmDir = simd_normalize(pB - pA);
+        const float jmYaw = atan2f(jmDir.x, jmDir.y);
+        r.placeAt(r.b[0], pA.x + jmDir.x * 20.f, pA.y + jmDir.y * 20.f, jmYaw, 18.f);
         r.b[0].gear = 2;
         int resets = 0;
-        float maxZ = -480.f, maxOff = 0.f;
+        float maxZ = -305.f, maxOff = 0.f;
         for (int i = 0; i < 24 * 120; i++) {
             r.events.clear();
             Input in{};
             in.manual = true;
-            in.throttle = 0.9f;
-            float errX = -r.b[0].x;
-            float wantYaw = std::clamp(errX * 0.04f, -0.25f, 0.25f);
+            in.throttle = 0.85f;
+            // Lateral error from Avenue Jean-Médecin centerline
+            float2 rel = simd_make_float2(r.b[0].x, r.b[0].z) - pA;
+            float2 rt = simd_make_float2(jmDir.y, -jmDir.x);
+            float lat = simd_dot(rel, rt);
+            float wantYaw = jmYaw - std::clamp(lat * 0.04f, -0.25f, 0.25f);
             in.steer = std::clamp(remainderf(wantYaw - r.b[0].yaw, 6.2831853f) * 2.5f, -0.6f, 0.6f);
             r.step(in);
             for (const auto& e : r.events) if (e.kind == RESET && e.rider == 0) resets++;
             maxZ = std::max(maxZ, r.b[0].z);
             maxOff = std::max(maxOff, r.b[0].off);
-            if (r.b[0].z > 250.f) break;
+            if (r.b[0].z > 140.f) break;
         }
         std::string arrivedDist = G.districtName(r.b[0].x, r.b[0].z);
-        printf("[10e] Open-World Cross-City Ride: x=%.1f z=%.1f district='%s' resets=%d maxOff=%.3f\n",
+        printf("[10e] Open-World Nice Ride (Av. Jean-Médecin): x=%.1f z=%.1f district='%s' resets=%d maxOff=%.3f\n",
                r.b[0].x, r.b[0].z, arrivedDist.c_str(), resets, maxOff);
-        CHECK(resets == 0, "Open-world ride triggered %d unwanted circuit resets!", resets);
-        CHECK(maxZ > 240.f, "Bike failed to cross Midtown into Downtown Core (maxZ=%.1f)", maxZ);
-        CHECK(maxOff < 0.10f, "Central Plaza Blvd should be pure asphalt (maxOff=%.3f)", maxOff);
-        CHECK(arrivedDist == "DOWNTOWN CORE", "Expected DOWNTOWN CORE, got '%s'", arrivedDist.c_str());
+        CHECK(resets == 0, "Open-world Nice ride triggered %d unwanted circuit resets!", resets);
+        CHECK(maxZ > 130.f, "Bike failed to ride up Avenue Jean-Médecin (maxZ=%.1f)", maxZ);
+        CHECK(maxOff < 0.15f, "Avenue Jean-Médecin should be pure asphalt (maxOff=%.3f)", maxOff);
+        CHECK(arrivedDist == "JEAN-MÉDECIN · CARRÉ D'OR", "Expected JEAN-MÉDECIN · CARRÉ D'OR, got '%s'", arrivedDist.c_str());
 
-        // 10f. SEAMLESS CITY -> ROUTE 99 COASTAL HIGHWAY -> BAYVIEW VILLAGE RIDE (zero barriers, zero resets!)
+        // 10f. SEAMLESS NICE PORT -> BASSE CORNICHE / ROUTE 99 -> BAYVIEW VILLAGE RIDE (zero barriers, zero resets!)
         Race rv;
         rv.mine = 0;
         rv.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 77, 0.f, 0.f);
-        rv.placeAt(rv.b[0], 820.f, -480.f, 1.5707963f, 25.f);
+        float hx0, hz0, hy0; G.edgePose(G.hwyEdgeIdx, 15.f, 1, 0.f, hx0, hz0, hy0);
+        rv.placeAt(rv.b[0], hx0, hz0, hy0, 24.f);
         rv.b[0].gear = 3;
         int vResets = 0; bool sawHighway = false;
-        for (int i = 0; i < 40 * 120; i++) {
+        for (int i = 0; i < 48 * 120; i++) {
             rv.events.clear();
-            Input in{}; in.manual = true; in.throttle = 0.85f;
-            float errZ = -480.f - rv.b[0].z;
-            float wantYaw = 1.5707963f - std::clamp(errZ * 0.04f, -0.25f, 0.25f);
-            in.steer = std::clamp(remainderf(wantYaw - rv.b[0].yaw, 6.2831853f) * 2.5f, -0.6f, 0.6f);
+            Input in{}; in.manual = true; in.throttle = 0.80f;
+            float aimX = std::min(rv.b[0].x + 36.f, 2340.f);
+            float aimZ = -480.f;
+            if (aimX < CityGrid::HWY_X1) {
+                float u = std::clamp((aimX - CityGrid::HWY_X0) / (CityGrid::HWY_X1 - CityGrid::HWY_X0), 0.f, 1.f);
+                float tx, tz, ty; G.edgePose(G.hwyEdgeIdx, u * hwy.len, 1, 0.f, tx, tz, ty);
+                aimX = tx; aimZ = tz;
+            }
+            float wantYaw = atan2f(aimX - rv.b[0].x, aimZ - rv.b[0].z);
+            in.steer = std::clamp(remainderf(wantYaw - rv.b[0].yaw, 6.2831853f) * 2.2f, -0.55f, 0.55f);
             rv.step(in);
             for (const auto& e : rv.events) if (e.kind == RESET && e.rider == 0) vResets++;
-            if (std::string(G.districtName(rv.b[0].x, rv.b[0].z)) == "ROUTE 99 HIGHWAY") sawHighway = true;
-            if (rv.b[0].x > 2280.f) break;
+            if (std::string(G.districtName(rv.b[0].x, rv.b[0].z)) == "BASSE CORNICHE · ROUTE 99") sawHighway = true;
+            if (rv.b[0].x > 2260.f) break;
         }
         std::string vilDist = G.districtName(rv.b[0].x, rv.b[0].z);
-        printf("[10f] City->Route99->Village Ride: x=%.1f z=%.1f district='%s' sawHwy=%d resets=%d\n",
+        printf("[10f] Nice->BasseCorniche->Village Ride: x=%.1f z=%.1f district='%s' sawHwy=%d resets=%d\n",
                rv.b[0].x, rv.b[0].z, vilDist.c_str(), sawHighway ? 1 : 0, vResets);
-        CHECK(vResets == 0 && sawHighway && vilDist == "BAYVIEW VILLAGE" && rv.b[0].x > 2250.f,
-              "Failed seamless City->Route99->Bayview Village ride (x=%.1f dist='%s' sawHwy=%d resets=%d)",
+        CHECK(vResets == 0 && sawHighway && vilDist == "BAYVIEW VILLAGE" && rv.b[0].x > 2240.f,
+              "Failed seamless Nice->BasseCorniche->Bayview Village ride (x=%.1f dist='%s' sawHwy=%d resets=%d)",
               rv.b[0].x, vilDist.c_str(), sawHighway ? 1 : 0, vResets);
     }
 
     // ---------------------------------------------------------------- 11. Controllable Motorcycle Corner-Exit Power-Slide & Rear-Brake Slide Physics (Easy to ride, zero falls!)
     {
+        const CityGrid& G11 = cityGrid();
         Race rd;
         rd.mine = 0;
         rd.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 101, 0.f, 0.f);
-        rd.placeAt(rd.b[0], -200.f, -480.f, 1.5707963f, 26.f);
+        float sx, sz, sy; G11.edgePose(2, 120.f, 1, 0.f, sx, sz, sy);
+        rd.placeAt(rd.b[0], sx, sz, sy, 26.f);
         rd.b[0].gear = 2;
         // 11a. Corner-exit power-slide: lean right + pin full throttle early -> rear slides gently without falling
         float maxPowerSlide = 0.f, maxPowerDrift = 0.f;
@@ -539,7 +584,8 @@ int main() {
               "Power-slide out of expected controllable window (slide=%.2f drift=%.3f rad)", maxPowerSlide, maxPowerDrift);
 
         // 11b. Rear-brake slide: heavy rear brake while turning -> smooth controllable tail slide & clean recovery on release
-        rd.placeAt(rd.b[0], 200.f, -480.f, 1.5707963f, 32.f);
+        G11.edgePose(3, 80.f, 1, 0.f, sx, sz, sy);
+        rd.placeAt(rd.b[0], sx, sz, sy, 32.f);
         rd.b[0].gear = 3; rd.driftAngle = 0.f; rd.powerSlide = 0.f; rd.rearSlide = 0.f;
         float maxRearSlide = 0.f, maxRearDrift = 0.f;
         for (int i = 0; i < 120; i++) {

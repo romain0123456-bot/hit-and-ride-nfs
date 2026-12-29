@@ -4,35 +4,37 @@
 static float mix(float a,float b,float k){ return a+(b-a)*k; }
 static float ease(float rate){ return 1-expf(-DT*rate); }
 
+static int pickNextEdge(const CityGrid& G, int nodeId, int prevEdge, float3 preferDir, bool preferStraight, float r01) {
+    const auto& adj = G.nodes[size_t(std::clamp(nodeId, 0, int(G.nodes.size()) - 1))].adj;
+    if (adj.empty()) return std::max(0, prevEdge);
+    int opts[8]; int nOpt = 0;
+    int bestStraight = -1; float bestDot = -2.f;
+    for (int eid : adj) {
+        if (eid == prevEdge && adj.size() > 1) continue;
+        if (nOpt < 8) opts[nOpt++] = eid;
+        const auto& e = G.edges[size_t(eid)];
+        float2 d = (e.a == nodeId) ? (e.pts[1] - e.pts[0]) : (e.pts[e.pts.size() - 2] - e.pts.back());
+        float l = std::max(1e-4f, simd_length(d));
+        float dp = (d.x / l) * preferDir.x + (d.y / l) * preferDir.z;
+        if (dp > bestDot) { bestDot = dp; bestStraight = eid; }
+    }
+    if (nOpt == 0) return adj[0];
+    if (preferStraight && bestStraight >= 0 && bestDot > 0.35f) return bestStraight;
+    return opts[std::clamp(int(r01 * nOpt), 0, nOpt - 1)];
+}
+
+static void advanceNavEdge(const CityGrid& G, GridNav& g, int arrivedNode, float curYaw, bool preferStraight, float r01) {
+    float3 fwd = v3(sinf(curYaw), 0.f, cosf(curYaw));
+    int ne = pickNextEdge(G, arrivedNode, g.edge, fwd, preferStraight, r01);
+    const auto& e = G.edges[size_t(ne)];
+    g.edge = ne;
+    if (e.a == arrivedNode) { g.dir = 1; g.pos = 0.f; }
+    else                    { g.dir = -1; g.pos = e.len; }
+}
+
 static void gridPose(const GridNav& g, float& x, float& z, float& yaw) {
     const CityGrid& G = cityGrid();
-    if (g.zone == 1) {
-        // Route 99 Coastal Highway (East-West along HWY_Z)
-        x = std::clamp(g.pos, CityGrid::HWY_X0, CityGrid::HWY_X1);
-        z = CityGrid::HWY_Z + (g.dir > 0 ? -g.lane : g.lane);
-        yaw = g.dir > 0 ? 1.5707963f : -1.5707963f;
-    } else if (g.zone == 2) {
-        // Bayview Village (3x3 American village grid)
-        if (g.axis == 0) {
-            x = g.pos;
-            z = G.vzAt[std::clamp(g.line, 0, CityGrid::VZ - 1)] + (g.dir > 0 ? -g.lane : g.lane);
-            yaw = g.dir > 0 ? 1.5707963f : -1.5707963f;
-        } else {
-            x = G.vxAt[std::clamp(g.line, 0, CityGrid::VX - 1)] + (g.dir > 0 ? g.lane : -g.lane);
-            z = g.pos;
-            yaw = g.dir > 0 ? 0.f : 3.1415926f;
-        }
-    } else {
-        if (g.axis == 0) {
-            x = g.pos;
-            z = G.zAt[std::clamp(g.line, 0, CityGrid::NZ - 1)] + (g.dir > 0 ? -g.lane : g.lane);
-            yaw = g.dir > 0 ? 1.5707963f : -1.5707963f;
-        } else {
-            x = G.xAt[std::clamp(g.line, 0, CityGrid::NX - 1)] + (g.dir > 0 ? g.lane : -g.lane);
-            z = g.pos;
-            yaw = g.dir > 0 ? 0.f : 3.1415926f;
-        }
-    }
+    G.edgePose(g.edge, g.pos, g.dir, g.lane, x, z, yaw);
 }
 
 void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
@@ -41,53 +43,38 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
     const CityGrid& G = cityGrid();
     Car& c = car[idx];
     GridNav& g = carNav[idx];
-    const float px = b.empty() ? -140.f : b[0].x;
-    const float pz = b.empty() ? -480.f : b[0].z;
+    const float px = b.empty() ? 80.f : b[0].x;
+    const float pz = b.empty() ? -425.f : b[0].z;
     const int pZone = G.inVillage(px, pz) ? 2 : (G.onHighway(px, pz) ? 1 : 0);
+    const int nEdges = int(G.edges.size());
 
-    for (int tries = 0; tries < 28; tries++) {
-        // Spawn in player's zone (plus Route 99 Highway nearby when on East Harbour or Village)
-        if (pZone == 1) g.zone = (rnd() < .72f) ? 1 : ((px < 1560.f) ? 0 : 2);
-        else if (pZone == 2) g.zone = (rnd() < .74f) ? 2 : 1;
-        else g.zone = (px > 600.f && pz < -220.f && rnd() < .25f) ? 1 : 0;
-
-        g.dir  = (rnd() < .5f) ? 1 : -1;
-        g.lane = 3.1f;
-        if (g.zone == 1) {
-            g.axis = 0; g.line = 0;
-            g.pos  = CityGrid::HWY_X0 + 30.f + rnd() * (CityGrid::HWY_X1 - CityGrid::HWY_X0 - 60.f);
-        } else if (g.zone == 2) {
-            g.axis = (rnd() < .55f) ? 0 : 1;
-            if (g.axis == 0) {
-                g.line = std::clamp(int(rnd() * CityGrid::VZ), 0, CityGrid::VZ - 1);
-                g.pos  = G.vxAt[0] + 22.f + rnd() * (G.vxAt[CityGrid::VX - 1] - G.vxAt[0] - 44.f);
-            } else {
-                g.line = std::clamp(int(rnd() * CityGrid::VX), 0, CityGrid::VX - 1);
-                g.pos  = G.vzAt[0] + 22.f + rnd() * (G.vzAt[CityGrid::VZ - 1] - G.vzAt[0] - 44.f);
-            }
-        } else {
-            g.axis = (rnd() < .52f) ? 0 : 1;
-            if (g.axis == 0) {
-                g.line = std::clamp(int(rnd() * CityGrid::NZ), 0, CityGrid::NZ - 1);
-                g.pos  = G.xAt[0] + 24.f + rnd() * (G.xAt[CityGrid::NX - 1] - G.xAt[0] - 48.f);
-            } else {
-                g.line = std::clamp(int(rnd() * CityGrid::NX), 0, CityGrid::NX - 1);
-                g.pos  = G.zAt[0] + 24.f + rnd() * (G.zAt[CityGrid::NZ - 1] - G.zAt[0] - 48.f);
-            }
+    for (int tries = 0; tries < 36; tries++) {
+        int ei = std::clamp(int(rnd() * nEdges), 0, nEdges - 1);
+        if (tries < 24) {
+            if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .68f) ei = G.hwyEdgeIdx;
+            else if (pZone == 2 && G.edges[size_t(ei)].zone == 0) continue;
+            else if (pZone == 0 && G.edges[size_t(ei)].zone == 2) continue;
         }
+        const auto& e = G.edges[size_t(ei)];
+        if (e.len < 30.f) continue;
+        g.edge = ei;
+        g.dir  = (rnd() < .5f) ? 1 : -1;
+        g.lane = std::min(3.1f, e.halfW * .42f);
+        g.pos  = 14.f + rnd() * std::max(1.f, e.len - 28.f);
+
         float x, z, yaw;
         gridPose(g, x, z, yaw);
         float d = hypotf(x - px, z - pz);
-        if ((d < minDist || d > maxDist) && tries < 22) continue;
+        if ((d < minDist || d > maxDist) && tries < 28) continue;
         bool overlap = false;
         for (size_t j = 0; j < car.size(); j++) {
             if (j == idx) continue;
             if (hypotf(car[j].x - x, car[j].z - z) < 16.f) { overlap = true; break; }
         }
-        if (overlap && tries < 25) continue;
+        if (overlap && tries < 32) continue;
         c.x = x; c.z = z; c.yaw = yaw;
         c.y = G.elevation(x, z) + 0.036f;
-        c.v = c.want = (g.zone == 1 ? 18.f : 11.f) + 6.5f * rnd();
+        c.v = c.want = (e.zone == 1 ? 18.f : 11.f) + 6.5f * rnd();
         c.brake = c.stop = c.hurt = c.grade = c.roll = 0.f;
         c.way = g.dir;
         c.s = 0.f; c.d = 0.f; c.hint = 0;
@@ -102,35 +89,24 @@ void Race::spawnGridRival(int idx) {
     GridNav& g = rivalNav[idx];
     const float px = b[0].x, pz = b[0].z;
     const int pZone = G.inVillage(px, pz) ? 2 : (G.onHighway(px, pz) ? 1 : 0);
-    for (int tries = 0; tries < 24; tries++) {
-        g.zone = (pZone == 1) ? 1 : (pZone == 2 ? ((rnd() < .75f) ? 2 : 1) : 0);
-        g.axis = (g.zone == 1) ? 0 : ((idx + tries) & 1);
-        g.dir  = (rnd() < .5f) ? 1 : -1;
-        g.lane = 2.6f;
-        if (g.zone == 1) {
-            g.line = 0;
-            g.pos  = CityGrid::HWY_X0 + 60.f + rnd() * (CityGrid::HWY_X1 - CityGrid::HWY_X0 - 120.f);
-        } else if (g.zone == 2) {
-            if (g.axis == 0) {
-                g.line = std::clamp(int(rnd() * CityGrid::VZ), 0, CityGrid::VZ - 1);
-                g.pos  = G.vxAt[0] + 40.f + rnd() * (G.vxAt[CityGrid::VX - 1] - G.vxAt[0] - 80.f);
-            } else {
-                g.line = std::clamp(int(rnd() * CityGrid::VX), 0, CityGrid::VX - 1);
-                g.pos  = G.vzAt[0] + 40.f + rnd() * (G.vzAt[CityGrid::VZ - 1] - G.vzAt[0] - 80.f);
-            }
-        } else {
-            if (g.axis == 0) {
-                g.line = std::clamp(int(rnd() * CityGrid::NZ), 0, CityGrid::NZ - 1);
-                g.pos  = G.xAt[0] + 50.f + rnd() * (G.xAt[CityGrid::NX - 1] - G.xAt[0] - 100.f);
-            } else {
-                g.line = std::clamp(int(rnd() * CityGrid::NX), 0, CityGrid::NX - 1);
-                g.pos  = G.zAt[0] + 50.f + rnd() * (G.zAt[CityGrid::NZ - 1] - G.zAt[0] - 100.f);
-            }
+    const int nEdges = int(G.edges.size());
+    for (int tries = 0; tries < 32; tries++) {
+        int ei = std::clamp(int(rnd() * nEdges), 0, nEdges - 1);
+        if (tries < 22) {
+            if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .65f) ei = G.hwyEdgeIdx;
+            else if (pZone == 2 && G.edges[size_t(ei)].zone == 0) continue;
+            else if (pZone == 0 && G.edges[size_t(ei)].zone == 2) continue;
         }
+        const auto& e = G.edges[size_t(ei)];
+        if (e.len < 40.f) continue;
+        g.edge = ei;
+        g.dir  = (rnd() < .5f) ? 1 : -1;
+        g.lane = std::min(2.6f, e.halfW * .36f);
+        g.pos  = 20.f + rnd() * std::max(1.f, e.len - 40.f);
         float x, z, yaw;
         gridPose(g, x, z, yaw);
         float d = hypotf(x - px, z - pz);
-        if ((d < 100.f || d > 540.f) && tries < 20) continue;
+        if ((d < 95.f || d > 540.f) && tries < 26) continue;
         placeAt(b[idx], x, z, yaw, 22.f);
         b[idx].gear = 3;
         return;
@@ -141,73 +117,41 @@ Input Race::rival(int i){
     Body&k=b[i]; Mind&m=mind[i]; const Who&w=riderList()[k.who]; const Track&T=*trk; const float H=T.def.half, v=k.speed; const bool cop=i==COP();
     if(clock<m.late&&!cop) return {};
 
-    // Open-world roaming crew bikers: cruise Neon Bay City, Route 99 Coastal Highway & Bayview Village!
+    // Open-world roaming crew bikers: cruise Nice Côte d'Azur, Basse Corniche / Route 99 & Bayview Village!
     if(openCity()&&!cop){
         if(rivalNav.size()!=b.size()) rivalNav.resize(b.size());
         GridNav& g=rivalNav[i];
         const CityGrid& G=cityGrid();
         if(i!=outrunRival && hypotf(k.x-b[0].x,k.z-b[0].z)>740.f){ spawnGridRival(i); return {}; }
+        if(g.edge<0||g.edge>=int(G.edges.size())) g.edge=0;
+        const auto& e=G.edges[size_t(g.edge)];
 
-        float distToInt=999.f;
-        if(g.zone==1){
-            // Route 99 Highway: smoothly enter Bayview Village at x=2160 or Neon Bay City at x=960
-            distToInt=(g.dir>0)?std::max(0.f,CityGrid::HWY_X1-k.x):std::max(0.f,k.x-CityGrid::HWY_X0);
-            if(distToInt<22.f){
-                if(g.dir>0){ g.zone=2; g.axis=0; g.line=0; g.dir=1; }
-                else { g.zone=0; g.axis=0; g.line=0; g.dir=-1; }
-            }
-        } else {
-            const int nCols=(g.zone==2)?CityGrid::VX:CityGrid::NX;
-            const int nRows=(g.zone==2)?CityGrid::VZ:CityGrid::NZ;
-            const float* xs=(g.zone==2)?G.vxAt:G.xAt;
-            const float* zs=(g.zone==2)?G.vzAt:G.zAt;
-            float curCoord=(g.axis==0)?k.x:k.z;
-            int nextIdx=-1; float bestD=1e9f;
-            if(g.axis==0){
-                for(int c=0;c<nCols;c++){ float d=(xs[c]-curCoord)*g.dir; if(d>-8.f&&d<bestD){ bestD=d; nextIdx=c; } }
-                if(nextIdx<0) nextIdx=(g.dir>0)?nCols-1:0;
-            } else {
-                for(int r=0;r<nRows;r++){ float d=(zs[r]-curCoord)*g.dir; if(d>-8.f&&d<bestD){ bestD=d; nextIdx=r; } }
-                if(nextIdx<0) nextIdx=(g.dir>0)?nRows-1:0;
-            }
-            distToInt=std::max(0.f,bestD);
-            if(distToInt<20.f){
-                struct Opt { int zn, ax, ln, dr; };
-                Opt opts[4]; int nOpt=0;
-                if(g.axis==0){
-                    int c=nextIdx;
-                    if(c+g.dir>=0&&c+g.dir<nCols) opts[nOpt++]={g.zone,0,g.line,g.dir};
-                    if(g.line+1<nRows) opts[nOpt++]={g.zone,1,c, 1};
-                    if(g.line-1>=0)    opts[nOpt++]={g.zone,1,c,-1};
-                    // Highway portal links!
-                    if(g.zone==0&&g.line==0&&c==CityGrid::NX-1&&g.dir>0) opts[nOpt++]={1,0,0, 1};
-                    if(g.zone==2&&g.line==0&&c==0&&g.dir<0)              opts[nOpt++]={1,0,0,-1};
-                } else {
-                    int r=nextIdx;
-                    if(r+g.dir>=0&&r+g.dir<nRows) opts[nOpt++]={g.zone,1,g.line,g.dir};
-                    if(g.line+1<nCols) opts[nOpt++]={g.zone,0,r, 1};
-                    if(g.line-1>=0)    opts[nOpt++]={g.zone,0,r,-1};
-                    if(g.zone==0&&r==0&&g.line==CityGrid::NX-1) opts[nOpt++]={1,0,0, 1};
-                    if(g.zone==2&&r==0&&g.line==0)              opts[nOpt++]={1,0,0,-1};
-                }
-                if(nOpt>0){
-                    int pick=int(rnd()*nOpt);
-                    if(i==outrunRival) pick=0;
-                    else if(opts[0].ax==g.axis&&rnd()<.48f) pick=0;
-                    g.zone=opts[pick].zn; g.axis=opts[pick].ax; g.line=opts[pick].ln; g.dir=opts[pick].dr;
-                }
-            }
+        // Project biker's current position along the active polyline edge
+        float bestS=g.pos, bestD=1e9f;
+        float2 kp=simd_make_float2(k.x,k.z);
+        for(size_t s=0;s+1<e.pts.size();s++){
+            float2 ab=e.pts[s+1]-e.pts[s]; float l2=simd_dot(ab,ab);
+            float u=l2>1e-6f?std::clamp(simd_dot(kp-e.pts[s],ab)/l2,0.f,1.f):0.f;
+            float d=simd_distance(kp,e.pts[s]+ab*u);
+            if(d<bestD){ bestD=d; bestS=e.cumLen[s]+u*(e.cumLen[s+1]-e.cumLen[s]); }
+        }
+        g.pos=bestS;
+        const float distToNode=(g.dir>0)?std::max(0.f,e.len-g.pos):std::max(0.f,g.pos);
+        if(distToNode<20.f){
+            int arrived=(g.dir>0)?e.b:e.a;
+            advanceNavEdge(G, g, arrived, k.yaw, (i==outrunRival)||rnd()<.52f, rnd());
         }
 
-        g.pos = ((g.axis==0||g.zone==1)?k.x:k.z) + g.dir * 28.f;
+        const auto& ce=G.edges[size_t(g.edge)];
+        const float lookS=std::clamp(g.pos+g.dir*28.f,0.f,ce.len);
         float tx, tz, tyaw;
-        gridPose(g, tx, tz, tyaw);
+        G.edgePose(g.edge, lookS, g.dir, g.lane, tx, tz, tyaw);
         const float wantYaw=atan2f(tx-k.x,tz-k.z);
         const float err=remainderf(wantYaw-k.yaw,6.2831853f);
         Input in{};
         in.steer=std::clamp(err*2.1f,-1.f,1.f);
-        const float cruise = (i==outrunRival) ? (46.f+12.f*w.skill) : ((g.zone==1?36.f:26.f)+10.f*w.skill);
-        const float cap = (fabsf(err)>.38f || distToInt<42.f) ? std::min(cruise, 18.f) : cruise;
+        const float cruise = (i==outrunRival) ? (46.f+12.f*w.skill) : ((ce.zone==1?36.f:26.f)+10.f*w.skill);
+        const float cap = (fabsf(err)>.36f || distToNode<38.f) ? std::min(cruise, 18.f) : cruise;
         in.throttle = (v < cap) ? std::clamp((cap-v)*.22f, .2f, 1.f) : 0.f;
         in.brake    = (v > cap + 5.f) ? std::clamp((v-cap)*.08f, 0.f, .85f) : 0.f;
         for(const auto& c:car){
@@ -299,57 +243,15 @@ void Race::traffic(){
             float a=std::clamp((want-c.v)*1.8f,-8.f,2.2f);
             c.v=std::max(0.f,c.v+a*DT);
             c.brake=mix(c.brake,a<-.8f||c.stop>0?1.f:0.f,ease(12));
-            const float prevPos=g.pos;
+            if(g.edge<0||g.edge>=int(G.edges.size())) g.edge=0;
             g.pos+=g.dir*c.v*DT;
-
-            // Check intersection crossings & Highway portals between City, Route 99 Highway & Bayview Village
-            if(g.zone==1){
-                if(g.dir>0&&g.pos>=CityGrid::HWY_X1){ g.zone=2; g.axis=0; g.line=0; g.pos=CityGrid::HWY_X1; }
-                else if(g.dir<0&&g.pos<=CityGrid::HWY_X0){ g.zone=0; g.axis=0; g.line=0; g.pos=CityGrid::HWY_X0; }
-            } else {
-                const int nCols=(g.zone==2)?CityGrid::VX:CityGrid::NX;
-                const int nRows=(g.zone==2)?CityGrid::VZ:CityGrid::NZ;
-                const float* xs=(g.zone==2)?G.vxAt:G.xAt;
-                const float* zs=(g.zone==2)?G.vzAt:G.zAt;
-                if(g.axis==0){
-                    for(int k=0;k<nCols;k++){
-                        float cx=xs[k];
-                        bool crossed=(g.dir>0)?(prevPos<cx&&g.pos>=cx):(prevPos>cx&&g.pos<=cx);
-                        if(crossed){
-                            struct Opt{int zn,ax,ln,dr;}; Opt o[4]; int no=0;
-                            if(k+g.dir>=0&&k+g.dir<nCols) o[no++]={g.zone,0,g.line,g.dir};
-                            if(g.line+1<nRows) o[no++]={g.zone,1,k, 1};
-                            if(g.line-1>=0)    o[no++]={g.zone,1,k,-1};
-                            if(g.zone==0&&g.line==0&&k==CityGrid::NX-1&&g.dir>0) o[no++]={1,0,0, 1};
-                            if(g.zone==2&&g.line==0&&k==0&&g.dir<0)              o[no++]={1,0,0,-1};
-                            if(no>0){
-                                int pick=(o[0].ax==0&&rnd()<.52f)?0:int(rnd()*no);
-                                if(o[pick].ax!=0){ g.pos=zs[g.line]; }
-                                g.zone=o[pick].zn; g.axis=o[pick].ax; g.line=o[pick].ln; g.dir=o[pick].dr;
-                            }
-                            break;
-                        }
-                    }
-                } else {
-                    for(int k=0;k<nRows;k++){
-                        float cz=zs[k];
-                        bool crossed=(g.dir>0)?(prevPos<cz&&g.pos>=cz):(prevPos>cz&&g.pos<=cz);
-                        if(crossed){
-                            struct Opt{int zn,ax,ln,dr;}; Opt o[4]; int no=0;
-                            if(k+g.dir>=0&&k+g.dir<nRows) o[no++]={g.zone,1,g.line,g.dir};
-                            if(g.line+1<nCols) o[no++]={g.zone,0,k, 1};
-                            if(g.line-1>=0)    o[no++]={g.zone,0,k,-1};
-                            if(g.zone==0&&k==0&&g.line==CityGrid::NX-1) o[no++]={1,0,0, 1};
-                            if(g.zone==2&&k==0&&g.line==0)              o[no++]={1,0,0,-1};
-                            if(no>0){
-                                int pick=(o[0].ax==1&&rnd()<.52f)?0:int(rnd()*no);
-                                if(o[pick].ax!=1){ g.pos=xs[g.line]; }
-                                g.zone=o[pick].zn; g.axis=o[pick].ax; g.line=o[pick].ln; g.dir=o[pick].dr;
-                            }
-                            break;
-                        }
-                    }
-                }
+            const auto& ce=G.edges[size_t(g.edge)];
+            if(g.dir>0 && g.pos>=ce.len){
+                advanceNavEdge(G, g, ce.b, c.yaw, rnd()<.58f, rnd());
+                g.lane=std::min(3.1f, G.edges[size_t(g.edge)].halfW*.42f);
+            } else if(g.dir<0 && g.pos<=0.f){
+                advanceNavEdge(G, g, ce.a, c.yaw, rnd()<.58f, rnd());
+                g.lane=std::min(3.1f, G.edges[size_t(g.edge)].halfW*.42f);
             }
 
             float tx, tz, tyaw;

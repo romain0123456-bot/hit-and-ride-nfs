@@ -1,113 +1,112 @@
 // Unified Open-World 2D Road Network:
-// - Zone 1: NEON BAY CITY (6 parallel E-W avenues x 7 N-S streets, 42 intersections, 30 blocks)
-// - Connector: ROUTE 99 / BAYVIEW HIGHWAY (1.2 km scenic coastal highway linking City <-> Village)
-// - Zone 2: BAYVIEW VILLAGE (American small-town 3x3 street grid, 9 intersections, 4 blocks — gas station, motel, diner, zero skyscrapers)
-// O(1) block collision, live street/district lookup & 51-node Dijkstra turn-by-turn GPS routing across both maps!
+// - Zone 0: NICE — CÔTE D'AZUR (organic non-square Mediterranean seafront city inspired by real Nice:
+//           curved Baie des Anges & Promenade des Anglais, Place Masséna open checkerboard plaza,
+//           angled Avenue Jean-Médecin & Promenade du Paillon / Félix Faure, Vieille Ville,
+//           Colline du Château limestone headland, Port de Nice, and curved northern Voie Mathis!)
+// - Zone 1: BASSE CORNICHE / ROUTE 99 (1.2 km scenic Mediterranean coastal road linking Port de Nice <-> Bayview Village)
+// - Zone 2: BAYVIEW VILLAGE (American small-town 3x3 street grid — gas station, motel, diner, zero skyscrapers)
+// Smooth polyline collision, live street/district lookup & Dijkstra turn-by-turn GPS routing across the full map!
 #pragma once
 #include "shared.h"
 #include <string>
 #include <vector>
 
 struct CityGrid {
-    static constexpr int NX = 7;              // City: 7 parallel North-South streets (x = -960 .. +960, 320 m spacing)
-    static constexpr int NZ = 6;              // City: 6 parallel East-West avenues  (z = -480 .. +720, 240 m spacing)
-    static constexpr int VX = 3;              // Village: 3 North-South streets      (x = 2160 .. 2760, 300 m spacing)
-    static constexpr int VZ = 3;              // Village: 3 East-West streets        (z = -480 .. 0, 240 m spacing)
-    static constexpr int CITY_NODES = NX * NZ;           // 42
-    static constexpr int VIL_NODES  = VX * VZ;           // 9
-    static constexpr int TOTAL_NODES = CITY_NODES + VIL_NODES; // 51
-
     static constexpr float WALK = 4.2f;       // sidewalk / shoulder width between curb and building frontages
-    static constexpr float HWY_Z = -480.f;    // Route 99 Coastal Highway Z centerline
-    static constexpr float HWY_X0 = 960.f;    // City East exit (Harbour Blvd x East Bayside)
-    static constexpr float HWY_X1 = 2160.f;   // Bayview Village West entrance (Route 99 Main St x West Village Rd)
-    static constexpr float HWY_HALF = 8.0f;   // Highway tarmac half-width (2 wide lanes + shoulders)
+    static constexpr float HWY_Z = -480.f;    // Basse Corniche / Route 99 coastal connector Z reference
+    static constexpr float HWY_X0 = 980.f;    // Port de Nice East exit
+    static constexpr float HWY_X1 = 2160.f;   // Bayview Village West entrance
+    static constexpr float HWY_HALF = 8.0f;   // Coastal road tarmac half-width
 
-    float xAt[NX]   = {-960.f, -640.f, -320.f, 0.f, 320.f, 640.f, 960.f};
-    float zAt[NZ]   = {-480.f, -240.f, 0.f, 240.f, 480.f, 720.f};
-    float xHalf[NX] = {7.8f, 7.2f, 7.4f, 8.4f, 7.4f, 7.2f, 7.8f};
-    float zHalf[NZ] = {8.4f, 7.4f, 7.8f, 8.4f, 7.4f, 8.4f};
-
+    // Bayview Village 3x3 grid constants (preserved for Map 2)
+    static constexpr int VX = 3;
+    static constexpr int VZ = 3;
     float vxAt[VX]   = {2160.f, 2460.f, 2760.f};
     float vzAt[VZ]   = {-480.f, -240.f, 0.f};
     float vxHalf[VX] = {6.8f, 7.0f, 6.8f};
     float vzHalf[VZ] = {8.0f, 6.6f, 6.6f};
 
-    const char* xName[NX] = {
-        "WEST DOCKS WAY", "JACKALS STREET", "MARKET WEST AVE",
-        "CENTRAL PLAZA BLVD", "APEX TOWER ST", "OLD QUAY ROAD", "EAST BAYSIDE BLVD"
+    // Place Masséna open drivable Mediterranean checkerboard plaza (center + half-extents)
+    static constexpr float MASSENA_X  = 120.f;
+    static constexpr float MASSENA_Z  = -305.f;
+    static constexpr float MASSENA_HX = 42.f;
+    static constexpr float MASSENA_HZ = 28.f;
+
+    // Colline du Château headland center
+    static constexpr float CHATEAU_X = 745.f;
+    static constexpr float CHATEAU_Z = -355.f;
+
+    struct RoadNode {
+        float x = 0.f, z = 0.f;
+        int zone = 0;       // 0 = Nice, 2 = Bayview Village
+        float radius = 8.5f;
+        std::vector<int> adj; // indices into edges
     };
-    const char* zName[NZ] = {
-        "HARBOUR BOULEVARD", "OLD TOWN AVENUE", "MIDTOWN BOULEVARD",
-        "DOWNTOWN GRAND AVE", "NEON MARKET ST", "NORTH RING EXPWY"
+
+    struct RoadEdge {
+        int a = 0, b = 0;
+        int zone = 0;       // 0 = Nice, 1 = Basse Corniche / Route 99, 2 = Bayview Village
+        float halfW = 7.4f;
+        bool seafront = false;      // south/right side opens onto sea promenade
+        bool raisedCurb = true;
+        bool isMain = false;
+        const char* name = "";
+        std::vector<float2> pts;    // polyline from node a -> node b (2+ points; curved streets have 5..14 points)
+        std::vector<float> cumLen;  // cumulative arc-length along pts
+        float len = 0.f;
     };
-    const char* vxName[VX] = {
-        "WEST VILLAGE RD", "STATION ROAD", "BAYVIEW EAST RD"
-    };
-    const char* vzName[VZ] = {
-        "ROUTE 99 MAIN ST", "MOTEL LANE", "PINEWOOD AVENUE"
-    };
 
-    // City drivable bounds
-    float minX() const { return xAt[0] - xHalf[0] - WALK; }
-    float maxX() const { return xAt[NX - 1] + xHalf[NX - 1] + WALK; }
-    float minZ() const { return zAt[0] - zHalf[0] - WALK; }
-    float maxZ() const { return zAt[NZ - 1] + zHalf[NZ - 1] + WALK; }
+    std::vector<RoadNode> nodes;
+    std::vector<RoadEdge> edges;
+    int niceNodeCount = 0;
+    int hwyEdgeIdx = -1;
 
-    // Village drivable bounds
-    float vMinX() const { return vxAt[0] - vxHalf[0] - WALK; }
-    float vMaxX() const { return vxAt[VX - 1] + vxHalf[VX - 1] + WALK; }
-    float vMinZ() const { return vzAt[0] - vzHalf[0] - WALK; }
-    float vMaxZ() const { return vzAt[VZ - 1] + vzHalf[VZ - 1] + WALK; }
+    CityGrid();
 
-    // Full connected world bounds (City + Route 99 Highway + Bayview Village)
-    float worldMinX() const { return minX(); }
-    float worldMaxX() const { return vMaxX(); }
-    float worldMinZ() const { return minZ(); }
-    float worldMaxZ() const { return maxZ(); }
+    // Curved Mediterranean Baie des Anges shoreline Z(x) (water lies South of shoreZ(x))
+    float shoreZ(float x) const;
 
-    bool inVillage(float x, float z) const { (void)z; return x >= vMinX() - 20.f; }
-    bool onHighway(float x, float z) const { (void)z; return x > maxX() + 10.f && x < vMinX() - 10.f; }
-
-    // Smooth coastal metropolis + highway + village terrain elevation matching Track::base for CITY
+    // Smooth Mediterranean coastal city + Colline du Château + Cimiez hills + Corniche + Bayview Village terrain
     float elevation(float x, float z) const;
 
-    // Exact distance to the nearest street centerline across City + Highway + Village
-    float distToStreet(float x, float z, float* outHalf = nullptr, bool* outIsEW = nullptr, int* outIdx = nullptr, int* outZone = nullptr) const;
+    // Zone helpers
+    bool inVillage(float x, float z) const { (void)z; return x >= vxAt[0] - 35.f; }
+    bool onHighway(float x, float z) const { (void)z; return x > HWY_X0 + 18.f && x < HWY_X1 - 18.f; }
+    bool inMassena(float x, float z, float pad = 0.f) const {
+        return fabsf(x - MASSENA_X) <= MASSENA_HX + pad && fabsf(z - MASSENA_Z) <= MASSENA_HZ + pad;
+    }
 
-    // Distance past the asphalt edge (<= 0 when on asphalt, 0..WALK on sidewalk/shoulder, > WALK inside block)
+    // Closest point & distance to the nearest road centerline across Nice + Basse Corniche + Bayview Village
+    float distToStreet(float x, float z, float* outHalf = nullptr, int* outEdge = nullptr, int* outZone = nullptr, float2* outClosest = nullptr) const;
+
+    // Distance past the asphalt edge (<= 0 when on asphalt or Place Masséna plaza, 0..WALK on sidewalk, > WALK off-road)
     float distFromAsphalt(float x, float z) const;
 
-    // Solid building rectangle for City block (col in 0..NX-2, row in 0..NZ-2)
-    void blockBounds(int col, int row, float& x0, float& x1, float& z0, float& z1, float extraInset = 0.f) const;
-
-    // Solid building rectangle for Village block (col in 0..VX-2, row in 0..VZ-2)
+    // Village block bounds (Map 2 American village)
     void villageBlockBounds(int col, int row, float& x0, float& x1, float& z0, float& z1, float extraInset = 0.f) const;
 
-    // O(1) collision against all 30 city blocks, Route 99 coastal corridor, and 4 village blocks
+    // Smooth collision keeping bikes on Nice streets, Place Masséna, Basse Corniche & Bayview Village
     bool collide(float& x, float& z, float radius, float2& outNormal, float& outPen) const;
 
-    // Keep chase/crash camera outside building blocks & waterfront edge
+    // Keep chase/crash camera outside buildings & cliffs
     void clampCamera(float& x, float& z) const;
 
-    // Live 2D district & street name across City, Route 99 Highway, and Bayview Village
+    // Sample position & yaw along any road edge (dir = +1 from a->b, -1 from b->a)
+    void edgePose(int edgeIdx, float sAlong, int dir, float lane, float& outX, float& outZ, float& outYaw) const;
+
+    // Live 2D district & street name across Nice, Basse Corniche / Route 99, and Bayview Village
     int districtId(float x, float z) const;
     const char* districtName(float x, float z) const;
     std::string streetName(float x, float z) const;
 
-    // Intersection nodes (0..41 = City, 42..50 = Village)
     int nearestNode(float x, float z) const;
-    float2 nodePos(int id) const {
-        if (id < CITY_NODES) return simd_make_float2(xAt[id % NX], zAt[id / NX]);
-        int v = id - CITY_NODES;
-        return simd_make_float2(vxAt[v % VX], vzAt[v / VX]);
-    }
+    float2 nodePos(int id) const { return simd_make_float2(nodes[size_t(id)].x, nodes[size_t(id)].z); }
 
-    // Shortest-path 2D GPS route along the 51-node network (City + Route 99 Highway + Bayview Village)
+    // Shortest-path 2D GPS route along the complete Nice + Route 99 + Bayview Village road network
     struct GpsRoute {
-        std::vector<float2> pts;              // (x, z) polyline from start -> intersections -> target
-        float distance = 0.f;                 // exact road distance in metres
-        std::string nextCue;                  // "AHEAD", "TURN LEFT IN ... -> ...", "TURN RIGHT ...", "ARRIVED!"
+        std::vector<float2> pts;
+        float distance = 0.f;
+        std::string nextCue;
         bool turnAround = false;
     };
     GpsRoute route(float x0, float z0, float yaw, float x1, float z1) const;

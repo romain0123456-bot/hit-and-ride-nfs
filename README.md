@@ -2,28 +2,21 @@
 
 A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-## What's Inside (v2.3.0)
+## What's Inside (v2.5.0)
 
-- **Connected Open World: `NEON BAY CITY` (Map 1) + `ROUTE 99 COASTAL HIGHWAY` + `BAYVIEW VILLAGE` (Map 2):**
-  - Ride freely in 360° across **Neon Bay City**'s 6 East-West Avenues × 7 North-South Cross-Streets (**42 intersections**, **30 solid city blocks**, Downtown skyscrapers, Neon Market, Harbourfront Ferris wheel), then blast East out of Harbour Blvd along the **1.2 km Route 99 Coastal Highway** overlooking the bay straight into **Bayview Village** — **no loading screen!**
-  - **Bayview Village (Map 2 — Typical American Roadside Village, ZERO Skyscrapers):** a charming 3×3 small-town street grid featuring a classic **American Gas Station** (*Route 99 Gas & Garage* with illuminated canopy, 4 pumps & tall roadside price pole), a 2-storey **American Roadside Motel** (*Bayview Motor Inn* with exterior balcony & retro neon sign), a 1950s **Roadside Diner & Water Tower**, a Village Roadhouse Pub, clapboard porch homes, wooden utility poles, and coastal pine groves.
-  - Selecting **Bayview Village** for Free Ride from the Home Menu spawns you directly in the village (connected West via Route 99 to Neon Bay City), while Circuit/Sprint missions on `coast` also run through the sunset coastal village!
-  - Plus *Red Mesa Canyon* and *Glacier Touge* playable at **Night**, **Sunset**, or **Day**.
-- **True Story Mode + Free Ride + Dedicated Save (`underground_save.txt`):**
-  - Start on the smallest bike (`NINETEEN 500`, 500cc single-cylinder, `$0`, `$500` cash, solo rider).
-  - Clear **Prologue Mission 1**, then ride to one of the **Biker Gang Pubs** (in Neon Bay City or Bayview Village) to join a gang (`+$1,500` bonus) and **unlock the Customisation Shops**.
-  - Earn Cash (`$`) & REP across **16 Night, Sunset & Day missions** to tune your bike and buy bigger machines (`SCAPEGOAT 700`, `BACKTALK 900`, `HEARSE 1800`, `ICEPICK 1000`).
-- **Physical Shops (Shop-Only Customisation!) & Biker Pubs (10 Open-World POIs):**
-  - **City Shops:** *Body & Paint Shop* (Harbour Blvd), *Apex Performance Shop* (Downtown Core), *Neon & Visuals Shop* (Neon Market).
-  - **City Biker Pubs:** *Redline Tavern* (Old Town), *Apex Lounge* (Downtown Core), *Phantom Club* (Neon Market), *Jackals Bar* (Port Docks).
-  - **Bayview Village POIs:** *Route 99 Gas & Garage* (American Gas Station & Tuning Bay) and *Bayview Motel & Bar* (American Motel & Roadhouse).
-- **Expandable Full-Screen World Map & 51-Node 2D Turn-by-Turn GPS (`TAB`):**
-  - Displays the entire connected region (**Neon Bay City + Route 99 Coastal Highway + Bayview Village**) with live **51-node Dijkstra shortest-path 2D GPS routing** across both maps, exact road distance, live street/district HUD readout, and turn-by-turn cues.
-- **Reworked Motorcycle Handling (Controllable Power-Slides & Rear-Brake Slides) & Realistic Braking Audio:**
-  - **Corner-Exit Power-Slides:** opening the throttle too early/hard while leaned in a bend gently steps the rear tire out (`POWER DRIFT`) with smooth self-centering stability — thrilling, expressive, and easy to control with zero unfair falls.
-  - **Rear-Brake Slides:** heavy rear braking (`Space` / `B` or `Circle` / `B`) slides the rear tire cleanly (`REAR SLIDE`) to tighten corner entry, emitting tire smoke and recovering smoothly on release.
-  - **Realistic Multi-Layer Braking & Slide Audio:** speed-tracked drilled stainless brake rotor & sintered pad friction whir, heavy front-tire asphalt rubber scrub + subtle ABS pulse, and organic pitch-modulated stick-slip rear tire slide sound (adapting to dry vs wet roads).
-  - **Analog + Digital Instrument Cluster, Clutch-Kick Wheelies (`Shift` / `L1`), Manual/Auto Gearbox & Persistent FM Radio (`J`/`K`).**
+- **Mediterranean Open World: `NICE — CÔTE D'AZUR` (Map 1) + `BASSE CORNICHE · ROUTE 99` + `BAYVIEW VILLAGE` (Map 2):**
+  - The square grid has been completely rebuilt into an organic, non-square Mediterranean seafront city inspired by real **Nice, France**:
+    - Sweeping **Baie des Anges & Promenade des Anglais** lined with palms, white Riviera stone promenade & balustrade, blue beach pergolas, and the Belle-Époque **Hôtel Negresco** with its iconic rose-pink cupola dome.
+    - Open drivable **Place Masséna** featuring its black-and-white checkerboard tiles, red-ochre arched arcades with yellow cornices & green shutters, **7 tall masts topped with glowing seated Jaume Plensa sculptures**, and Belle-Époque globe lamps.
+    - Angled **Avenue Jean-Médecin**, diagonal **Avenue Félix Faure / Promenade du Paillon**, warm terracotta-roofed **Vieille Ville** & Cours Saleya, **Colline du Château** limestone headland with citadel ramparts, cypresses & umbrella pines, **#ILoveNICE** cape on Quai Rauba-Capeù, **Port de Nice** yachts, and curved northern **Voie Pierre Mathis**.
+  - Blast East from Port de Nice along the scenic **1.2 km Basse Corniche / Route 99** directly into **Bayview Village (Map 2)** — a classic American roadside village (*Route 99 Gas & Garage*, *Bayview Motor Inn* motel, 1950s Diner, zero skyscrapers) with **no loading screen**.
+- **Live Accelerated 24-Hour Day / Evening / Night / Morning Cycle (Zero Reload!):**
+  - Watch the sun continuously travel across the Mediterranean sky (~2m24s per full 24h cycle): **Matin → Jour → Soir → Nuit** with smooth transitions for sky zenith/horizon, solar glow, stars, turquoise-to-sapphire sea reflections, dry daytime vs glossy damp night asphalt, street lamps, building windows, and vehicle headlights/neons — **zero world reload!**
+  - Press **`T`** at any time to jump instantaneously between phases, or toggle `CYCLE JOUR / NUIT: ACCÉLÉRÉ (24H) / FIXE` in **Pause** or **Options**.
+- **Moto Underground UI, Career Mode, Balade Libre & Course Rapide:**
+  - Dedicated Career Mode (`underground_save.txt`) starting on the `NINETEEN 500`, Balade Libre (pick any map & bike), and Course Rapide (Circuit, Sprint, Drag, Outrun on any map & bike).
+  - **10 Open-World POIs** (3 Nice Shops, 4 Nice Biker Pubs, 1 Promenade Mission spot + Bayview Village Gas Station & Motel) with expandable full-screen curved Nice + Bayview GPS map (`TAB`) and live 38-node Dijkstra turn-by-turn routing.
+  - **Controllable Power-Slides, Rear-Brake Slides, Realistic Multi-Layer Brake Audio, Analog+Digital Tachometer/Speedometer, Clutch-Kick Wheelies (`Shift` / `L1`), Manual/Auto Gearbox & Persistent FM Radio (`J`/`K`).**
 
 ## Build & Play
 
@@ -80,7 +73,7 @@ clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquot
 | `N` | Fire NOS (recharges via Near Misses, Wheelies & slipstream) |
 | `J` / `K` | Previous / Next FM Radio station |
 | `M` | Mute / Unmute FM Radio |
-| `T` | Cycle Time of Day (Night / Sunset / Day) |
+| `T` | Jump Time of Day instantly (**Matin / Jour / Soir / Nuit**, zero reload) |
 | `C` | Third-person / First-person camera |
 | `R` | Reset to road (or Back to Street from Shop) |
 | `F` | Toggle Fullscreen / Window |

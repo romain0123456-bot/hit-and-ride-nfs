@@ -51,8 +51,10 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
             if(i==1) outrunRival=1;
         } else if(mode==MODE_ROAM){
             if(i==0){
-                if(openCity()&&atS==0.f) placeAt(b[0],-140.f,-480.f,1.5708f,0.f);
-                else place(b[0],startS,0.f,0.f);
+                if(openCity()&&atS==0.f){
+                    float sx, sz, syaw; cityGrid().edgePose(2, 160.f, 1, 2.8f, sx, sz, syaw);
+                    placeAt(b[0], sx, sz, syaw, 0.f);
+                } else place(b[0],startS,0.f,0.f);
                 b[0].prog=0; m.lane=0;
             } else if(openCity()){
                 spawnGridRival(i);
@@ -396,10 +398,18 @@ void Race::move(int i,Input in){
     if(open){
         if(!in.manual){ bool stuck=(k.speed<3.f&&clock>3.f); k.stuck=stuck?k.stuck+DT:0; }
         if((!in.manual&&k.stuck>3.5f)||k.y<.4f||in.reset){
-            const CityGrid& G=cityGrid(); bool isEW=true; int idx=0; G.distToStreet(k.x,k.z,nullptr,&isEW,&idx);
-            float rx=k.x, rz=k.z, ryaw=k.yaw;
-            if(isEW){ rz=G.zAt[idx]; rx=std::clamp(rx,G.xAt[0]+14.f,G.xAt[CityGrid::NX-1]-14.f); ryaw=(sinf(k.yaw)>=0.f)?1.5708f:-1.5708f; }
-            else { rx=G.xAt[idx]; rz=std::clamp(rz,G.zAt[0]+14.f,G.zAt[CityGrid::NZ-1]-14.f); ryaw=(cosf(k.yaw)>=0.f)?0.f:3.1415926f; }
+            const CityGrid& G=cityGrid(); int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
+            G.distToStreet(k.x,k.z,nullptr,&eIdx,nullptr,&cl);
+            const auto& e=G.edges[size_t(std::clamp(eIdx,0,int(G.edges.size())-1))];
+            float bestS=e.len*.5f, bestD=1e9f;
+            for(size_t m=0;m+1<e.pts.size();m++){
+                float2 ab=e.pts[m+1]-e.pts[m]; float l2=simd_dot(ab,ab);
+                float u=l2>1e-6f?std::clamp(simd_dot(cl-e.pts[m],ab)/l2,0.f,1.f):0.f;
+                float2 p=e.pts[m]+ab*u; float d=simd_distance(cl,p);
+                if(d<bestD){ bestD=d; bestS=e.cumLen[m]+u*(e.cumLen[m+1]-e.cumLen[m]); }
+            }
+            float rx, rz, ryaw; G.edgePose(eIdx, bestS, 1, 0.f, rx, rz, ryaw);
+            if(fabsf(remainderf(ryaw-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx, bestS, -1, 0.f, rx, rz, ryaw);
             placeAt(k,rx,rz,ryaw,in.manual?0.f:12.f);
             if(i==0){ wheelie=wheelieVel=wheelieHoldT=0; }
             events.push_back({RESET,i,1});

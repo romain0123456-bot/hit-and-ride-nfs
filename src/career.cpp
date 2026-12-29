@@ -18,63 +18,131 @@ const char* modeDesc(int mode){
 }
 
 const char* todName(int tod){
-    static const char* const N[TOD_COUNT]={"NIGHT","SUNSET","DAY"};
+    static const char* const N[TOD_COUNT]={"NUIT","SOIR","JOUR","MATIN"};
     return N[std::clamp(tod,0,TOD_COUNT-1)];
+}
+
+float todToHour(int tod){
+    switch(std::clamp(tod,0,TOD_COUNT-1)){
+        case TOD_NIGHT:   return 23.2f;
+        case TOD_SUNSET:  return 19.1f;
+        case TOD_MORNING: return 6.6f;
+        default:          return 13.0f;
+    }
+}
+
+const char* dayPhaseName(float hour){
+    hour -= floorf(hour / 24.f) * 24.f;
+    if(hour >= 5.5f && hour < 9.5f)  return "MATIN";
+    if(hour >= 9.5f && hour < 17.5f) return "JOUR";
+    if(hour >= 17.5f && hour < 21.2f) return "SOIR";
+    return "NUIT";
+}
+
+DayLight evalDayCycle(float hour, int biome){
+    hour -= floorf(hour / 24.f) * 24.f;
+    const bool city = (biome == CITY);
+    struct Key {
+        float h;
+        float3 sunCol, skyZ, skyH;
+        float skyMix, star, night, wet, haze, exp, key, fill, skyCol, fillCol;
+        float4 grade;
+    };
+    static const Key K[] = {
+        // 00:00 — Deep Mediterranean cobalt night (moonlight + Place Masséna / promenade lights)
+        { 0.0f, {0.34f,0.42f,0.62f}, {0.015f,0.032f,0.088f}, {0.065f,0.095f,0.185f}, 0.96f, 0.95f, 1.00f, 0.52f, 1.85f, 1.48f, 0.088f, 0.42f, 0.65f, 0.85f, {0.92f,0.96f,1.08f,0.28f}},
+        // 04:45 — Pre-dawn twilight
+        { 4.75f,{0.45f,0.44f,0.60f}, {0.035f,0.055f,0.145f}, {0.22f, 0.16f, 0.24f }, 0.94f, 0.65f, 0.88f, 0.34f, 1.65f, 1.38f, 0.105f, 0.52f, 0.72f, 0.85f, {0.96f,0.94f,1.04f,0.34f}},
+        // 06:30 — Matin / Riviera sunrise (apricot-rose sky over Baie des Anges)
+        { 6.5f, {8.6f, 5.4f, 3.2f }, {0.16f, 0.36f, 0.68f }, {0.98f, 0.54f, 0.32f }, 0.84f, 0.05f, 0.28f, 0.18f, 1.25f, 1.08f, 0.195f, 0.95f, 0.78f, 0.85f, {1.12f,0.94f,0.80f,0.88f}},
+        // 08:30 — Bright crisp Mediterranean morning
+        { 8.5f, {9.4f, 8.2f, 6.4f }, {0.14f, 0.44f, 0.86f }, {0.72f, 0.82f, 0.94f }, 0.46f, 0.00f, 0.04f, 0.08f, 0.96f, 0.98f, 0.26f,  1.15f, 0.80f, 0.86f, {1.04f,1.00f,0.95f,1.45f}},
+        // 13:00 — Sunny Côte d'Azur midday (vivid azure zenith, warm golden sunlight)
+        {13.0f, {10.2f,9.4f, 8.1f }, {0.09f, 0.39f, 0.88f }, {0.58f, 0.78f, 0.96f }, 0.28f, 0.00f, 0.00f, 0.05f, 0.82f, 0.94f, 0.29f,  1.25f, 0.82f, 0.88f, {1.02f,1.00f,0.97f,1.80f}},
+        // 16:45 — Late afternoon Riviera golden light
+        {16.75f,{9.8f, 7.6f, 4.9f }, {0.14f, 0.40f, 0.80f }, {0.92f, 0.72f, 0.50f }, 0.54f, 0.00f, 0.06f, 0.10f, 1.05f, 1.00f, 0.24f,  1.15f, 0.80f, 0.85f, {1.08f,0.96f,0.84f,1.32f}},
+        // 19:05 — Soir / Golden-amber sunset over Baie des Anges (lamps & Place Masséna start glowing)
+        {19.08f,{9.6f, 4.8f, 2.2f }, {0.15f, 0.19f, 0.46f }, {1.05f, 0.42f, 0.22f }, 0.88f, 0.08f, 0.46f, 0.28f, 1.38f, 1.12f, 0.18f,  0.90f, 0.76f, 0.84f, {1.18f,0.84f,0.58f,0.62f}},
+        // 20:40 — Blue hour / dusk (electric cobalt horizon, glowing ochre Nice & Plensa statues!)
+        {20.65f,{1.8f, 1.1f, 1.2f }, {0.045f,0.075f,0.22f }, {0.34f, 0.18f, 0.30f }, 0.94f, 0.55f, 0.82f, 0.44f, 1.68f, 1.36f, 0.115f, 0.56f, 0.70f, 0.84f, {0.98f,0.92f,1.04f,0.36f}},
+        // 22:15 — Mediterranean night
+        {22.25f,{0.36f,0.44f,0.64f}, {0.016f,0.034f,0.092f}, {0.070f,0.100f,0.192f}, 0.96f, 0.92f, 1.00f, 0.54f, 1.85f, 1.48f, 0.088f, 0.42f, 0.65f, 0.85f, {0.92f,0.96f,1.08f,0.28f}},
+        // 24:00 — wraps cleanly to 00:00
+        {24.0f, {0.34f,0.42f,0.62f}, {0.015f,0.032f,0.088f}, {0.065f,0.095f,0.185f}, 0.96f, 0.95f, 1.00f, 0.52f, 1.85f, 1.48f, 0.088f, 0.42f, 0.65f, 0.85f, {0.92f,0.96f,1.08f,0.28f}},
+    };
+    const int NK = int(sizeof(K) / sizeof(K[0]));
+    int i = 0;
+    while (i + 2 < NK && K[i + 1].h <= hour) i++;
+    const Key& a = K[i];
+    const Key& b = K[i + 1];
+    float t = std::clamp((hour - a.h) / std::max(0.01f, b.h - a.h), 0.f, 1.f);
+    t = t * t * (3.f - 2.f * t);
+
+    auto m3 = [&](float3 u, float3 v) { return u + (v - u) * t; };
+    auto m4 = [&](float4 u, float4 v) { return u + (v - u) * t; };
+    auto mf = [&](float u, float v) { return u + (v - u) * t; };
+
+    DayLight dl{};
+    dl.sunCol     = m3(a.sunCol, b.sunCol);
+    dl.skyZenith  = m3(a.skyZ, b.skyZ);
+    dl.skyHorizon = m3(a.skyH, b.skyH);
+    dl.skyMix     = mf(a.skyMix, b.skyMix);
+    dl.starAmt    = mf(a.star, b.star);
+    dl.night      = mf(a.night, b.night);
+    dl.wet        = mf(a.wet, b.wet) * (city ? 1.0f : 0.72f);
+    dl.haze       = mf(a.haze, b.haze) * (city ? 1.0f : 0.88f);
+    dl.exposure   = mf(a.exp, b.exp);
+    dl.key        = mf(a.key, b.key);
+    dl.fill       = mf(a.fill, b.fill);
+    dl.skyCol     = mf(a.skyCol, b.skyCol);
+    dl.fillCol    = mf(a.fillCol, b.fillCol);
+    dl.grade      = m4(a.grade, b.grade);
+
+    // Sun arcs East (+X) at 06:00 -> High South (-Z, illuminating Nice seafront!) at 13:00 -> West (-X) at 19:30
+    // At night, smoothly switch to cool high moonlight from South-East
+    float dayT = std::clamp((hour - 5.5f) / 14.5f, 0.f, 1.f);
+    float sunEl = sinf(dayT * 3.1415926f) * 0.92f + 0.08f; // ~5 deg at horizon -> ~57 deg at noon
+    float sunAz = lerpf(1.38f, -1.38f, dayT);              // +X (East) -> -Z (South) -> -X (West)
+    float3 sunV = simd_normalize(v3(sinf(sunAz) * cosf(sunEl), sinf(sunEl), -cosf(sunAz) * cosf(sunEl)));
+    float3 moonV = simd_normalize(v3(0.42f, 0.56f, -0.71f));
+    float moonBlend = sstep(0.68f, 0.95f, dl.night);
+    dl.sunDir = simd_normalize(sunV * (1.f - moonBlend) + moonV * moonBlend);
+    return dl;
 }
 
 TrackDef trackAtTime(const TrackDef& base, int tod){
     TrackDef d = base;
     tod = std::clamp(tod, 0, TOD_COUNT-1);
-    const bool city = d.biome == CITY;
-    if(tod == TOD_NIGHT){
-        d.sky = "qwantani_moon_noon_puresky";
-        d.sunAz = .60f; d.minEl = 30.f;
-        d.sun = {.30f,.36f,.50f};
-        d.exposure = city ? 1.55f : 1.45f;
-        d.haze = city ? 2.55f : 1.85f;
-        d.wet = city ? 1.0f : .48f;
-        d.night = 1.0f;
-        d.grade = {1.f,1.f,1.f,.22f};
-        d.mist = .30f; d.fill = 1.0f; d.skyCol = 1.0f; d.fillCol = .85f; d.env = .22f;
-        d.key = .078f;
-    } else if(tod == TOD_SUNSET){
-        d.sky = "kloppenheim_06_puresky";
-        d.sunAz = 3.93f; d.minEl = 10.5f;
-        d.sun = {10.2f,5.8f,2.6f};
-        d.exposure = city ? 1.06f : 1.12f;
-        d.haze = city ? 1.35f : 1.15f;
-        d.wet = city ? .42f : .35f;
-        d.night = city ? .54f : .15f;          // in the city, sunset lights up the neon & windows alongside golden sunlight
-        d.grade = {1.20f,.80f,.46f,.48f};
-        d.mist = .55f; d.fill = 1.30f; d.skyCol = .76f; d.fillCol = .82f; d.env = 1.0f;
-        d.key = city ? .19f : .21f;
-    } else {
-        // TOD_DAY: crisp bright daylight across the full city and surrounding roads
-        d.sky = (d.biome == ALPINE || city) ? "table_mountain_1_puresky" : "kloofendal_48d_partly_cloudy_puresky";
-        d.sunAz = city ? 2.45f : (d.biome == ALPINE ? 3.95f : 2.30f);
-        d.minEl = city ? 36.f : (d.biome == ALPINE ? 24.f : 38.f);
-        d.sun = city ? float3{9.7f,8.9f,7.5f} : float3{9.8f,8.8f,7.2f};
-        d.exposure = city ? .96f : .94f;
-        d.haze = city ? .90f : .95f;
-        d.wet = .06f;
-        d.night = 0.0f;
-        d.grade = city ? float4{1.f,1.f,1.f,1.85f} : (d.biome == ALPINE ? float4{1.f,1.f,1.f,2.30f} : float4{1.f,1.f,1.f,1.18f});
-        d.mist = city ? .16f : (d.biome == ALPINE ? .70f : .12f);
-        d.fill = 1.18f; d.skyCol = .78f; d.fillCol = .85f;
-        d.env = (d.biome == ALPINE || city) ? 2.15f : 1.35f;
-        d.key = city ? .28f : (d.biome == ALPINE ? .23f : .35f);
-    }
+    const DayLight dl = evalDayCycle(todToHour(tod), d.biome);
+    if(tod == TOD_NIGHT)        d.sky = "qwantani_moon_noon_puresky";
+    else if(tod == TOD_SUNSET)  d.sky = "kloppenheim_06_puresky";
+    else if(tod == TOD_MORNING) d.sky = "kloppenheim_06_puresky";
+    else                        d.sky = (d.biome == ALPINE || d.biome == CITY) ? "table_mountain_1_puresky" : "kloofendal_48d_partly_cloudy_puresky";
+    d.sunAz = atan2f(dl.sunDir.x, dl.sunDir.z);
+    d.minEl = std::max(9.f, asinf(std::clamp(dl.sunDir.y, -1.f, 1.f)) * 57.29578f);
+    d.sun = dl.sunCol;
+    d.exposure = dl.exposure;
+    d.haze = dl.haze;
+    d.wet = dl.wet;
+    d.night = dl.night;
+    d.grade = dl.grade;
+    d.fill = dl.fill;
+    d.skyCol = dl.skyCol;
+    d.fillCol = dl.fillCol;
+    d.key = dl.key;
+    d.env = (tod == TOD_NIGHT) ? .24f : (tod == TOD_DAY ? 2.15f : 1.15f);
+    d.mist = (tod == TOD_DAY) ? .15f : .42f;
     return d;
 }
 
 const char* cityDistrictName(float frac){
     frac -= floorf(frac);
-    if(frac < .16f) return "HARBOUR BOULEVARD";
-    if(frac < .34f) return "OLD TOWN";
-    if(frac < .54f) return "DOWNTOWN CORE";
-    if(frac < .72f) return "NEON MARKET";
-    if(frac < .86f) return "PORT DOCKS";
-    return "EL-WAY EXPRESS";
+    if(frac < .22f) return "PROMENADE DES ANGLAIS";
+    if(frac < .38f) return "PORT & CHÂTEAU";
+    if(frac < .54f) return "VIEILLE VILLE";
+    if(frac < .72f) return "PLACE MASSÉNA";
+    if(frac < .86f) return "CIMIEZ · VOIE MATHIS";
+    return "JEAN-MÉDECIN";
 }
 
 const char* partName(int part){
@@ -213,20 +281,20 @@ const std::vector<RadioStation>& radioList(){
 
 const std::vector<CityPoi>& cityPoiList(){
     static const std::vector<CityPoi> L={
-        // 3 Customisation Shops across Harbour Blvd, Downtown Core & Neon Market (customising bikes is ONLY possible inside these city shops!)
-        {"shop_paint", "BODY & PAINT SHOP",     "HARBOUR BOULEVARD", "12 Underground paint finishes & motorcycle dealership", POI_SHOP_PAINT, 0, 0.095f,  1,  480.f, -469.f, 0x00E5FF, v3(.05f,.88f,1.f)},
-        {"shop_tune",  "APEX PERFORMANCE SHOP", "DOWNTOWN CORE",     "Engine/ECU, Turbo/NOS, Brakes, Tires & Weight tuning", POI_SHOP_TUNE,  1, 0.440f, -1,  160.f,  251.f, 0x28F068, v3(.15f,1.f,.38f)},
-        {"shop_neon",  "NEON & VISUALS SHOP",   "NEON MARKET",       "3D Underglow Neon kits & custom NOS exhaust flames",   POI_SHOP_NEON,  2, 0.640f,  1, -160.f,  491.f, 0xFF28B8, v3(1.f,.14f,.72f)},
-        // 4 Biker Gang Pubs across Old Town, Downtown Core, Neon Market & Port Docks (ride here & enter to join a biker gang!)
-        {"pub_redline","REDLINE TAVERN (PUB)",  "OLD TOWN",          "Join REDLINE SYNDICATE (+15% Cash & unlocks shops)",    POI_PUB, CREW_REDLINE,  0.220f,  1, -480.f, -229.f, 0xFF2820, v3(1.f,.16f,.12f)},
-        {"pub_apex",   "APEX LOUNGE (PUB)",     "DOWNTOWN CORE",     "Join MIDNIGHT APEX (+15% NOS & unlocks shops)",         POI_PUB, CREW_APEX,     0.360f, -1,  -11.f,  120.f, 0x00B8FF, v3(.08f,.74f,1.f)},
-        {"pub_phantom","PHANTOM CLUB (PUB)",    "NEON MARKET",       "Join NEON PHANTOMS (+20% REP & unlocks shops)",         POI_PUB, CREW_PHANTOMS, 0.570f, -1, -480.f,  469.f, 0xD828FF, v3(.84f,.18f,1.f)},
-        {"pub_jackals","JACKALS BAR (PUB)",     "PORT DOCKS",        "Join IRON JACKALS (+12% Launch/Drag & unlocks shops)",  POI_PUB, CREW_JACKALS,  0.775f,  1, -949.f,  120.f, 0xFFB000, v3(1.f,.68f,.05f)},
-        // Story Mission street meetup spot on Harbour Boulevard
-        {"mis_spot",   "STORY MISSION MEETUP",  "HARBOUR BOULEVARD", "Launch your current Underground Story Mission",         POI_MISSION, 0,         0.020f, -1,  160.f, -469.f, 0xFFE030, v3(1.f,.88f,.18f)},
-        // Bayview Village (Map 2 — linked East via Route 99 Coastal Highway): American Gas Station & Roadside Motel
-        {"vil_gas",    "ROUTE 99 GAS & GARAGE", "BAYVIEW VILLAGE",   "American roadside Gas Station & Tuning Bay (Map 2)",    POI_SHOP_TUNE, 1,       0.140f,  1, 2290.f, -470.f, 0xFF9E1A, v3(1.f,.62f,.10f)},
-        {"vil_motel",  "BAYVIEW MOTEL & BAR",   "BAYVIEW VILLAGE",   "Classic American Motel & Roadhouse Pub (Map 2)",        POI_PUB, CREW_REDLINE,  0.160f,  1, 2595.f, -470.f, 0x2CE6D8, v3(.16f,.92f,.86f)},
+        // 3 Customisation Shops across Place Masséna, Avenue Jean-Médecin & Cimiez (customising bikes is ONLY possible inside shops!)
+        {"shop_paint", "ATELIER MASSÉNA PAINT",  "PLACE MASSÉNA",          "12 peintures custom & concessionnaire motos",             POI_SHOP_PAINT, 0, 0.095f,  1,  154.f, -305.f, 0x00E5FF, v3(.05f,.88f,1.f)},
+        {"shop_tune",  "GARAGE JEAN-MÉDECIN",    "JEAN-MÉDECIN · CARRÉ D'OR","Moteur/ECU, Turbo/NOS, Freins, Pneus & Allègement",      POI_SHOP_TUNE,  1, 0.440f, -1,  160.f,  -75.f, 0x28F068, v3(.15f,1.f,.38f)},
+        {"shop_neon",  "NEON & CUSTOM CIMIEZ",   "CIMIEZ · VOIE MATHIS",   "Kits Néons 3D sous châssis & flammes NOS personnalisées", POI_SHOP_NEON,  2, 0.640f,  1,  235.f,  460.f, 0xFF28B8, v3(1.f,.14f,.72f)},
+        // 4 Biker Gang Pubs across Vieille Ville, Place Garibaldi, Gambetta & Port de Nice (ride here & enter to join a gang!)
+        {"pub_redline","REDLINE PUB · SALEYA",   "VIEILLE VILLE",          "Rejoindre REDLINE SYNDICATE (+15% Cash & débloque shops)",POI_PUB, CREW_REDLINE,  0.220f,  1,  435.f, -285.f, 0xFF2820, v3(1.f,.16f,.12f)},
+        {"pub_apex",   "APEX LOUNGE · GARIBALDI","VIEILLE VILLE",          "Rejoindre MIDNIGHT APEX (+15% NOS & débloque shops)",     POI_PUB, CREW_APEX,     0.360f, -1,  605.f,  -15.f, 0x00B8FF, v3(.08f,.74f,1.f)},
+        {"pub_phantom","PHANTOM CLUB · GAMBETTA","JEAN-MÉDECIN · CARRÉ D'OR","Rejoindre NEON PHANTOMS (+20% REP & débloque shops)",   POI_PUB, CREW_PHANTOMS, 0.570f, -1, -685.f, -310.f, 0xD828FF, v3(.84f,.18f,1.f)},
+        {"pub_jackals","JACKALS BAR · PORT NICE","PORT & CHÂTEAU",         "Rejoindre IRON JACKALS (+12% Départ & débloque shops)",   POI_PUB, CREW_JACKALS,  0.775f,  1,  978.f, -320.f, 0xFFB000, v3(1.f,.68f,.05f)},
+        // Story Mission street meetup spot on Promenade des Anglais (near Opéra / Place Masséna)
+        {"mis_spot",   "RENDEZ-VOUS PROMENADE",  "PROMENADE DES ANGLAIS",  "Lancer la mission en cours du Mode Histoire",             POI_MISSION, 0,         0.020f, -1,   80.f, -425.f, 0xFFE030, v3(1.f,.88f,.18f)},
+        // Bayview Village (Map 2 — linked East via Basse Corniche / Route 99): American Gas Station & Roadside Motel
+        {"vil_gas",    "ROUTE 99 GAS & GARAGE",  "BAYVIEW VILLAGE",        "Station-service américaine & Atelier (Carte 2)",          POI_SHOP_TUNE, 1,       0.140f,  1, 2290.f, -470.f, 0xFF9E1A, v3(1.f,.62f,.10f)},
+        {"vil_motel",  "BAYVIEW MOTEL & BAR",    "BAYVIEW VILLAGE",        "Motel américain classique & Pub Roadhouse (Carte 2)",     POI_PUB, CREW_REDLINE,  0.160f,  1, 2595.f, -470.f, 0x2CE6D8, v3(.16f,.92f,.86f)},
     };
     return L;
 }

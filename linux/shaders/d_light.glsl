@@ -22,15 +22,28 @@ float4 mirror(float3 w,float3 R,float dist,float nz,float rough,texture2D Z,text
     return float4(0);
 }
 // air: thin haze everywhere, mist lying in the valleys. Walk along the view ray and ask at every step whether the sun reaches that spot.
+float3 dynSkyAt(float3 vd){
+    float up = saturate(max(vd.y, 0.f));
+    float3 g = mix(FRAME.skyH.rgb, FRAME.skyZ.rgb, pow(up, 0.56f));
+    float sd = saturate(dot(vd, FRAME.sunSky.xyz)*.5f + .5f);
+    float low = smoothstep(.72f, .0f, max(vd.y, 0.f));
+    g += FRAME.sunCol.rgb * (pow(sd, 5.5f) * low * 0.055f * (1.f - FRAME.sunCol.w));
+    if(FRAME.skyH.w > .02f && vd.y > .04f){
+        float2 su = floor(dirUV(vd, 0.f) * float2(1400.f, 700.f));
+        float st = h01(int(su.x), int(su.y));
+        if(st > .9965f) g += float3(.92f,.95f,1.f) * ((st - .9965f) * 320.f) * FRAME.skyH.w * smoothstep(.04f, .25f, vd.y);
+    }
+    return g;
+}
 float3 fogColour(float3 vd,float rot,texture2D E,texture2D Ed){ return mix(textureLod(sampler2D(Ed,smpSky),dirUV(normalize(float3(vd.x,.22,vd.z)),rot),0).rgb,textureLod(sampler2D(E,smpSky),dirUV(normalize(float3(vd.x,max(vd.y,.05f),vd.z)),rot),4).rgb,.65f); }
 float3 skySeen(float3 vd,float most,texture2D sky,texture2D E,texture2D Ed){ float3 s=min(textureLod(sampler2D(sky,smpSky),dirUV(vd,FRAME.sun.w)*float2(1,1/SKYCUT),0).rgb,most)*FRAME.grade.w; s=mix((float3(lum(s))),s,FRAME.fill.y); const float cs=dot(vd,FRAME.sunSky.xyz)*.5f+.5f, low=smoothstep(.75f,.0f,vd.y), warm=pow(cs,8.f)*low; s*=mix((float3(1)),FRAME.grade.rgb,mix(warm,pow(cs,3.5f)*low,.25f));
-    { const float gold=saturate((FRAME.grade.r-FRAME.grade.b)*1.35f)*warm, l=lum(s), k=.55f; if(l>k&&gold>0){ const float q=(k+(l-k)/(1+(l-k)*.62f))/l; s=mix(s,s*q*mix((float3(1)),float3(1.14f,.86f,.58f),smoothstep(k,3.f,l)),gold); } }          // a low sun: bright cloud keeps its colour instead of turning white
-    s=mix(s,fogColour(vd,FRAME.sun.w,E,Ed),smoothstep(.05f,-.02f,vd.y)*.7f); if(FRAME.sunCol.w>.5f) s+=float3(.105,.066,.054)*exp(-max(vd.y,0.f)*4.5f); return s; }
+    { const float gold=saturate((FRAME.grade.r-FRAME.grade.b)*1.35f)*warm, l=lum(s), k=.55f; if(l>k&&gold>0){ const float q=(k+(l-k)/(1+(l-k)*.62f))/l; s=mix(s,s*q*mix((float3(1)),float3(1.14f,.86f,.58f),smoothstep(k,3.f,l)),gold); } }
+    s=mix(s,fogColour(vd,FRAME.sun.w,E,Ed),smoothstep(.05f,-.02f,vd.y)*.7f); if(FRAME.skyZ.w>.001f) s=mix(s,dynSkyAt(vd),FRAME.skyZ.w); if(FRAME.sunCol.w>.5f) s+=float3(.085,.058,.052)*exp(-max(vd.y,0.f)*4.5f)*smoothstep(.45f,.95f,FRAME.sunCol.w); return s; }
 #ifdef E_air_walk
 void air_walk(uint3 tid_){  uint2 g=tid_.xy;
     uint2 px=min(g*2+uint2(int(FRAME.jitter.z)&1,(int(FRAME.jitter.z)>>1)&1),(uint2(FRAME.inres.xy))-1); if(any(greaterThanEqual(float2(g*2),FRAME.inres.xy))) return; float z=texelFetch(TEX(1),ivec2(px),0).r; float2 nd=float2((px.x+.5f)*FRAME.inres.z*2-1,1-(px.y+.5f)*FRAME.inres.w*2); float4 h=mul(FRAME.invViewProj,float4(nd,max(z,1e-6f),1)); float3 w=h.xyz/h.w, vd=normalize(w-FRAME.eye.xyz); float dist=z>0?distance(w,FRAME.eye.xyz):vd.y>0?min(5200.f,420/max(vd.y,.02f)):5200.f;
     if(dist<25){ imageStore(IMG(0),int2(g),float4(0,0,0,1)); return; }
-    float nz=ign((float2(g))+.5f,FRAME.jitter.z), T=1, prev=0, sd=saturate(dot(vd,FRAME.sunSky.xyz)), gg=.60f, ph=(1-gg*gg)/pow(1+gg*gg-2*gg*sd,1.5f)*.0796f+.035f; float3 S=float3(0), amb=mix(textureLod(sampler2D(TEX(6),smpSky),float2(.5f,.02f),0).rgb,fogColour(vd,FRAME.sun.w,TEX(5),TEX(6)),.6f), sunc=FRAME.sunCol.rgb*(1-FRAME.sunCol.w); const int K=14; dist=min(dist,5200.f);
+    float nz=ign((float2(g))+.5f,FRAME.jitter.z), T=1, prev=0, sd=saturate(dot(vd,FRAME.sunSky.xyz)), gg=.60f, ph=(1-gg*gg)/pow(1+gg*gg-2*gg*sd,1.5f)*.0796f+.035f; float3 S=float3(0), amb=mix(textureLod(sampler2D(TEX(6),smpSky),float2(.5f,.02f),0).rgb,fogColour(vd,FRAME.sun.w,TEX(5),TEX(6)),.6f), sunc=FRAME.sunCol.rgb*(1-FRAME.sunCol.w); if(FRAME.skyZ.w>.001f) amb=mix(amb,FRAME.skyH.rgb*.85f+FRAME.skyZ.rgb*.25f,FRAME.skyZ.w*.85f); const int K=14; dist=min(dist,5200.f);
     for(int i=0;i<K;i++){ float u=(i+1-.95f*nz)/K, t=dist*u*u*sqrt(u), dt=t-prev; prev=t; float3 q=FRAME.eye.xyz+vd*t; float2 uv=mapUV(q.xz); float base=landH(TEX(3),q.xz,6.5f), low=saturate((base+4-q.y)/60+.12f), nf=textureLod(sampler2D(TEX(4),smpR),q.xz/930+q.y*.004f+FRAME.eye.w*.0006f,1).r;
         float d=(.00017f*exp(-max(0.f,q.y-20)*.0020f)+.0030f*FRAME.sunSky.w*low*low*smoothstep(.36f,.68f,nf)*smoothstep(60.f,380.f,t))*FRAME.look.y; float lit=smoothstep(-2.f,6.f,q.y-textureLod(sampler2D(TEX(2),smpC),uv,0).r); float a=1-exp(-d*dt); S+=T*a*(amb+sunc*ph*lit); T*=1-a; }
     imageStore(IMG(0),int2(g),float4(S,T));
@@ -57,19 +70,22 @@ float4 light_fs(FS v){ const int nMoving=C4_(SB(4)).nMoving_;
     if(night<.99f){ float top=textureLod(sampler2D(TEX(8),smpC),mapUV(w.xz),0).r; sh=smoothstep(top-.9f,top+.9f,w.y+.35f); if(sh>0) sh*=shadowAt(w,N,TEXA(4),nz*6.283f);
         if(sh>0&&dist<34&&(nl>0||trans>0)&&!sea){ float len=.10f+dist*.012f; for(int i=1;i<=6;i++){ float3 q=w+N*.006f+L*len*(i-.5f+nz*.5f)/6; float4 c=mul(FRAME.viewProj,float4(q,1)); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(anyBelow(uv,0)||anyAboveEq(uv,1)) break; float dz=c.w-.1f/max(texelFetch(TEX(3),ivec2((uint2(uv*FRAME.inres.xy))),0).r,1e-6f); if(dz>.006f+dist*.0008f+dist*.0045f*(1-nl)*(1-nl)&&dz<.10f+dist*.01f){ sh*=mix(trans>0?.55f:.12f,1.f,smoothstep(15.f,33.f,dist)); break; } } } }
     float3 F0=mix(sea?(float3(.02)):(float3(.04)),alb,metal), diff=alb*(1-metal), sun=FRAME.sunCol.rgb*sh; float a=max(rough*rough,.0035f), Fc=coat>0?(.04f+.96f*pow(1-nv,5.f))*coat:0;
-    float3 c=diff*textureLod(sampler2D(TEX(7),smpSky),dirUV(N,rot),0).rgb*ao*FRAME.fill.x; { float l=lum(c); c=mix((float3(l)),c,FRAME.fill.z); } if(nl>0&&sh>0) c+=litBy(L,sun,N,V,diff,F0,a,nv,coat);
+    float3 envD = textureLod(sampler2D(TEX(7),smpSky),dirUV(N,rot),0).rgb;
+    if(FRAME.skyZ.w>.001f){ float3 dynD = mix(FRAME.skyH.rgb*.70f, FRAME.skyZ.rgb*1.25f + FRAME.skyH.rgb*.45f, saturate(N.y*.5f+.5f)) * mix(1.45f, .38f, night); envD = mix(envD, dynD, FRAME.skyZ.w*.88f); }
+    float3 c=diff*envD*ao*FRAME.fill.x; { float l=lum(c); c=mix((float3(l)),c,FRAME.fill.z); } if(nl>0&&sh>0) c+=litBy(L,sun,N,V,diff,F0,a,nv,coat);
     // the sunlit ground throws light back up: it brightens whatever looks down or sideways
-    if(night<.5f&&!sea){ const float b=FRAME.roadc.z; const float3 soil=b==DESERT?float3(.44,.25,.13):b==ALPINE?mix(float3(.09,.10,.05),float3(.62,.66,.74),smoothstep(118.f,150.f,w.y)):float3(.17,.14,.08); const float open=smoothstep(textureLod(sampler2D(TEX(8),smpC),mapUV(w.xz),0).r-1,textureLod(sampler2D(TEX(8),smpC),mapUV(w.xz),0).r+1,w.y+.35f); c+=diff*FRAME.sunCol.rgb*soil*L.y*(.5f-.5f*N.y)*(.20f+.55f*open)*ao; }
+    if(night<.65f&&!sea){ const float b=FRAME.roadc.z; const float3 soil=b==DESERT?float3(.44,.25,.13):b==ALPINE?mix(float3(.09,.10,.05),float3(.62,.66,.74),smoothstep(118.f,150.f,w.y)):b==CITY?float3(.26,.22,.16):float3(.17,.14,.08); const float open=smoothstep(textureLod(sampler2D(TEX(8),smpC),mapUV(w.xz),0).r-1,textureLod(sampler2D(TEX(8),smpC),mapUV(w.xz),0).r+1,w.y+.35f); c+=diff*FRAME.sunCol.rgb*soil*L.y*(.5f-.5f*N.y)*(.20f+.55f*open)*ao*(1.f-smoothstep(.35f,.65f,night)); }
     if(trans>0) c+=sun*alb*trans*(.10f+.9f*pow(saturate(dot(vd,L)),3.f))*.55f*ao;                     // light coming through leaves and grass
     // TEX(5) and, on wet or polished flat things, the scene itself
-    float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(TEX(6),R,rough,rot); if(!sea&&rough<.30f&&N.y>.8f) spec=mix(spec,skySeen(R,6,TEX(5),TEX(6),TEX(7)),smoothstep(.30f,.12f,rough)); else if(!sea&&sh<1) spec*=mix(1.f,.6f+.4f*sh,smoothstep(.5f,.1f,rough)*(1-night));
+    float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(TEX(6),R,rough,rot); if(FRAME.skyZ.w>.001f) spec=mix(spec,dynSkyAt(R)*mix(1.1f,.65f,rough),FRAME.skyZ.w*.85f); if(!sea&&rough<.30f&&N.y>.8f) spec=mix(spec,skySeen(R,6,TEX(5),TEX(6),TEX(7)),smoothstep(.30f,.12f,rough)); else if(!sea&&sh<1) spec*=mix(1.f,.6f+.4f*sh,smoothstep(.5f,.1f,rough)*(1-night));
     if(rough<.55f&&(sea||N.y>.80f)&&(dist<340||(sea&&dist<3000))){ float3 Rm=R; if(!sea&&rough>.07f){ float x1=min(fract(nz*7.13f+.37f),.80f), an=nz*6.283f*5, tn=a*sqrt(x1/(1-x1)); float3 tx=normalize(cross(N,float3(1,0,0))), ty=cross(N,tx), Hh=normalize(N+(tx*cos(an)+ty*sin(an))*tn); Rm=reflect(-V,Hh); if(Rm.y<.02f) Rm=R; } float4 m=mirror(w+N*.012f,Rm,dist,nz,rough,TEX(3),TEX(9),TEX(11),TEX(12)); spec=mix(spec,m.rgb,m.a*smoothstep(.55f,.42f,rough)*(sea?1.f:smoothstep(340.f,250.f,dist))); }
-    c+=spec*envBRDF(F0,rough,nv)*so; if(coat>0) c=c*(1-Fc)+envSpec(TEX(6),reflect(-V,N),.03f,rot)*Fc*so;
+    c+=spec*envBRDF(F0,rough,nv)*so; if(coat>0){ float3 cs_=envSpec(TEX(6),reflect(-V,N),.03f,rot); if(FRAME.skyZ.w>.001f) cs_=mix(cs_,dynSkyAt(reflect(-V,N)),FRAME.skyZ.w*.85f); c=c*(1-Fc)+cs_*Fc*so; }
     // lamps that stand still (looked up in a grid) and lamps that move
-    if(night>0||nMoving>0){
-        if(night>0){ int2 cl=(int2((w.xz-FRAME.map.xy)/16)); if(allAboveEq(cl,0)&&allBelow(cl,512)){ LampCell q=CellR(SB(2)).v[cl.y*512+cl.x]; for(int i=0;i<12&&lampId(q,i)!=65535;i++){ float3 k=oneLamp(LightR(SB(1)).v[lampId(q,i)],w,N,V,diff,F0,alb,a,nv,coat,trans)*mix(.35f,1.f,ao); if(max(k.r,k.b)>1e-4f) for(int j=0;j<3;j++) if(FRAME.lampSh[j]==float(lampId(q,i))&&dist<90){ float4 p=mul(FRAME.shadow[j],float4(w+N*.025f,1)); float2 uv=p.xy/p.w*float2(.5,-.5)+.5; if(p.w>.3f&&allAbove(uv,.01f)&&allBelow(uv,.99f)){ float s=0; for(int t=0;t<6;t++){ float r=sqrt((t+nz)/6)*3.2f/1536, an=t*2.39996f+nz*6.283f; s+=shadowTap(TEXA(4),float3(uv+float2(cos(an),sin(an))*r,j),p.z/p.w*1.008f); } k*=s/6; } } c+=k; } } }
+    const float lampAmt = smoothstep(.14f, .64f, night);
+    if(lampAmt>0||nMoving>0){
+        if(lampAmt>0){ int2 cl=(int2((w.xz-FRAME.map.xy)/16)); if(allAboveEq(cl,0)&&allBelow(cl,512)){ LampCell q=CellR(SB(2)).v[cl.y*512+cl.x]; for(int i=0;i<12&&lampId(q,i)!=65535;i++){ float3 k=oneLamp(LightR(SB(1)).v[lampId(q,i)],w,N,V,diff,F0,alb,a,nv,coat,trans)*mix(.35f,1.f,ao)*lampAmt; if(max(k.r,k.b)>1e-4f) for(int j=0;j<3;j++) if(FRAME.lampSh[j]==float(lampId(q,i))&&dist<90){ float4 p=mul(FRAME.shadow[j],float4(w+N*.025f,1)); float2 uv=p.xy/p.w*float2(.5,-.5)+.5; if(p.w>.3f&&allAbove(uv,.01f)&&allBelow(uv,.99f)){ float s=0; for(int t=0;t<6;t++){ float r=sqrt((t+nz)/6)*3.2f/1536, an=t*2.39996f+nz*6.283f; s+=shadowTap(TEXA(4),float3(uv+float2(cos(an),sin(an))*r,j),p.z/p.w*1.008f); } k*=s/6; } } c+=k; } } }
         for(int i=0;i<nMoving;i++) c+=oneLamp(C3_(SB(3)).moving_[i],w,N,V,diff,F0,alb,a,nv,coat,trans); }
-    if(lamp) c=alb*(.5f+m4.y*40); if(night>.5f) c+=texelFetch(TEX(13),ivec2(px),0).rgb;
+    if(lamp) c=alb*(.35f+m4.y*mix(4.5f,42.f,lampAmt)); if(night>.12f) c+=texelFetch(TEX(13),ivec2(px),0).rgb*smoothstep(.12f,.62f,night);
     if(dist>25) c=c*air.a+air.rgb+glow*(1-air.a); return float4(c,1);
 }
 layout(location=0) in float2 i_uv; layout(location=0) out float4 c0;

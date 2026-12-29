@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=17;                         // change this when the landscape code changes
+static constexpr int VERSION=18;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -12,9 +12,9 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"city","NEON BAY CITY","Open-World Metropolis","Open-world city linked by Route 99 Coastal Highway to Bayview Village (Gas Station, Motel & Diner).",CITY,2,8,8.4f,
-         "qwantani_moon_noon_puresky",.6f,30,{.30f,.36f,.50f},1.55f,2.6f,1.0f,1,{1,1,1,.20f},.30f,1.0f,1,.85f,.20f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.075f},
-        {"coast","BAYVIEW VILLAGE","American Coastal Village","Typical American roadside village (Gas Station, Motel, Diner) linked to Neon Bay City via Route 99.",COAST,2,11,5.8f,
+        {"city","NICE — CÔTE D'AZUR","Baie des Anges · Méditerranée","Ville ouverte inspirée de Nice : Promenade des Anglais, Place Masséna, Vieille Ville, Colline du Château et Basse Corniche vers Bayview Village.",CITY,2,8,8.4f,
+         "table_mountain_1_puresky",2.35f,38,{9.8f,9.0f,7.8f},.96f,.85f,.06f,0,{1.02f,1.0f,.96f,1.75f},.14f,1.22f,.82f,.86f,2.15f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.28f},
+        {"coast","BAYVIEW VILLAGE","American Coastal Village","Village côtier américain (station-service, motel, diner) relié à Nice par la Basse Corniche / Route 99.",COAST,2,11,5.8f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
         {"desert","RED MESA CANYON","Outskirts Canyon, Midday","Wide desert straights and blind canyon apexes.",DESERT,2,23,5.8f,
          "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},
@@ -41,7 +41,7 @@ float Track::base(float x,float z) const {
     if(def.biome==ALPINE){                                   // a lake in a bowl of mountains
         float wx=x+fbm(sx*.0019f,sz*.0019f,4)*320, wz=z+fbm(sx*.0019f+7,sz*.0019f+3,4)*320, a=atan2f(wx,wz), r=sqrtf(wx*wx+wz*wz)/(1+.16f*sinf(a*2+1.2f)+.08f*sinf(a*3+.4f)), shore=r-470; if(shore<0) return -14*(1-expf(shore/60));
         float up=sstep(0,2600,shore), m=sstep(260,1900,shore), rg=ridge((wx+900)*.00105f,(wz-400)*.00105f,9); return 1.2f+.070f*std::min(shore,900.f)+up*150+m*(80+350*rg*rg*1.15f)+fbm(sx*.0062f,sz*.0062f,7)*46*sstep(20,300,shore); }
-    if(def.biome==CITY){ return cityGrid().elevation(x,z); } // smooth terraced bay metropolis matching the 6x7 open-world street grid
+    if(def.biome==CITY){ return cityGrid().elevation(x,z); } // curved Nice Côte d'Azur bay, Colline du Château & Cimiez hills
     float t=islandInland(x,z); if(t<0) return -15*(1-expf(t/80));
     float cliff=vnoise(sx*.004f,sz*.004f), h=(16+16*cliff)*sstep(0,28+80*(1-cliff),t)+.03f*std::min(t,400.f);
     float wx=sx+fbm(sx*.003f,sz*.003f,4)*170, wz=sz+fbm(sx*.003f+17,sz*.003f+4,4)*170, m=sstep(150,900,t);
@@ -56,10 +56,11 @@ std::vector<float3> Track::route() const {
     if(def.biome==ALPINE){ const float in[][3]={{2,640,260},{18,600,200},{33,690,110},{43,900,52},{52,760,30},{57,1010,30},{65,850,28},{70,1130,30},{79,1010,34},{88,1240,70},{104,1290,110},{119,1180,80},{130,1290,60},{141,1120,48},{147,880,32},{157,1010,30},{164,770,40},{177,660,90},{195,640,190},{213,700,130},{228,620,110},{243,690,170},{259,780,75},{272,640,60},{288,620,180},{307,690,140},{322,620,120},{341,650,240}};
         for(auto&q:in){ float a=q[0]*.0174533f; c.push_back(simd_make_float3(sinf(a)*q[1],cosf(a)*q[1],q[2])); } return c; }
     if(def.biome==CITY){
-        // Street race route following the EXACT 6x7 Open-World CityGrid avenues (Harbour Blvd 1.9 km straight -> East Bayside -> Downtown Grand -> Apex Tower -> North Ring -> Market West -> Neon Market -> West Docks)
+        // Organic curved Nice street circuit: Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port -> Mont Boron -> Voie Mathis -> Cimiez -> Fabron!
         const float in[][3]={
-            {-960,-480,12}, {960,-480,12}, {960,240,12}, {320,240,12},
-            {320,720,12},   {-320,720,12}, {-320,480,12}, {-960,480,12}
+            {-1100,-645,42}, {-735,-525,95}, {-340,-455,110}, {80,-425,110}, {420,-438,95}, {665,-478,60},
+            {835,-545,45}, {980,-480,45}, {975,-160,65}, {860,175,70}, {635,425,75}, {235,465,95},
+            {-210,405,95}, {-610,160,75}, {-920,-145,70}, {-990,-415,50}
         };
         for(auto&q:in) c.push_back(simd_make_float3(q[0],q[1],q[2])); return c; }
     // degrees round the island, metres in from the waterline, radius: along the sea, twice up into the hills
@@ -240,7 +241,7 @@ float Track::ground(float x,float z,const Proj&q) const {
     if(def.biome==CITY){
         const CityGrid& cg=cityGrid();
         float base=cg.elevation(x,z)+0.036f, fa=cg.distFromAsphalt(x,z);
-        float curbH=(x<=cg.maxX()+4.f)?0.15f:0.04f;
+        float curbH=(x<=CityGrid::HWY_X0+18.f)?0.15f:0.04f;
         return base + (fa>0.60f ? curbH*sstep(0.60f,0.72f,fa) : 0.f);
     }
     const float F=def.half+VERGE, a=fabsf(q.d), u=q.s/ds-q.i; int j=wrap(q.i+1); float r=lerpf(y[q.i],y[j],u)+lerpf(bank[q.i],bank[j],u)*std::clamp(q.d,-7.f,7.f);

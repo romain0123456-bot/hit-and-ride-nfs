@@ -30,15 +30,17 @@ struct Game {
     bool typing=false, roam=false; std::string myName="PLAYER", myNumber="07";
     void close(); float setting(const char*k,float d) const { return save.get(k,d); }
     int cam=CHASE, shown=CHASE, first=-1, bike=-1, colour=-1; float t=0, pageT=0; uint32_t seed=0;
-    // Underground Moto Story Mode, City Shops, Biker Pubs & GPS state
-    int gameMode=MODE_ROAM, tod=TOD_NIGHT, loadedTod=-1, askedTod=-1;
+    // Underground Moto Story Mode, City Shops, Biker Pubs, GPS & Live 24h Day/Night Cycle
+    int gameMode=MODE_ROAM, tod=TOD_DAY, loadedTod=-1, askedTod=-1;
+    float dayTime=11.5f;                      // continuous 0..24h accelerated Mediterranean cycle
+    bool autoCycle=true;                      // live Matin -> Jour -> Soir -> Nuit progression
     int crew=-1, radioIdx=0, loadedRadio=-1, activeMission=-1;
     int homeRow=0, lastOwnedBike=STARTER_BIKE, freeRow=0, freeBikeIdx=STARTER_BIKE;
     bool manualGear=false, freeBike=false, freeIsRace=false;
     int shopKind=-1;                          // 0=Paint&Dealer Shop, 1=Tuning Shop, 2=Neon Shop (-1=view-only)
     int pubCrew=-1;                           // which gang pub the player entered (0..3)
     int gpsPoi=-1, nearPoi=-1, mapSel=0;      // active GPS destination POI, nearby POI while riding, selected POI on full map
-    float returnS=-1.f;                       // resume position in Neon Bay City when exiting a Shop/Pub
+    float returnS=-1.f;                       // resume position in Nice Côte d'Azur when exiting a Shop/Pub
     float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
     int garageTab=0, garageRow=0, missionScroll=0, lastCashGain=0, lastRepGain=0;
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
@@ -60,6 +62,8 @@ struct Game {
     void saveGame(bool announce=true);
     void setRadio(int idx, bool announce=true);
     void setTod(int t_);
+    void setAutoCycle(bool on);
+    std::string dayClockText() const;
     void setManualGear(bool on);
     void enterPoi(int poiIdx);
     void autoSetGps();

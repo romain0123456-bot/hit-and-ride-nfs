@@ -48,7 +48,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RESULT) drawResult(u);
     }
     if(!plain) drawToast(u); drawWipe(u);
-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.dayHour=dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
 }
 static float4 UG_BG(float a=1){ return rgb(0x091320,.84f*a); }
 static float4 UG_DARK(float a=1){ return rgb(0x050B14,.92f*a); }
@@ -204,17 +204,20 @@ static void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,floa
     if(i==0||i==1){
         const CityGrid& G=cityGrid();
         const float mw=r*3.0f, mh=r*1.65f;
-        const float wx0=-1020.f, wx1=2840.f, wz0=-540.f, wz1=760.f;
+        const float wx0=-1040.f, wx1=2860.f, wz0=-640.f, wz1=740.f;
         const float sc=std::min(mw/(wx1-wx0),mh/(wz1-wz0));
         const float ox=cx-(wx0+wx1)*.5f*sc, oy=cy+(wz0+wz1)*.5f*sc;
         auto pt=[&](float wx,float wz){ return simd_make_float2(ox+wx*sc,oy-wz*sc); };
         float4 cCity=(i==0)?c:W(c.w*.42f);
         float4 cVil=(i==1)?GOLD(c.w):GOLD(c.w*.85f);
-        for(int row=0;row<CityGrid::NZ;row++) u.line({pt(G.xAt[0],G.zAt[row]),pt(G.xAt[CityGrid::NX-1],G.zAt[row])},w*.46f,cCity);
-        for(int col=0;col<CityGrid::NX;col++) u.line({pt(G.xAt[col],G.zAt[0]),pt(G.xAt[col],G.zAt[CityGrid::NZ-1])},w*.42f,cCity);
-        u.line({pt(CityGrid::HWY_X0,CityGrid::HWY_Z),pt(CityGrid::HWY_X1,CityGrid::HWY_Z)},w*.68f,CYAN(c.w*.92f));
-        for(int row=0;row<CityGrid::VZ;row++) u.line({pt(G.vxAt[0],G.vzAt[row]),pt(G.vxAt[CityGrid::VX-1],G.vzAt[row])},w*.54f,cVil);
-        for(int col=0;col<CityGrid::VX;col++) u.line({pt(G.vxAt[col],G.vzAt[0]),pt(G.vxAt[col],G.vzAt[CityGrid::VZ-1])},w*.50f,cVil);
+        for(const auto& e:G.edges){
+            if(e.pts.size()<2) continue;
+            std::vector<float2> line; line.reserve(e.pts.size());
+            for(const auto& q:e.pts) line.push_back(pt(q.x,q.y));
+            float4 col=(e.zone==1)?CYAN(c.w*.92f):(e.zone==2)?cVil:cCity;
+            float lw=(e.zone==1)?w*.68f:(e.isMain?w*.52f:w*.36f);
+            u.line(line,lw,col);
+        }
         for(const auto& p:cityPoiList()){ float2 q=pt(p.wx,p.wz); u.box(q.x-3.5f,q.y-3.5f,7,7,rgb(p.hex,c.w),p.kind<=POI_SHOP_NEON?1.8f:3.5f); }
         return;
     }
@@ -285,6 +288,13 @@ void Game::drawHome(UI&u){
         u.box(ax+18,ay+14,46,42,W(.85f*in),18);
         u.box(ax+24,ay+24,34,16,UG_DARK(.95f*in),6);
         u.box(ax+14,ay+56,54,18,hasCrew?rgb(cr->hex,.95f*in):UG_CYAN(.85f*in),6);
+        // Live 24h Riviera Day/Night Clock pill right below Pilot Profile Card (click or press T to jump phase)
+        const float ty=cy+ch+12, th=40;
+        const bool tov=!panel&&over(cx,ty,cw,th);
+        if(tov&&click){ setTod(tod+1); sound.play(Sound::CLICK); say(dayClockText(),1.8f); }
+        ugFrame(u,cx,ty,cw,th,in,8,tov?GOLD(1):UG_CYAN(.72f),UG_DARK(.90f));
+        u.text(dayClockText(),cx+18,ty+27,20,GOLD(in),BLACK_I,0,1);
+        u.text(autoCycle?"CYCLE 24H  [T]":"HEURE FIXE  [T]",cx+cw-18,ty+27,16,tov?W(in):UG_CYAN(.88f*in),BOLD_I,2,1);
     }
 
     // ---- Left Navigation Panel (9 rows inside glowing cyan Underground frame)
@@ -296,10 +306,10 @@ void Game::drawHome(UI&u){
         {"BALADE LIBRE",             "CHOISIR CIRCUIT & MOTO"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION",garageUnlocked()?"ATELIER":"APERÇU MOTOS"},
-        {"CARTE DU MONDE & GPS",     "VILLE + VILLAGE"},
+        {"CARTE DU MONDE & GPS",     "NICE + VILLAGE"},
         {"MISSIONS CARRIÈRE",        std::to_string(doneM)+" / "+std::to_string(missionList().size())},
         {"GANGS DE MOTARDS",         hasCrew?cr->name:"AUCUN GANG"},
-        {"OPTIONS & RÉGLAGES",       manualGear?"MANUELLE":"AUTO"},
+        {"OPTIONS & RÉGLAGES",       autoCycle?"CYCLE 24H":"HEURE FIXE"},
         {"QUITTER",                  ""}
     };
     const float fx=M+sl, fy=254, fw=500, fh=568;
@@ -356,7 +366,7 @@ void Game::drawFreeRide(UI&u){
     u.text("1. CHOISIR LE CIRCUIT & L'HEURE",sx+26,sy+38,24,freeRow<=1?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
 
     if(freeIsRace){
-        const float mx=sx+sw-680, my=sy+14, mw=320, mh=40;
+        const float mx=sx+sw-720, my=sy+14, mw=320, mh=40;
         const bool ov=over(mx,my,mw,mh);
         if(ov&&click){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; sound.play(Sound::CLICK); }
         ugFrame(u,mx,my,mw,mh,in,8,GOLD(1),UG_DARK(1));
@@ -365,11 +375,11 @@ void Game::drawFreeRide(UI&u){
 
     // Time of Day pill top-right inside Section 1
     {
-        const float tx=sx+sw-340, ty=sy+14, tw=316, th=40;
+        const float tx=sx+sw-380, ty=sy+14, tw=356, th=40;
         const bool ov=over(tx,ty,tw,th);
         if(ov){ freeRow=1; if(click){ setTod(tod+1); sound.play(Sound::CLICK); } }
         ugFrame(u,tx,ty,tw,th,in,8,freeRow==1?GOLD(1):UG_CYAN(.7f),UG_DARK(1));
-        u.text("HEURE : <  "+std::string(todName(tod))+"  >",tx+tw/2,ty+27,20,freeRow==1?GOLD(in):W(in),BLACK_I,1,1);
+        u.text("<  "+dayClockText()+"  >",tx+tw/2,ty+27,20,freeRow==1?GOLD(in):W(in),BLACK_I,1,1);
     }
 
     const int N=int(L.size()); const float gap=20, cw=(sw-52-(N-1)*gap)/N, ch=228, cy=sy+66;
@@ -383,7 +393,7 @@ void Game::drawFreeRide(UI&u){
         else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
         u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
         u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
-        const char*sub=(i==0)?"GRANDE VILLE + ROUTE 99":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":"MONTAGNE TOUGE";
+        const char*sub=(i==0)?"NICE CÔTE D'AZUR + CORNICHE":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":"MONTAGNE TOUGE";
         u.text(sub,cx+16,cy+ch-12,16,W(.78f),BOLD_I);
     }
 
@@ -518,7 +528,7 @@ void Game::drawShed(UI&u){
         const VRow vr[3]={
             {"NÉON SOUS CHÂSSIS 3D", neonList()[size_t(tu.neon)].name, neonList()[size_t(tu.neon)].hex},
             {"FLAMME ÉCHAPPEMENT NOS", flameList()[size_t(tu.flame)].name, flameList()[size_t(tu.flame)].hex},
-            {"HEURE DE LA VILLE", todName(tod), tod==TOD_NIGHT?0x1A6BFFu:tod==TOD_SUNSET?0xFF7B20u:0x44C8FFu}
+            {"HEURE DE LA VILLE", dayClockText(), tod==TOD_NIGHT?0x1A6BFFu:tod==TOD_SUNSET?0xFF7B20u:tod==TOD_MORNING?0xFFA854u:0x44C8FFu}
         };
         for(int i=0;i<3;i++){
             const float py=y+i*74; bool on=i==garageRow, ov=over(tx,py,vw,vh);
@@ -575,7 +585,7 @@ void Game::drawShed(UI&u){
 struct CityMapRect {
     float x0, y0, sc, ox, oy;
     static CityMapRect fit(float rx, float ry, float rw, float rh) {
-        const float wx0 = -1040.f, wx1 = 2860.f, wz0 = -560.f, wz1 = 780.f;
+        const float wx0 = -1040.f, wx1 = 2860.f, wz0 = -640.f, wz1 = 740.f;
         const float sc = std::min(rw / (wx1 - wx0), rh / (wz1 - wz0));
         const float usedW = (wx1 - wx0) * sc, usedH = (wz1 - wz0) * sc;
         return {wx0, wz1, sc, rx + (rw - usedW) * .5f, ry + (rh - usedH) * .5f};
@@ -588,19 +598,32 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
     if(isCity){
         const CityGrid& G=cityGrid();
         const float mw=r*2.95f, mh=r*1.45f, mx=std::max(34.f,cx-mw*.42f), my=cy-mh*.42f;
-        u.box(mx-6,my-6,mw+12,mh+12,K(.80f),10);
+        u.box(mx-6,my-6,mw+12,mh+12,K(.82f),10);
         u.box(mx-6,my-6,mw+12,mh+12,CYAN(.38f),10,0,1.5f);
         const CityMapRect M=CityMapRect::fit(mx+6,my+6,mw-12,mh-12);
-        // Southern Bay water strip spanning beneath City, Route 99 Highway & Bayview Village
-        float2 w0=M.pt(-1040.f,-494.f), w1=M.pt(2860.f,-560.f);
-        u.box(w0.x,w0.y,w1.x-w0.x,std::max(2.f,w1.y-w0.y),rgb(0x0B2D48,.78f),3);
-        // 30 shaded Neon Bay City blocks
-        for(int row=0;row<CityGrid::NZ-1;row++) for(int col=0;col<CityGrid::NX-1;col++){
-            float bx0,bx1,bz0,bz1; G.blockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
-            float2 tl=M.pt(bx0,bz1), br=M.pt(bx1,bz0);
-            int dt=G.districtId((bx0+bx1)*.5f,(bz0+bz1)*.5f);
-            float4 bc=(dt==2)?rgb(0x193545,.68f):(dt==3)?rgb(0x361A3A,.64f):rgb(0x1B2028,.68f);
-            u.box(tl.x,tl.y,std::max(1.f,br.x-tl.x),std::max(1.f,br.y-tl.y),bc,1.5f);
+        // Curved Baie des Anges Mediterranean sea fill + turquoise surf edge
+        {
+            const int SLICES=40;
+            const float wx0=-1040.f, wx1=2860.f, wzBot=-640.f, dx=(wx1-wx0)/float(SLICES);
+            std::vector<float2> coast; coast.reserve(SLICES+1);
+            for(int s=0;s<SLICES;s++){
+                float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb);
+                float sz=G.shoreZ(xm);
+                float2 p0=M.pt(xa,sz), p1=M.pt(xb,wzBot);
+                u.box(p0.x,p0.y,std::max(1.f,p1.x-p0.x+.6f),std::max(2.f,p1.y-p0.y),rgb(0x093B5E,.86f),0);
+                coast.push_back(M.pt(xa,G.shoreZ(xa)));
+            }
+            coast.push_back(M.pt(wx1,G.shoreZ(wx1)));
+            u.line(coast,1.8f,rgb(0x1EC8E0,.62f));
+        }
+        // Colline du Château green Mediterranean headland + Place Masséna red-ochre plaza
+        {
+            float2 ch=M.pt(CityGrid::CHATEAU_X,CityGrid::CHATEAU_Z);
+            float cr=92.f*M.sc;
+            u.box(ch.x-cr,ch.y-cr*.82f,cr*2.f,cr*1.64f,rgb(0x285636,.82f),cr*.75f);
+            float2 m0=M.pt(CityGrid::MASSENA_X-CityGrid::MASSENA_HX,CityGrid::MASSENA_Z+CityGrid::MASSENA_HZ);
+            float2 m1=M.pt(CityGrid::MASSENA_X+CityGrid::MASSENA_HX,CityGrid::MASSENA_Z-CityGrid::MASSENA_HZ);
+            u.box(m0.x,m0.y,std::max(3.f,m1.x-m0.x),std::max(3.f,m1.y-m0.y),rgb(0xB84632,.88f),2.f);
         }
         // 4 warm green/amber Bayview Village blocks
         for(int row=0;row<CityGrid::VZ-1;row++) for(int col=0;col<CityGrid::VX-1;col++){
@@ -608,27 +631,16 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
             float2 tl=M.pt(bx0,bz1), br=M.pt(bx1,bz0);
             u.box(tl.x,tl.y,std::max(1.f,br.x-tl.x),std::max(1.f,br.y-tl.y),rgb(0x283824,.76f),2.f);
         }
-        // Neon Bay City 6x7 street grid
-        for(int row=0;row<CityGrid::NZ;row++){
-            float2 a=M.pt(G.xAt[0],G.zAt[row]), b=M.pt(G.xAt[CityGrid::NX-1],G.zAt[row]);
-            u.line({a,b},row==0||row==3||row==5?2.8f:2.0f,W(.74f));
+        // Organic curved Nice streets, Basse Corniche / Route 99 & Bayview Village polylines
+        for(const auto& e:G.edges){
+            if(e.pts.size()<2) continue;
+            std::vector<float2> line; line.reserve(e.pts.size());
+            for(const auto& q:e.pts) line.push_back(M.pt(q.x,q.y));
+            float4 col=(e.zone==1)?CYAN(.90f):(e.zone==2)?GOLD(e.isMain?.88f:.72f):(e.seafront?rgb(0xE8F8FF,.90f):W(e.isMain?.82f:.58f));
+            float lw=(e.zone==1)?3.4f:(e.isMain?2.7f:1.8f);
+            u.line(line,lw,col);
         }
-        for(int col=0;col<CityGrid::NX;col++){
-            float2 a=M.pt(G.xAt[col],G.zAt[0]), b=M.pt(G.xAt[col],G.zAt[CityGrid::NZ-1]);
-            u.line({a,b},col==3?2.8f:2.0f,W(.68f));
-        }
-        // Route 99 Coastal Highway linking City <-> Village
-        u.line({M.pt(CityGrid::HWY_X0,CityGrid::HWY_Z),M.pt(CityGrid::HWY_X1,CityGrid::HWY_Z)},3.6f,CYAN(.88f));
-        // Bayview Village 3x3 street grid
-        for(int row=0;row<CityGrid::VZ;row++){
-            float2 a=M.pt(G.vxAt[0],G.vzAt[row]), b=M.pt(G.vxAt[CityGrid::VX-1],G.vzAt[row]);
-            u.line({a,b},row==0?3.0f:2.2f,GOLD(.82f));
-        }
-        for(int col=0;col<CityGrid::VX;col++){
-            float2 a=M.pt(G.vxAt[col],G.vzAt[0]), b=M.pt(G.vxAt[col],G.vzAt[CityGrid::VZ-1]);
-            u.line({a,b},2.2f,GOLD(.76f));
-        }
-        // Highlighted 51-node Dijkstra GPS route across City, Route 99 & Village
+        // Highlighted Dijkstra GPS route across Nice, Basse Corniche & Bayview Village
         const auto&PL=cityPoiList();
         const Body&me=race.b[0];
         if(race.mode==MODE_ROAM&&gpsPoi>=0&&gpsPoi<int(PL.size())){
@@ -756,10 +768,10 @@ void Game::drawModeHud(UI&u,float a){
     const Body&me=race.b[0];
     const bool city=(R.w->trk.def.biome==CITY);
     const std::string distTxt=city?(cityGrid().streetName(me.x,me.z)+"  ·  "+cityGrid().districtName(me.x,me.z)):R.w->trk.def.name;
-    const std::string topTxt=std::string(modeName(race.mode))+"  ·  "+distTxt+"  ·  "+todName(tod);
-    const float tw=u.width(topTxt,23,BOLD_I,1)+44;
-    u.box(u.W/2-tw/2,24,tw,42,K(.68f*a),6,0,0,-.12f);
-    u.text(topTxt,u.W/2,53,23,CYAN(a),BOLD_I,1,1);
+    const std::string topTxt=std::string(modeName(race.mode))+"  ·  "+distTxt+"  ·  "+dayClockText();
+    const float tw=u.width(topTxt,22,BOLD_I,1)+48;
+    u.box(u.W/2-tw/2,24,tw,42,K(.70f*a),6,0,0,-.12f);
+    u.text(topTxt,u.W/2,53,22,CYAN(a),BOLD_I,1,1);
 
     drawGpsHud(u,a);
 
@@ -824,8 +836,8 @@ void Game::drawKeys(UI&u,float a){
     if(a<=0) return; struct Kk{ const char*k,*n; };
     const bool man=(race.manualGear||race.mode==MODE_DRAG);
     const Kk row[2][6]={
-        {{"UP","THROTTLE"},{"DOWN","FRONT BRAKE"},{"SPACE","REAR BRAKE"},{"SHIFT","CLUTCH / WHEELIE"},{nullptr,nullptr}},
-        {{man?"X":"N",man?"SHIFT UP (Z DOWN)":"NITRO (NOS)"},{"TAB","GPS MAP"},{"J/K","FM RADIO"},{"C","CAMERA"},{nullptr,nullptr}}
+        {{"UP","ACCÉLÉRER"},{"DOWN","FREIN AVANT"},{"SPACE","FREIN ARRIÈRE"},{"SHIFT","EMBRAYAGE / WHEELING"},{nullptr,nullptr}},
+        {{man?"X":"N",man?"RAPPORTS X/Z":"NITRO (NOS)"},{"TAB","CARTE GPS"},{"T","HEURE 24H"},{"J/K","RADIO FM"},{nullptr,nullptr}}
     };
     float y=u.H-310; u.fade(0,y-74,u.W,82,K(0),K(.62f*a),true); u.fade(0,y+8,u.W,62,K(.62f*a),K(.62f*a)); u.fade(0,y+70,u.W,60,K(.62f*a),K(0),true);
     for(auto&r:row){ float w=-24*1.3f; for(auto&q:r){ if(!q.k) break; w+=keyWidth(u,q.k,q.n,24)+24*1.3f; } float x=u.W/2-w/2; for(auto&q:r){ if(!q.k) break; x+=keyCap(u,q.k,q.n,x,y,a,24); } y+=58; }
@@ -837,7 +849,7 @@ void Game::drawHud(UI&u){
     else if(race.roam&&pageT<6.5f) drawKeys(u,smooth01(pageT*2)*smooth01((6.5f-pageT)*2));
     if(hud<=0){
         shade(u,R.w->trk.def.name,96,150,88,W(smooth01((race.clock+5.4f)*3)));
-        u.text(std::string(modeName(race.mode))+"  ·  "+todName(tod),100,200,36,CYAN(smooth01((race.clock+5.2f)*3)),BOLD_I,0,2);
+        u.text(std::string(modeName(race.mode))+"  ·  "+dayClockText(),100,200,36,CYAN(smooth01((race.clock+5.2f)*3)),BOLD_I,0,2);
         return;
     }
     if(page==RIDE&&race.clock>1.1f) drawTags(u);
@@ -987,26 +999,27 @@ void Game::drawHud(UI&u){
 
 void Game::drawPause(UI&u){
     u.fade(0,0,u.W,u.H,UG_DARK(.74f),UG_DARK(.74f));
-    const int N=11; const float fw=680, fh=760, fx=u.W/2-fw/2, fy=192;
-    ugLogo(u,u.W/2-200,26,400,1);
+    const int N=12; const float fw=700, fh=766, fx=u.W/2-fw/2, fy=186;
+    ugLogo(u,u.W/2-200,20,400,1);
     ugFrame(u,fx,fy,fw,fh,1,14,UG_CYAN(1),UG_BG(1));
-    const float x=fx+24, y=fy+24, w=fw-48, h=52, st=62;
+    const float x=fx+24, y=fy+20, w=fw-48, h=49, st=60;
     const RadioStation&rs=radioList()[size_t(radioIdx)];
-    const std::string n[N]={"REPRENDRE","CARTE DU MONDE & GPS","RECOMMENCER","HEURE DU JOUR","RADIO FM","BOÎTE DE VITESSES","CAMÉRA","AIDE AU FREINAGE","SAUVEGARDER","MENU PRINCIPAL","QUITTER"};
+    const std::string n[N]={"REPRENDRE","CARTE DU MONDE & GPS","RECOMMENCER","HEURE DU JOUR","CYCLE JOUR / NUIT","RADIO FM","BOÎTE DE VITESSES","CAMÉRA","AIDE AU FREINAGE","SAUVEGARDER","MENU PRINCIPAL","QUITTER"};
     for(int i=0;i<N;i++){
         const float yy=y+i*st; if(!panel&&over(x,yy,w,h)) item=i; const bool on=i==item;
         if(on) ugFrame(u,x,yy,w,h,1,8,UG_CYAN(1),UG_SEL(1));
         else { u.box(x,yy,w,h,UG_DARK(.78f),8); u.box(x,yy,w,h,UG_STEEL(1),8,0,1.2f); }
-        u.text(n[i],x+22,yy+35,25,W(on?1:.90f),BLACK_I);
+        u.text(n[i],x+22,yy+33,24,W(on?1:.90f),BLACK_I);
         std::string val;
         if(i==1) val=gpsPoi>=0?cityPoiList()[size_t(gpsPoi)].name:"CHOISIR";
-        else if(i==3) val=todName(tod);
-        else if(i==4) val=std::string(rs.freq)+" "+rs.name;
-        else if(i==5) val=manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE";
-        else if(i==6) val=cam==EYES?"1ÈRE PERSONNE":"3ÈME PERSONNE";
-        else if(i==7) val=race.help?"ACTIVÉE":"DÉSACTIVÉE";
-        else if(i==8) val="SAUVER";
-        if(val.size()) u.text(val,x+w-22,yy+34,21,on?W():(i==8?GREEN():UG_CYAN()),BOLD_I,2);
+        else if(i==3) val=dayClockText();
+        else if(i==4) val=autoCycle?"ACCÉLÉRÉ (24H)":"FIXE";
+        else if(i==5) val=std::string(rs.freq)+" "+rs.name;
+        else if(i==6) val=manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE";
+        else if(i==7) val=cam==EYES?"1ÈRE PERSONNE":"3ÈME PERSONNE";
+        else if(i==8) val=race.help?"ACTIVÉE":"DÉSACTIVÉE";
+        else if(i==9) val="SAUVER";
+        if(val.size()) u.text(val,x+w-22,yy+32,20,on?W():(i==9?GREEN():i==3?GOLD():UG_CYAN()),BOLD_I,2);
     }
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     ugFooter(u,{{"ENTER","SÉLECTIONNER"},{"UP DOWN","CHOISIR"},{"< >","CHANGER"},{"ESC","REPRENDRE"}},rs,playing,sound.songBpm.load(),1);
@@ -1018,16 +1031,16 @@ void Game::drawWorldMap(UI&u){
     const float M=64; u.fade(0,0,u.W,u.H,UG_DARK(.94f),UG_DARK(.94f));
     ugLogo(u,M,20,340,1);
     u.box(M,154,68,5,UG_CYAN(),2);
-    u.text("NEON BAY CITY  +  ROUTE 99  +  BAYVIEW VILLAGE",M+82,163,22,W(.94f),BOLD_I,0,3);
+    u.text("NICE — CÔTE D'AZUR  +  BASSE CORNICHE  +  BAYVIEW VILLAGE",M+82,163,21,W(.94f),BOLD_I,0,2.5f);
     const int stage=storyStage();
-    ugFrame(u,u.W-M-480,32,480,58,1,10,GOLD(.85f),UG_BG(1));
-    u.text(std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash()),u.W-M-240,68,20,GOLD(),BLACK_I,1);
+    ugFrame(u,u.W-M-500,32,500,58,1,10,GOLD(.85f),UG_BG(1));
+    u.text(std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash()),u.W-M-250,68,20,GOLD(),BLACK_I,1);
 
     const CityGrid& G=cityGrid();
     const auto&PL=cityPoiList();
     const bool inCity=(R.w&&R.w->trk.def.biome==CITY&&!race.b.empty()&&page==RIDE);
-    const float px=inCity?race.b[0].x:-140.f;
-    const float pz=inCity?race.b[0].z:-480.f;
+    const float px=inCity?race.b[0].x:120.f;
+    const float pz=inCity?race.b[0].z:-430.f;
     const float pyaw=inCity?race.b[0].yaw:1.5708f;
 
     // Left Column: Selectable POI Directory (10 POIs fit cleanly inside Underground frame)
@@ -1066,26 +1079,44 @@ void Game::drawWorldMap(UI&u){
         if(rtag.size()) u.text(rtag,lx+lw-16,ry+26,17,isGps?GOLD():locked?RED():GREEN(),BLACK_I,2);
     }
 
-    // Right Canvas: Full Connected Open-World (Neon Bay City 6x7 + Route 99 Highway + Bayview Village 3x3)
+    // Right Canvas: Full Connected Open-World (Nice Côte d'Azur + Basse Corniche / Route 99 + Bayview Village)
     const float mx=lx+lw+32, my=188, mw=u.W-M-mx, mh=u.H-my-96;
     ugFrame(u,mx,my,mw,mh,1,12,UG_CYAN(1),UG_BG(1));
     const CityMapRect MR=CityMapRect::fit(mx+32,my+54,mw-64,mh-106);
 
-    // Southern Bay Water Strip spanning beneath Neon Bay City, Route 99 Highway & Bayview Village
+    // Curved Mediterranean Baie des Anges sea + pebble beach shoreline across the entire southern coast
     {
-        float2 w0=MR.pt(-1040.f,-494.f), w1=MR.pt(2860.f,-560.f);
-        u.box(w0.x,w0.y,w1.x-w0.x,std::max(14.f,w1.y-w0.y),rgb(0x0A2E4C,.85f),6);
-        u.text("NEON BAY  —  COASTAL WATERFRONT",mx+mw*.5f,w0.y+(w1.y-w0.y)*.68f,15,CYAN(.55f),BOLD_I,1,3);
+        const int SLICES=72;
+        const float wx0=-1040.f, wx1=2860.f, wzBot=-640.f, dx=(wx1-wx0)/float(SLICES);
+        std::vector<float2> surf; surf.reserve(SLICES+1);
+        for(int s=0;s<SLICES;s++){
+            float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb);
+            float sz=G.shoreZ(xm);
+            float2 p0=MR.pt(xa,sz), p1=MR.pt(xb,wzBot);
+            u.box(p0.x,p0.y,std::max(2.f,p1.x-p0.x+1.f),std::max(10.f,p1.y-p0.y),rgb(0x093B5E,.88f),0);
+            surf.push_back(MR.pt(xa,G.shoreZ(xa)));
+        }
+        surf.push_back(MR.pt(wx1,G.shoreZ(wx1)));
+        u.line(surf,3.5f,rgb(0x28D4EC,.72f));
+        float2 wl=MR.pt(-60.f,-580.f);
+        u.text("MER MÉDITERRANÉE  —  BAIE DES ANGES",wl.x,wl.y,15,CYAN(.62f),BOLD_I,1,3);
     }
 
-    // 30 Shaded Neon Bay City Blocks tinted by District
-    for(int row=0;row<CityGrid::NZ-1;row++) for(int col=0;col<CityGrid::NX-1;col++){
-        float bx0,bx1,bz0,bz1; G.blockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
-        float2 tl=MR.pt(bx0,bz1), br=MR.pt(bx1,bz0);
-        int dt=G.districtId((bx0+bx1)*.5f,(bz0+bz1)*.5f);
-        float4 fill=(dt==2)?rgb(0x16384A,.78f):(dt==3)?rgb(0x3A1940,.72f):(dt==4)?rgb(0x2E2419,.72f):(dt==1)?rgb(0x282321,.74f):rgb(0x182534,.74f);
-        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),fill,3);
-        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),W(.08f),3,0,1.f);
+    // Nice Urban Terracotta Footprint + Cimiez Green Hills + Colline du Château Headland + Place Masséna Checkerboard
+    {
+        // Subtle warm Mediterranean old-town tint in Vieille Ville
+        float2 vv0=MR.pt(230.f,-80.f), vv1=MR.pt(630.f,-395.f);
+        u.box(vv0.x,vv0.y,vv1.x-vv0.x,vv1.y-vv0.y,rgb(0x4A261E,.48f),14);
+        // Colline du Château green Mediterranean limestone hill
+        float2 ch=MR.pt(CityGrid::CHATEAU_X,CityGrid::CHATEAU_Z);
+        float cr=96.f*MR.sc;
+        u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,rgb(0x265834,.85f),cr*.78f);
+        u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,GREEN(.35f),cr*.78f,0,1.6f);
+        // Place Masséna open checkerboard plaza framed in Niçois red-ochre
+        float2 m0=MR.pt(CityGrid::MASSENA_X-CityGrid::MASSENA_HX,CityGrid::MASSENA_Z+CityGrid::MASSENA_HZ);
+        float2 m1=MR.pt(CityGrid::MASSENA_X+CityGrid::MASSENA_HX,CityGrid::MASSENA_Z-CityGrid::MASSENA_HZ);
+        u.box(m0.x-3,m0.y-3,(m1.x-m0.x)+6,(m1.y-m0.y)+6,rgb(0xB8422C,.92f),4);
+        u.box(m0.x,m0.y,std::max(6.f,m1.x-m0.x),std::max(6.f,m1.y-m0.y),rgb(0xE8E2D4,.72f),2);
     }
 
     // 4 Shaded Bayview Village Blocks (warm American countryside pine-green tint)
@@ -1096,56 +1127,36 @@ void Game::drawWorldMap(UI&u){
         u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),GOLD(.18f),4,0,1.2f);
     }
 
-    // Neon Bay City: 6 East-West Avenues & 7 North-South Cross-Streets
-    for(int row=0;row<CityGrid::NZ;row++){
-        float2 a=MR.pt(G.xAt[0],G.zAt[row]), b=MR.pt(G.xAt[CityGrid::NX-1],G.zAt[row]);
-        const bool major=(row==0||row==3||row==5);
-        u.line({a,b},major?10.f:7.f,rgb(0,.55f));
-        u.line({a,b},major?5.2f:3.5f,W(major?.88f:.68f));
-        if(major) u.text(G.zName[row],a.x+8,a.y-7,12,W(.52f),BOLD_I,0,1);
-    }
-    for(int col=0;col<CityGrid::NX;col++){
-        float2 a=MR.pt(G.xAt[col],G.zAt[0]), b=MR.pt(G.xAt[col],G.zAt[CityGrid::NZ-1]);
-        const bool major=(col==0||col==3||col==6);
-        u.line({a,b},major?10.f:7.f,rgb(0,.55f));
-        u.line({a,b},major?5.2f:3.5f,W(major?.88f:.68f));
+    // Full Organic Polyline Road Network: Nice Côte d'Azur + Basse Corniche / Route 99 + Bayview Village
+    for(const auto& e:G.edges){
+        if(e.pts.size()<2) continue;
+        std::vector<float2> line; line.reserve(e.pts.size());
+        for(const auto& q:e.pts) line.push_back(MR.pt(q.x,q.y));
+        const float bgW=(e.zone==1)?12.5f:(e.isMain?9.5f:6.5f);
+        const float fgW=(e.zone==1)?6.2f:(e.isMain?5.0f:3.2f);
+        float4 fg=(e.zone==1)?CYAN(.92f):(e.zone==2)?GOLD(e.isMain?.94f:.76f):(e.seafront?rgb(0xE8FAFF,.94f):W(e.isMain?.88f:.64f));
+        u.line(line,bgW,rgb(0,.58f));
+        u.line(line,fgW,fg);
     }
 
-    // Route 99 Coastal Highway linking Neon Bay City <-> Bayview Village!
-    {
-        float2 ha=MR.pt(CityGrid::HWY_X0,CityGrid::HWY_Z), hb=MR.pt(CityGrid::HWY_X1,CityGrid::HWY_Z);
-        u.line({ha,hb},13.f,rgb(0,.60f));
-        u.line({ha,hb},6.5f,CYAN(.92f));
-        u.text("ROUTE 99 COASTAL HIGHWAY  (1.2 KM)",(ha.x+hb.x)*.5f,ha.y-14,14,CYAN(.92f),BLACK_I,1,1);
-    }
-
-    // Bayview Village (Map 2): 3 East-West & 3 North-South American village streets
-    for(int row=0;row<CityGrid::VZ;row++){
-        float2 a=MR.pt(G.vxAt[0],G.vzAt[row]), b=MR.pt(G.vxAt[CityGrid::VX-1],G.vzAt[row]);
-        u.line({a,b},row==0?10.f:7.f,rgb(0,.55f));
-        u.line({a,b},row==0?5.2f:3.6f,GOLD(row==0?.94f:.76f));
-    }
-    for(int col=0;col<CityGrid::VX;col++){
-        float2 a=MR.pt(G.vxAt[col],G.vzAt[0]), b=MR.pt(G.vxAt[col],G.vzAt[CityGrid::VZ-1]);
-        u.line({a,b},7.f,rgb(0,.55f));
-        u.line({a,b},3.6f,GOLD(.76f));
-    }
-
-    // Region & District Watermark Labels
+    // Region & Nice District Watermark Labels
     {
         struct DLabel { const char* name; float wx, wz; bool hi; };
-        const DLabel dl[7]={
-            {"NEON BAY CITY (MAP 1)",   0.f,  790.f, true},
-            {"DOWNTOWN CORE",         160.f,  260.f, false},
-            {"NEON MARKET",          -320.f,  520.f, false},
-            {"OLD TOWN",             -480.f, -120.f, false},
-            {"PORT DOCKS",           -800.f,  240.f, false},
-            {"BAYVIEW VILLAGE (MAP 2)",2460.f, 70.f, true},
-            {"GAS · MOTEL · DINER",  2460.f, -160.f, false}
+        const DLabel dl[10]={
+            {"NICE — CÔTE D'AZUR (MAP 1)",      -60.f,  660.f, true},
+            {"VOIE MATHIS · CIMIEZ",            -40.f,  535.f, false},
+            {"AV. JEAN-MÉDECIN",                160.f,  150.f, false},
+            {"GAMBETTA · MUSICIENS",           -560.f,   80.f, false},
+            {"PLACE MASSÉNA",                   120.f, -245.f, false},
+            {"VIEILLE VILLE",                   430.f, -195.f, false},
+            {"COLLINE DU CHÂTEAU",              745.f, -355.f, false},
+            {"BASSE CORNICHE · ROUTE 99",      1570.f, -400.f, false},
+            {"BAYVIEW VILLAGE (MAP 2)",        2460.f,   95.f, true},
+            {"STATION · MOTEL · DINER",        2460.f, -160.f, false}
         };
         for(const auto& d:dl){
             float2 p=MR.pt(d.wx,d.wz);
-            u.text(d.name,p.x,p.y,d.hi?19:15,d.hi?GOLD(.88f):W(.30f),BLACK_I,1,2);
+            u.text(d.name,p.x,p.y,d.hi?18:13.5f,d.hi?GOLD(.90f):W(.44f),BLACK_I,1,1.6f);
         }
     }
 
@@ -1167,7 +1178,7 @@ void Game::drawWorldMap(UI&u){
         u.text(gr.nextCue,mx+mw-24,my+30,18,CYAN(.92f),BOLD_I,2);
     }
 
-    // Draw all 8 clickable Shops, Biker Pubs & Mission Meetup icons at their real 2D street addresses
+    // Draw all 10 clickable Shops, Biker Pubs & Mission Meetup icons at their real 2D street addresses
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
         float2 pos=MR.pt(p.wx,p.wz);
@@ -1210,14 +1221,14 @@ void Game::drawWorldMap(UI&u){
         float pulse=12.f+2.5f*sinf(t*5.5f);
         u.box(pos.x-pulse-3,pos.y-pulse-3,(pulse+3)*2,(pulse+3)*2,W(.95f),pulse+3);
         u.box(pos.x-pulse,pos.y-pulse,pulse*2,pulse*2,CYAN(),pulse);
-        u.text(inCity?"YOU":"START",pos.x,pos.y+pulse+21,18,CYAN(),BLACK_I,1);
+        u.text(inCity?"VOUS":"DÉPART",pos.x,pos.y+pulse+21,18,CYAN(),BLACK_I,1);
     }
 
     // Legend strip bottom of map canvas
     {
         const float ly=my+mh-18; float lx2=mx+24;
         struct Leg { uint32_t hex; const char* lbl; bool sq; };
-        const Leg legs[5]={{0x00E5FF,"PAINT & DEALER",true},{0x28F068,"TUNING SHOP",true},{0xFF28B8,"NEON SHOP",true},{0xFF8C1A,"BIKER PUBS (JOIN GANG)",false},{0xFFE030,"STORY MISSION",false}};
+        const Leg legs[5]={{0x00E5FF,"PEINTURE & MOTOS",true},{0x28F068,"TUNING MOTEUR",true},{0xFF28B8,"SHOP NÉONS",true},{0xFF8C1A,"PUBS GANGS",false},{0xFFE030,"MISSION HISTOIRE",false}};
         for(int k=0;k<5;k++){
             u.box(lx2,ly-13,14,14,rgb(legs[k].hex,1),legs[k].sq?3:7);
             lx2+=20+u.text(legs[k].lbl,lx2+20,ly,16,W(.82f),BOLD_I)+22;
@@ -1342,17 +1353,17 @@ void Game::drawMissions(UI&u){
 }
 
 void Game::drawSettings(UI&u){
-    const float M=72, w=std::min(960.f,u.W*.56f); u.fade(0,0,u.W*.74f,u.H,UG_DARK(.94f),K(0)); u.fade(0,u.H-190,u.W,190,K(0),UG_DARK(.85f),true);
-    ugLogo(u,M,20,340,1); u.box(M,154,64,5,UG_CYAN(),2); u.text("OPTIONS & BOÎTE DE VITESSES",M+78,163,23,W(.92f),BOLD_I,0,3);
-    const auto L=options(); const float y0=186, st=66, h=57;
-    ugFrame(u,M-14,y0-14,w+28,int(L.size())*st+20,1,12,UG_CYAN(.7f),UG_BG(.7f));
-    for(int i=0;i<int(L.size());i++){
+    const float M=72, w=std::min(960.f,u.W*.58f); u.fade(0,0,u.W*.74f,u.H,UG_DARK(.94f),K(0)); u.fade(0,u.H-190,u.W,190,K(0),UG_DARK(.85f),true);
+    ugLogo(u,M,20,340,1); u.box(M,154,64,5,UG_CYAN(),2); u.text("OPTIONS · CYCLE 24H & BOÎTE DE VITESSES",M+78,163,22,W(.92f),BOLD_I,0,2.5f);
+    const auto L=options(); const int N=int(L.size()); const float y0=182, st=62, h=53;
+    ugFrame(u,M-14,y0-12,w+28,N*st+18,1,12,UG_CYAN(.7f),UG_BG(.7f));
+    for(int i=0;i<N;i++){
         const float y=y0+i*st; if(!typing&&over(M,y,w,h)){ if(click){ row=i; change(i,1); } } const bool on=i==row, write=on&&typing;
         if(on) ugFrame(u,M,y,w,h,1,8,UG_CYAN(1),UG_SEL(1));
         else { u.box(M,y,w,h,UG_DARK(.78f),8); u.box(M,y,w,h,UG_STEEL(1),8,0,1.2f); }
-        u.text(L[size_t(i)].name,M+24,y+27,23,W(.95f),BLACK_I,0,1); u.text(L[size_t(i)].note,M+24,y+48,17,W(.70f),MEDIUM);
-        if(!write) u.text((i>1&&i<10&&on?"<  ":"")+L[size_t(i)].value+(i>1&&i<10&&on?"  >":""),M+w-24,y+38,24,i==10?GREEN():(on?W():UG_CYAN()),BOLD_I,2,1);
-        else { const std::string&d=draft; const float tw=std::max(60.f,u.width(d,32,BOLD_I,1)), x=M+w-36-tw; u.box(x-16,y+7,tw+36,h-14,UG_DARK(.9f),5); u.text(d,x,y+40,32,W(),BOLD_I,0,1); const float cx=x+u.width(d.substr(0,size_t(caret)),32,BOLD_I,1)+(caret?1:0); if(sinf(t*7)>-.35f) u.box(cx,y+12,4,h-24,UG_CYAN(),1); }
+        u.text(L[size_t(i)].name,M+24,y+25,21,W(.95f),BLACK_I,0,1); u.text(L[size_t(i)].note,M+24,y+44,16,W(.70f),MEDIUM);
+        if(!write) u.text((i>1&&i<N-1&&on?"<  ":"")+L[size_t(i)].value+(i>1&&i<N-1&&on?"  >":""),M+w-24,y+35,22,i==N-1?GREEN():i==2?GOLD():(on?W():UG_CYAN()),BOLD_I,2,1);
+        else { const std::string&d=draft; const float tw=std::max(60.f,u.width(d,30,BOLD_I,1)), x=M+w-36-tw; u.box(x-16,y+6,tw+36,h-12,UG_DARK(.9f),5); u.text(d,x,y+38,30,W(),BOLD_I,0,1); const float cx=x+u.width(d.substr(0,size_t(caret)),30,BOLD_I,1)+(caret?1:0); if(sinf(t*7)>-.35f) u.box(cx,y+11,4,h-22,UG_CYAN(),1); }
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
