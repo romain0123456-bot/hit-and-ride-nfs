@@ -85,7 +85,7 @@ void Race::fall(int i,int by,float3 push,float keepBike,float keepRider){
     Body&k=b[i]; if(k.state!=RIDING||k.done||clock<=0) return; if(k.shield>0){ k.shield=0; k.safe=1.6f; k.speed*=.60f; k.wob=std::min(1.f,k.wob+.5f); k.hp=std::max(k.hp,.35f); events.push_back({BUMP,i,1}); return; } float v=k.speed; float3 f=v3(sinf(k.yaw),0,cosf(k.yaw)), r=v3(cosf(k.yaw),0,-sinf(k.yaw));
     Doll&D=doll[i]; seated(k,D.p); D.quiet=0; float3 vel=f*(v*keepRider)+push+v3(0,.9f+.9f*rnd(),0), spin=r*(1.2f+3.4f*rnd()+v*.03f)+f*((rnd()-.5f)*5)+v3(0,(rnd()-.5f)*4,0), c=D.p[PEL]; for(int j=0;j<15;j++){ float3 u=vel+cross(spin,D.p[j]-c)+v3(rnd()-.5f,rnd()-.5f,rnd()-.5f)*.8f; D.q[j]=D.p[j]-u*DT; }
     float sd=dot(push,r); k.tip=fabsf(k.lean)>.25f?(k.lean>0?1:-1):fabsf(sd)>.4f?(sd>0?1:-1):rnd()<.5f?-1:1; k.bvx=f.x*v*keepBike+push.x*.35f; k.bvz=f.z*v*keepBike+push.z*.35f; k.bspin=(rnd()-.5f)*5+k.tip*1.2f;
-    k.state=FALL; k.stateT=0; k.act=0; k.weapon=k.weapon==BATON?BATON:FIST; k.hp=0; k.wob=k.shove=0; k.falls++; k.throttle=0; k.nitro=0; events.push_back({FELL,i,v/60,by}); if(i==0) slow=1; }
+    k.state=FALL; k.stateT=0; k.act=0; k.weapon=k.weapon==BATON?BATON:FIST; k.hp=0; k.wob=k.shove=0; k.falls++; k.throttle=0; k.nitro=0; events.push_back({FELL,i,v/60,by}); if(i==0){ slow=1; driftChain=0; driftMul=1.f; driftHoldT=0; driftWallBonus=false; } }
 
 void Race::dollStep(int i,bool pull){
     Doll&D=doll[i]; const Track&T=*trk; const Body&k=b[i]; auto q0=T.project(D.p[PEL].x,D.p[PEL].z,k.hint); float sum=0, grip=1+std::clamp((hypotf(D.p[PEL].x-k.x,D.p[PEL].z-k.z)-6)*.09f,0.f,2.f);      // never far from his bike
@@ -115,7 +115,34 @@ void Race::tumble(int i){
     k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?sstep(.45f,3.f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); count(i,n.s);
     if(k.state!=MOUNT) k.lean=mix(k.lean,k.tip*1.44f,ease(6)); { float2 h=simd_make_float2(sinf(k.yaw),cosf(k.yaw))*.7f; float hf=T.ground(k.x+h.x,k.z+h.y,T.project(k.x+h.x,k.z+h.y,n.i)), hr=T.ground(k.x-h.x,k.z-h.y,T.project(k.x-h.x,k.z-h.y,n.i)), sl=sinf(k.lean); k.y=mix(k.y,(hf+hr)/2+.29f*sl*sl*sl*sl*sl*sl,ease(30)); k.grade=mix(k.grade,atan2f(hf-hr,1.4f),ease(14)); }
     const bool gone=k.y<.3f||(!openCity()&&fabsf(k.d)>60)||D.p[PEL].y<.2f;
-    if(k.state==FALL){ dollStep(i,true); if((D.quiet>.14f&&k.stateT>.8f&&sp<4)||k.stateT>6.5f){ k.state=LIE; k.stateT=0; } }
+    if(k.state==FALL){
+        dollStep(i,true);
+        // Fast arcade respawn (<1.3s) for player on violent frontal crash so action never stalls
+        if(i==0&&k.stateT>=1.25f&&!k.done){
+            k.state=RIDING; k.stateT=0; k.lean=0; k.pitch=0; k.steer=0; k.vy=0; k.wob=0; k.shove=0; k.landed=0; k.hp=1.f; k.safe=2.6f;
+            wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=driftAngle=rearSlide=powerSlide=0.f;
+            if(openCity()){
+                const CityGrid& G=cityGrid(); int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
+                G.distToStreet(k.x,k.z,nullptr,&eIdx,nullptr,&cl);
+                const auto& e=G.edges[size_t(std::clamp(eIdx,0,int(G.edges.size())-1))];
+                float bestS=e.len*.5f, bestD=1e9f;
+                for(size_t m=0;m+1<e.pts.size();m++){
+                    float2 ab=e.pts[m+1]-e.pts[m]; float l2=simd_dot(ab,ab);
+                    float u=l2>1e-6f?std::clamp(simd_dot(cl-e.pts[m],ab)/l2,0.f,1.f):0.f;
+                    float2 p=e.pts[m]+ab*u; float d=simd_distance(cl,p);
+                    if(d<bestD){ bestD=d; bestS=e.cumLen[m]+u*(e.cumLen[m+1]-e.cumLen[m]); }
+                }
+                float rx,rz,ry; G.edgePose(eIdx,bestS,1,0.f,rx,rz,ry);
+                if(fabsf(remainderf(ry-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx,bestS,-1,0.f,rx,rz,ry);
+                placeAt(k,rx,rz,ry,14.f);
+            } else {
+                place(k,k.s,std::clamp(k.d,-2.f,2.f),16.f);
+            }
+            events.push_back({RESET,i,1});
+            return;
+        }
+        if((D.quiet>.14f&&k.stateT>.8f&&sp<4)||k.stateT>6.5f){ k.state=LIE; k.stateT=0; }
+    }
     else if(k.state==LIE){ dollStep(i,true); if(k.stateT>.22f){ k.state=RUN; k.stateT=0; for(int j=0;j<15;j++) D.q[j]=D.p[j];
             float3 rt=D.p[HR]-D.p[HL], up=D.p[NECK]-D.p[PEL], belly=normalize(cross(rt,up)); k.landed=belly.y>.25f; if(k.landed) up=-up; k.fyaw=atan2f(up.x,up.z); k.fx=D.p[PEL].x+sinf(k.fyaw)*(k.landed?.28f:.20f); k.fz=D.p[PEL].z+cosf(k.fyaw)*(k.landed?.28f:.20f); k.frun=0; k.fph=0; } }      // landed: 1 = he lies on his back
     else if(k.state==RUN){          // to the side the bike has fallen on, round it if need be
@@ -124,7 +151,7 @@ void Race::tumble(int i){
         onFoot(k,D.q,D.p,nullptr); if((d<.16f&&!behind&&k.stateT>UP_T)||k.stateT>14){ k.state=MOUNT; k.stateT=0; for(int j=0;j<15;j++) D.q[j]=D.p[j]; k.bvx=k.bvz=0; } }
     else if(k.state==MOUNT){ const float l=smooth((k.stateT-.22f)/(LIFT_T-.24f)); k.lean=k.tip*1.44f*(1-l); if(!openCity()) k.yaw=remainderf(k.yaw+remainderf(T.dir(n.i)-k.yaw,6.2831853f)*ease(2.6f*l),6.2831853f); onFoot(k,D.q,D.p,nullptr);
         if(k.stateT>=MOUNT_T){ k.state=RIDING; k.stateT=0; k.lean=0; k.speed=2.4f; k.gear=1; k.hp=.65f; k.safe=3; k.cool=.6f; k.steer=0; k.vy=0; k.landed=0; events.push_back({BACK,i,1}); } }
-    if(gone){ k.state=RIDING; if(openCity()){ placeAt(k,-140.f,-480.f,1.5708f,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
+    if(gone){ k.state=RIDING; if(openCity()){ float rx,rz,ry; cityGrid().edgePose(2,160.f,1,2.8f,rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
 
 // ================================================================ one moment on disk: everything needed to draw it again
 void Race::write(FILE*f,const std::vector<Event>&ev) const {

@@ -75,6 +75,12 @@ struct CityGrid {
     bool inMassena(float x, float z, float pad = 0.f) const {
         return fabsf(x - MASSENA_X) <= MASSENA_HX + pad && fabsf(z - MASSENA_Z) <= MASSENA_HZ + pad;
     }
+    // Tunnel acoustic trigger: Basse Corniche Tunnel (x=1360..1780) & Voie Mathis underpass (x=-220..120, z=525..620)
+    bool inTunnel(float x, float z) const {
+        const bool cornicheTun = (x >= 1360.f && x <= 1780.f && fabsf(z - (-458.f)) < 38.f);
+        const bool mathisTun   = (x >= -220.f && x <= 120.f && z >= 525.f && z <= 620.f);
+        return cornicheTun || mathisTun;
+    }
 
     // Closest point & distance to the nearest road centerline across Nice + Basse Corniche + Bayview Village
     float distToStreet(float x, float z, float* outHalf = nullptr, int* outEdge = nullptr, int* outZone = nullptr, float2* outClosest = nullptr) const;

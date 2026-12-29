@@ -39,7 +39,42 @@ Tuning Game::tuningOf(int b) const {
     for(int k=0;k<UP_COUNT;k++) t.level[k]=std::clamp(int(save.get("up_"+id+"_"+std::to_string(k),0)),0,3);
     t.neon=std::clamp(int(save.get("neon_"+id, b==0?1.f:0.f)),0,int(neonList().size())-1);
     t.flame=std::clamp(int(save.get("flame_"+id,0)),0,int(flameList().size())-1);
+    t.finish=std::clamp(int(save.get("fin_"+id,0)),0,FINISH_COUNT-1);
+    t.vinyl=std::clamp(int(save.get("vin_"+id,0)),0,VINYL_COUNT-1);
+    t.vinylCol=std::clamp(int(save.get("vcol_"+id,1)),0,int(accentList().size())-1);
+    t.rimCol=std::clamp(int(save.get("rcol_"+id,0)),0,int(accentList().size())-1);
+    t.swingarm=std::clamp(int(save.get("swg_"+id,0)),0,SWINGARM_COUNT-1);
+    t.neonMode=std::clamp(int(save.get("nmod_"+id,0)),0,NEON_MODE_COUNT-1);
+    t.rimNeon=std::clamp(int(save.get("rneo_"+id,0)),0,1);
+    t.gearRatio=std::clamp(save.get("gear_"+id,0.f),-1.f,1.f);
+    t.suspStiff=std::clamp(save.get("susp_"+id,0.f),-1.f,1.f);
     return t;
+}
+Look Game::lookOf(int b) const {
+    const Paint& p=paintList()[size_t(paintNow(b))];
+    const Tuning tu=tuningOf(b);
+    return {p.paint,p.suit,p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load()};
+}
+void Game::checkMagazineCover(){
+    if(!ownsBike(bike)||demo!=ME||wait) return;
+    const float sr=starRatingOf(tuningOf(bike), paintNow(bike));
+    const int tier=starTierOf(sr);
+    const auto& MC=magCovers();
+    for(int i=0;i<int(MC.size());i++){
+        const std::string key="mag_"+std::to_string(MC[size_t(i)].stars);
+        if(tier>=MC[size_t(i)].stars && !save.n.count(key)){
+            save.n[key]=1.f;
+            save.n["cash"]=float(cash()+MC[size_t(i)].cashBonus);
+            save.n["rep"]=float(totalRep()+MC[size_t(i)].repBonus);
+            if(crew>=0) save.n["crew_rep_"+std::to_string(crew)]=crewRep(crew)+float(MC[size_t(i)].repBonus);
+            save.store();
+            magTier=i;
+            panel=MAGAZINE;
+            sound.play(Sound::CHIME,1.f);
+            say("COUVERTURE MAGAZINE "+std::to_string(MC[size_t(i)].stars)+"★ DÉBLOQUÉE !",3.0f,true);
+            return;
+        }
+    }
 }
 bool Game::ownsBike(int b) const {
     if(bikePrice(b)<=0||demo!=ME||wait) return true;
@@ -58,7 +93,7 @@ void Game::saveGame(bool announce){
     save.n["mode"]=float(gameMode);
     save.n["tod"]=float(tod);
     save.n["hour"]=dayTime;
-    save.n["cycle"]=autoCycle?1.f:0.f;
+    save.n["cycle"]=float(cycleMode);
     save.n["manual_gear"]=manualGear?1.f:0.f;
     save.n["radio"]=float(radioIdx);
     save.store();
@@ -97,10 +132,12 @@ float Game::poiS(int poiIdx) const {
 }
 void Game::autoSetGps(){
     if(!R.w||R.w->trk.def.biome!=CITY||gpsPoi>=0) return;
+    const auto&P=cityPoiList();
+    auto findKind=[&](int k){ for(int i=0;i<int(P.size());i++) if(P[size_t(i)].kind==k&&!P[size_t(i)].hidden) return i; return -1; };
     const int st=storyStage();
-    if(st==0) gpsPoi=7;          // Story Mission Meetup
-    else if(st==1) gpsPoi=3;     // Nearest Biker Pub (Redline Tavern)
-    else if(st==2) gpsPoi=1;     // Apex Performance Shop
+    if(st==0) gpsPoi=findKind(POI_MISSION);         // Story Mission Meetup
+    else if(st==1) gpsPoi=findKind(POI_PUB);        // Nearest Biker Pub (Redline Saleya)
+    else if(st==2) gpsPoi=findKind(POI_SHOP_TUNE);  // Garage Jean-Médecin
 }
 void Game::enterPoi(int poiIdx){
     const auto&P=cityPoiList();
@@ -172,12 +209,24 @@ void Game::setTod(int t_){
     tod=((t_%TOD_COUNT)+TOD_COUNT)%TOD_COUNT;
     dayTime=todToHour(tod);
     loadedTod=tod;
+    if(cycleMode==2){ cycleMode=0; autoCycle=false; save.n["cycle"]=0.f; }
     save.n["tod"]=float(tod); save.n["hour"]=dayTime; save.store();
 }
 
-void Game::setAutoCycle(bool on){
-    autoCycle=on;
-    save.n["cycle"]=on?1.f:0.f; save.store();
+void Game::setCycleMode(int m){
+    cycleMode=((m%3)+3)%3;
+    autoCycle=(cycleMode==1);
+    if(cycleMode==2){ dayTime=23.25f; tod=TOD_NIGHT; }
+    save.n["cycle"]=float(cycleMode); save.n["hour"]=dayTime; save.n["tod"]=float(tod); save.store();
+}
+void Game::setAutoCycle(bool on){ setCycleMode(on?1:0); }
+
+bool Game::poiFound(int idx) const {
+    const auto&PL=cityPoiList();
+    if(idx<0||idx>=int(PL.size())) return false;
+    const CityPoi&p=PL[size_t(idx)];
+    if(!p.hidden||freeBike||demo!=ME||wait) return true;
+    return save.get(std::string("found_")+p.id,0.f)>.5f;
 }
 
 // ================================================================ worlds build in the background; radio keeps playing uninterrupted
@@ -215,7 +264,9 @@ void Game::start(){
     tod=std::clamp(int(save.get("tod",float(TOD_DAY))),0,TOD_COUNT-1);
     dayTime=save.n.count("hour")?fmodf(fmodf(save.get("hour",11.5f),24.f)+24.f,24.f):todToHour(tod);
     tod=hourToTod(dayTime);
-    autoCycle=save.get("cycle",1.f)>.5f;
+    cycleMode=std::clamp(int(roundf(save.get("cycle",1.f))),0,2);
+    autoCycle=(cycleMode==1);
+    if(cycleMode==2){ dayTime=23.25f; tod=TOD_NIGHT; }
     // Story Mode starts without a gang (-1) until the player completes Mission 1 and joins one
     crew=save.n.count("crew")?std::clamp(int(save.n["crew"]),-1,CREW_COUNT-1):-1;
     manualGear=save.get("manual_gear",0)>.5f;
@@ -284,7 +335,8 @@ void Game::ride(){
         nRiders=5;                                       // player + 4 roaming crew riders around the city!
         if(returnS>=0.f&&R.w->trk.def.biome==CITY&&!hasReturnPos){ atS=returnS; returnS=-1.f; }
     } else if(useMode==MODE_DRAG||useMode==MODE_OUTRUN){ nRiders=2; }
-    const float waitT=(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:(useMode==MODE_DRAG?4.2f:5.4f);
+    else if(useMode==MODE_DRIFT){ nRiders=1; }
+    const float waitT=(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT)?4.2f:5.4f);
     race.manualGear=manualGear;
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
     if(useMode==MODE_ROAM&&R.w->trk.def.biome==CITY&&hasReturnPos&&!race.b.empty()){
@@ -372,7 +424,7 @@ void Game::update(float dt,const Keys&k){
         else if(page!=SHED&&!qeIsShift&&(hit(K_Q)||hit(K_E))){ setRadio(radioIdx+(hit(K_E)?1:-1),true); }
     }
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB));
-    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut); } } ear{*this,dt,rideOverlay};
+    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ const bool turb=(g.tuningOf(g.bike).level[UP_TURBO]>=1||g.bike>=5); const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.cycleMode==2); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
     if(ready){
         std::shared_ptr<World> w; int lt=asked, ltod=askedTod;
         { std::lock_guard<std::mutex> lk(nextMu); w=std::move(next); lt=nextTrack; ltod=nextTod; ready=false; }
@@ -403,8 +455,9 @@ void Game::update(float dt,const Keys&k){
     if(wipe>=0){ float w0=wipe; wipe+=dt/.75f; if(w0<.5f&&wipe>=.5f&&then){ auto f=then; then=nullptr; f(); } if(wipe>=1) wipe=-1; }
     dim+=((page==HOME&&(loaded!=pick)?.85f:0.f)-dim)*(1-expf(-dt*7));
     if(page==LOADING||!R.w) return;
-    // Live accelerated 24h Mediterranean cycle: Matin -> Jour -> Soir -> Nuit (~2m24s per full day while riding)
-    if(autoCycle&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
+    // Live accelerated 24h Mediterranean cycle or Rainy Neon Night preset
+    if(cycleMode==2){ dayTime=23.25f; tod=TOD_NIGHT; }
+    else if(autoCycle&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
         const float speedH=(page==RIDE)?(24.f/144.f):(24.f/180.f);
         dayTime=fmodf(dayTime+dt*speedH,24.f);
         tod=hourToTod(dayTime);
@@ -419,7 +472,8 @@ void Game::update(float dt,const Keys&k){
         if(hit(K_DOWN,1)){ item=(item+1)%N; sound.play(Sound::CLICK); }
         if(hit(K_LEFT,0)&&item==3){ setTod(tod+TOD_COUNT-1); sound.play(Sound::CLICK); }
         if(hit(K_RIGHT,2)&&item==3){ setTod(tod+1); sound.play(Sound::CLICK); }
-        if((hit(K_LEFT,0)||hit(K_RIGHT,2))&&item==4){ setAutoCycle(!autoCycle); sound.play(Sound::CLICK); }
+        if(hit(K_LEFT,0)&&item==4){ setCycleMode(cycleMode+2); sound.play(Sound::CLICK); }
+        if(hit(K_RIGHT,2)&&item==4){ setCycleMode(cycleMode+1); sound.play(Sound::CLICK); }
         if(hit(K_LEFT,0)&&item==5){ setRadio(radioIdx-1,true); }
         if(hit(K_RIGHT,2)&&item==5){ setRadio(radioIdx+1,true); }
         if((hit(K_LEFT,0)||hit(K_RIGHT,2))&&item==6){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
@@ -429,7 +483,7 @@ void Game::update(float dt,const Keys&k){
             if(item==1){ page=RIDE; open(WORLDMAP); }
             if(item==2) go([&]{ gone(); ride(); });
             if(item==3){ setTod(tod+1); sound.play(Sound::CLICK); }
-            if(item==4){ setAutoCycle(!autoCycle); sound.play(Sound::CLICK); }
+            if(item==4){ setCycleMode(cycleMode+1); sound.play(Sound::CLICK); }
             if(item==5) setRadio(radioIdx+1,true);
             if(item==6){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
             if(item==7) setCam(cam==EYES?CHASE:EYES);
@@ -462,12 +516,14 @@ void Game::update(float dt,const Keys&k){
             wantShiftDown|=hit(K_Z,K_Q);
         }
         wantChallenge|=hit(K_H,K_ENTER);
+        if(hit(K_H)) flashT=.48f;
         if(hit(K_C)) setCam(cam==EYES?CHASE:EYES);
         if(hit(K_T)){ setTod(tod+1); sound.play(Sound::CLICK); say(dayClockText(),2.2f); }
     }
+    flashT=std::max(0.f,flashT-dt);
     if(wantChallenge&&page==RIDE&&race.mode==MODE_ROAM){
         if(nearPoi>=0&&R.w&&R.w->trk.def.biome==CITY){ enterPoi(nearPoi); wantChallenge=false; return; }
-        else if(race.nearRival>0&&race.challengeOutrun(race.nearRival,200.f)) say("OUTRUN DUEL! PULL 200 M AHEAD",2.6f,true);
+        else if(race.nearRival>0&&race.challengeOutrun(race.nearRival,250.f)){ flashT=.55f; say("APPEL DE PHARES ! DUEL OUTRUN 250 M !",2.6f,true); }
     }
     wantChallenge=false;
 
@@ -493,7 +549,7 @@ void Game::update(float dt,const Keys&k){
     if(race.b[0].state!=RIDING&&page!=HOME) mode=CRASH;
     if((page==HOME&&panel==SETTINGS)!=behind){ behind=!behind; rig.fresh=true; cut=true; } if(behind) mode=BACKVIEW;
     const float u=std::clamp(replay&&page==RIDE?(steps%2+acc/DT)*.5f:acc/DT,0.f,1.f); if(cut||was.b.size()!=race.b.size()) view=race; else { between(was,race,u,view); view.events=race.events; }
-    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut); startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
+    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut); if(cycleMode==2){ const bool inTun=(R.w->trk.def.biome==CITY&&!view.b.empty()&&cityGrid().inTunnel(view.b[0].x,view.b[0].z)); show.rain=inTun?0.f:.88f; } startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
 
 void Game::hear(const Race&race,const Event&e){
@@ -512,13 +568,14 @@ void Game::hear(const Race&race,const Event&e){
             case PERFECT_SHIFT: blow(.75f,.75f,115,.14f); break;
             case NEAR_MISS: blow(.45f,.45f,155,.08f); break;
             case NOS_REFILL: blow(.55f,.55f,140,.12f); break;
+            case BACKFIRE: blow(.28f,.28f,92,.06f); break;
         }
     }
     if(page==RIDE&&e.kind==COUNT) thumps.push_back({.30f,.30f,120,.06f});
     if(page==RIDE&&e.kind==GO) thumps.push_back({.8f,.8f,60,.25f});
     if(page==RIDE&&e.rider==0){
         auto jolt=[&](float big,float small){ shake[0]=std::max(shake[0],big); shake[1]=std::max(shake[1],small); };
-        switch(e.kind){ case FELL: jolt(1,1); break; case HIT_CAR: jolt(1,1); break; case HIT_RAIL: jolt(.3f+.6f*e.power,.7f); break; case CLIP: jolt(.35f+.4f*e.power,.6f); break; case BUMP: jolt(.55f*e.power,.45f); break; case LAND: jolt(.6f*e.power,.3f); break; case BOOST: jolt(.8f,.8f); break; case PERFECT_SHIFT: jolt(.45f,.6f); break; case NEAR_MISS: jolt(0,.35f); break; }
+        switch(e.kind){ case FELL: jolt(1,1); break; case HIT_CAR: jolt(1,1); break; case HIT_RAIL: jolt(.3f+.6f*e.power,.7f); break; case CLIP: jolt(.35f+.4f*e.power,.6f); break; case BUMP: jolt(.55f*e.power,.45f); break; case LAND: jolt(.6f*e.power,.3f); break; case BOOST: jolt(.8f,.8f); break; case PERFECT_SHIFT: jolt(.45f,.6f); break; case NEAR_MISS: jolt(0,.35f); break; case BACKFIRE: jolt(0,.22f); break; }
     }
     float g=1, pan=0; if(e.rider>=0&&e.rider<int(race.b.size())){ const Body&b=race.b[e.rider]; float3 d=v3(b.x,b.y+.8f,b.z)-shot.eye; float l=length(d); g=1/(1+std::max(0.f,l-3)*.10f); float3 r=normalize(cross(v3(0,1,0),normalize(shot.at-shot.eye))); pan=std::clamp(dot(d,r)/std::max(l,2.f)*std::min(1.f,l/6),-1.f,1.f)*.85f; if(page==HOME) g*=.6f; } if(g<.04f) return;
     switch(e.kind){
@@ -530,10 +587,11 @@ void Game::hear(const Race&race,const Event&e){
         case HORN: sound.play(Sound::HORN,.8f,0); break;
         case LAND: sound.play(Sound::THUD,.5f*e.power*g,pan); break;
         case BOOST: sound.play(Sound::BLAST,e.power*g,pan); break;
-        case NEAR_MISS: sound.play(Sound::WHOOSH,.65f,pan); sound.play(Sound::PICK,.55f,0); break;
+        case NEAR_MISS: sound.play(Sound::WHOOSH,.85f,pan); sound.play(Sound::PICK,.55f,0); break;
         case PERFECT_SHIFT: sound.play(Sound::CHIME,.55f,0); sound.play(Sound::BLAST,.35f,0); break;
         case BAD_SHIFT: sound.play(Sound::CLUNK,.85f,0); break;
         case NOS_REFILL: sound.play(Sound::PICK,.95f,0); break;
+        case BACKFIRE: sound.play(Sound::BACKFIRE,std::clamp(e.power,.5f,1.f)*g,pan); break;
         case OUTRUN_WIN: sound.play(Sound::CHIME,1.f,0); break;
         case OUTRUN_LOSE: sound.play(Sound::THUD,.85f,0); break;
     }
@@ -546,7 +604,7 @@ Hands Game::feel(float dt){
     f.light=(tu.neon>0)?neonList()[size_t(tu.neon)].hex:pack(paintList()[size_t(paintNow(bike))].paint);
     if(page!=RIDE||race.b.empty()){ carWas.clear(); return f; }
     const Body&b=race.b[0]; const EngineSpec&e=engineSpec(bike);
-    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=e.idle+(e.redline-e.idle)*std::clamp(b.rpm,0.f,1.02f); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(R.w->trk.def.biome==CITY&&R.w->trk.def.wet>.7f&&!R.w->trk.roofed(b.s))?1:0;
+    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=e.idle+(e.redline-e.idle)*std::clamp(b.rpm,0.f,1.02f); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!R.w->trk.roofed(b.s))?1:0;
     if(f.on) f.slide=std::max(race.rearSlide,race.powerSlide)*.45f;
     if(b.state==FALL&&race.doll.size()){ const float3 v=(race.doll[0].p[0]-race.doll[0].q[0])/DT; f.slide=std::min(1.f,length(v)/16); }
     if(b.gear!=gearWas){ if(f.on&&f.speed>4){ thumps.push_back({.42f,.42f,88,.07f}); shifted=0; } gearWas=b.gear; }
@@ -559,7 +617,7 @@ void Game::happened(const Event&e){
     if(e.kind==COUNT) sound.play(Sound::BEEP); if(e.kind==GO) sound.play(Sound::GO);
     if(e.kind==SIREN) say("POLICE PATROL!",2.2f);
     if(e.rider!=0) return; auto&id=R.w->trk.def.id;
-    if(e.kind==NEAR_MISS) say("NEAR MISS!  +NOS",1.1f);
+    if(e.kind==NEAR_MISS){ say("FRÔLAGE !  +NOS",1.1f); if(page==RIDE&&race.mode!=MODE_DRAG) slowT=std::max(slowT,.19f); }
     if(e.kind==NOS_REFILL) say("NOS BOTTLE RECHARGED!",1.8f,true);
     if(e.kind==OUTRUN_WIN){
         if(race.mode==MODE_ROAM){ grantRewards(true,1,true); say("OUTRUN WON!  +$"+std::to_string(lastCashGain)+"  +"+std::to_string(lastRepGain)+" REP",3.2f,true); }
@@ -567,12 +625,12 @@ void Game::happened(const Event&e){
     }
     if(e.kind==OUTRUN_LOSE&&race.mode==MODE_ROAM){ grantRewards(false,2,true); say("OUTRUN LOST  RIVAL ESCAPED",2.6f); }
     if(race.roam&&(e.kind==LAP||e.kind==SPLIT)){ if(e.kind==LAP){ best0=best0>0?std::min(best0,e.power):e.power; say("CITY LOOP  "+clockText(e.power),2.6f); save.store(); } return; }
-    if(e.kind==FELL){ slowT=1.2f; }
+    if(e.kind==FELL){ slowT=.55f; }
     if(e.kind==BUSTED){ save.store(); bustAt=race.clock; page=RESULT; pageT=0; lastShot=-1; slowT=0; toastT=0; if(tape) tail=170; return; }
     if(e.kind==SPLIT){ int k=std::clamp(race.b[0].sect-1,0,1); split[k]=e.power; std::string key="s"+std::to_string(k)+"_"+id; if(save.n.count(key)&&best0>0){ delta=e.power-save.n[key]; haveDelta=true; deltaT=3.5f; } }
     if(e.kind==LAP){ lapList.push_back(e.power); haveDelta=best0>0; delta=e.power-best0; deltaT=4.5f; if(best0<=0||e.power<best0){ bool first=best0<=0; best0=e.power; record=true; save.n["best_"+id]=e.power; for(int k=0;k<2;k++) save.n["s"+std::to_string(k)+"_"+id]=split[k]; save.store(); say((first?"FIRST LAP  ":"NEW BEST LAP  ")+clockText(e.power),3.2f,!first); sound.play(Sound::CHIME); } else if(race.b[0].lap<race.laps) say(race.b[0].lap==race.laps-1?"LAST LAP":"LAP "+std::to_string(race.b[0].lap+1)); }
     if(e.kind==FINISH){
-        const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.b[0].place==1);
+        const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.mode==MODE_DRIFT)?(race.driftScore>=race.driftTarget):(race.b[0].place==1);
         if(demo==ME&&!replay) grantRewards(won,race.b[0].place,race.mode==MODE_OUTRUN);
         page=RESULT; pageT=0; lastShot=-1; slowT=0; toastT=0; if(tape) tail=170;
         std::string key="place_"+id; if(!save.n.count(key)||race.b[0].place<save.n[key]) save.n[key]=float(race.b[0].place); save.store();
@@ -589,19 +647,26 @@ void Game::watch(float dt){
     const float e=remainderf(b.yaw-T.dir(T.wrap(int(b.s/T.ds))),6.2831853f);
     lostT=open?(b.state==RIDING&&cityGrid().distFromAsphalt(b.x,b.z)>6.5f&&fabsf(v)<4.f?lostT+dt:0.f):(b.state==RIDING&&fabsf(b.d)>T.def.half+2.5f&&fabsf(v)<7?lostT+dt:0);
     wrongT=(!race.roam&&b.state==RIDING&&fabsf(e)>2.1f&&v>3)?wrongT+dt:0;
-    // Detect nearby City Shops, Biker Pubs, and Story Mission Meetup in true 2D Open-World Neon Bay City!
+    // Detect nearby City Shops, Biker Pubs, Mission Meetup + auto-discover Hidden Shops (?) when riding past their neons!
     nearPoi=-1;
     if(T.def.biome==CITY&&race.mode==MODE_ROAM&&b.state==RIDING){
         const auto&PL=cityPoiList(); float bestD=46.f;
         for(int i=0;i<int(PL.size());i++){
             const float d=hypotf(b.x-PL[size_t(i)].wx,b.z-PL[size_t(i)].wz);
+            if(d<95.f&&!poiFound(i)){
+                save.n[std::string("found_")+PL[size_t(i)].id]=1.f;
+                save.n["cash"]=float(cash()+500);
+                save.store();
+                sound.play(Sound::CHIME,.95f);
+                say("NOUVEAU SHOP DÉCOUVERT !  "+std::string(PL[size_t(i)].name)+"  (+$500)",3.2f,true);
+            }
             if(d<bestD){ bestD=d; nearPoi=i; }
         }
     }
     if(T.def.biome==CITY&&race.clock>4.f&&toastT<=0.f){
         const std::string dist=cityGrid().districtName(b.x,b.z);
         if(dist!=lastDistrict){
-            if(!lastDistrict.empty()) say("DISTRICT  ·  "+dist,2.0f);
+            if(!lastDistrict.empty()) say("QUARTIER  ·  "+dist,2.0f);
             lastDistrict=dist;
         }
     }
@@ -611,7 +676,17 @@ void Game::watch(float dt){
 void Game::startLamps(const Race&race){ glow.clear(); lamps.clear(); if((page!=RIDE&&!onTv())||race.clock>2.5f) return; const Track&T=R.w->trk; float atS=race.startS; int si=T.wrap(int(atS/T.ds)); float th=T.dir(si); float3 rt=v3(cosf(th),0,-sinf(th)),fw=v3(sinf(th),0,cosf(th)),c=T.at(atS,0); bool green=race.clock>=0; int on=green?5:race.clock>=-1?5:race.clock>=-2?3:race.clock>=-3?1:0; static const int order[5]={2,1,3,0,4}; float3 col=green?v3(.10f,1,.25f):v3(1,.06f,.02f); for(int k=0;k<on;k++){ float3 p=v3(c.x,T.y[si],c.z)+rt*(-1.6f+order[k]*.8f)+fw*-.46f+v3(0,5.15f,0); glow.push_back({make_float4(p,.95f),make_float4(col*1.5f,1),simd_make_float4(0,1,0,0)}); glow.push_back({make_float4(p,.24f),make_float4(col*9+v3(.6f,.6f,.6f),1),simd_make_float4(0,1,0,0)}); } if(on) lamps.push_back({make_float4(v3(c.x,T.y[si]+4.9f,c.z)-fw*1.2f,17),make_float4(col*(green?16.f:4.f*on),0),simd_make_float4(0,0,0,-1)}); }
 
 void Game::poiBeacons(){
-    if(page!=RIDE||!R.w||R.w->trk.def.biome!=CITY||race.mode!=MODE_ROAM||race.b.empty()) return;
+    if(page!=RIDE||!R.w||race.b.empty()) return;
+    // Outrun double headlight flash beam when pressing H!
+    if(flashT>0.f&&race.b[0].state==RIDING){
+        const float pulse=sinf(flashT*26.f)>-.1f?1.f:.2f;
+        const Body& b0=race.b[0];
+        const float3 fw=v3(sinf(b0.yaw),0,cosf(b0.yaw));
+        const float3 hp=v3(b0.x,b0.y+.95f,b0.z)+fw*1.05f;
+        glow.push_back({make_float4(hp,1.25f*pulse),make_float4(v3(1.f,.97f,.88f)*4.2f*pulse,1),simd_make_float4(0,1,0,0)});
+        lamps.push_back({make_float4(hp,85.f),make_float4(v3(1.f,.96f,.86f)*1200.f*pulse,0),make_float4(normalize(fw+v3(0,-.06f,0)),.78f)});
+    }
+    if(R.w->trk.def.biome!=CITY||race.mode!=MODE_ROAM) return;
     const CityGrid& G=cityGrid(); const auto&PL=cityPoiList();
     const float px=race.b[0].x, pz=race.b[0].z;
     for(int i=0;i<int(PL.size());i++){
@@ -637,6 +712,39 @@ void Game::poiBeacons(){
         }
         if(dist<210.f){
             lamps.push_back({make_float4(v3(p.wx,gy+3.4f,p.wz),isGps?28.f:18.f),make_float4(col*(isGps?18.f:11.f),0),simd_make_float4(0,0,0,-1)});
+        }
+    }
+    // 3D Holographic GPS Ground Chevrons floating along active GPS route (NFSU2 neon guidance!)
+    if(gpsPoi>=0&&gpsPoi<int(PL.size())){
+        const CityPoi& dst=PL[size_t(gpsPoi)];
+        const CityGrid::GpsRoute gr=G.route(px,pz,race.b[0].yaw,dst.wx,dst.wz);
+        if(gr.pts.size()>=2){
+            float acc=0.f, nextMark=16.f;
+            int placed=0;
+            for(size_t s=0;s+1<gr.pts.size()&&placed<8;s++){
+                float2 a=gr.pts[s], b=gr.pts[s+1];
+                float segL=hypotf(b.x-a.x,b.y-a.y);
+                if(segL<1.f) continue;
+                float2 dir=simd_make_float2((b.x-a.x)/segL,(b.y-a.y)/segL);
+                float2 rt=simd_make_float2(dir.y,-dir.x);
+                while(acc+segL>=nextMark&&placed<8){
+                    const float u=(nextMark-acc)/segL;
+                    const float cx=lerpf(a.x,b.x,u), cz=lerpf(a.y,b.y,u);
+                    const float cy=G.elevation(cx,cz)+.62f;
+                    const float wave=.55f+.45f*sinf(t*6.5f-float(placed)*.95f);
+                    const float3 hcol=(dst.colour*.45f+v3(.04f,.92f,1.f)*.75f)*(1.4f+1.6f*wave);
+                    // Build a crisp 5-point holographic 3D chevron arrow pointing along (dir.x, dir.y)
+                    for(int k=-2;k<=2;k++){
+                        const float side=float(k)*.72f;
+                        const float back=-fabsf(float(k))*.68f;
+                        const float wx=cx+dir.x*back+rt.x*side, wz=cz+dir.y*back+rt.y*side;
+                        const float sz=(k==0?.62f:.46f);
+                        glow.push_back({make_float4(v3(wx,cy,wz),sz),make_float4(hcol,1),simd_make_float4(0,1,0,0)});
+                    }
+                    placed++; nextMark+=34.f;
+                }
+                acc+=segL;
+            }
         }
     }
 }
@@ -675,9 +783,10 @@ void Game::homeAction(int r, int dir){
         if(st==0){
             launchMission(0);
         } else if(st==1){
-            pick=0; gameMode=MODE_ROAM; roam=true; gpsPoi=3; returnS=-1.f; hasReturnPos=false;
+            const auto&P=cityPoiList(); int pubIdx=4; for(int i=0;i<int(P.size());i++) if(P[size_t(i)].kind==POI_PUB){ pubIdx=i; break; }
+            pick=0; gameMode=MODE_ROAM; roam=true; gpsPoi=pubIdx; returnS=-1.f; hasReturnPos=false;
             save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
-            say("GPS -> REDLINE TAVERN · REJOINS UN GANG!",3.2f,true);
+            say("GPS -> REDLINE PUB · REJOINS UN GANG!",3.2f,true);
             if(loaded==pick) go([&]{ ride(); });
             else { launchPending=true; ask(pick,tod,false); }
         } else if(activeMission>=0&&activeMission<int(missionList().size())&&!missionDone(activeMission)){
@@ -754,8 +863,8 @@ void Game::open(int p){
     missionScroll=std::max(0,row-3); typing=false; sound.play(Sound::CLICK);
 }
 void Game::tally(const char*k,float v){ if(demo==ME&&!replay) save.n[std::string("st_")+k]+=v; }
-void Game::gone(){ if(!race.roam&&race.clock>0&&!race.b[0].done&&!race.busted) tally("left"); save.n["hour"]=dayTime; save.n["cycle"]=autoCycle?1.f:0.f; save.store(); }
-void Game::close(){ if(closed) return; closed=true; if(ours()&&demo==ME) gone(); save.n["hour"]=dayTime; save.n["cycle"]=autoCycle?1.f:0.f; save.store(); }
+void Game::gone(){ if(!race.roam&&race.clock>0&&!race.b[0].done&&!race.busted) tally("left"); save.n["hour"]=dayTime; save.n["cycle"]=float(cycleMode); save.store(); }
+void Game::close(){ if(closed) return; closed=true; if(ours()&&demo==ME) gone(); save.n["hour"]=dayTime; save.n["cycle"]=float(cycleMode); save.store(); }
 
 std::vector<Game::Option> Game::options() const {
     static const char*const MUCH[3]={"FAIBLE","MOYEN","DENSE"}; static const char*const HOW[5]={"OFF","25 %","50 %","75 %","100 %"}; auto on=[&](const char*k,float d){ return std::string(save.get(k,d)>.5f?"ON":"OFF"); };
@@ -764,7 +873,7 @@ std::vector<Game::Option> Game::options() const {
         {"NOM",myName,"Affiché dans le dos, les classements et résultats"},
         {"NUMÉRO",myNumber,"Affiché sur votre combinaison et coque arrière"},
         {"HEURE DU JOUR",dayClockText(),"Sauter instantanément : Matin, Jour, Soir ou Nuit (touche T)"},
-        {"CYCLE JOUR / NUIT",autoCycle?"ACCÉLÉRÉ (24H)":"FIXE","Alternance accélérée automatique Matin · Jour · Soir · Nuit"},
+        {"CYCLE & MÉTÉO",cycleModeName(cycleMode),"Fixe · Cycle 24h accéléré · Nuit Néon Pluvieuse (asphalte miroir)"},
         {"RADIO FM",std::string(rs.freq)+" "+rs.name,"Garder la radio en roulant (J / K ou flèches manette)"},
         {"BOÎTE DE VITESSES",manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE","Vitesses X/Z (ou R1/Carré) · Embrayage Shift pour wheeling"},
         {"CAMÉRA",save.get("cam")>.5f?"1ÈRE PERSONNE":"3ÈME PERSONNE","Modifiable aussi en roulant (touche C)"},
@@ -779,7 +888,7 @@ void Game::change(int r,int dir){
     auto flip=[&](const char*k,float d){ save.n[k]=save.get(k,d)>.5f?0:1; }; sound.play(Sound::CLICK);
     if(r<2){ typing=true; draft=r?myNumber:myName; caret=int(draft.size()); return; }
     if(r==2){ setTod(tod+(dir<0?TOD_COUNT-1:1)); return; }
-    if(r==3){ setAutoCycle(!autoCycle); return; }
+    if(r==3){ setCycleMode(cycleMode+(dir<0?2:1)); return; }
     if(r==4){ setRadio(radioIdx+(dir<0?-1:1),true); return; }
     if(r==5){ setManualGear(!manualGear); return; }
     if(r==6) save.n["cam"]=save.get("cam")>.5f?0:1;
@@ -883,12 +992,10 @@ struct Spot { float s,d; bool back; float3 key,rim; };
 static const Spot SPOT[4]={ {2442,2.4f,false,v3(1,.86f,.70f),v3(1,.55f,.25f)}, {5028,-2.4f,true,v3(1,.95f,.88f),v3(1,.80f,.55f)}, {1980,2.2f,false,v3(1,.96f,.92f),v3(.75f,.88f,1)}, {380,-2.4f,false,v3(.94f,.92f,1.f),v3(.08f,.80f,1.f)} };
 void Game::dress(){
     race.mine=bike; race.playerTune=tuningOf(bike); race.playerCrew=crew;
-    const Paint&p=paintList()[size_t(paintNow(bike))];
-    const float3 nCol=neonList()[size_t(race.playerTune.neon)].col;
-    looks[0]={p.paint,p.suit,p.trim,nCol,race.playerTune.flame};
+    looks[0]=lookOf(bike);
 }
 void Game::shed(int kind){
-    page=SHED; pageT=0; race.roam=false; shopKind=kind;
+    page=SHED; pageT=0; race.roam=false; shopKind=kind; panel=NOTHING;
     garageTab=(kind>=0&&kind<=2)?kind:0; garageRow=0;
     race.startMode(R.w->trk,MODE_ROAM,BIKES(),0,0,1,0,0); race.laps=0; race.clock=1;
     for(int i=0;i<BIKES();i++) race.b[i].bike=i;
@@ -905,64 +1012,87 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
         else go([&]{ attract(); });
     };
     if(!busy){
-        // Shop-only customisation: each physical City Shop specializes in its own bay (Paint/Dealer, Performance, or Neon/Visuals)
-        if(shopKind<0){
-            if(hit(K_TAB)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
-            if(hit(K_Q)){ garageTab=(garageTab+2)%3; garageRow=0; sound.play(Sound::CLICK); }
-            if(hit(K_E)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
-        } else if(hit(K_TAB)){
-            sound.play(Sound::CLUNK,.6f);
-            say(shopKind==0?"VISIT APEX PERFORMANCE OR NEON SHOP ON THE MAP":shopKind==1?"VISIT BODY & PAINT OR NEON SHOP ON THE MAP":"VISIT BODY & PAINT OR PERFORMANCE SHOP ON THE MAP",2.4f);
-        }
-        if(hit(K_LEFT,0)) want--;
-        if(hit(K_RIGHT,2)) want++;
-        if(garageTab==0){
-            // BODY & PAINT SHOP: Custom Paints + Dealership Bike Purchase
-            int c=paintNow(bike), c0=c, N=int(paintList().size());
-            if(hit(K_UP,13)) c=(c+N-1)%N; if(hit(K_DOWN,1)) c=(c+1)%N;
-            if(c!=c0){
-                if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("JOIN A GANG AT A BIKER PUB FIRST",2.0f); }
-                else { save.n["paint_"+bid]=float(c); save.store(); sound.play(Sound::CLICK); }
+        if(panel==MAGAZINE){
+            if(hit(K_ENTER,K_SPACE)||hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); }
+        } else {
+            // Shop-only customisation: each physical City Shop specializes in its own bay (Paint/Look, Performance/Dyno, or Neon/Visuals)
+            if(shopKind<0){
+                if(hit(K_TAB)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
+                if(hit(K_Q)){ garageTab=(garageTab+2)%3; garageRow=0; sound.play(Sound::CLICK); }
+                if(hit(K_E)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
+            } else if(hit(K_TAB)){
+                sound.play(Sound::CLUNK,.6f);
+                say(shopKind==0?"VISITE LE GARAGE PERFORMANCE OU LE SHOP NÉON SUR LA CARTE":shopKind==1?"VISITE L'ATELIER PEINTURE OU LE SHOP NÉON SUR LA CARTE":"VISITE L'ATELIER PEINTURE OU PERFORMANCE SUR LA CARTE",2.4f);
             }
-            if(hit(K_ENTER,K_SPACE)){
-                if(!ownsBike(bike)){
-                    int price=bikePrice(bike);
-                    if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("JOIN A GANG AT A PUB TO BUY BIKES",2.2f); }
-                    else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("BOUGHT "+bikeList()[size_t(bike)].name+"!",2.2f,true); }
-                    else { sound.play(Sound::CLUNK,.8f); say("NEED $"+std::to_string(price)+" TO BUY THIS BIKE",2.0f); }
-                } else { exitShop(true); }
-            }
-        } else if(garageTab==1){
-            // APEX PERFORMANCE SHOP: Engine, Turbo/NOS, Brakes, Tires, Weight
-            if(hit(K_UP,13)){ garageRow=(garageRow+UP_COUNT-1)%UP_COUNT; sound.play(Sound::CLICK); }
-            if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%UP_COUNT; sound.play(Sound::CLICK); }
-            if(hit(K_ENTER,K_SPACE)){
-                if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("JOIN A GANG AT A PUB FIRST",2.0f); }
-                else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("BUY THIS BIKE AT BODY & PAINT SHOP",2.0f); }
-                else {
-                    Tuning t0=tuningOf(bike); int cur=t0.level[garageRow];
-                    if(cur>=3){ sound.play(Sound::CLICK); say("MAX STAGE INSTALLED",1.5f); }
-                    else {
-                        int cost=partCost(garageRow,cur+1);
-                        if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(garageRow)]=float(cur+1); save.store(); blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(garageRow))+" -> "+stageName(cur+1),2.0f,true); }
-                        else { sound.play(Sound::CLUNK,.8f); say("NEED $"+std::to_string(cost),1.8f); }
+            if(hit(K_LEFT,0)) want--;
+            if(hit(K_RIGHT,2)) want++;
+            if(garageTab==0){
+                // BODY, PAINT & LOOK SHOP (6 rows: Paint, Finish, Vinyl, Vinyl Accent, Anodized Rims, Drag Swingarm)
+                const int PROWS=6;
+                if(hit(K_UP,13)){ garageRow=(garageRow+PROWS-1)%PROWS; sound.play(Sound::CLICK); }
+                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%PROWS; sound.play(Sound::CLICK); }
+                if(hit(K_ENTER,K_SPACE)){
+                    if(!ownsBike(bike)){
+                        int price=bikePrice(bike);
+                        if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB POUR ACHETER",2.2f); }
+                        else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("MOTO ACHETÉE : "+bikeList()[size_t(bike)].name+" !",2.2f,true); }
+                        else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(price)+" POUR CETTE MOTO",2.0f); }
+                    } else if(!garageUnlocked()){
+                        sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f);
+                    } else {
+                        Tuning t0=tuningOf(bike);
+                        if(garageRow==0){ int c=(paintNow(bike)+1)%int(paintList().size()); save.n["paint_"+bid]=float(c); }
+                        else if(garageRow==1){ save.n["fin_"+bid]=float((t0.finish+1)%FINISH_COUNT); }
+                        else if(garageRow==2){ save.n["vin_"+bid]=float((t0.vinyl+1)%VINYL_COUNT); }
+                        else if(garageRow==3){ save.n["vcol_"+bid]=float((t0.vinylCol+1)%int(accentList().size())); }
+                        else if(garageRow==4){ save.n["rcol_"+bid]=float((t0.rimCol+1)%int(accentList().size())); }
+                        else if(garageRow==5){ save.n["swg_"+bid]=float((t0.swingarm+1)%SWINGARM_COUNT); blip=.8f; }
+                        save.store(); sound.play(Sound::CLICK); checkMagazineCover();
                     }
                 }
+            } else if(garageTab==1){
+                // APEX PERFORMANCE & DYNO BENCH (5 upgrade stages + Gear Ratio slider + Suspension slider)
+                const int TROWS=UP_COUNT+2;
+                if(hit(K_UP,13)){ garageRow=(garageRow+TROWS-1)%TROWS; sound.play(Sound::CLICK); }
+                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%TROWS; sound.play(Sound::CLICK); }
+                if(hit(K_ENTER,K_SPACE)){
+                    if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
+                    else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("ACHÈTE CETTE MOTO À L'ATELIER PEINTURE",2.0f); }
+                    else if(garageRow<UP_COUNT){
+                        Tuning t0=tuningOf(bike); int cur=t0.level[garageRow];
+                        if(cur>=3){ sound.play(Sound::CLICK); say("STAGE MAXIMUM INSTALLÉ",1.5f); }
+                        else {
+                            int cost=partCost(garageRow,cur+1);
+                            if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(garageRow)]=float(cur+1); save.store(); blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(garageRow))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
+                            else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(cost),1.8f); }
+                        }
+                    } else if(garageRow==UP_COUNT){
+                        // Cycle Dyno Gear Ratio (-1.0 Accel .. +1.0 Top Speed in 0.25 steps)
+                        float g=tuningOf(bike).gearRatio+.25f; if(g>1.05f) g=-1.f;
+                        save.n["gear_"+bid]=roundf(g*4.f)/4.f; save.store(); blip=.75f; sound.play(Sound::CLICK);
+                    } else {
+                        // Cycle Dyno Suspension (-1.0 Stunt/Soft .. +1.0 Track/Stiff in 0.25 steps)
+                        float s=tuningOf(bike).suspStiff+.25f; if(s>1.05f) s=-1.f;
+                        save.n["susp_"+bid]=roundf(s*4.f)/4.f; save.store(); sound.play(Sound::CLICK);
+                    }
+                }
+            } else {
+                // NEON, RIM LIGHTS, NOS FLAMES & MAGAZINE SHOWCASE (5 rows)
+                const int VROWS=5;
+                if(hit(K_UP,13)){ garageRow=(garageRow+VROWS-1)%VROWS; sound.play(Sound::CLICK); }
+                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%VROWS; sound.play(Sound::CLICK); }
+                if(hit(K_ENTER,K_SPACE)){
+                    if(!garageUnlocked()&&garageRow<4){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
+                    else if(garageRow==0){ int nv=(tuningOf(bike).neon+1)%int(neonList().size()); save.n["neon_"+bid]=float(nv); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
+                    else if(garageRow==1){ int nm=(tuningOf(bike).neonMode+1)%NEON_MODE_COUNT; save.n["nmod_"+bid]=float(nm); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
+                    else if(garageRow==2){ int rn=1-tuningOf(bike).rimNeon; save.n["rneo_"+bid]=float(rn); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
+                    else if(garageRow==3){ int fv=(tuningOf(bike).flame+1)%int(flameList().size()); save.n["flame_"+bid]=float(fv); save.store(); blip=1.0f; sound.play(Sound::CLICK); checkMagazineCover(); }
+                    else { setTod(tod+1); sound.play(Sound::CLICK); }
+                }
             }
-        } else {
-            // NEON & VISUALS SHOP: 3D Neon Underglow, NOS Flame Colour, Time of Day
-            const int VROWS=3;
-            if(hit(K_UP,13)){ garageRow=(garageRow+VROWS-1)%VROWS; sound.play(Sound::CLICK); }
-            if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%VROWS; sound.play(Sound::CLICK); }
-            if(hit(K_ENTER,K_SPACE)){
-                if(!garageUnlocked()&&garageRow<2){ sound.play(Sound::CLUNK,.8f); say("JOIN A GANG AT A PUB FIRST",2.0f); }
-                else if(garageRow==0){ int nv=(tuningOf(bike).neon+1)%int(neonList().size()); save.n["neon_"+bid]=float(nv); save.store(); sound.play(Sound::CLICK); }
-                else if(garageRow==1){ int fv=(tuningOf(bike).flame+1)%int(flameList().size()); save.n["flame_"+bid]=float(fv); save.store(); blip=1.0f; sound.play(Sound::CLICK); }
-                else { setTod(tod+1); sound.play(Sound::CLICK); }
-            }
+            if(hit(K_R)) exitShop(true);
+            if(hit(K_ESC)) exitShop(false);
         }
-        if(hit(K_R)) exitShop(true);
-        if(hit(K_ESC)) exitShop(false);
     }
     if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; since=0; blip=0; sound.play(Sound::CLICK); }
     const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs+=((gas?1.f:.12f)-revs)*(1-expf(-dt*(gas?6.5f:3.4f)));
@@ -973,8 +1103,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
         const float s=P.s-(P.back?-1:1)*q*gap, go_=(P.back?-1:1)*race.gap(s,b.s), w=b.wheel+(fabsf(go_)<4?go_/.31f:0);
         race.place(b,s,P.d,0); if(P.back){ b.yaw+=float(M_PI); b.grade=-b.grade; }
         b.wheel=w; b.weapon=FIST; b.lean=-.17f; b.steer=-3.6f*smooth01(1-fabsf(q)*.8f)-.6f; b.rpm=i==bike&&since>.42f?revs:.12f; b.throttle=i==bike&&gas?1:0; b.shake=i==bike?revs*.10f:0;
-        const Paint&p=paintList()[size_t(paintNow(i))]; const Tuning tu=tuningOf(i);
-        shedLooks[i]={p.paint,p.suit,p.trim,neonList()[size_t(tu.neon)].col,tu.flame};
+        shedLooks[i]=lookOf(i);
     }
     glow.clear(); lamps.clear(); shedLamps(at,yaw); shot=shedCamera(T,at,yaw,pageT); show.step(race,*R.w,dt,shot,cut); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }

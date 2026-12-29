@@ -55,7 +55,7 @@ struct Doll { float3 p[15], q[15]; float quiet=0; };
 struct Car { float x=0,y=0,z=0,yaw=0,s=0,d=0,v=0,want=0,brake=0,stop=0,wheel=0,grade=0,roll=0,hurt=0; int32_t model=0,tint=0,way=1,hint=-1; };
 struct Mind { float lane=0,habit=0,rest=2,mood=0,late=0,gap=0; int grudge=-1; };
 struct Event { int kind, rider; float power; int by=-1; };
-enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND, TAKE, BOOST, NEAR_MISS, PERFECT_SHIFT, BAD_SHIFT, NOS_REFILL, OUTRUN_WIN, OUTRUN_LOSE };
+enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND, TAKE, BOOST, NEAR_MISS, PERFECT_SHIFT, BAD_SHIFT, NOS_REFILL, OUTRUN_WIN, OUTRUN_LOSE, BACKFIRE };
 
 struct GridNav { int edge=0, dir=1; float pos=0, lane=2.8f, nextTurn=0; };
 
@@ -67,13 +67,15 @@ struct Race {
     int mode=MODE_CIRCUIT; float targetDist=0, startS=0;
     Tuning playerTune; int playerCrew=-1;
     float nosCharge=0, styleScore=0, slipT=0; int nearMisses=0, perfectShifts=0;
-    // Rider wheelie, clutch, dual-brake & controllable drift/slide telemetry (player 0)
-    float wheelie=0, wheelieVel=0, wheelieHoldT=0, clutchSlip=0, clutchRev=0;
-    float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0; bool wasClutch=false;
+    // Rider wheelie, stoppie, clutch, dual-brake, backfire & controllable drift/slide telemetry (player 0)
+    float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, clutchSlip=0, clutchRev=0;
+    float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
+    float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
+    float prevThrottle=0, popTimer=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Drag & manual shifting state
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
-    int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=200.f, outrunBase=0;
+    int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);

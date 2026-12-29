@@ -607,6 +607,24 @@ void buildCity(const Track&T,CityGeo&O){
                 lamp(P, O.lamps, v3(px, py, pz), v3(fwd.z, 0, -fwd.x), 2.2f, SOD, 460);
             }
         }
+        // 9B. TUNNEL DE LA CORNICHE (x = 1365..1775 along Basse Corniche — triggers live concrete tunnel reverb in sound.mm!)
+        {
+            const u8x4 conc={126,124,120,255}, cMat={0,210,0,0}, vault={84,86,90,255}, tunGlow={255,168,68,255}, glowM={0,30,220,255};
+            for(float s=380.f; s<810.f; s+=24.f){
+                float cx, cz, cyaw; G.edgePose(G.hwyEdgeIdx, s, 1, 0.f, cx, cz, cyaw);
+                if(cx < 1365.f || cx > 1775.f) continue;
+                float cy = G.elevation(cx, cz);
+                int bk = blk(v3(cx, cy, cz)); Geo& P = O.bPlain[bk];
+                float3 fwd = v3(sinf(cyaw), 0, cosf(cyaw)), rt = v3(fwd.z, 0, -fwd.x);
+                const float yw = yawOf(fwd), span = he.halfW + 1.8f;
+                // Left & right reinforced concrete tunnel side walls + vaulted ceiling slab
+                for(int sd:{-1,1}) box(P, v3(cx,cy+3.8f,cz)+rt*(sd*span), v3(25.2f, 7.6f, 1.4f), yw, conc, cMat);
+                box(P, v3(cx,cy+7.9f,cz), v3(25.4f, 1.3f, span*2.f+2.8f), yw, vault, cMat);
+                // Glowing warm orange sodium ceiling strips inside the tunnel!
+                box(P, v3(cx,cy+7.15f,cz), v3(4.5f, .18f, 1.2f), yw, tunGlow, glowM);
+                if(int(s)%48 < 24) O.lamps.push_back({make_float4(v3(cx,cy+6.8f,cz),24.f),make_float4(v3(1.f,.56f,.16f)*28.f,0),simd_make_float4(0,-1,0,.35f)});
+            }
+        }
         // Mediterranean umbrella pines & coastal pines along northern Corniche hillside
         for(int k=0;k<90;k++){
             float x=1015.f+1110.f*R(k,91);
@@ -615,6 +633,45 @@ void buildCity(const Track&T,CityGeo&O){
             int bk=blk(v3(x,G.elevation(x,z),z));
             if(x < 1600.f) addUmbrellaPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
             else           addPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
+        }
+    }
+
+    // 10. ZONE INDUSTRIELLE / DOCKS DU PORT (warehouses, colourful shipping containers & giant gantry cranes!)
+    {
+        const u8x4 steel={104,114,126,255}, sMat={170,110,0,0}, craneY={232,174,24,255}, craneR={198,42,30,255}, cM={130,90,0,0};
+        const u8x4 contCol[4]={{32,102,178,255},{214,72,28,255},{36,142,84,255},{184,38,44,255}};
+        // 3 Industrial Corrugated Warehouses flanking the Docks drift loop
+        const float whPos[3][3]={{1235.f,-110.f,0.2f},{1085.f,-185.f,-0.1f},{1280.f,-315.f,0.35f}};
+        for(int w=0;w<3;w++){
+            float wx=whPos[w][0], wz=whPos[w][1], wy=G.elevation(wx,wz), yaw=whPos[w][2];
+            int bk=blk(v3(wx,wy,wz)); Geo& P=O.bPlain[bk];
+            box(P,v3(wx,wy+5.5f,wz),v3(34.f,11.f,20.f),yaw,steel,sMat);
+            box(P,v3(wx,wy+11.4f,wz),v3(35.5f,1.2f,21.5f),yaw,{62,68,76,255},sMat);
+            box(P,v3(wx,wy+9.6f,wz),v3(34.6f,.55f,20.6f),yaw,w==0?craneY:craneR,{0,40,180,255});
+        }
+        // Stacked shipping containers
+        for(int c=0;c<12;c++){
+            float cx=1120.f+(c%4)*26.f, cz=-265.f+(c/4)*18.f;
+            if(G.distFromAsphalt(cx,cz)<11.f) continue;
+            float cy=G.elevation(cx,cz); int bk=blk(v3(cx,cy,cz));
+            box(O.bPlain[bk],v3(cx,cy+1.4f,cz),v3(11.f,2.8f,2.6f),.15f*float(c%3),contCol[c&3],sMat);
+            if(c%2==0) box(O.bPlain[bk],v3(cx,cy+4.2f,cz),v3(11.f,2.8f,2.6f),.15f*float(c%3),contCol[(c+1)&3],sMat);
+        }
+        // 2 Towering Port Gantry Cranes visible across Port de Nice & Baie des Anges
+        for(int k=0;k<2;k++){
+            float gx=1045.f+k*175.f, gz=-350.f+k*55.f, gy=G.elevation(gx,gz);
+            if(G.distFromAsphalt(gx,gz)<8.f) gz+=16.f;
+            int bk=blk(v3(gx,gy,gz)); Geo& P=O.bPlain[bk];
+            for(float dx:{-5.f,5.f}) for(float dz:{-3.f,3.f}) box(P,v3(gx+dx,gy+16.f,gz+dz),v3(1.1f,32.f,1.1f),0,k?craneR:craneY,cM);
+            box(P,v3(gx,gy+29.f,gz),v3(14.f,2.4f,38.f),.3f,k?craneR:craneY,cM);
+            box(P,v3(gx,gy+33.f,gz),v3(3.f,3.f,3.f),0,{255,48,28,255},{0,30,220,255}); // red aviation beacon
+        }
+        // Mont Boron Panoramic Belvedere stone parapet + pines at (1340, 175)
+        {
+            float bx=1340.f, bz=175.f, by=G.elevation(bx,bz);
+            int bk=blk(v3(bx,by,bz));
+            box(O.bPlain[bk],v3(bx,by+1.0f,bz-12.f),v3(28.f,2.0f,1.2f),.25f,{218,208,188,255},{0,210,0,0});
+            for(int p=0;p<6;p++) addUmbrellaPine(O.bPlain[bk],bx-24.f+p*10.f,bz+14.f,.95f+.3f*R(p,77),6100+p);
         }
     }
 

@@ -294,7 +294,7 @@ void Game::drawHome(UI&u){
         if(tov&&click){ setTod(tod+1); sound.play(Sound::CLICK); say(dayClockText(),1.8f); }
         ugFrame(u,cx,ty,cw,th,in,8,tov?GOLD(1):UG_CYAN(.72f),UG_DARK(.90f));
         u.text(dayClockText(),cx+18,ty+27,20,GOLD(in),BLACK_I,0,1);
-        u.text(autoCycle?"CYCLE 24H  [T]":"HEURE FIXE  [T]",cx+cw-18,ty+27,16,tov?W(in):UG_CYAN(.88f*in),BOLD_I,2,1);
+        u.text(cycleModeName(cycleMode),cx+cw-18,ty+27,15,tov?W(in):UG_CYAN(.88f*in),BOLD_I,2,1);
     }
 
     // ---- Left Navigation Panel (9 rows inside glowing cyan Underground frame)
@@ -306,10 +306,10 @@ void Game::drawHome(UI&u){
         {"BALADE LIBRE",             "CHOISIR CIRCUIT & MOTO"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION",garageUnlocked()?"ATELIER":"APERÇU MOTOS"},
-        {"CARTE DU MONDE & GPS",     "NICE + VILLAGE"},
+        {"CARTE DU MONDE & GPS",     "NICE + DOCKS + VILLAGE"},
         {"MISSIONS CARRIÈRE",        std::to_string(doneM)+" / "+std::to_string(missionList().size())},
         {"GANGS DE MOTARDS",         hasCrew?cr->name:"AUCUN GANG"},
-        {"OPTIONS & RÉGLAGES",       autoCycle?"CYCLE 24H":"HEURE FIXE"},
+        {"OPTIONS & RÉGLAGES",       cycleModeName(cycleMode)},
         {"QUITTER",                  ""}
     };
     const float fx=M+sl, fy=254, fw=500, fh=568;
@@ -437,107 +437,201 @@ void Game::drawFreeRide(UI&u){
     if(radClick) setRadio(radioIdx+1,true);
 }
 
-// ================================================================ CITY SHOPS (SHED) — Shop-Only Paint / Tuning / Neon Bays
+// ================================================================ CITY SHOPS (SHED) — Paint/Look, Performance+Dyno, Neon+Magazine
 void Game::drawShed(UI&u){
+    if(panel==MAGAZINE){ drawMagazine(u); return; }
     const float in=smooth01(pageT/.6f), sl=(1-in)*-60, f=smooth01(since/.28f);
     const BikeSpec&B=bikeList()[size_t(bike)]; const Tuning tu=tuningOf(bike);
     const Facts F=factsOf(bike,tu,crew);
-    Tuning previewT=tu; if(garageTab==1&&tu.level[garageRow]<3) previewT.level[garageRow]++;
+    Tuning previewT=tu; if(garageTab==1&&garageRow<UP_COUNT&&tu.level[garageRow]<3) previewT.level[garageRow]++;
     const Facts FP=factsOf(bike,previewT,crew);
+    const float stars=starRatingOf(tu, paintNow(bike));
     u.fade(0,0,u.W*.64f,u.H,UG_DARK(.90f*in),K(0)); u.fade(0,u.H*.68f,u.W,u.H*.32f,K(0),UG_DARK(.90f*in),true);
-    const char* shopBanner=shopKind==0?"PEINTURE & CONCESSION  ·  HARBOUR BLVD":shopKind==1?"APEX PERFORMANCE SHOP  ·  DOWNTOWN":shopKind==2?"NÉON & VISUEL  ·  NEON MARKET":"GARAGE UNDERGROUND";
+    const char* shopBanner=shopKind==0?"ATELIER MASSÉNA  ·  PEINTURE, VINYLES & LOOK":shopKind==1?"GARAGE JEAN-MÉDECIN  ·  PERFORMANCE & BANC DYNO":shopKind==2?"NEON & CUSTOM CIMIEZ  ·  NÉONS, JANTES & MAG":"GARAGE UNDERGROUND";
     const float4 shopAccent=shopKind==0?rgb(0xFF4FBF,in):shopKind==1?UG_CYAN(in):shopKind==2?rgb(0x9D4CFF,in):UG_CYAN(in);
-    { const float lh=ugLogo(u,72+sl,20,340,in); u.box(72+sl,20+lh+8,62,5,shopAccent,2); u.text(shopBanner,148+sl,20+lh+16,21,W(.92f*in),BOLD_I,0,3); }
-    // Top right: Cash + Shop Bay Indicator
+    { const float lh=ugLogo(u,72+sl,20,340,in); u.box(72+sl,20+lh+8,62,5,shopAccent,2); u.text(shopBanner,148+sl,20+lh+16,21,W(.92f*in),BOLD_I,0,2.5f); }
+    // Top right: Cash + Visual Star Rating + Shop Bay Indicator
     { const float y=34; float rx=u.W-72;
-      static const char*const TABS[3]={"PEINTURE & CONCESSION","PERFORMANCE","NÉON & VISUEL"};
+      static const char*const TABS[3]={"PEINTURE & LOOK","PERF & DYNO","NÉON & MAG"};
       for(int i=2;i>=0;i--){
           const bool lockedBay=(shopKind>=0&&i!=shopKind);
-          const float w=u.width(TABS[i],20,BOLD_I,1)+32; rx-=w;
+          const float w=u.width(TABS[i],19,BOLD_I,1)+28; rx-=w;
           const bool on=garageTab==i, ov=!lockedBay&&over(rx,y,w,44);
           if(ov&&click){ garageTab=i; garageRow=0; sound.play(Sound::CLICK); }
           ugFrame(u,rx,y,w,44,in,8,on?shopAccent:(lockedBay?UG_STEEL(.4f):UG_STEEL(1)),on?UG_SEL(1):UG_DARK(lockedBay?.45f:.85f));
-          u.text(TABS[i],rx+w/2,y+29,20,on?W(in):W((lockedBay?.32f:.88f)*in),BLACK_I,1);
+          u.text(TABS[i],rx+w/2,y+29,19,on?W(in):W((lockedBay?.32f:.88f)*in),BLACK_I,1);
           rx-=10;
       }
-      const std::string cstr=moneyText(cash()); float cw=u.width(cstr,28,BLACK_I)+36; rx-=cw+14;
-      ugFrame(u,rx,y,cw,44,in,8,GREEN(1),UG_DARK(1)); u.text(cstr,rx+cw/2,y+31,28,GREEN(in),BLACK_I,1); }
+      // Visual Star Rating pill (0.5★..5.0★)
+      char stStr[32]; snprintf(stStr,sizeof stStr,"★ %.1f / 5.0",stars);
+      float sw=u.width(stStr,24,BLACK_I)+30; rx-=sw+10;
+      ugFrame(u,rx,y,sw,44,in,8,GOLD(1),UG_DARK(1)); u.text(stStr,rx+sw/2,y+30,24,GOLD(in),BLACK_I,1);
+      const std::string cstr=moneyText(cash()); float cw=u.width(cstr,26,BLACK_I)+32; rx-=cw+10;
+      ugFrame(u,rx,y,cw,44,in,8,GREEN(1),UG_DARK(1)); u.text(cstr,rx+cw/2,y+30,26,GREEN(in),BLACK_I,1); }
 
-    const float tx=72+sl; float y=200;
+    const float tx=72+sl; float y=184;
     const bool owned=ownsBike(bike);
-    u.text(upper(B.kind)+(owned?"  ·  POSSÉDÉE":"  ·  CONCESSION ("+moneyText(bikePrice(bike))+")"),tx,y,22,owned?UG_CYAN(in*f):GOLD(in*f),BOLD_I,0,2.5f);
-    u.text(B.name,tx-3-(1-f)*46,y+72,82,W(in*f),BLACK_I);
-    u.text(B.line,tx,y+108,23,W(.82f*in*f),MEDIUM_I);
+    u.text(upper(B.kind)+(owned?"  ·  POSSÉDÉE":"  ·  CONCESSION ("+moneyText(bikePrice(bike))+")"),tx,y,21,owned?UG_CYAN(in*f):GOLD(in*f),BOLD_I,0,2.5f);
+    u.text(B.name,tx-3-(1-f)*46,y+66,76,W(in*f),BLACK_I);
+    u.text(B.line,tx,y+98,21,W(.82f*in*f),MEDIUM_I);
 
     // Live tuned performance bars inside Underground glass card
-    ugFrame(u,tx,334,630,206,in,11,UG_CYAN(.7f),UG_BG(1));
+    ugFrame(u,tx,300,630,194,in,11,UG_CYAN(.7f),UG_BG(1));
     char b[4][28]; snprintf(b[0],28,"%.0f KM/H",F.top); snprintf(b[1],28,"%.1f S",F.sprint); snprintf(b[2],28,"%.0f M",F.stop); snprintf(b[3],28,"%d BOUT.",int(F.nos));
     const char*const sn[5]={"VITESSE MAX","0 À 100","100 À 0","MANIABILITÉ","NITRO"};
     const float to[5]={(F.top-150)/190,(5.4f-F.sprint)/3.2f,(52-F.stop)/26,(F.turn-.55f)/1.05f,F.nos/4.f};
     const float tp[5]={(FP.top-150)/190,(5.4f-FP.sprint)/3.2f,(52-FP.stop)/26,(FP.turn-.55f)/1.05f,FP.nos/4.f};
-    y=370;
-    for(int i=0;i<5;i++,y+=36){
+    y=334;
+    for(int i=0;i<5;i++,y+=34){
         bar[i]+=(std::clamp(to[i],.06f,1.f)-bar[i])*.18f;
         float pv=std::clamp(tp[i],.06f,1.f);
-        u.text(sn[i],tx+20,y,20,W(.78f*in),BOLD_I,0,1);
-        u.box(tx+175,y-14,310,12,W(.14f*in),3);
-        if(garageTab==1&&pv>bar[i]+.005f) u.box(tx+175,y-14,310*pv,12,GREEN(.75f*in),3);
-        u.box(tx+175,y-14,310*bar[i],12,UG_CYAN(in),3);
-        if(i<3) u.text(b[i],tx+502,y+1,22,W(.94f*in*f),BOLD_I);
-        else if(i==4) u.text(b[3],tx+502,y+1,22,UG_CYAN(.95f*in*f),BOLD_I);
+        u.text(sn[i],tx+20,y,19,W(.78f*in),BOLD_I,0,1);
+        u.box(tx+175,y-13,310,11,W(.14f*in),3);
+        if(garageTab==1&&pv>bar[i]+.005f) u.box(tx+175,y-13,310*pv,11,GREEN(.75f*in),3);
+        u.box(tx+175,y-13,310*bar[i],11,UG_CYAN(in),3);
+        if(i<3) u.text(b[i],tx+502,y+1,21,W(.94f*in*f),BOLD_I);
+        else if(i==4) u.text(b[3],tx+502,y+1,21,UG_CYAN(.95f*in*f),BOLD_I);
     }
 
-    // Active Shop Content (y = 556 .. 860)
+    // Active Shop Content (y = 508 .. 895)
     if(garageTab==0){
-        const auto&P=paintList(); const int now=paintNow(bike); y=584;
-        ugFrame(u,tx,554,670,220,in,11,shopAccent,UG_BG(1));
-        u.text("PEINTURE (12 COULEURS UNDERGROUND)",tx+20,y,20,shopAccent,BOLD_I,0,2);
+        const auto&P=paintList(); const auto&AC=accentList(); const int now=paintNow(bike);
+        // Quick paint swatches strip + 6 customisation rows (Paint, Finish, Vinyl, Accent, Rims, Drag Swingarm)
+        ugFrame(u,tx,508,670,96,in,10,shopAccent,UG_BG(1));
+        u.text("TEINTE DE BASE (12 COULEURS)  ·  "+std::string(P[size_t(now)].name),tx+18,532,18,shopAccent,BOLD_I,0,1.5f);
         for(int i=0;i<int(P.size());i++){
-            float px=tx+22+(i%6)*58, py=y+42+(i/6)*52, s=i==now?42:34;
+            float px=tx+20+i*53, py=568, s=i==now?38:30;
             float3 c=P[size_t(i)].paint; float m=std::max(c.x,std::max(c.y,c.z)); c*=std::max(1.f,.055f/m);
-            if(over(px-6,py-26,52,50)&&click&&wipe<0){
+            if(over(px-4,py-22,46,44)&&click&&wipe<0){
                 if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
-                else { save.n["paint_"+B.id]=float(i); save.store(); sound.play(Sound::CLICK); }
+                else { save.n["paint_"+B.id]=float(i); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
             }
-            if(i==now) u.box(px-5,py-s/2-5,s+10,s+10,W(in),4);
+            if(i==now) u.box(px-4,py-s/2-4,s+8,s+8,W(in),4);
             u.box(px,py-s/2,s,s,make_float4(c,in),3);
-            if(i!=now) u.box(px,py-s/2,s,s,W(.32f*in),3,0,1.5f);
+            if(i!=now) u.box(px,py-s/2,s,s,W(.32f*in),3,0,1.2f);
         }
-        u.text(P[size_t(now)].name,tx+380,y+52,30,W(.96f*in),BLACK_I);
-        u.text("Néon : "+std::string(neonList()[size_t(tu.neon)].name),tx+380,y+86,19,UG_CYAN(.90f*in),SEMI);
-        u.text("Flamme : "+std::string(flameList()[size_t(tu.flame)].name),tx+380,y+112,19,GOLD(.90f*in),SEMI);
-        u.text("Visite les shops de la ville pour Performance & Néons",tx+20,y+166,18,W(.70f*in),SEMI);
+        struct PRow { const char* name; std::string val; uint32_t hex; };
+        const PRow pr[6]={
+            {"COULEUR CARROSSERIE",  P[size_t(now)].name,                      0xFF4FBF},
+            {"FINITION PEINTURE",    finishName(tu.finish),                    tu.finish>=3?0x00E5FFu:0xDCE6F2u},
+            {"VINYLE / DÉCAL 2000s", vinylName(tu.vinyl),                      AC[size_t(tu.vinylCol)].hex},
+            {"COULEUR VINYLE / NACRE",AC[size_t(tu.vinylCol)].name,            AC[size_t(tu.vinylCol)].hex},
+            {"JANTES ANODISÉES",     tu.rimCol==0?"ORIGINE":AC[size_t(tu.rimCol)].name, tu.rimCol==0?0x708090u:AC[size_t(tu.rimCol)].hex},
+            {"BRAS OSCILLANT DRAG",  swingarmName(tu.swingarm),                tu.swingarm>0?0xFF8C1Au:0x607080u},
+        };
+        y=614; const float rw=670, rh=42;
+        for(int i=0;i<6;i++){
+            const float py=y+i*46; bool on=i==garageRow, ov=over(tx,py,rw,rh);
+            if(ov&&click&&wipe<0){ garageRow=i; Keys kk; kk.pressed={K_ENTER}; shedPage(kk,0,false); }
+            if(on) ugFrame(u,tx,py,rw,rh,in,7,shopAccent,UG_SEL(1));
+            else { u.box(tx,py,rw,rh,UG_DARK((ov?.85f:.72f)*in),7); u.box(tx,py,rw,rh,UG_STEEL(in),7,0,1.1f); }
+            u.box(tx+14,py+10,22,22,rgb(pr[i].hex,in),4);
+            u.text(pr[i].name,tx+48,py+28,20,W(in),BLACK_I);
+            u.text("<  "+pr[i].val+"  >",tx+rw-16,py+28,20,UG_CYAN(in),BOLD_I,2);
+        }
     } else if(garageTab==1){
-        y=556; const float pw=670, ph=50;
+        y=508; const float pw=670, ph=44;
         for(int i=0;i<UP_COUNT;i++){
-            const float py=y+i*56; bool on=i==garageRow, ov=over(tx,py,pw,ph);
+            const float py=y+i*48; bool on=i==garageRow, ov=over(tx,py,pw,ph);
             if(ov&&click&&wipe<0){ garageRow=i; Keys kk; kk.pressed={K_ENTER}; shedPage(kk,0,false); }
             int lv=tu.level[i], cost=partCost(i,lv+1);
             if(on) ugFrame(u,tx,py,pw,ph,in,8,UG_CYAN(1),UG_SEL(1));
             else { u.box(tx,py,pw,ph,UG_DARK((ov?.85f:.72f)*in),8); u.box(tx,py,pw,ph,UG_STEEL(in),8,0,1.2f); }
-            u.text(partName(i),tx+20,py+32,24,W(in),BLACK_I);
-            for(int s=0;s<3;s++) u.box(tx+240+s*28,py+17,22,16,s<lv?GREEN(in):W(.18f*in),2);
-            u.text(stageName(lv),tx+340,py+32,20,W(.82f*in),BOLD_I);
+            u.text(partName(i),tx+18,py+29,22,W(in),BLACK_I);
+            for(int s=0;s<3;s++) u.box(tx+235+s*26,py+14,20,15,s<lv?GREEN(in):W(.18f*in),2);
+            u.text(stageName(lv),tx+330,py+29,18,W(.82f*in),BOLD_I);
             std::string right=lv>=3?"MAX":(moneyText(cost)+"  [AMÉLIORER]");
-            u.text(right,tx+pw-18,py+32,22,lv>=3?GREEN(in):(cash()>=cost?GOLD(in):RED(in)),BLACK_I,2);
+            u.text(right,tx+pw-16,py+29,20,lv>=3?GREEN(in):(cash()>=cost?GOLD(in):RED(in)),BLACK_I,2);
         }
-        u.text(partDesc(garageRow),tx,y+UP_COUNT*56+16,20,W(.82f*in),MEDIUM);
+        // Dyno Sliders (Rows 5 & 6): Gear Ratio (Accel <-> Top Speed) & Suspension (Stunt <-> Track)
+        const char* const dNames[2]={"DYNO · RAPPORTS BOÎTE","DYNO · SUSPENSIONS"};
+        const char* const dLo[2]={"ACCÉL / DRAG","SOUPLE / STUNT"};
+        const char* const dHi[2]={"V.MAX / ROUTE","FERME / PISTE"};
+        const float dVal[2]={tu.gearRatio, tu.suspStiff};
+        for(int k=0;k<2;k++){
+            const int rowIdx=UP_COUNT+k; const float py=y+rowIdx*48+4;
+            bool on=rowIdx==garageRow, ov=over(tx,py,pw,ph);
+            if(ov&&click&&wipe<0){ garageRow=rowIdx; Keys kk; kk.pressed={K_ENTER}; shedPage(kk,0,false); }
+            if(on) ugFrame(u,tx,py,pw,ph,in,8,GOLD(1),UG_SEL(1));
+            else { u.box(tx,py,pw,ph,UG_DARK((ov?.85f:.72f)*in),8); u.box(tx,py,pw,ph,UG_STEEL(in),8,0,1.2f); }
+            u.text(dNames[k],tx+18,py+28,19,GOLD(in),BLACK_I);
+            const float sx0=tx+330, sw=200, mid=sx0+sw*.5f;
+            u.text(dLo[k],sx0-8,py+27,13,W(.68f*in),BOLD,2);
+            u.box(sx0,py+17,sw,10,W(.18f*in),5);
+            u.box(mid-1,py+13,2,18,W(.45f*in),1);
+            const float kn=sx0+((dVal[k]+1.f)*.5f)*sw;
+            u.box(kn-7,py+11,14,22,UG_CYAN(in),4);
+            u.text(dHi[k],sx0+sw+8,py+27,13,W(.68f*in),BOLD);
+        }
+        // Live Dyno Test Bench Graph (Right side panel showing real HP & Torque curves!)
+        const float dx=u.W-530, dy=490, dw=458, dh=286;
+        ugFrame(u,dx,dy,dw,dh,in,11,UG_CYAN(.9f),UG_DARK(.92f));
+        const BikeSpec BT=tunedBike(bike,tu,crew);
+        const float peakHp=BT.power*.28f*(1.f+.04f*tu.level[UP_TURBO]);
+        const float peakNm=BT.pull*12.5f*(1.f+.06f*tu.level[UP_ENGINE]);
+        char dynoHdr[64]; snprintf(dynoHdr,sizeof dynoHdr,"BANC DYNO  ·  %.0f CH  /  %.0f NM",peakHp,peakNm);
+        u.text(dynoHdr,dx+18,dy+32,21,UG_CYAN(in),BLACK_I,0,1);
+        const float gx=dx+24, gy=dy+54, gw=dw-48, gh=dh-104;
+        u.box(gx,gy,gw,gh,rgb(0x030810,.95f),6);
+        for(int g=1;g<=4;g++){
+            u.line({simd_make_float2(gx,gy+gh*g/5.f),simd_make_float2(gx+gw,gy+gh*g/5.f)},1.f,W(.10f*in));
+            u.line({simd_make_float2(gx+gw*g/5.f,gy),simd_make_float2(gx+gw*g/5.f,gy+gh)},1.f,W(.10f*in));
+        }
+        std::vector<float2> hpPts, tqPts;
+        const float gShift=tu.gearRatio*.08f;
+        for(int s=0;s<=28;s++){
+            const float uR=float(s)/28.f;
+            const float tqN=std::clamp(.48f+.52f*sinf(uR*3.14159f*.92f+.22f-gShift),0.f,1.f)*(peakNm/180.f);
+            const float hpN=std::clamp(tqN*(.30f+.92f*uR)*(1.f+.08f*tu.level[UP_TURBO]*sstep(.45f,.9f,uR)),0.f,1.f);
+            hpPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(hpN,.05f,.96f)*gh));
+            tqPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(tqN,.05f,.96f)*gh));
+        }
+        u.line(tqPts,3.2f,GOLD(.92f*in));
+        u.line(hpPts,3.8f,UG_CYAN(.98f*in));
+        // Live rev cursor on Dyno graph when revving the engine!
+        const float revX=gx+std::clamp(revs,0.f,1.f)*gw;
+        u.line({simd_make_float2(revX,gy),simd_make_float2(revX,gy+gh)},2.2f,RED(.85f*in));
+        u.text("PUISSANCE (CH)",dx+24,dy+dh-18,16,UG_CYAN(in),BOLD);
+        u.text("COUPLE (NM)",dx+172,dy+dh-18,16,GOLD(in),BOLD);
+        u.text("RPM →",dx+dw-24,dy+dh-18,16,W(.65f*in),BOLD,2);
     } else {
-        y=562; const float vw=670, vh=64;
+        y=516; const float vw=670, vh=54;
         struct VRow { const char* name; std::string val; uint32_t hex; };
-        const VRow vr[3]={
-            {"NÉON SOUS CHÂSSIS 3D", neonList()[size_t(tu.neon)].name, neonList()[size_t(tu.neon)].hex},
-            {"FLAMME ÉCHAPPEMENT NOS", flameList()[size_t(tu.flame)].name, flameList()[size_t(tu.flame)].hex},
-            {"HEURE DE LA VILLE", dayClockText(), tod==TOD_NIGHT?0x1A6BFFu:tod==TOD_SUNSET?0xFF7B20u:tod==TOD_MORNING?0xFFA854u:0x44C8FFu}
+        const VRow vr[5]={
+            {"NÉON SOUS CHÂSSIS 3D",  neonList()[size_t(tu.neon)].name,           neonList()[size_t(tu.neon)].hex},
+            {"SYNCHRO NÉON",          neonModeName(tu.neonMode),                  tu.neonMode==1?0xFF28B8u:tu.neonMode==2?0xFF8C1Au:0x00E5FFu},
+            {"NÉONS DE JANTES 3D",    tu.rimNeon?"ACTIF (AV + AR)":"DÉSACTIVÉ",   tu.rimNeon?neonList()[size_t(std::max(1,tu.neon))].hex:0x404854u},
+            {"FLAMME ÉCHAPPEMENT NOS",flameList()[size_t(tu.flame)].name,         flameList()[size_t(tu.flame)].hex},
+            {"HEURE DE LA VILLE",     dayClockText(),                             tod==TOD_NIGHT?0x1A6BFFu:tod==TOD_SUNSET?0xFF7B20u:tod==TOD_MORNING?0xFFA854u:0x44C8FFu}
         };
-        for(int i=0;i<3;i++){
-            const float py=y+i*74; bool on=i==garageRow, ov=over(tx,py,vw,vh);
+        for(int i=0;i<5;i++){
+            const float py=y+i*62; bool on=i==garageRow, ov=over(tx,py,vw,vh);
             if(ov&&click&&wipe<0){ garageRow=i; Keys kk; kk.pressed={K_ENTER}; shedPage(kk,0,false); }
             if(on) ugFrame(u,tx,py,vw,vh,in,9,shopAccent,UG_SEL(1));
             else { u.box(tx,py,vw,vh,UG_DARK((ov?.85f:.72f)*in),9); u.box(tx,py,vw,vh,UG_STEEL(in),9,0,1.2f); }
-            u.box(tx+18,py+16,32,32,rgb(vr[i].hex,in),5);
-            u.text(vr[i].name,tx+66,py+40,25,W(in),BLACK_I);
-            u.text("<  "+vr[i].val+"  >",tx+vw-20,py+40,25,UG_CYAN(in),BOLD_I,2);
+            u.box(tx+16,py+12,30,30,rgb(vr[i].hex,in),5);
+            u.text(vr[i].name,tx+60,py+34,23,W(in),BLACK_I);
+            u.text("<  "+vr[i].val+"  >",tx+vw-18,py+34,22,UG_CYAN(in),BOLD_I,2);
+        }
+        // Magazine Cover Showcase card on right
+        const int stT=starTierOf(stars);
+        const float mx=u.W-500, my=540, mw=428, mh=220;
+        ugFrame(u,mx,my,mw,mh,in,11,GOLD(.9f),UG_DARK(.90f));
+        u.text("NOTE VISUELLE & MAGAZINES",mx+20,my+34,21,GOLD(in),BLACK_I,0,1.5f);
+        std::string starIcons; for(int k=1;k<=5;k++) starIcons+=(k<=stT?"★ ":"☆ ");
+        u.text(starIcons,mx+20,my+76,34,GOLD(in),BLACK_I);
+        char nxt[96];
+        if(stT<5) snprintf(nxt,sizeof nxt,"Prochaine couverture : %d★ (actuel %.1f★)",std::max(2,stT+1),stars);
+        else snprintf(nxt,sizeof nxt,"5.0★ LÉGENDE ! Toutes les couvertures débloquées !");
+        u.text(nxt,mx+20,my+114,18,W(.88f*in),MEDIUM);
+        if(stT>=2){
+            const float bx=mx+20, by=my+144, bw=mw-40, bh=50;
+            const bool hov=over(bx,by,bw,bh);
+            if(hov&&click&&wipe<0){ magTier=std::clamp(stT-2,0,int(magCovers().size())-1); panel=MAGAZINE; sound.play(Sound::CHIME,.8f); }
+            ugFrame(u,bx,by,bw,bh,in,8,hov?W(1):GOLD(1),hov?rgb(0x9C6B08,.95f):UG_SEL(1));
+            u.text("VOIR COUVERTURE MAGAZINE ★",bx+bw/2,by+33,21,W(in),BLACK_I,1);
+        } else {
+            u.text("Ajoute peinture, vinyle, néons ou jantes pour atteindre 2★",mx+20,my+158,17,UG_CYAN(.85f*in),SEMI);
         }
     }
 
@@ -575,10 +669,46 @@ void Game::drawShed(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
-    if(garageTab==0) ugFooter(u,{{"ENTER",owned?"ROULER":"ACHETER"},{"UP DOWN","PEINTURE"},{"< >","MOTO"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==1) ugFooter(u,{{"ENTER","AMÉLIORER"},{"UP DOWN","PIÈCE"},{"< >","MOTO"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else ugFooter(u,{{"ENTER","CHANGER"},{"UP DOWN","OPTION"},{"< >","MOTO"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    if(garageTab==0) ugFooter(u,{{"ENTER",owned?"CHANGER":"ACHETER"},{"UP DOWN","OPTION"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==1) ugFooter(u,{{"ENTER","MODIFIER"},{"UP DOWN","PIÈCE / DYNO"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else ugFooter(u,{{"ENTER","CHANGER"},{"UP DOWN","OPTION"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
+}
+
+// ================================================================ 2000s UNDERGROUND MAGAZINE COVER PHOTO OVERLAY
+void Game::drawMagazine(UI&u){
+    const auto& MC=magCovers();
+    const MagCover& mc=MC[size_t(std::clamp(magTier,0,int(MC.size())-1))];
+    const BikeSpec& B=bikeList()[size_t(bike)];
+    const Tuning tu=tuningOf(bike);
+    const float sr=starRatingOf(tu, paintNow(bike));
+    // Magazine border framing the live 3D custom bike in the center!
+    const float fw=740, fh=960, fx=(u.W-fw)*.5f, fy=(u.H-fh)*.5f;
+    u.box(0,0,fx,u.H,K(.78f)); u.box(fx+fw,0,u.W-(fx+fw),u.H,K(.78f));
+    u.box(fx,0,fw,fy,K(.78f)); u.box(fx,fy+fh,fw,u.H-(fy+fh),K(.78f));
+    u.box(fx,fy,fw,148,UG_DARK(.82f));
+    u.box(fx,fy+fh-165,fw,165,UG_DARK(.82f));
+    u.box(fx,fy,fw,fh,GOLD(.95f),4,0,6.f);
+    // Magazine Masthead
+    u.text("ÉDITION SPÉCIALE CÔTE D'AZUR  ·  NUMÉRO COLLECTOR",fx+fw/2,fy+34,18,GOLD(.95f),BOLD_I,1,3);
+    u.text(mc.magazine,fx+fw/2,fy+108,72,W(1),BLACK_I,1);
+    u.box(fx+26,fy+122,fw-52,4,UG_CYAN(1),2);
+    // Side callouts (2000s tuning mag cover style)
+    u.text("EXCLUSIF !",fx+30,fy+210,32,GOLD(1),BLACK_I);
+    u.text(B.name,fx+30,fy+248,30,W(1),BLACK_I);
+    u.text(finishName(tu.finish),fx+30,fy+278,20,UG_CYAN(1),BOLD_I);
+    if(tu.vinyl>0) u.text(vinylName(tu.vinyl),fx+30,fy+304,19,rgb(0xFF4FBF,1),BOLD_I);
+    if(tu.swingarm>0) u.text(swingarmName(tu.swingarm),fx+30,fy+330,19,UG_FIRE(1),BOLD_I);
+    // Star badge top-right inside cover
+    char stBuf[24]; snprintf(stBuf,sizeof stBuf,"%.1f★",sr);
+    u.box(fx+fw-156,fy+164,126,64,GOLD(.96f),8,0,0,-.12f);
+    u.text(stBuf,fx+fw-93,fy+210,42,K(1),BLACK_I,1);
+    // Bottom cover headline + reward stamp
+    u.text(mc.headline,fx+fw/2,fy+fh-108,32,W(1),BLACK_I,1);
+    std::string rew="BONUS COUVERTURE :  +"+moneyText(mc.cashBonus)+"   ·   +"+std::to_string(mc.repBonus)+" REP";
+    u.text(rew,fx+fw/2,fy+fh-68,22,GREEN(1),BLACK_I,1);
+    u.text("PILOTE : "+myName+" #"+myNumber+"   ·   [ENTER / CLIC] CONTINUER",fx+fw/2,fy+fh-28,18,W(.78f),BOLD_I,1);
+    if(click){ panel=NOTHING; sound.play(Sound::CLICK); }
 }
 
 // ================================================================ MINIMAP (Connected Neon Bay City + Route 99 Highway + Bayview Village + Live 51-Node GPS!)
@@ -775,12 +905,30 @@ void Game::drawModeHud(UI&u,float a){
 
     drawGpsHud(u,a);
 
-    // Sprint / Drag Progress bar (below top pill)
-    if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG)&&race.targetDist>0){
+    // Sprint / Drag / Street X Drift Progress bar (below top pill)
+    if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT)&&race.targetDist>0){
         const float pct=std::clamp(me.prog/race.targetDist,0.f,1.f), bw=360, bx=u.W/2-bw/2, by=76;
-        char rem[48]; snprintf(rem,sizeof rem,"%.0f M TO FINISH",std::max(0.f,race.targetDist-me.prog));
-        u.box(bx,by,bw,12,K(.62f*a),3); u.box(bx,by,bw*pct,12,CYAN(a),3);
-        shade(u,rem,u.W/2,by+36,24,W(.94f*a),BOLD_I,1);
+        char rem[64]; snprintf(rem,sizeof rem,"%.0f M RESTANTS",std::max(0.f,race.targetDist-me.prog));
+        u.box(bx,by,bw,12,K(.62f*a),3); u.box(bx,by,bw*pct,12,race.mode==MODE_DRIFT?rgb(0xFF4FBF,a):CYAN(a),3);
+        shade(u,rem,u.W/2,by+36,23,W(.94f*a),BOLD_I,1);
+    }
+
+    // Street X / Drift live score + unbanked chain + multiplier + wall-proximity bonus!
+    if(race.mode==MODE_DRIFT || race.driftChain>40.f){
+        const float bx=u.W/2, by=race.mode==MODE_DRIFT?138.f:124.f;
+        if(race.mode==MODE_DRIFT){
+            char sb[72]; snprintf(sb,sizeof sb,"DRIFT  %.0f  /  %.0f PTS",race.driftScore,race.driftTarget);
+            const bool met=(race.driftScore>=race.driftTarget);
+            const float pw=u.width(sb,30,BLACK_I)+44;
+            u.box(bx-pw/2,by-8,pw,44,K(.74f*a),7,0,0,-.12f);
+            u.box(bx-pw/2,by-8,pw,44,met?GREEN(.9f*a):rgb(0xFF4FBF,.9f*a),7,0,2.f,-.12f);
+            u.text(sb,bx,by+24,30,met?GREEN(a):W(a),BLACK_I,1);
+        }
+        if(race.driftChain>40.f){
+            char cb[72]; snprintf(cb,sizeof cb,"+%.0f   ×%.1f%s",race.driftChain,race.driftMul,race.driftWallBonus?"   MUR ×1.5!":"");
+            const float cy=race.mode==MODE_DRIFT?(by+76.f):(by+22.f);
+            shade(u,cb,bx,cy,36,race.driftWallBonus?GOLD(a):CYAN(a),BLACK_I,1);
+        }
     }
 
     // Outrun Duel tug-of-war gap meter (dedicated Outrun OR seamless Free Roam duel!)
@@ -791,17 +939,17 @@ void Game::drawModeHud(UI&u,float a){
         u.box(u.W/2-2,by-6,4,32,W(.65f*a),1);
         if(norm>=0) u.box(u.W/2,by,bw*.5f*norm,20,CYAN(a),2);
         else u.box(u.W/2+bw*.5f*norm,by,-bw*.5f*norm,20,RED(a),2);
-        char gbuf[64]; snprintf(gbuf,sizeof gbuf,"%s  %+.0f M  /  %.0f M",norm>=0?"LEADING":"CHASING",race.outrunGap,race.outrunTarget);
+        char gbuf[64]; snprintf(gbuf,sizeof gbuf,"%s  %+.0f M  /  %.0f M",norm>=0?"EN TÊTE":"POURSUITE",race.outrunGap,race.outrunTarget);
         shade(u,gbuf,u.W/2,by+52,28,norm>=0?CYAN(a):RED(a),BLACK_I,1);
     }
     // Free Roam Outrun challenge prompt when near a roaming gang rider (if not at a Shop/Pub)
     else if(race.mode==MODE_ROAM&&nearPoi<0&&race.nearRival>0&&race.nearRival<int(race.b.size())){
         const std::string rname=riderList()[size_t(race.b[race.nearRival].who)].name;
-        const std::string prompt="CHALLENGE "+rname+" TO OUTRUN  ($1,200)";
-        const float pw=keyWidth(u,"H",prompt,28);
+        const std::string prompt="APPEL DE PHARES · DÉFIER "+rname+" ($1,200)";
+        const float pw=keyWidth(u,"H",prompt,26);
         u.box(u.W/2-pw/2-22,u.H-152,pw+44,62,K(.78f*a),8,0,0,-.12f);
         u.box(u.W/2-pw/2-22,u.H-152,pw+44,62,CYAN(.80f*a),8,0,2,-.12f);
-        keyCap(u,"H",prompt,u.W/2-pw/2,u.H-109,a,28);
+        keyCap(u,"H",prompt,u.W/2-pw/2,u.H-109,a,26);
     }
 
     // Drag Mode Manual Shift RPM Bar & Perfect Shift callout
@@ -853,11 +1001,28 @@ void Game::drawHud(UI&u){
         return;
     }
     if(page==RIDE&&race.clock>1.1f) drawTags(u);
+    // Radial translucent HUD Speed Lines under NOS or extreme speed (> 210 km/h)
+    {
+        const float spdKmh=fabsf(me.speed)*3.6f;
+        const float sAmt=std::clamp(std::max((spdKmh-205.f)/105.f, me.nitro>0.f?std::min(1.f,me.nitro*2.5f)*.95f:0.f),0.f,1.f);
+        if(sAmt>.04f&&me.state==RIDING){
+            const float cxS=u.W*.5f, cyS=u.H*.48f;
+            const int N=22;
+            const float4 col=me.nitro>0.f?CYAN(.34f*sAmt):W(.22f*sAmt);
+            for(int k=0;k<N;k++){
+                const float ang=(float(k)/float(N))*6.2831853f+sinf(float(k)*3.1f)*.12f;
+                const float pulse=fmodf(t*4.8f+float(k)*.37f,1.f);
+                const float rIn=std::min(u.W,u.H)*(.42f+.14f*(1.f-sAmt)+.06f*pulse);
+                const float rOut=std::max(u.W,u.H)*.72f;
+                u.line({simd_make_float2(cxS+cosf(ang)*rIn,cyS+sinf(ang)*rIn),simd_make_float2(cxS+cosf(ang)*rOut,cyS+sinf(ang)*rOut)},2.f+2.5f*sAmt,col);
+            }
+        }
+    }
     drawMap(u,178,u.H-190,118); drawList(u,hud); drawModeHud(u,hud);
     // Top-right clock + Cash/Style
     { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
-      std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1 KM":race.mode==MODE_OUTRUN?"OUTRUN 1V1":"LAP "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1 KM":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.nearMisses>0) u.text("NEAR MISSES  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
       else u.text("BEST  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
@@ -872,13 +1037,19 @@ void Game::drawHud(UI&u){
     const float cx=u.W-212, cy=u.H-206, R=148;
     u.fade(u.W-560,u.H-420,560,420,K(0),K(.42f));
 
-    // Wheelie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
+    // Wheelie / Stoppie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
     if(race.wheelie>.08f){
         const float deg=race.wheelie*57.2958f;
         snprintf(s,sizeof s,"WHEELIE  %.0f°  +NOS",deg);
         const float ww=u.width(s,24,BLACK_I)+32;
         u.box(cx-ww/2,cy-R-58,ww,38,GOLD(.95f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
+    } else if(race.stoppie>.08f){
+        const float deg=race.stoppie*57.2958f;
+        snprintf(s,sizeof s,"STOPPIE  %.0f°  +NOS",deg);
+        const float ww=u.width(s,24,BLACK_I)+32;
+        u.box(cx-ww/2,cy-R-58,ww,38,rgb(0xFF28B8,.95f),7,0,0,-.14f);
+        u.text(s,cx,cy-R-31,24,W(),BLACK_I,1);
     } else if(race.powerSlide>.18f||race.rearSlide>.18f){
         const bool pwr=(race.powerSlide>=race.rearSlide);
         snprintf(s,sizeof s,"%s  %.0f°",pwr?"POWER DRIFT":"REAR SLIDE",fabsf(race.driftAngle)*57.2958f);
@@ -1013,7 +1184,7 @@ void Game::drawPause(UI&u){
         std::string val;
         if(i==1) val=gpsPoi>=0?cityPoiList()[size_t(gpsPoi)].name:"CHOISIR";
         else if(i==3) val=dayClockText();
-        else if(i==4) val=autoCycle?"ACCÉLÉRÉ (24H)":"FIXE";
+        else if(i==4) val=cycleModeName(cycleMode);
         else if(i==5) val=std::string(rs.freq)+" "+rs.name;
         else if(i==6) val=manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE";
         else if(i==7) val=cam==EYES?"1ÈRE PERSONNE":"3ÈME PERSONNE";
@@ -1043,10 +1214,11 @@ void Game::drawWorldMap(UI&u){
     const float pz=inCity?race.b[0].z:-430.f;
     const float pyaw=inCity?race.b[0].yaw:1.5708f;
 
-    // Left Column: Selectable POI Directory (10 POIs fit cleanly inside Underground frame)
-    const float lx=M, lw=520, ly0=188, rowH=64, rowSt=70;
+    // Left Column: Selectable POI Directory (11 POIs — hidden shops show as '?' until discovered in Career!)
+    const float lx=M, lw=520, ly0=186, rowH=56, rowSt=62;
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
+        const bool found=poiFound(i);
         const float ry=ly0+i*rowSt;
         const bool sel=(i==mapSel), isGps=(i==gpsPoi), ov=over(lx,ry,lw,rowH);
         const bool isShop=(p.kind<=POI_SHOP_NEON), isPub=(p.kind==POI_PUB);
@@ -1055,20 +1227,22 @@ void Game::drawWorldMap(UI&u){
             mapSel=i;
             if(click&&wipe<0){ Keys kk; kk.pressed={K_ENTER}; panelKeys(kk); return; }
         }
-        if(sel) ugFrame(u,lx,ry,lw,rowH,1,8,rgb(p.hex,1),UG_SEL(1));
+        const uint32_t colHex=found?p.hex:0x8898B0u;
+        if(sel) ugFrame(u,lx,ry,lw,rowH,1,8,rgb(colHex,1),UG_SEL(1));
         else { u.box(lx,ry,lw,rowH,UG_DARK((ov?.85f:.74f)),8); u.box(lx,ry,lw,rowH,isGps?GOLD(.85f):UG_STEEL(1),8,0,isGps?2.2f:1.2f); }
-        u.box(lx+2,ry+6,8,rowH-12,rgb(p.hex,1),2);
+        u.box(lx+2,ry+6,8,rowH-12,rgb(colHex,1),2);
 
-        const char* tag=isShop?"SHOP":isPub?"PUB":"COURSE";
-        u.box(lx+18,ry+9,62,21,rgb(p.hex,.90f),4);
-        u.text(tag,lx+49,ry+25,14,K(),BLACK_I,1);
-        u.text(p.name,lx+90,ry+26,22,W(),BLACK_I);
-        std::string sub=std::string(p.district)+"  ·  "+p.desc;
-        float ss=15.5f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
-        u.text(sub,lx+18,ry+51,ss,W(.74f),MEDIUM);
+        const char* tag=!found?"?":(isShop?"SHOP":isPub?"PUB":"COURSE");
+        u.box(lx+18,ry+7,62,20,rgb(colHex,.90f),4);
+        u.text(tag,lx+49,ry+22,13.5f,K(),BLACK_I,1);
+        u.text(found?p.name:"SHOP CACHÉ (?)",lx+90,ry+24,20,found?W():W(.76f),BLACK_I);
+        std::string sub=found?(std::string(p.district)+"  ·  "+p.desc):(std::string(p.district)+"  ·  Roule près des néons pour découvrir (+$500)");
+        float ss=14.5f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
+        u.text(sub,lx+18,ry+46,ss,W(.74f),MEDIUM);
 
         std::string rtag;
         if(isGps) rtag="GPS ACTIF";
+        else if(!found) rtag="INCONNU";
         else if(locked) rtag="BLOQUÉ";
         else if(isPub&&crew==p.param) rtag="TON GANG";
         else {
@@ -1076,11 +1250,11 @@ void Game::drawWorldMap(UI&u){
             char b[32]; if(d>=1000.f) snprintf(b,sizeof b,"%.1f KM",d/1000.f); else snprintf(b,sizeof b,"%.0f M",d);
             rtag=b;
         }
-        if(rtag.size()) u.text(rtag,lx+lw-16,ry+26,17,isGps?GOLD():locked?RED():GREEN(),BLACK_I,2);
+        if(rtag.size()) u.text(rtag,lx+lw-16,ry+24,16,isGps?GOLD():!found?CYAN():locked?RED():GREEN(),BLACK_I,2);
     }
 
-    // Right Canvas: Full Connected Open-World (Nice Côte d'Azur + Basse Corniche / Route 99 + Bayview Village)
-    const float mx=lx+lw+32, my=188, mw=u.W-M-mx, mh=u.H-my-96;
+    // Right Canvas: Full Connected Open-World (Nice Côte d'Azur + Docks + Mont Boron + Tunnel 99 + Bayview Village)
+    const float mx=lx+lw+32, my=186, mw=u.W-M-mx, mh=u.H-my-94;
     ugFrame(u,mx,my,mw,mh,1,12,UG_CYAN(1),UG_BG(1));
     const CityMapRect MR=CityMapRect::fit(mx+32,my+54,mw-64,mh-106);
 
@@ -1104,15 +1278,12 @@ void Game::drawWorldMap(UI&u){
 
     // Nice Urban Terracotta Footprint + Cimiez Green Hills + Colline du Château Headland + Place Masséna Checkerboard
     {
-        // Subtle warm Mediterranean old-town tint in Vieille Ville
         float2 vv0=MR.pt(230.f,-80.f), vv1=MR.pt(630.f,-395.f);
         u.box(vv0.x,vv0.y,vv1.x-vv0.x,vv1.y-vv0.y,rgb(0x4A261E,.48f),14);
-        // Colline du Château green Mediterranean limestone hill
         float2 ch=MR.pt(CityGrid::CHATEAU_X,CityGrid::CHATEAU_Z);
         float cr=96.f*MR.sc;
         u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,rgb(0x265834,.85f),cr*.78f);
         u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,GREEN(.35f),cr*.78f,0,1.6f);
-        // Place Masséna open checkerboard plaza framed in Niçois red-ochre
         float2 m0=MR.pt(CityGrid::MASSENA_X-CityGrid::MASSENA_HX,CityGrid::MASSENA_Z+CityGrid::MASSENA_HZ);
         float2 m1=MR.pt(CityGrid::MASSENA_X+CityGrid::MASSENA_HX,CityGrid::MASSENA_Z-CityGrid::MASSENA_HZ);
         u.box(m0.x-3,m0.y-3,(m1.x-m0.x)+6,(m1.y-m0.y)+6,rgb(0xB8422C,.92f),4);
@@ -1127,7 +1298,7 @@ void Game::drawWorldMap(UI&u){
         u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),GOLD(.18f),4,0,1.2f);
     }
 
-    // Full Organic Polyline Road Network: Nice Côte d'Azur + Basse Corniche / Route 99 + Bayview Village
+    // Full Organic Polyline Road Network: Nice Côte d'Azur + Docks + Mont Boron + Tunnel 99 + Bayview Village
     for(const auto& e:G.edges){
         if(e.pts.size()<2) continue;
         std::vector<float2> line; line.reserve(e.pts.size());
@@ -1142,7 +1313,7 @@ void Game::drawWorldMap(UI&u){
     // Region & Nice District Watermark Labels
     {
         struct DLabel { const char* name; float wx, wz; bool hi; };
-        const DLabel dl[10]={
+        const DLabel dl[12]={
             {"NICE — CÔTE D'AZUR (MAP 1)",      -60.f,  660.f, true},
             {"VOIE MATHIS · CIMIEZ",            -40.f,  535.f, false},
             {"AV. JEAN-MÉDECIN",                160.f,  150.f, false},
@@ -1150,13 +1321,15 @@ void Game::drawWorldMap(UI&u){
             {"PLACE MASSÉNA",                   120.f, -245.f, false},
             {"VIEILLE VILLE",                   430.f, -195.f, false},
             {"COLLINE DU CHÂTEAU",              745.f, -355.f, false},
-            {"BASSE CORNICHE · ROUTE 99",      1570.f, -400.f, false},
+            {"DOCKS · ZONE DRIFT",             1235.f, -125.f, false},
+            {"LACETS MONT BORON",              1320.f,  235.f, false},
+            {"TUNNEL CORNICHE · ROUTE 99",     1600.f, -400.f, false},
             {"BAYVIEW VILLAGE (MAP 2)",        2460.f,   95.f, true},
             {"STATION · MOTEL · DINER",        2460.f, -160.f, false}
         };
         for(const auto& d:dl){
             float2 p=MR.pt(d.wx,d.wz);
-            u.text(d.name,p.x,p.y,d.hi?18:13.5f,d.hi?GOLD(.90f):W(.44f),BLACK_I,1,1.6f);
+            u.text(d.name,p.x,p.y,d.hi?18:13.f,d.hi?GOLD(.90f):W(.46f),BLACK_I,1,1.5f);
         }
     }
 
@@ -1164,23 +1337,26 @@ void Game::drawWorldMap(UI&u){
     const int routeIdx=(mapSel>=0&&mapSel<int(PL.size()))?mapSel:gpsPoi;
     if(routeIdx>=0&&routeIdx<int(PL.size())){
         const CityPoi& tp=PL[size_t(routeIdx)];
+        const bool fnd=poiFound(routeIdx);
         auto gr=G.route(px,pz,pyaw,tp.wx,tp.wz);
         if(gr.pts.size()>=2){
             std::vector<float2> rp; rp.reserve(gr.pts.size());
             for(const auto& q:gr.pts) rp.push_back(MR.pt(q.x,q.y));
-            u.line(rp,14.f,rgb(tp.hex,.42f));
+            u.line(rp,14.f,rgb(fnd?tp.hex:0x00E5FFu,.42f));
             u.line(rp,6.5f,GOLD(.98f));
         }
         char rbuf[96];
-        if(gr.distance>=1000.f) snprintf(rbuf,sizeof rbuf,"GPS ROUTE: %s  ·  %.2f KM",tp.name,gr.distance/1000.f);
-        else snprintf(rbuf,sizeof rbuf,"GPS ROUTE: %s  ·  %.0f M",tp.name,gr.distance);
+        const char* nm=fnd?tp.name:"SHOP CACHÉ (?)";
+        if(gr.distance>=1000.f) snprintf(rbuf,sizeof rbuf,"GPS ROUTE : %s  ·  %.2f KM",nm,gr.distance/1000.f);
+        else snprintf(rbuf,sizeof rbuf,"GPS ROUTE : %s  ·  %.0f M",nm,gr.distance);
         u.text(rbuf,mx+24,my+30,19,GOLD(.95f),BLACK_I);
         u.text(gr.nextCue,mx+mw-24,my+30,18,CYAN(.92f),BOLD_I,2);
     }
 
-    // Draw all 10 clickable Shops, Biker Pubs & Mission Meetup icons at their real 2D street addresses
+    // Draw all clickable Shops (hidden shops show '?' until discovered!), Biker Pubs & Mission Meetup icons
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
+        const bool found=poiFound(i);
         float2 pos=MR.pt(p.wx,p.wz);
         const bool sel=(i==mapSel), isGps=(i==gpsPoi), isShop=(p.kind<=POI_SHOP_NEON);
         float sz=sel?15.f:isGps?13.f:10.5f;
@@ -1189,17 +1365,19 @@ void Game::drawWorldMap(UI&u){
             mapSel=i;
             if(click&&wipe<0){ Keys kk; kk.pressed={K_ENTER}; panelKeys(kk); return; }
         }
+        const uint32_t colHex=found?p.hex:0x8898B0u;
         if(sel||isGps) u.box(pos.x-sz-6,pos.y-sz-6,(sz+6)*2,(sz+6)*2,W(.92f),rad+6,0,2.5f);
         u.box(pos.x-sz-2,pos.y-sz-2,(sz+2)*2,(sz+2)*2,K(.92f),rad+2);
-        u.box(pos.x-sz,pos.y-sz,sz*2,sz*2,rgb(p.hex,1),rad);
-        const char* shortLbl=isShop?(p.kind==POI_SHOP_PAINT?"PAINT SHOP":p.kind==POI_SHOP_TUNE?"TUNING SHOP":"NEON SHOP"):p.name;
+        u.box(pos.x-sz,pos.y-sz,sz*2,sz*2,rgb(colHex,1),rad);
+        if(!found) u.text("?",pos.x,pos.y+6,17,K(),BLACK_I,1);
+        const char* shortLbl=!found?"SHOP CACHÉ ?":(isShop?(p.kind==POI_SHOP_PAINT?"PAINT SHOP":p.kind==POI_SHOP_TUNE?"TUNING SHOP":"NEON SHOP"):p.name);
         if(sel||isGps){
             float lw2=u.width(shortLbl,18,BLACK_I)+20;
             u.box(pos.x-lw2/2,pos.y-sz-32,lw2,25,K(.90f),5);
-            u.box(pos.x-lw2/2,pos.y-sz-32,lw2,25,rgb(p.hex,.95f),5,0,1.5f);
+            u.box(pos.x-lw2/2,pos.y-sz-32,lw2,25,rgb(colHex,.95f),5,0,1.5f);
             u.text(shortLbl,pos.x,pos.y-sz-14,18,W(),BLACK_I,1);
         } else {
-            u.text(shortLbl,pos.x,pos.y+sz+18,15,W(.82f),BOLD_I,1);
+            u.text(shortLbl,pos.x,pos.y+sz+18,14.5f,W(.82f),BOLD_I,1);
         }
     }
 
@@ -1424,7 +1602,7 @@ void Game::drawResult(UI&u){
     else {
         std::string p=std::to_string(b.place); float w=u.text(p,x-6,276,176,b.place<=3?UG_CYAN(in):W(in),BLACK_I,0,-3);
         u.text(TH[std::clamp(b.place,1,8)],x+w+4,204,64,b.place<=3?UG_CYAN(in):W(in),BLACK_I);
-        std::string headline=lastMissionWon?"MISSION ACCOMPLIE !":(race.mode==MODE_OUTRUN?(race.outrunResult==1?"DUEL GAGNÉ":"DUEL PERDU"):(b.place==1?"VICTOIRE !":b.place<=3?"PODIUM !":"TERMINÉ"));
+        std::string headline=lastMissionWon?"MISSION ACCOMPLIE !":(race.mode==MODE_OUTRUN?(race.outrunResult==1?"DUEL GAGNÉ":"DUEL PERDU"):(race.mode==MODE_DRIFT?(race.driftScore>=race.driftTarget?"DRIFT RÉUSSI !":"DRIFT MANQUÉ"):(b.place==1?"VICTOIRE !":b.place<=3?"PODIUM !":"TERMINÉ")));
         u.text(headline,x+w+110,272,72,W(in),BLACK_I);
     }
     // Cash & REP Payout Box
@@ -1433,6 +1611,7 @@ void Game::drawResult(UI&u){
         u.text("+"+moneyText(lastCashGain)+"   CRÉDITS",x+28,354,32,GREEN(in),BLACK_I);
         u.text("+"+std::to_string(lastRepGain)+"   REP",x+320,354,32,GOLD(in),BLACK_I);
         if(lastRankUp.size()) u.text("RANG : "+lastRankUp,x+836,352,24,UG_CYAN(in),BLACK_I,2);
+        else if(race.mode==MODE_DRIFT){ char df[64]; snprintf(df,sizeof df,"SCORE DRIFT : %.0f / %.0f PTS",race.driftScore,race.driftTarget); u.text(df,x+836,352,22,rgb(0xFF4FBF,in),BLACK_I,2); }
         else u.text("FRÔLEMENTS : "+std::to_string(race.nearMisses)+"  ·  PASSAGES : "+std::to_string(race.perfectShifts),x+836,352,21,W(.82f*in),SEMI,2);
     }
     std::vector<int> o; for(int i=0;i<n;i++) o.push_back(i); std::sort(o.begin(),o.end(),[&](int a,int b){ return race.b[a].place<race.b[b].place; });

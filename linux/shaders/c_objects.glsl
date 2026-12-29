@@ -88,6 +88,54 @@ void worn(float3 w,float3 fw,float3 n0,float metal,inout float3 c,inout float3 N
     if(rough>.72f&&!flat_&&lum(c)>.14f){ float2 f=fabs(fract(float2(p.x/4.8f,p.y/1.22f))-.5f)*float2(4.8f,1.22f); float d=min(2.4f-f.x,.61f-f.y); c*=1-.34f*k*smoothstep(.022f+px,.004f,d)*smoothstep(.09f,.02f,px); }
     if(px<.02f&&rough>.5f){ float e=.012f; float3 t1=normalize(cross(n0,a.y<.9f?float3(0,1,0):float3(1,0,0))),t2=cross(n0,t1); float h0=vnoise(p.x*34,p.y*34),h1=vnoise((p.x+e)*34,p.y*34),h2=vnoise(p.x*34,(p.y+e)*34); N=normalize(N-(t1*(h1-h0)+t2*(h2-h0))*.28f*k*smoothstep(.02f,.004f,px)); }
 }
+float3 accentRgb(int idx){
+    const float3 A[8]=float3[8](float3(.92f,.94f,.98f),float3(.04f,.88f,1.f),float3(.98f,.74f,.10f),float3(.95f,.08f,.06f),float3(.98f,.12f,.64f),float3(.20f,.98f,.18f),float3(1.f,.46f,.04f),float3(.04f,.05f,.07f));
+    return A[idx&7];
+}
+void bikeCustom(float3 p,float3 N,float3 V,int pad,bool painted,inout float3 c,inout float metal,inout float rough,inout float coat,inout float type){
+    const int fin=pad&7, vin=(pad>>3)&7, vcol=(pad>>6)&7, rcol=(pad>>9)&7;
+    const bool isWheel=((pad>>12)&1)!=0, rimNeon=((pad>>13)&1)!=0;
+    if(painted){
+        const float3 ac=accentRgb(vcol);
+        if(vin==1){
+            float d=fabs(fabs(p.x)-.048f);
+            float m=smoothstep(.024f,.016f,d);
+            c=mix(c,ac,m*.92f);
+        } else if(vin==2){
+            float wave=sin(p.y*15.f+p.x*11.f)*.12f+sin(p.y*31.f)*.045f+(vnoise(p.z*8.f,p.y*8.f)-.5f)*.14f;
+            float fl=smoothstep(.16f,-.04f,p.z+wave-.15f)*smoothstep(-.38f,.02f,p.z+wave+.25f);
+            c=mix(c,ac,fl*.88f);
+        } else if(vin==3){
+            float ax=fabs(p.x);
+            float s1=fabs(fract(p.z*2.6f+p.y*1.9f+ax*3.2f)-.5f);
+            float s2=fabs(fract(p.z*2.6f-p.y*2.4f-ax*2.0f)-.5f);
+            float tr=max(smoothstep(.10f,.04f,s1),smoothstep(.09f,.035f,s2))*smoothstep(.04f,.12f,ax+fabs(p.z)*.3f);
+            c=mix(c,ac,tr*.86f);
+        } else if(vin==4){
+            float2 g=floor(float2(p.z*11.f,p.y*11.f+fabs(p.x)*6.f));
+            float chk=mod(fabs(g.x+g.y),2.f);
+            float zone=smoothstep(-.05f,.18f,p.z+.25f)*smoothstep(.75f,.30f,p.z);
+            c=mix(c,mix(float3(.02f),ac,chk),zone*.78f);
+        } else if(vin==5){
+            float u=p.z*58.f+p.x*58.f, wv=p.y*58.f-p.x*58.f;
+            float pat=.5f+.5f*sin(u)*sin(wv);
+            c=mix(float3(.025f,.028f,.034f),float3(.11f,.12f,.14f),pat);
+            metal=.35f; rough=.20f; coat=1.f;
+        }
+        if(fin==1){ metal=.04f; rough=.66f; coat=.05f; }
+        else if(fin==2){ float flk=vnoise(p.x*180.f+p.z*120.f,p.y*180.f); metal=.72f; rough=clamp(.22f+(flk-.5f)*.08f,.12f,.34f); coat=.92f; c*=.94f+.16f*flk; }
+        else if(fin==3){ float fr=pow(1.f-saturate(dot(N,V)),2.1f); c=mix(c,ac,fr*.78f); metal=.56f; rough=.15f; coat=1.f; }
+        else if(fin==4){ c=mix(c,float3(.86f,.88f,.92f),.54f); metal=.96f; rough=.065f; coat=1.f; }
+    } else if(isWheel){
+        float rad=length(p.yz);
+        if(rcol>0&&rad>.10f&&rad<.245f&&rough<.68f){
+            c=mix(c,accentRgb(rcol),.82f); metal=.86f; rough=.18f; coat=.65f;
+        }
+        if(rimNeon&&rad>.185f&&rad<.228f){
+            c=accentRgb(rcol>0?rcol:1); type=1; coat=.95f;
+        }
+    }
+}
 #ifdef E_mesh_fs
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
 GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
@@ -101,6 +149,7 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
     if(ob.kind==1) leathers(v.b,bw,bx,by,int(v.mr.w*255+.5f),TEX(0),ob,c,N,rough,coat);
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,abs(wx)+abs(wy),normalize(v.n),metal,c,N,rough);
     if(ob.kind==3){ float l=lum(c); c=mix(c,ob.tint.rgb*(.35f+l*3),smoothstep(.02f,.06f,l)*.0f); }
+    if(ob.kind==0&&ob.pad!=0&&v.mr.w<.99f) bikeCustom(v.b,N,V,ob.pad,own,c,metal,rough,coat,type);
     if(lens){ const float red=smoothstep(1.6f,3.f,c.r/max(c.g,.01f)); const bool rear=v.mr.z<.17f; if(rear&&(ob.tex&1)==0) c=float3(.45f,.012f,.010f); const float on=rear?((ob.tex&1)!=0?red:1.f)*(.10f*ob.tint2.y+.55f*ob.tint2.x):.30f*ob.tint2.y; metal=0; rough=.05f; coat=1; ao=1; if(on>.02f){ type=1; coat=on; if(rear) c=max(c,float3(.30f,.010f,.008f))*float3(1,.25f,.25f); else c=max(c,.35f*(float3(1))); } }          // the lamp of a car: glass, which only glows when it is switched on
     else if(v.mr.w>.99f&&(ob.kind==0||ob.kind==6)){ type=1; coat=v.mr.z*(ob.kind==0?1-.93f*ob.tint2.y:1); if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel
     // very small shiny details would sparkle: soften them when they are smaller than a pixel

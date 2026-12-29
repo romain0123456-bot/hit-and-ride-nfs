@@ -24,12 +24,15 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     static const float LNK[4]={1.f,1.045f,1.095f,1.15f};
     static const float AGL[4]={1.f,1.07f,1.14f,1.22f};
     static const float PUL[4]={1.f,1.09f,1.19f,1.30f};
-    B.power *= PWR[eng] * (crew==CREW_APEX ? 1.03f : 1.f);
-    B.drag  *= DRG[eng];
+    const float gr=std::clamp(t.gearRatio,-1.f,1.f);
+    const float su=std::clamp(t.suspStiff,-1.f,1.f);
+    const int sw=std::clamp(t.swingarm,0,2);
+    B.power *= PWR[eng] * (crew==CREW_APEX ? 1.03f : 1.f) * (1.f + .035f*gr);
+    B.drag  *= DRG[eng] * (1.f - .085f*gr);                                 // +gearRatio = longer gearing / higher top speed
     B.brake *= BRK[brk];
-    B.lean   = std::min(1.16f, B.lean * LNK[tir]);
-    B.agile *= AGL[tir];
-    B.pull  *= PUL[wgt] * (crew==CREW_JACKALS ? 1.12f : 1.f);
+    B.lean   = std::min(1.18f, B.lean * LNK[tir] * (1.f + .04f*su));
+    B.agile *= AGL[tir] * (1.f + .07f*su) * (1.f - .03f*float(sw));         // longer swingarm trades slight agility for drag stability
+    B.pull  *= PUL[wgt] * (crew==CREW_JACKALS ? 1.12f : 1.f) * (1.f - .14f*gr) * (1.f + .05f*float(sw)); // -gearRatio & drag swingarm boost launch pull!
     return B;
 }
 void seatJoints(const Seat&s,float3*o){

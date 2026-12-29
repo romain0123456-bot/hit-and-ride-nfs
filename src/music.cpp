@@ -219,8 +219,28 @@ static Tune midnightShift(){
     s.wide("lead",-1,0,.20f,.24f,.25f,[=](int c){ Patch p; p.uni=3; p.det=.006f; p.saw=.9f; p.pulse=.6f; p.cut=1250; p.env=3600; p.fd=.4f; p.fs=.5f; p.q=1.2f; p.a=.008f; p.s=.82f; p.r=.14f; p.glide=.030f; p.vib=.18f; return synth(n,q,ld,p,83+c*5); });
     return s.finish("MIDNIGHT SHIFT"); }
 
+// 95.7 FM Street Cypher: heavy 94 BPM 2000s Underground Hip-Hop groove (808 sub + boom-bap snare + West Coast lead).
+static Tune streetCypher(){
+    Song s(94,48); s.kit=kitFor(2); s.hallSecs=1.8f; s.roomSecs=.40f; s.echoBeats=.75f; const int n=s.n; const double q=s.spb;
+    std::vector<std::string> C; auto put=[&](const char*t,int each){ for(auto&w:words(t)) for(int i=0;i<each;i++) C.push_back(w); };
+    put("Cm Cm Ab G",2); put("Cm Cm Fm G",2); put("Cm Ab Fm G",2); put("Cm Cm Ab G",2); put("Cm Fm Ab G",2); put("Cm Cm Ab G",2);
+    for(int b=0;b<48;b++){ bool brk=b>=24&&b<28, fill=b%8==7;
+        if(!brk){ s.drum(b,'k',b%2?"x.....x...x.....":"x......x..x.....",1.05f); s.drum(b,'s',fill?"....x.......x.xx":"....x.......x...",1.f); s.drum(b,'p',"....x.......x...",.85f); s.drum(b,'h',"x-o-x-o-x-o-x-o-",.9f); if(b%4==0) s.drum(b,'c',"x...............",.75f); }
+        else { s.drum(b,'k',"x.......x.......",.8f); s.drum(b,'h',"--o---o---o---o-",.7f); if(b==27) s.drum(b,'s',"........ooooxxxx",.95f); } }
+    Line sub,keys,ld;
+    for(int b=0;b<48;b++){ auto&c=C[b]; float R=rootOf(c,24);
+        sub.push_back({b*4.,1.6f,R,1.f}); sub.push_back({b*4+2.5,1.2f,R+(b%2?7.f:0.f),.92f});
+        for(double t:{0.,1.5,3.}) for(float m:chord(c,55,4)) keys.push_back({b*4+t,.35f,m,.75f}); }
+    const char*L1="G5 - . Eb5 D5 - C5 - | G4 - - - . . Bb4 C5 | Eb5 - . D5 C5 - Bb4 G4 | G4 - - - . . . . | C6 - . Bb5 G5 - Eb5 D5 | C5 - - - . . Eb5 G5 | Ab5 - . G5 F5 - Eb5 D5 | G5 - - - . . . .";
+    ld=line(16,.5f,L1,.90f); ld+=line(48,.5f,L1,.95f); ld+=line(112,.5f,L1,1.f); ld+=line(144,.5f,L1,1.f);
+    s.drumPart("kick","k",1,0,.06f,0); s.drumPart("snare","s",0,0,.30f,.08f); s.drumPart("clap","p",-7,.10f,.26f,.08f); s.drumPart("hat","ho",-12,.22f,.10f,.02f); s.drumPart("crash","c",-11,-.2f,.14f,.18f);
+    s.part("808",-1,0,0,0,0,.35f,[=]{ Patch p; p.saw=.25f; p.sub=1.f; p.cut=220; p.env=400; p.a=.005f; p.d=.35f; p.s=.75f; p.r=.08f; Wave w=synth(n,q,sub,p,31); float pk=peak(w); for(auto&v:w) v=tanhf(1.85f*v/pk); return w; });
+    s.part("keys",-7,-.25f,.18f,.24f,.12f,.25f,[=]{ return bells(n,q,keys,2.f,1.1f,.65f); });
+    s.wide("lead",-2,0,.18f,.25f,.20f,[=](int c){ Patch p; p.uni=2; p.det=.005f; p.saw=.9f; p.pulse=.4f; p.cut=1600; p.env=2200; p.q=1.3f; p.a=.01f; p.s=.85f; p.r=.15f; p.glide=.055f; p.vib=.25f; return synth(n,q,ld,p,95+c*5); });
+    return s.finish("STREET CYPHER"); }
+
 // ================================================================ which road / radio station plays what
-struct Entry { const char*road; const char*name; Tune (*make)(); }; static const Entry BOOK[]={{"coast","LAST LIGHT",lastLight},{"desert","RED DUST",redDust},{"alpine","THIN AIR",thinAir},{"city","NEON HARBOUR",neonHarbour},{"underground","MIDNIGHT SHIFT",midnightShift}};
+struct Entry { const char*road; const char*name; Tune (*make)(); }; static const Entry BOOK[]={{"coast","LAST LIGHT",lastLight},{"desert","RED DUST",redDust},{"alpine","THIN AIR",thinAir},{"city","NEON HARBOUR",neonHarbour},{"underground","MIDNIGHT SHIFT",midnightShift},{"hiphop","STREET CYPHER",streetCypher}};
 std::string songName(const std::string&road){ for(auto&e:BOOK) if(road==e.road) return e.name; return ""; }
 Tune compose(const std::string&road){ for(auto&e:BOOK) if(road==e.road) return e.make(); return {}; }
 Tune tuneFor(const std::string&road,const std::string&dir){                // kept on disk as 16-bit numbers after the first time

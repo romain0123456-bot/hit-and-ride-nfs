@@ -27,10 +27,17 @@ float2 mvAt(texture2D M,float2 ir,float2 q){ return texelFetch(M,ivec2((uint2(sa
 #ifdef E_post_fs
 float4 post_fs(FS v){
     const float4 eye=F4R(SB(1)).v[0]; if(FRAME.art.x==1) return float4(saturate(textureLod(sampler2D(TEX(0),smpC),v.uv,0).rgb),1);
-    float2 uv=v.uv, sz=FRAME.res.xy, ir=FRAME.inres.xy-1;  float nz=ign(v.pos.xy,FRAME.jitter.z); float2 vel=mvAt(TEX(1),ir,uv)*.16f; float len=length(vel*sz), cap=sz.y*.014f; if(len>cap) vel*=cap/len; len=min(len,cap);
-    float3 c=textureLod(sampler2D(TEX(0),smpC),uv,0).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(mvAt(TEX(1),ir,q)*sz)*.16f/len*1.25f-.12f); c+=textureLod(sampler2D(TEX(0),smpC),q,0).rgb*w; W+=w; } } c/=W;
+    float2 uv=v.uv, sz=FRAME.res.xy, ir=FRAME.inres.xy-1;
+    if(FRAME.art.w>.001f){ float sh=FRAME.art.w*.0075f; uv+=float2(sin(FRAME.eye.w*67.f+1.1f),cos(FRAME.eye.w*83.f+2.3f))*sh; uv=saturate(uv); }
+    float nz=ign(v.pos.xy,FRAME.jitter.z);
+    float2 radDir=(uv-.5f); float spdVfx=saturate(FRAME.art.y), nosVfx=saturate(FRAME.art.z);
+    float2 vel=mvAt(TEX(1),ir,uv)*.16f + radDir*(spdVfx*.018f + nosVfx*.032f)*dot(radDir,radDir)*4.f;
+    float len=length(vel*sz), cap=sz.y*(.014f + nosVfx*.014f); if(len>cap) vel*=cap/len; len=min(len,cap);
+    float3 c=textureLod(sampler2D(TEX(0),smpC),uv,0).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(mvAt(TEX(1),ir,q)*sz)*.16f/len*1.25f-.12f + (spdVfx+nosVfx)*.45f); c+=textureLod(sampler2D(TEX(0),smpC),q,0).rgb*w; W+=w; } } c/=W;
+    float ca=(spdVfx*.0032f + nosVfx*.0095f)*smoothstep(.12f,.72f,length(radDir));
+    if(ca>.0004f){ float2 co=radDir*ca; c.r=mix(c.r,textureLod(sampler2D(TEX(0),smpC),saturate(uv+co),0).r,.82f); c.b=mix(c.b,textureLod(sampler2D(TEX(0),smpC),saturate(uv-co),0).b,.82f); }
     { float2 px=1/sz; float3 A=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,-px.y),0).rgb),B=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,px.y),0).rgb),L=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(-px.x,0),0).rgb),Q=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(px.x,0),0).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.19f*saturate(1.2f-len*.1f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
-    c=mix(c,textureLod(sampler2D(TEX(2),smpC),uv,0).rgb,.055f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-.55f*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.10f); c*=mix(float3(1.0f,.99f,.985f),float3(1.02f,1.0f,.965f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.22f); }
+    c=mix(c,textureLod(sampler2D(TEX(2),smpC),uv,0).rgb,.055f+nosVfx*.028f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-(.55f+nosVfx*.20f)*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.10f+nosVfx*.08f); c*=mix(float3(1.0f,.99f,.985f),float3(1.02f,1.0f,.965f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.22f); }
     float gr=h01(int(v.pos.x)+int(FRAME.jitter.z)*37,int(v.pos.y)+int(FRAME.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.012f,0.f); return float4(c*c,1);
 }
 layout(location=0) in float2 i_uv; layout(location=0) out float4 c0;

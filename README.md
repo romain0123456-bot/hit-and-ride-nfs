@@ -2,21 +2,27 @@
 
 A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-## What's Inside (v2.5.0)
+## What's Inside (v3.0.0 — Moto Underground Edition)
 
-- **Mediterranean Open World: `NICE — CÔTE D'AZUR` (Map 1) + `BASSE CORNICHE · ROUTE 99` + `BAYVIEW VILLAGE` (Map 2):**
-  - The square grid has been completely rebuilt into an organic, non-square Mediterranean seafront city inspired by real **Nice, France**:
-    - Sweeping **Baie des Anges & Promenade des Anglais** lined with palms, white Riviera stone promenade & balustrade, blue beach pergolas, and the Belle-Époque **Hôtel Negresco** with its iconic rose-pink cupola dome.
-    - Open drivable **Place Masséna** featuring its black-and-white checkerboard tiles, red-ochre arched arcades with yellow cornices & green shutters, **7 tall masts topped with glowing seated Jaume Plensa sculptures**, and Belle-Époque globe lamps.
-    - Angled **Avenue Jean-Médecin**, diagonal **Avenue Félix Faure / Promenade du Paillon**, warm terracotta-roofed **Vieille Ville** & Cours Saleya, **Colline du Château** limestone headland with citadel ramparts, cypresses & umbrella pines, **#ILoveNICE** cape on Quai Rauba-Capeù, **Port de Nice** yachts, and curved northern **Voie Pierre Mathis**.
-  - Blast East from Port de Nice along the scenic **1.2 km Basse Corniche / Route 99** directly into **Bayview Village (Map 2)** — a classic American roadside village (*Route 99 Gas & Garage*, *Bayview Motor Inn* motel, 1950s Diner, zero skyscrapers) with **no loading screen**.
-- **Live Accelerated 24-Hour Day / Evening / Night / Morning Cycle (Zero Reload!):**
-  - Watch the sun continuously travel across the Mediterranean sky (~2m24s per full 24h cycle): **Matin → Jour → Soir → Nuit** with smooth transitions for sky zenith/horizon, solar glow, stars, turquoise-to-sapphire sea reflections, dry daytime vs glossy damp night asphalt, street lamps, building windows, and vehicle headlights/neons — **zero world reload!**
-  - Press **`T`** at any time to jump instantaneously between phases, or toggle `CYCLE JOUR / NUIT: ACCÉLÉRÉ (24H) / FIXE` in **Pause** or **Options**.
-- **Moto Underground UI, Career Mode, Balade Libre & Course Rapide:**
-  - Dedicated Career Mode (`underground_save.txt`) starting on the `NINETEEN 500`, Balade Libre (pick any map & bike), and Course Rapide (Circuit, Sprint, Drag, Outrun on any map & bike).
-  - **10 Open-World POIs** (3 Nice Shops, 4 Nice Biker Pubs, 1 Promenade Mission spot + Bayview Village Gas Station & Motel) with expandable full-screen curved Nice + Bayview GPS map (`TAB`) and live 38-node Dijkstra turn-by-turn routing.
-  - **Controllable Power-Slides, Rear-Brake Slides, Realistic Multi-Layer Brake Audio, Analog+Digital Tachometer/Speedometer, Clutch-Kick Wheelies (`Shift` / `L1`), Manual/Auto Gearbox & Persistent FM Radio (`J`/`K`).**
+- **Arcade-Sim Stunts, Pops & Bangs & High-Speed VFX:**
+  - **Stoppies (front-wheel endos)** under hard front braking with 3D front-axle pivot and HUD badge, plus **clutch-kick wheelies**, **footpeg sparks** at deep lean angles, and **exhaust Pops & Bangs** backfire flames + audio crackles on off-throttle decel.
+  - **Radial Motion Blur + Chromatic Aberration + HUD Speed Lines + Screen Shake** at > 210 km/h and under NOS, **Near-Miss micro slow-mo + crisp whoosh**, forgiving wall-scrape bounces, and `< 1.25 s` instant arcade crash respawn.
+- **Adaptive Underground Audio & 2000s FM Radio (6 Stations):**
+  - **Turbocharger spool whine + Blow-Off Valve (`BOV`) flutter** on throttle lift & upshift, **concrete Tunnel Reverb + automatic music ducking (-32%)** inside tunnels/overpasses, and **NOS sub-bass punch**.
+  - **6 persistent 2000s Underground FM stations** (`J`/`K`): *101.9 Underground Breaks*, *95.7 Street Cypher (94 BPM Hip-Hop)*, *107.7 Overdrive Rock*, *98.5 Synthwave Nights*, *104.3 Liquid DnB*, *92.1 Côte d'Azur Drive* + *OFF*.
+- **Deep Underground Customisation, Interactive Dyno Bench & Visual Star Rating:**
+  - **Paint Finishes** (*Gloss, Matte, Metallic Flake, Pearlescent Fresnel, Mirror Chrome*), **5 Procedural 2000s Vinyls** (*Racing Stripes, Street Flames, Tribal 2000s, Checkered Flag, Carbon Fiber*), **Anodized Rim Colours**, **Extended Drag Swingarm** (3D rear-wheel stretch + launch anti-wheelie), and **BPM/RPM-Synced Underglow + Wheel-Rim Neons**.
+  - **Interactive Dyno Test Bench** inside Performance Shops with live **HP / Nm power-curve graph** plus **Gear Ratio** and **Suspension Stiffness** tuning sliders.
+  - **Visual Star Rating (`0.5★..5.0★`)** unlocking full-screen **Magazine Cover** overlays (`MOTO TUNING`, `STREET RIDERS`, `TURBO NIGHTS`, `UNDERGROUND KING`) with Cash & REP bonuses.
+- **3D Holographic GPS, Street X / Drift Mode & Enhanced Drag / Outrun:**
+  - **3D glowing holographic GPS ground chevrons** along your active route from Nice to the Docks, Mont Boron, or Bayview Village.
+  - New **Street X / Drift (`MODE_DRIFT`)** mode with live combo/multiplier (`1x..5x`), wall-proximity (`×1.5`) bonus, crash chain-wipe risk, and 2 new Career Drift missions (`m17`, `m18`).
+  - Enhanced **Drag Race** (launch wheelie control + dense traffic) and **Outrun** (visual headlight flash on `H` + 250–300 m duel target) with balanced AI rubber-banding.
+- **Expanded Mediterranean Open World (`NICE — CÔTE D'AZUR` + `DOCKS` + `MONT BORON` + `BAYVIEW VILLAGE`):**
+  - Organic seafront **Nice** (*Baie des Anges*, *Promenade des Anglais*, *Hôtel Negresco*, *Place Masséna*, *Vieille Ville*, *Colline du Château*, *Port de Nice*) now expanded with the **Zone Industrielle / Docks du Port** (wide drift loop, warehouses, containers, cranes), **Lacets panoramiques du Mont Boron** (technical hillside switchbacks & belvedere), and the 3D **Tunnel de la Corniche** leading seamlessly into **Bayview Village (Map 2)** — 44-node Dijkstra GPS network.
+  - **11 POIs including 3 Hidden Shops (`?`)** to discover in Career Mode (`+$500` bonus on proximity).
+  - **Live Accelerated 24-Hour Cycle (`Matin → Jour → Soir → Nuit`)** PLUS the new **`NUIT NÉON PLUVIEUSE`** preset (mirror-wet neon asphalt, live rain streaks, and rain audio — toggle in Pause / Options or jump time with `T`).
+
 
 ## Build & Play
 

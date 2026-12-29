@@ -276,9 +276,9 @@ int main() {
         CHECK(maxLowPitch < 0.12f, "Unrealistic low-speed stoppie pitch: %.3f", maxLowPitch);
     }
 
-    // ---------------------------------------------------------------- 7. 5th Persistent FM Radio Track Synthesis
+    // ---------------------------------------------------------------- 7. Persistent 2000s Underground FM Radio Synthesis
     {
-        CHECK(radioList().size() == 6, "expected 6 radio stations (5 FM + Off), got %zu", radioList().size());
+        CHECK(radioList().size() == 7, "expected 7 radio stations (6 FM + Off), got %zu", radioList().size());
         Tune ug = compose("underground");
         CHECK(ug.len() > 48000 * 30 && ug.r.size() == ug.l.size(), "underground song too short (%d samples)", ug.len());
         double sumSq = 0.0;
@@ -294,12 +294,12 @@ int main() {
         CHECK(allFinite && rms > 0.05 && rms < 0.95, "underground PCM abnormal (finite=%d rms=%.4f)", allFinite, rms);
     }
 
-    // ---------------------------------------------------------------- 8. Crews & 16 Missions Integrity
+    // ---------------------------------------------------------------- 8. Crews & 18 Missions Integrity (incl. Street X / Drift)
     {
         const auto& crews = crewList();
         const auto& missions = missionList();
         CHECK(crews.size() == 4, "expected 4 biker crews, got %zu", crews.size());
-        CHECK(missions.size() == 16, "expected 16 missions, got %zu", missions.size());
+        CHECK(missions.size() == 18, "expected 18 missions, got %zu", missions.size());
         int todSeen[TOD_COUNT] = {}, crewSeen[CREW_COUNT] = {}, modeSeen[MODE_COUNT] = {};
         for (const auto& m : missions) {
             CHECK(ids.count(m.trackId) == 1, "mission %s invalid trackId %s", m.id, m.trackId);
@@ -311,30 +311,32 @@ int main() {
         }
         CHECK(todSeen[TOD_NIGHT] > 0 && todSeen[TOD_SUNSET] > 0 && todSeen[TOD_DAY] > 0,
               "missions must cover Night/Sunset/Day (%d/%d/%d)", todSeen[0], todSeen[1], todSeen[2]);
+        CHECK(modeSeen[MODE_DRIFT] >= 2, "expected >=2 Drift missions, got %d", modeSeen[MODE_DRIFT]);
         for (int c = 0; c < CREW_COUNT; c++) CHECK(crewSeen[c] >= 3, "crew %d has too few missions (%d)", c, crewSeen[c]);
-        printf("[8] Crews=%zu, Missions=%zu (Night=%d Sunset=%d Day=%d)\n",
-               crews.size(), missions.size(), todSeen[0], todSeen[1], todSeen[2]);
+        printf("[8] Crews=%zu, Missions=%zu (Night=%d Sunset=%d Day=%d Drift=%d)\n",
+               crews.size(), missions.size(), todSeen[0], todSeen[1], todSeen[2], modeSeen[MODE_DRIFT]);
     }
 
     // ---------------------------------------------------------------- 9. v2.1.0 Story Mode, Shops & Pubs, Dual Brakes, Clutch Wheelie & Manual/Auto Gearbox
     {
-        // 9a. Widened Neon Bay City + Story starter bike + Story Chapters + 8 City POIs (3 Shops, 4 Pubs, 1 Mission)
+        // 9a. Widened Nice + Story starter bike + Story Chapters + 11 City POIs (5 Shops, 5 Pubs, 1 Mission)
         CHECK(fabsf(cityNight.def.half - 8.4f) < 0.01f, "Neon Bay City half-width expected 8.4 m, got %.2f", cityNight.def.half);
         CHECK(STARTER_BIKE == 4 && bikePrice(STARTER_BIKE) == 0, "Starter bike must be index 4 (NINETEEN 500) at $0");
         CHECK(bikePrice(0) > 0 && bikePrice(1) > 0 && bikePrice(2) > 0 && bikePrice(3) > 0, "Non-starter bikes must be purchasable");
         CHECK(storyStageOf(0, -1) == 0 && storyStageOf(1, -1) == 1 && storyStageOf(1, CREW_REDLINE) == 2 && storyStageOf(5, CREW_REDLINE) == 3 && storyStageOf(16, CREW_REDLINE) == 4,
               "Story stage progression broken");
         const auto& pois = cityPoiList();
-        int nShop = 0, nPub = 0, nMis = 0, pubMask = 0, shopMask = 0;
+        int nShop = 0, nPub = 0, nMis = 0, nHidden = 0, pubMask = 0, shopMask = 0;
         for (const auto& p : pois) {
             CHECK(p.frac >= 0.f && p.frac < 1.f, "POI %s frac out of range %.3f", p.id, p.frac);
             if (p.kind <= POI_SHOP_NEON) { nShop++; shopMask |= (1 << p.param); }
             else if (p.kind == POI_PUB)  { nPub++;  pubMask  |= (1 << p.param); }
             else if (p.kind == POI_MISSION) nMis++;
+            if (p.hidden) nHidden++;
         }
-        CHECK(nShop == 4 && shopMask == 0b111, "Expected 4 Shops (3 City + Bayview Gas/Garage), got %d (mask %d)", nShop, shopMask);
+        CHECK(nShop == 5 && shopMask == 0b111, "Expected 5 Shops (3 Nice + Docks Secret + Bayview Gas), got %d (mask %d)", nShop, shopMask);
         CHECK(nPub == 5 && pubMask == 0b1111, "Expected 5 Pubs (4 City + Bayview Motel/Bar) covering all 4 gangs, got %d (mask %d)", nPub, pubMask);
-        CHECK(nMis == 1, "Expected 1 Story Mission Meetup beacon, got %d", nMis);
+        CHECK(nMis == 1 && nHidden == 3, "Expected 1 Mission Meetup and 3 Hidden Shops, got mis=%d hidden=%d", nMis, nHidden);
         for (int bi = 0; bi < BIKES(); bi++) {
             const float rl = bikeRedline(bi);
             CHECK(rl >= 6500.f && rl <= 15000.f, "bike %d abnormal redline %.0f", bi, rl);
@@ -414,9 +416,9 @@ int main() {
     // ---------------------------------------------------------------- 10. Open-World Nice — Côte d'Azur + Place Masséna + Basse Corniche + Bayview Village
     {
         const CityGrid& G = cityGrid();
-        // 10a. All 38 intersections & Place Masséna plaza must be 100% drivable asphalt; Colline du Château headland elevated & solid!
-        CHECK(G.nodes.size() == 38 && G.edges.size() >= 45 && G.hwyEdgeIdx >= 0,
-              "Unexpected Nice+Village road graph (%zu nodes, %zu edges, hwy=%d)", G.nodes.size(), G.edges.size(), G.hwyEdgeIdx);
+        // 10a. All 44 intersections (Nice + Docks + Mont Boron + Bayview Village) & Place Masséna plaza must be 100% drivable asphalt; Colline du Château headland elevated & solid!
+        CHECK(G.nodes.size() == 44 && G.edges.size() >= 53 && G.hwyEdgeIdx >= 0,
+              "Unexpected Nice+Docks+MontBoron+Village road graph (%zu nodes, %zu edges, hwy=%d)", G.nodes.size(), G.edges.size(), G.hwyEdgeIdx);
         for (size_t ni = 0; ni < G.nodes.size(); ni++) {
             float ix = G.nodes[ni].x, iz = G.nodes[ni].z;
             float2 bn; float pen = 0.f;
@@ -479,7 +481,7 @@ int main() {
         float sx, sz, sy; G.edgePose(2, 160.f, 1, 0.f, sx, sz, sy);
         auto rJeanMed  = G.route(sx, sz, sy, PL[1].wx, PL[1].wz);
         auto rCimiez   = G.route(sx, sz, sy, PL[2].wx, PL[2].wz);
-        auto rVillage  = G.route(sx, sz, sy, PL[8].wx, PL[8].wz);
+        auto rVillage  = G.route(sx, sz, sy, PL[9].wx, PL[9].wz);
         printf("[10d] 2D GPS Promenade->Jean-Médecin: %.0f m (%zu pts) cue='%s'\n",
                rJeanMed.distance, rJeanMed.pts.size(), rJeanMed.nextCue.c_str());
         printf("[10d] 2D GPS Promenade->Cimiez: %.0f m (%zu pts) cue='%s'\n",
@@ -551,7 +553,7 @@ int main() {
             in.steer = std::clamp(remainderf(wantYaw - rv.b[0].yaw, 6.2831853f) * 2.2f, -0.55f, 0.55f);
             rv.step(in);
             for (const auto& e : rv.events) if (e.kind == RESET && e.rider == 0) vResets++;
-            if (std::string(G.districtName(rv.b[0].x, rv.b[0].z)) == "BASSE CORNICHE · ROUTE 99") sawHighway = true;
+            if (G.districtId(rv.b[0].x, rv.b[0].z) == 6) sawHighway = true;
             if (rv.b[0].x > 2260.f) break;
         }
         std::string vilDist = G.districtName(rv.b[0].x, rv.b[0].z);
@@ -605,6 +607,127 @@ int main() {
         CHECK(maxRearSlide > 0.45f && maxRearDrift > 0.08f && maxRearDrift < 0.32f,
               "Rear-brake slide out of expected controllable window (slide=%.2f drift=%.3f rad)", maxRearSlide, maxRearDrift);
         CHECK(fabsf(rd.driftAngle) < 0.03f, "Drift angle failed to self-center cleanly after releasing rear brake (%.3f)", rd.driftAngle);
+    }
+
+    // ---------------------------------------------------------------- 12. v3.0.0 GDD 5-Phase Verification (Stunts/Backfire, Hip-Hop/Tunnel, Dyno/Stars, Drift Mode, Docks/Mont Boron/Preset)
+    {
+        // 12a. Phase 1: Stoppie endo under heavy front brake at speed + Pops & Bangs BACKFIRE + fast arcade crash respawn (<1.3s)
+        {
+            Race r; r.mine = 2; r.playerTune = maxed;
+            r.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 201, 0.f, 220.f);
+            r.place(r.b[0], 220.f, 0.f, 24.f); r.b[0].gear = 3;
+            float peakStoppie = 0.f;
+            for (int i = 0; i < 80; i++) {
+                Input in{}; in.manual = true; in.frontBrake = 1.f;
+                r.step(in);
+                peakStoppie = std::max(peakStoppie, r.stoppie);
+            }
+            CHECK(peakStoppie > 0.08f, "Stoppie failed to lift rear under hard front brake (peak=%.3f)", peakStoppie);
+
+            // Pops & Bangs: rev high then chop throttle -> BACKFIRE event triggers
+            r.place(r.b[0], 240.f, 0.f, 34.f); r.b[0].gear = 2;
+            for (int i = 0; i < 40; i++) { Input in{}; in.manual = true; in.throttle = 1.f; r.step(in); }
+            int backfires = 0;
+            for (int i = 0; i < 80; i++) {
+                r.events.clear();
+                Input in{}; in.manual = true; in.throttle = 0.f;
+                r.step(in);
+                for (const auto& e : r.events) if (e.kind == BACKFIRE && e.rider == 0) backfires++;
+            }
+            CHECK(backfires >= 1, "Pops & Bangs BACKFIRE did not fire on off-throttle decel");
+
+            // Fast arcade respawn: trigger crash and ensure rider is back on bike within <= 1.30 s (156 ticks)
+            r.fall(0, 1.f, 0.f);
+            int respawnTicks = 0;
+            for (int i = 0; i < 180; i++) {
+                Input in{}; in.manual = true;
+                r.step(in);
+                respawnTicks = i + 1;
+                if (r.b[0].state == RIDING) break;
+            }
+            printf("[12a] Phase 1: peakStoppie=%.2f rad (%.0f deg), backfires=%d, crashRespawn=%.2f s\n",
+                   peakStoppie, peakStoppie * 57.2958f, backfires, respawnTicks / 120.f);
+            CHECK(r.b[0].state == RIDING && respawnTicks <= 156,
+                  "Arcade respawn too slow (state=%d ticks=%d / %.2f s)", r.b[0].state, respawnTicks, respawnTicks / 120.f);
+        }
+
+        // 12b. Phase 2: 94 BPM Hip-Hop Underground FM station + Tunnel de la Corniche acoustics zone
+        {
+            Tune hh = compose("hiphop");
+            CHECK(hh.len() > 48000 * 25 && hh.bpm >= 90.f && hh.bpm <= 100.f, "hiphop track abnormal (len=%d bpm=%.1f)", hh.len(), hh.bpm);
+            double s2 = 0.0; bool fin = true;
+            for (int i = 0; i < hh.len(); i++) {
+                if (!std::isfinite(hh.l[size_t(i)]) || !std::isfinite(hh.r[size_t(i)])) { fin = false; break; }
+                s2 += double(hh.l[size_t(i)]) * hh.l[size_t(i)] + double(hh.r[size_t(i)]) * hh.r[size_t(i)];
+            }
+            double rms = sqrt(s2 / std::max(1, hh.len() * 2));
+            const CityGrid& G = cityGrid();
+            const bool inTun = G.inTunnel(1550.f, -460.f);
+            const bool outTun = G.inTunnel(120.f, -305.f);
+            printf("[12b] Phase 2: Hip-Hop '%s' (%.0f BPM, RMS=%.4f), inTunnel(Corniche)=%d, inTunnel(Massena)=%d\n",
+                   hh.name.c_str(), hh.bpm, rms, int(inTun), int(outTun));
+            CHECK(fin && rms > 0.05 && rms < 0.95, "hiphop PCM abnormal (fin=%d rms=%.4f)", fin, rms);
+            CHECK(inTun && !outTun, "Tunnel de la Corniche detection broken (in=%d out=%d)", int(inTun), int(outTun));
+        }
+
+        // 12c. Phase 3: Dyno Gear Ratio / Suspension / Drag Swingarm + Star Rating + Magazine Covers
+        {
+            Tuning tShort = maxed; tShort.gearRatio = -1.f; tShort.suspStiff = 1.f; tShort.swingarm = 1;
+            Tuning tTall  = maxed; tTall.gearRatio  =  1.f; tTall.suspStiff  = -1.f; tTall.swingarm = 0;
+            BikeSpec bShort = tunedBike(0, tShort, CREW_APEX);
+            BikeSpec bTall  = tunedBike(0, tTall,  CREW_APEX);
+            CHECK(bTall.top() > bShort.top() + 2.f, "Dyno tall gearRatio did not raise top speed (%.1f vs %.1f)", bTall.top(), bShort.top());
+            CHECK(bShort.pull > bTall.pull + 0.5f, "Dyno short gearRatio did not raise acceleration pull (%.2f vs %.2f)", bShort.pull, bTall.pull);
+
+            Tuning tFull = maxed;
+            tFull.finish = 3; tFull.vinyl = 2; tFull.vinylCol = 2; tFull.rimCol = 2; tFull.swingarm = 1; tFull.neon = 2; tFull.flame = 2; tFull.neonMode = 2; tFull.rimNeon = 1;
+            float sStock = starRatingOf(stock, 0);
+            float sFull  = starRatingOf(tFull, 3);
+            printf("[12c] Phase 3: Dyno short=%.1f km/h (pull %.2f) vs tall=%.1f km/h | Stars: stock=%.1f★ -> full=%.1f★ (tier %d★)\n",
+                   bShort.top() * 3.6f, bShort.pull, bTall.top() * 3.6f, sStock, sFull, starTierOf(sFull));
+            CHECK(sStock <= 1.0f && sFull >= 4.5f && starTierOf(sFull) == 5,
+                  "Visual Star Rating scaling broken (stock=%.2f full=%.2f)", sStock, sFull);
+            CHECK(magCovers().size() == 4, "Expected 4 Magazine Covers (2★..5★), got %zu", magCovers().size());
+        }
+
+        // 12d. Phase 4: Street X / Drift mode scoring, multiplier & crash unbanked-chain loss
+        {
+            Race rd; rd.mine = 1; rd.playerTune = maxed;
+            rd.startMode(cityNight, MODE_DRIFT, 1, 0.f, 0, 303, 5000.f, 120.f);
+            CHECK(rd.mode == MODE_DRIFT && rd.driftTarget >= 5000.f, "MODE_DRIFT init failed");
+            rd.place(rd.b[0], 140.f, 0.f, 30.f); rd.b[0].gear = 3;
+            for (int i = 0; i < 120; i++) {
+                Input in{}; in.manual = true; in.throttle = 1.f; in.rearBrake = 0.65f; in.steer = 0.85f;
+                rd.step(in);
+            }
+            const float chainBuilt = rd.driftChain;
+            CHECK(chainBuilt > 50.f, "MODE_DRIFT failed to build live driftChain (%.1f)", chainBuilt);
+            // Crash must wipe unbanked chain!
+            rd.fall(0, 1.f, 0.f);
+            CHECK(rd.driftChain == 0.f, "Crash failed to wipe unbanked driftChain (%.1f)", rd.driftChain);
+            // Build chain again and straighten to bank it into driftScore
+            rd.place(rd.b[0], 180.f, 0.f, 30.f); rd.b[0].state = RIDING; rd.b[0].gear = 3;
+            for (int i = 0; i < 110; i++) { Input in{}; in.manual = true; in.throttle = 1.f; in.rearBrake = 0.65f; in.steer = 0.85f; rd.step(in); }
+            for (int i = 0; i < 260; i++) { Input in{}; in.manual = true; in.throttle = 0.6f; in.steer = 0.f; rd.step(in); }
+            printf("[12d] Phase 4: MODE_DRIFT chainBuilt=%.0f, bankedScore=%.0f\n", chainBuilt, rd.driftScore);
+            CHECK(rd.driftScore > 50.f, "MODE_DRIFT failed to bank driftChain into driftScore (%.1f)", rd.driftScore);
+        }
+
+        // 12e. Phase 5: Docks du Port + Mont Boron switchbacks + Dijkstra GPS + Rainy Neon Night preset
+        {
+            const CityGrid& G = cityGrid();
+            CHECK(G.districtId(1250.f, -200.f) == 8, "Expected district 8 (Docks), got %d", G.districtId(1250.f, -200.f));
+            CHECK(G.districtId(1250.f,  180.f) == 9, "Expected district 9 (Mont Boron), got %d", G.districtId(1250.f, 180.f));
+            auto rDocks = G.route(120.f, -305.f, 0.f, 1335.f, -200.f);
+            auto rBoron = G.route(120.f, -305.f, 0.f, 1360.f,  155.f);
+            printf("[12e] Phase 5: GPS Massena->Docks=%.0f m (%zu pts) | Massena->MontBoron=%.0f m (%zu pts) | Preset='%s'\n",
+                   rDocks.distance, rDocks.pts.size(), rBoron.distance, rBoron.pts.size(), cycleModeName(2));
+            CHECK(rDocks.pts.size() >= 4 && rDocks.distance > 900.f && rDocks.distance < 2200.f,
+                  "Dijkstra GPS to Docks invalid (dist=%.0f pts=%zu)", rDocks.distance, rDocks.pts.size());
+            CHECK(rBoron.pts.size() >= 5 && rBoron.distance > 1100.f && rBoron.distance < 2600.f,
+                  "Dijkstra GPS to Mont Boron invalid (dist=%.0f pts=%zu)", rBoron.distance, rBoron.pts.size());
+            CHECK(std::string(cycleModeName(2)) == "NUIT NÉON PLUVIEUSE", "cycleModeName(2) mismatch");
+        }
     }
 
     if (failures == 0) {

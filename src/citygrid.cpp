@@ -171,6 +171,25 @@ CityGrid::CityGrid() {
     addEdge(nPasteur,    nRiquier,    0, 8.2f, "CORNICHE MONT BORON",   false, true, true,  -22.f, 8);
     addEdge(nRiquier,    nPortNord,   0, 8.2f, "BD MONT BORON",         false, true, true,  -16.f, 7);
 
+    // ---- ZONE INDUSTRIELLE / DOCKS DU PORT (wide drift curves & container depot East of Port de Nice)
+    const int nDocksW    = addNode( 1165.f, -310.f, 0, 9.6f);
+    const int nDocksE    = addNode( 1335.f, -200.f, 0, 9.6f);
+    const int nDocksN    = addNode( 1170.f,   10.f, 0, 9.4f);
+    addEdge(nPortNice,   nDocksW,     0, 9.0f, "QUAI INDUSTRIEL · DOCKS",  false, true, true,  -16.f, 7);
+    addEdge(nDocksW,     nDocksE,     0, 9.2f, "CIRCUIT DES DOCKS · DRIFT",false, true, true,   28.f, 8);
+    addEdge(nDocksE,     nDocksN,     0, 9.0f, "BOUCLE DES ENTREPÔTS",     false, true, true,   22.f, 8);
+    addEdge(nDocksN,     nPortNord,   0, 8.4f, "AVENUE DU PORT EST",       false, true, true,  -12.f, 6);
+
+    // ---- LACETS PANORAMIQUES DU MONT BORON (technical hillside touge switchbacks overlooking Baie des Anges!)
+    const int nBoronMid  = addNode( 1140.f,  230.f, 0, 8.6f);
+    const int nBoronPeak = addNode( 1360.f,  155.f, 0, 8.6f);
+    const int nBoronEast = addNode( 1465.f,  -55.f, 0, 8.6f);
+    addEdge(nRiquier,    nBoronMid,   0, 7.6f, "LACETS DU MONT BORON",     false, true, true,  -34.f, 9);
+    addEdge(nBoronMid,   nBoronPeak,  0, 7.4f, "CORNICHE PANORAMIQUE",     false, true, true,   36.f, 9);
+    addEdge(nBoronPeak,  nBoronEast,  0, 7.4f, "DESCENTE MONT BORON",      false, true, true,  -30.f, 9);
+    addEdge(nBoronEast,  nDocksE,     0, 7.8f, "ÉPINGLE DES DOCKS",        false, true, true,   18.f, 7);
+    niceNodeCount = int(nodes.size());
+
     // ==================== ZONE 2: BAYVIEW VILLAGE (3x3 American roadside village) ====================
     int vNodes[VZ][VX];
     for (int r = 0; r < VZ; r++) {
@@ -379,23 +398,26 @@ void CityGrid::edgePose(int edgeIdx, float sAlong, int dir, float lane, float& o
 }
 
 int CityGrid::districtId(float x, float z) const {
-    if (x >= vxAt[0] - 35.f) return 7;        // BAYVIEW VILLAGE (Map 2)
-    if (x > HWY_X0 + 18.f)   return 6;        // BASSE CORNICHE · ROUTE 99
-    if (inMassena(x, z, 36.f)) return 2;      // PLACE MASSÉNA
-    if (z < shoreZ(x) + 62.f && x < 710.f) return 0; // PROMENADE DES ANGLAIS
-    if (x > 640.f && z < -110.f) return 4;    // PORT & COLLINE DU CHÂTEAU
-    if (x > 260.f && x <= 680.f && z < -110.f) return 1; // VIEILLE VILLE
-    if (z > 280.f) return 5;                  // CIMIEZ · VOIE MATHIS
-    return 3;                                 // JEAN-MÉDECIN · CARRÉ D'OR
+    if (x >= vxAt[0] - 35.f) return 7;                       // BAYVIEW VILLAGE (Map 2)
+    if (x >= 1005.f && x <= 1520.f && z > 80.f) return 9;    // LACETS DU MONT BORON
+    if (x >= 1005.f && x <= 1410.f && z >= -360.f && z <= 80.f) return 8; // DOCKS INDUSTRIELS · DRIFT
+    if (x > HWY_X0 + 18.f)   return 6;                       // BASSE CORNICHE · TUNNEL ROUTE 99
+    if (inMassena(x, z, 36.f)) return 2;                     // PLACE MASSÉNA
+    if (z < shoreZ(x) + 62.f && x < 710.f) return 0;         // PROMENADE DES ANGLAIS
+    if (x > 640.f && z < -110.f) return 4;                   // PORT & COLLINE DU CHÂTEAU
+    if (x > 260.f && x <= 680.f && z < -110.f) return 1;     // VIEILLE VILLE
+    if (z > 280.f) return 5;                                 // CIMIEZ · VOIE MATHIS
+    return 3;                                                // JEAN-MÉDECIN · CARRÉ D'OR
 }
 
 const char* CityGrid::districtName(float x, float z) const {
-    static const char* const D[8] = {
+    static const char* const D[10] = {
         "PROMENADE DES ANGLAIS", "VIEILLE VILLE", "PLACE MASSÉNA",
         "JEAN-MÉDECIN · CARRÉ D'OR", "PORT & CHÂTEAU", "CIMIEZ · VOIE MATHIS",
-        "BASSE CORNICHE · ROUTE 99", "BAYVIEW VILLAGE"
+        "BASSE CORNICHE · TUNNEL 99", "BAYVIEW VILLAGE",
+        "DOCKS INDUSTRIELS · DRIFT", "LACETS DU MONT BORON"
     };
-    return D[std::clamp(districtId(x, z), 0, 7)];
+    return D[std::clamp(districtId(x, z), 0, 9)];
 }
 
 std::string CityGrid::streetName(float x, float z) const {

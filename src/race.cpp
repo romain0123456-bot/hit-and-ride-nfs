@@ -24,19 +24,21 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     trk=&tr; mode=std::clamp(mode_,0,MODE_COUNT-1); roam=(mode==MODE_ROAM); startS=tr.wrapS(atS);
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
     nosCharge=0; styleScore=0; slipT=0; nearMisses=0; perfectShifts=0;
-    wheelie=0; wheelieVel=0; wheelieHoldT=0; clutchSlip=0; clutchRev=0;
-    frontBrakeNow=0; rearBrakeNow=0; rearSlide=0; powerSlide=0; driftAngle=0; wasClutch=false;
+    wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; clutchSlip=0; clutchRev=0;
+    frontBrakeNow=0; rearBrakeNow=0; rearSlide=0; powerSlide=0; driftAngle=0; prevThrottle=0; popTimer=0; wallScrapeT=0; prevGear=1; wasClutch=false;
+    driftScore=0; driftChain=0; driftMul=1.f; driftHoldT=0; driftTarget=10000.f; driftWallBonus=false;
     shiftBoost=0; shiftMsgT=0; shiftQuality=0; dragLaunch=false;
-    outrunRival=-1; nearRival=-1; outrunResult=0; outrunGap=0; outrunTarget=200.f; outrunBase=0;
+    outrunRival=-1; nearRival=-1; outrunResult=0; outrunGap=0; outrunTarget=250.f; outrunBase=0;
     if(mode==MODE_CIRCUIT){ laps=distOrLaps>=1.f?int(distOrLaps):tr.def.laps; targetDist=0; }
     else if(mode==MODE_SPRINT){ laps=0; targetDist=distOrLaps>400.f?distOrLaps:std::min(tr.len*.58f,3600.f); }
     else if(mode==MODE_DRAG){ laps=0; targetDist=distOrLaps>350.f?distOrLaps:1000.f; }
-    else if(mode==MODE_OUTRUN){ laps=0; targetDist=0; outrunTarget=distOrLaps>60.f?distOrLaps:200.f; }
+    else if(mode==MODE_OUTRUN){ laps=0; targetDist=0; outrunTarget=distOrLaps>60.f?distOrLaps:250.f; }
+    else if(mode==MODE_DRIFT){ laps=0; targetDist=2200.f; driftTarget=distOrLaps>1000.f?distOrLaps:10000.f; }
     else { laps=0; targetDist=0; }
 
     riders=std::clamp(riders,1,int(riderList().size()));
     b.assign(riders,{}); mind.assign(riders,{}); doll.assign(riders,{}); rivalNav.assign(riders,{});
-    const int cop=(riders>COP()&&mode!=MODE_ROAM&&mode!=MODE_DRAG)?COP():-1;
+    const int cop=(riders>COP()&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT)?COP():-1;
     const int grid=cop>0?cop:riders;
     for(int i=0;i<riders;i++){
         b[i].who=i; b[i].bike=i?riderList()[i].bike:mine; b[i].weapon=FIST; b[i].hp=1; b[i].safe=0;
@@ -64,14 +66,14 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
                 place(b[i],startS+off,lane,28.f); b[i].prog=off; b[i].gear=3; m.lane=lane;
             }
         } else {
-            // CIRCUIT & SPRINT: staggered street grid behind startS
+            // CIRCUIT, SPRINT & STREET X / DRIFT: staggered street grid behind startS
             const int slot=i==0?grid-1:i-1; const float back=8+4.6f*slot;
             place(b[i],startS-back,slot%2?-1.9f:1.9f,0); b[i].prog=-back; m.lane=b[i].d;
         }
     }
-    if(mode==MODE_OUTRUN&&outrunRival>0) outrunBase=0;          // rival starts 10 m ahead; player must reach +200 m
-    // Traffic setup (lighter on Drag boulevard so 1v1 drag stays clean and thrilling)
-    const int nCars=mode==MODE_DRAG?std::min(cars,6):cars;
+    if(mode==MODE_OUTRUN&&outrunRival>0) outrunBase=0;          // rival starts 10 m ahead; player must reach +250 m
+    // Traffic setup (10 civilian cars on Drag strips for exciting traffic dodging; 8 in Drift)
+    const int nCars=mode==MODE_DRAG?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars);
     car.assign(nCars,{}); carNav.assign(nCars,{});
     const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
     for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
@@ -95,11 +97,12 @@ bool Race::challengeOutrun(int rivalIdx, float targetGap){
 
 float3 Race::focus(int i) const { const Body&k=b[i]; if(k.state==RIDING||k.state==MOUNT||k.state==AWAY||doll.empty()) return v3(k.x,k.y,k.z); return doll[i].p[0]-v3(0,.45f,0); }
 
-// laps, sprint/drag distance finish, thirds of a lap
+// laps, sprint/drag/drift distance finish, thirds of a lap
 void Race::count(int i,float s){
     Body&k=b[i]; const Track&T=*trk; k.prog+=gap(s,k.s); k.s=s; if(k.done||clock<0||i==COP()) return;
-    if(mode==MODE_SPRINT||mode==MODE_DRAG){
+    if(mode==MODE_SPRINT||mode==MODE_DRAG||mode==MODE_DRIFT){
         if(targetDist>0&&k.prog>=targetDist){
+            if(mode==MODE_DRIFT&&i==0&&driftChain>0.f){ driftScore+=driftChain*driftMul; driftChain=0.f; driftMul=1.f; driftWallBonus=false; }
             float at=clock-(k.prog-targetDist)/std::max(1.f,k.speed);
             k.done=at; events.push_back({FINISH,i,at});
         }
@@ -128,12 +131,14 @@ void Race::move(int i,Input in){
     }
     if(i==0&&mode==MODE_DRAG&&!dragLaunch&&in.manual){
         dragLaunch=true;
+        const float swDamp=1.f-.28f*float(std::clamp(playerTune.swingarm,0,2));
         if(k.rpm>=.58f&&k.rpm<=.88f){
             shiftBoost=.45f; shiftQuality=2; shiftMsgT=1.5f; perfectShifts++;
+            wheelieVel+=1.35f*swDamp;
             nosCharge=std::min(100.f,nosCharge+20.f);
             events.push_back({PERFECT_SHIFT,0,0});
         } else if(k.rpm>.88f){
-            shiftQuality=-2; shiftMsgT=1.2f; events.push_back({BAD_SHIFT,0,0});
+            shiftQuality=-2; shiftMsgT=1.2f; wheelieVel+=1.75f*swDamp; events.push_back({BAD_SHIFT,0,0});
         }
     }
     for(float*q:{&k.cool,&k.sore,&k.safe,&k.shield,&k.nitro}) *q=std::max(0.f,*q-DT);
@@ -143,9 +148,9 @@ void Race::move(int i,Input in){
     k.off=isCity?sstep(.45f,3.0f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(H+.1f,H+2.2f,a);
     const float soft=std::min(1.2f,k.off*B.dirt);
     if(i==0&&help&&!k.done&&mode!=MODE_DRAG&&!open){ float lim=T.val(T.vmax,k.s+v*.10f)*1.01f, over=v-lim; if(over>0){ in.brake=std::max(in.brake,std::clamp(over*.30f,0.f,1.f)); if(over>.8f) in.throttle=0; else in.throttle=std::min(in.throttle,.4f); } }
-    // engine, gears (manual when manualGear setting is ON or in Drag mode; automatic otherwise), clutch, separated brakes, wheelies
+    // Balanced arcade rubber-banding in Circuit & Sprint (exciting pack duels, never unfair!)
     float boost=1;
-    if(i&&i!=COP()&&!k.done&&mode!=MODE_ROAM&&mode!=MODE_DRAG) boost=1+.28f*std::clamp((b[0].prog-k.prog)/300,0.f,1.f)-.28f*std::clamp((k.prog-b[0].prog-45)/420,0.f,1.f);
+    if(i&&i!=COP()&&!k.done&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT) boost=1+.21f*std::clamp((b[0].prog-k.prog)/260,0.f,1.f)-.18f*std::clamp((k.prog-b[0].prog-55)/380,0.f,1.f);
     if(i==COP()) boost=1.32f;
     const float top=B.top(), av=fabsf(v); static const float gear[7]={0,.35f,.51f,.65f,.78f,.91f,1.06f};
     float r=av/(top*gear[k.gear]);
@@ -218,14 +223,31 @@ void Race::move(int i,Input in){
     const float revCut=overRev?.18f:1.f;
     const float driveEngage=1.f-cl;
     float push=(k.throttle*driveEngage*revCut*std::min(B.pull,boost*B.power/std::max(av,8.f))+((i==0?nosPush:8.5f)*kick)+dragBonus)*(1-.45f*soft);
-    // Separated Front Brake (strong ~78% stopping power) + Rear Brake (~40%, stabilizes corners & balances wheelies)
-    const float brkDecel=in.manual?(frontBrakeNow*.78f+rearBrakeNow*.40f)*B.brake*ARC.brake:k.brake*B.brake;
+    // Separated Front Brake (strong ~78% stopping power; +18% bite during controlled Stoppie) + Rear Brake (~40%, stabilizes corners & balances wheelies)
+    const float stoppieBite=(i==0&&in.manual)?(1.f+.18f*sstep(.06f,.28f,stoppie)):1.f;
+    const float brkDecel=in.manual?(frontBrakeNow*.78f*stoppieBite+rearBrakeNow*.40f)*B.brake*ARC.brake:k.brake*B.brake;
     float hold_=brkDecel*(1-.5f*soft)+B.drag*(1-.35f*kick)*v*v+.25f+(1-k.throttle)*(1-kick)*(in.manual?ARC.coast*(1.f-.55f*cl):.9f)*std::min(1.f,av/6)+(in.manual?ARC.scrub*sstep(.25f,1.f,fabsf(k.steer))*sstep(14,42,av):0.f)+soft*(.20f*av+.5f)*(in.manual?.8f:1.f);
     if(in.manual&&(fb>.5f||rb>.5f)&&in.throttle<.1f&&v<.35f){ k.stuck+=DT; if(k.stuck>.22f||v<-.05f) k.speed=std::max(-4.2f,v-3.0f*DT); else k.speed=std::max(0.f,v-6*DT); k.brake=mix(k.brake,0,ease(30)); }
     else { if(in.manual) k.stuck=0; float acc=push-sinf(k.grade)*G*(av>.5f||push>0?1.f:0.f)-dir*hold_; float nv=v+acc*DT; if(push<=.01f&&nv*v<=0) nv=0; k.speed=in.manual?nv:std::max(0.f,nv); if(in.manual&&v<0&&in.throttle>.1f) k.speed=std::min(k.speed+6*DT,v+9*DT); }
 
-    // Wheelie balance dynamics for player (clutch-kick + throttle sustain + rear-brake control!)
+    // Wheelie, Stoppie & Pops-and-Bangs dynamics for player
     if(i==0&&in.manual){
+        wallScrapeT=std::max(0.f,wallScrapeT-DT);
+        popTimer=std::max(0.f,popTimer-DT);
+        // Pops & Bangs (exhaust backfire on sharp throttle lift-off from high RPM OR gear shift at speed!)
+        const bool gearPop=(k.gear!=prevGear&&av>11.f&&k.rpm>.42f);
+        const bool decelPop=(prevThrottle>.55f&&in.throttle<.18f&&k.rpm>.52f&&av>10.f);
+        if((gearPop||decelPop)&&popTimer<=0.f){
+            const float pwr=std::clamp(.55f+k.rpm*.45f+playerTune.level[UP_ENGINE]*.08f,.55f,1.25f);
+            events.push_back({BACKFIRE,0,pwr});
+            popTimer=gearPop?.16f:.24f;
+        } else if(in.throttle<.15f&&k.rpm>.58f&&av>16.f&&popTimer<=0.f&&rnd()<DT*1.65f){
+            events.push_back({BACKFIRE,0,.65f+.35f*k.rpm});
+            popTimer=.28f+.22f*rnd();
+        }
+        prevThrottle=mix(prevThrottle,in.throttle,ease(10.f));
+        prevGear=k.gear;
+
         if(k.air||v<1.5f){ wheelie=mix(wheelie,0.f,ease(10)); wheelieVel=0; wheelieHoldT=0; }
         else {
             // Natural power-wheelie lift in 1st gear / NOS + clutch-kick sustain via throttle
@@ -235,7 +257,9 @@ void Race::move(int i,Input in){
             if(wheelie>.005f||wheelieVel>.05f){
                 float wAcc=-2.15f*cosf(wheelie);                                                                     // gravity pulls front wheel down
                 const float gF=k.gear<=2?1.08f:k.gear==3?.90f:k.gear==4?.72f:.45f;
-                const float thrLift=in.throttle*driveEngage*gF*(2.55f+1.1f*(k.nitro>.1f))*std::clamp(1.12f-av/72.f,.28f,1.f);
+                const float swDamp=1.f-.16f*float(std::clamp(playerTune.swingarm,0,2));                              // extended drag swingarm resists front lift!
+                const float stuntPop=1.f-.12f*std::clamp(playerTune.suspStiff,-1.f,1.f);                             // softer stunt suspension lifts easier
+                const float thrLift=in.throttle*driveEngage*gF*(2.55f+1.1f*(k.nitro>.1f))*swDamp*stuntPop*std::clamp(1.12f-av/72.f,.28f,1.f);
                 const float softCap=1.f-.72f*sstep(.40f,.62f,wheelie);                                               // progressive balance point around 24-34 deg
                 wAcc+=thrLift*softCap;
                 wAcc-=rearBrakeNow*5.2f;                                                                             // rear brake smoothly catches & lowers wheelie!
@@ -246,9 +270,32 @@ void Race::move(int i,Input in){
                 if(wheelie>.66f){ wheelie=.66f; wheelieVel=std::min(wheelieVel,0.f); }
                 if(wheelie>.14f){
                     wheelieHoldT+=DT;
+                    // Wheelie grants slight straight-line slipstream/NOS bonus as in GDD!
+                    if(av>12.f&&av<65.f&&in.throttle>.7f) k.speed+=0.55f*DT;
                     if(!k.done&&clock>0){ nosCharge=std::min(100.f,nosCharge+8.5f*DT*(playerCrew==CREW_APEX?1.15f:1.f)); styleScore+=42.f*DT; }
                 } else wheelieHoldT=0;
             } else { wheelieHoldT=0; }
+        }
+        // Stoppie (front-wheel endo under heavy front braking between ~32 and 155 km/h — drops cleanly before 16 km/h!)
+        if(k.air||v<4.5f||wheelie>.02f||k.off>.25f||fabsf(k.lean)>.38f){
+            stoppie=mix(stoppie,0.f,ease(16.f)); stoppieVel=0.f;
+        } else {
+            const float stLoad=sstep(.62f,.96f,frontBrakeNow)*(1.f-sstep(.15f,.45f,rearBrakeNow))*(1.f-sstep(.10f,.35f,in.throttle));
+            const float spdWin=sstep(8.2f,15.f,av)*(1.f-.35f*sstep(40.f,65.f,av));
+            const float stuntPop=1.f-.12f*std::clamp(playerTune.suspStiff,-1.f,1.f);
+            const float wantSt=stLoad*spdWin*(.34f+.04f*playerTune.level[UP_BRAKES])*stuntPop;
+            if(wantSt>.02f||stoppie>.005f){
+                float sAcc=(wantSt-stoppie)*14.f-2.4f*stoppieVel;
+                if(wantSt<=.01f) sAcc=-3.2f-4.5f*stoppieVel;
+                stoppieVel+=sAcc*DT;
+                stoppie+=stoppieVel*DT;
+                if(stoppie<0.f){ stoppie=0.f; stoppieVel=0.f; }
+                if(stoppie>.44f){ stoppie=.44f; stoppieVel=std::min(stoppieVel,0.f); }
+                if(stoppie>.10f&&!k.done&&clock>0){
+                    nosCharge=std::min(100.f,nosCharge+7.5f*DT*(playerCrew==CREW_APEX?1.15f:1.f));
+                    styleScore+=40.f*DT;
+                }
+            }
         }
         // Controllable Corner-Exit Power-Slide (accelerating hard/early while leaned in a bend) + Rear-Brake Slide ("backing it in")
         // Self-stabilizing & easy to control: tail steps out naturally up to ~16 deg without ever causing unfair falls!
@@ -278,6 +325,26 @@ void Race::move(int i,Input in){
                 if(!k.done&&clock>0){ nosCharge=std::min(100.f,nosCharge+6.5f*powerSlide*DT*(playerCrew==CREW_APEX?1.15f:1.f)); styleScore+=38.f*powerSlide*DT; }
             }
             if(rearSlide>.15f&&!k.done&&clock>0){ styleScore+=26.f*rearSlide*DT; }
+            // Street X / Drift live scoring: angle x speed x wall-proximity bonus (x1.5) x combo multiplier (1x..5x)!
+            const float slideNow=std::max(powerSlide,rearSlide);
+            if(!k.done&&clock>0){
+                if(slideNow>.13f&&av>7.f&&!k.air){
+                    const float edgeD=isCity?std::max(0.f,-cityGrid().distFromAsphalt(k.x,k.z)):std::max(0.f,H-a);
+                    driftWallBonus=(edgeD<2.35f);
+                    const float angDeg=fabsf(driftAngle)*57.2958f;
+                    const float ptsRate=(angDeg*1.35f+slideNow*18.f)*av*(driftWallBonus?1.5f:1.f);
+                    driftChain+=ptsRate*DT;
+                    driftMul=std::min(5.f,1.f+driftChain/1800.f);
+                    driftHoldT=1.65f;
+                } else if(driftChain>0.f){
+                    driftHoldT-=DT;
+                    if(driftHoldT<=0.f){
+                        driftScore+=driftChain*driftMul;
+                        styleScore+=driftChain*.25f;
+                        driftChain=0.f; driftMul=1.f; driftWallBonus=false;
+                    }
+                }
+            }
         }
     }
 
@@ -330,17 +397,19 @@ void Race::move(int i,Input in){
     float2 rt=open?simd_make_float2(cosf(moveYaw),-sinf(moveYaw)):simd_make_float2(T.t[q.i].y,-T.t[q.i].x);
     k.x+=sinf(moveYaw)*k.speed*DT+rt.x*k.shove*DT; k.z+=cosf(moveYaw)*k.speed*DT+rt.y*k.shove*DT;
     k.lat=open?k.shove:(sinf(e)*k.speed+k.shove);
-    // Speed-scaled pitch + real wheelie angle (front brake dives fork smoothly above 16 km/h; rear brake squats tail; wheelie lifts front wheel!)
+    // Speed-scaled pitch + real wheelie & stoppie angles!
     if(i==0&&in.manual&&wheelie>.005f){
         k.pitch=mix(k.pitch,-wheelie,ease(26));
+    } else if(i==0&&in.manual&&stoppie>.005f){
+        k.pitch=mix(k.pitch,stoppie,ease(20));
     } else {
         const float dive=(i==0&&in.manual)?(frontBrakeNow*sstep(4.5f,15.f,av)*.058f-rearBrakeNow*.012f):k.brake*sstep(4.5f,15.f,av)*.052f;
         const float lift=k.throttle*driveEngage*std::min(1.f,18/std::max(av,9.f))*.055f;
         k.pitch=mix(k.pitch,-(lift-dive),ease(8));
     }
-    k.shake=mix(k.shake,k.off*std::min(1.f,av/20)+.45f*std::min(1.f,k.wob)+.16f*std::max(rearSlide,powerSlide),ease(9));
+    k.shake=mix(k.shake,k.off*std::min(1.f,av/20)+.45f*std::min(1.f,k.wob)+.16f*std::max(rearSlide,powerSlide)+.38f*wallScrapeT,ease(9));
 
-    // NFSU2 Style NOS recharge for player: clean cornering + slipstream + speed + wheelies
+    // NFSU2 Style NOS recharge for player: clean cornering + slipstream + speed + wheelies + stoppies
     if(i==0&&!k.done&&clock>0&&av>20.f&&k.off<.15f){
         const float crewMul=(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.12f);
         float gain=0;
@@ -358,26 +427,28 @@ void Race::move(int i,Input in){
         }
     }
 
-    // crash barrier (rural tracks) OR true 30-block open-world building facade collision (CITY)
+    // Forgiving arcade wall-scrape collisions (glancing hits spark, shake & bounce cleanly; only violent head-on impacts crash!)
     auto n=T.project(k.x,k.z,q.i);
     if(isCity){
         float2 bn; float pen;
         if(cityGrid().collide(k.x,k.z,.65f,bn,pen)){
             const float vx=sinf(k.yaw)*k.speed, vz=cosf(k.yaw)*k.speed;
             const float in_=std::max(0.f,-(vx*bn.x+vz*bn.y));
-            if(in_>(in.manual?ARC.rail*1.12f:12.f)&&k.safe<=0&&!k.done){
+            const float headOnCos=av>1.f?in_/av:0.f;
+            if(in_>(in.manual?ARC.rail*1.48f:13.f)&&(!in.manual||headOnCos>.68f)&&k.safe<=0&&!k.done){
                 n=T.project(k.x,k.z,q.i); k.d=n.d; k.hint=n.i; count(i,n.s);
                 events.push_back({HIT_RAIL,i,1});
                 fall(i,-1,v3(bn.x*in_*1.1f,2.2f,bn.y*in_*1.1f)-v3(sinf(k.yaw),0,cosf(k.yaw))*(in_*.45f),.62f,.72f);
                 return;
             }
-            // Slide smoothly along the building wall instead of getting stuck
-            float tvx=vx+bn.x*in_*1.08f, tvz=vz+bn.y*in_*1.08f;
+            // Forgiving sliding wall bounce with sparks & screen shake!
+            float tvx=vx+bn.x*(in_*1.18f+1.4f), tvz=vz+bn.y*(in_*1.18f+1.4f);
             if(hypotf(tvx,tvz)>0.5f) k.yaw=remainderf(atan2f(tvx,tvz),6.2831853f);
-            k.speed*=1.f-std::min(.42f,in_*.035f);
-            if(k.speed>0) k.speed=std::max(0.f,k.speed-(k.speed>9?6.f:2.f)*DT);
-            k.lean*=.85f; k.wob=std::min(1.f,k.wob+in_*.035f);
-            if(in_>1.2f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/9)});
+            k.speed*=1.f-std::min(.30f,in_*.024f);
+            if(k.speed>0) k.speed=std::max(0.f,k.speed-(k.speed>9?4.f:1.5f)*DT);
+            k.lean*=.82f; k.wob=std::min(.65f,k.wob+in_*.022f);
+            if(i==0) wallScrapeT=std::min(1.f,wallScrapeT+.35f+in_*.04f);
+            if(in_>0.8f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/8.f)});
             n=T.project(k.x,k.z,q.i);
         }
     } else {
@@ -385,8 +456,9 @@ void Race::move(int i,Input in){
         const bool hasRail=(T.rail[n.i]>>side&1)!=0;
         if(hasRail&&fabsf(n.d)>bar&&fabsf(n.d)<bar+2){
             float sg=side?1:-1, push_=fabsf(n.d)-bar, in_=std::max(0.f,sg*k.lat); rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x); k.x-=rt.x*sg*push_; k.z-=rt.y*sg*push_; n.d=sg*bar;
-            if(in_>(in.manual?ARC.rail:10.5f)&&k.safe<=0&&!k.done){ k.d=n.d; k.hint=n.i; count(i,n.s); events.push_back({HIT_RAIL,i,1}); fall(i,-1,v3(-rt.x*sg*in_*1.25f,2.2f,-rt.y*sg*in_*1.25f)-v3(sinf(k.yaw),0,cosf(k.yaw))*(in_*.5f),.62f,.72f); return; }
-            if(sg*e>0) k.yaw=th-e*.15f; k.shove=std::min(k.shove*sg,0.f)*sg-sg*std::min(1.6f,in_*.22f); k.speed*=1-std::min(.45f,in_*.04f); if(k.speed>0) k.speed=std::max(0.f,k.speed-(k.speed>9?8.f:3.f)*DT); if(!in.manual) k.steer*=.6f; else if(k.steer*sg>0) k.lean*=.90f; k.wob=std::min(1.f,k.wob+in_*.04f); if(in_>1.2f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/9)});
+            const float headOnCos=av>1.f?in_/av:0.f;
+            if(in_>(in.manual?ARC.rail*1.32f:11.f)&&(!in.manual||headOnCos>.65f)&&k.safe<=0&&!k.done){ k.d=n.d; k.hint=n.i; count(i,n.s); events.push_back({HIT_RAIL,i,1}); fall(i,-1,v3(-rt.x*sg*in_*1.25f,2.2f,-rt.y*sg*in_*1.25f)-v3(sinf(k.yaw),0,cosf(k.yaw))*(in_*.5f),.62f,.72f); return; }
+            if(sg*e>0) k.yaw=th-e*.18f; k.shove=std::min(k.shove*sg,0.f)*sg-sg*std::min(2.2f,in_*.26f+.6f); k.speed*=1-std::min(.32f,in_*.028f); if(k.speed>0) k.speed=std::max(0.f,k.speed-(k.speed>9?5.f:2.f)*DT); if(!in.manual) k.steer*=.6f; else if(k.steer*sg>0) k.lean*=.88f; k.wob=std::min(.65f,k.wob+in_*.025f); if(i==0) wallScrapeT=std::min(1.f,wallScrapeT+.35f+in_*.04f); if(in_>0.8f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/8.f)});
         }
     }
     k.d=n.d; k.hint=n.i; count(i,n.s);
@@ -411,12 +483,12 @@ void Race::move(int i,Input in){
             float rx, rz, ryaw; G.edgePose(eIdx, bestS, 1, 0.f, rx, rz, ryaw);
             if(fabsf(remainderf(ryaw-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx, bestS, -1, 0.f, rx, rz, ryaw);
             placeAt(k,rx,rz,ryaw,in.manual?0.f:12.f);
-            if(i==0){ wheelie=wheelieVel=wheelieHoldT=0; }
+            if(i==0){ wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=0; }
             events.push_back({RESET,i,1});
         }
     } else {
         if(!in.manual){ bool lost=(fabsf(n.d)>H+2.5f&&k.speed<9)||fabsf(e)>1.9f; k.stuck=lost?k.stuck+DT:0; }
-        if((!in.manual&&k.stuck>1.8f)||fabsf(n.d)>58||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),in.manual?0:12); if(i==0){ wheelie=wheelieVel=wheelieHoldT=0; } events.push_back({RESET,i,1}); }
+        if((!in.manual&&k.stuck>1.8f)||fabsf(n.d)>58||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),in.manual?0:12); if(i==0){ wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=0; } events.push_back({RESET,i,1}); }
     }
 }
 
@@ -495,6 +567,10 @@ void Race::rank(){
     const int n=std::min(int(b.size()),COP());
     if(mode==MODE_OUTRUN&&outrunRival>=1&&outrunRival<n){
         if(!b[0].done){ b[0].place=(outrunGap>=0)?1:2; b[outrunRival].place=(outrunGap>=0)?2:1; }
+        return;
+    }
+    if(mode==MODE_DRIFT){
+        if(!b[0].done) b[0].place=(driftScore+driftChain*driftMul>=driftTarget)?1:2;
         return;
     }
     for(int i=0;i<n;i++){ int pl=1; for(int j=0;j<n;j++) if(j!=i){ const Body&x=b[j],&y=b[i]; bool ahead=x.done&&y.done?x.done<y.done:x.done?true:y.done?false:x.prog>y.prog||(x.prog==y.prog&&j<i); pl+=ahead; } b[i].place=pl; }

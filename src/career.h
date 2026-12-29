@@ -8,7 +8,7 @@
 #include <cmath>
 
 // ---------------------------------------------------------------- game modes (no Road Rash combat)
-enum RaceMode { MODE_ROAM=0, MODE_CIRCUIT=1, MODE_SPRINT=2, MODE_DRAG=3, MODE_OUTRUN=4, MODE_COUNT=5 };
+enum RaceMode { MODE_ROAM=0, MODE_CIRCUIT=1, MODE_SPRINT=2, MODE_DRAG=3, MODE_OUTRUN=4, MODE_DRIFT=5, MODE_COUNT=6 };
 const char* modeName(int mode);
 const char* modeDesc(int mode);
 
@@ -47,6 +47,15 @@ struct Tuning {
     int level[UP_COUNT]={0,0,0,0,0};          // 0 = Stock, 1 = Street, 2 = Pro, 3 = Extreme
     int neon=0;                               // 0 = Off, 1..N = neon underglow colour
     int flame=0;                              // 0..3 = NOS exhaust flame colour
+    int finish=0;                             // 0=Brillant, 1=Mat, 2=Métallisé, 3=Nacré, 4=Chrome
+    int vinyl=0;                              // 0=Aucun, 1=Bandes Racing, 2=Flammes, 3=Tribal 2000s, 4=Damier, 5=Carbone
+    int vinylCol=0;                           // 0..7 accent colour for vinyls & pearlescent shift
+    int rimCol=0;                             // 0=Origine, 1..7 anodized rim colour
+    int swingarm=0;                           // 0=Origine, 1=Drag +16cm, 2=Pro Drag +28cm
+    int neonMode=0;                           // 0=Fixe, 1=Sync BPM Radio, 2=Sync RPM Moteur
+    int rimNeon=0;                            // 0=Off, 1=Néons Jantes ON
+    float gearRatio=0.f;                      // -1.0 (Accél / Drag) .. +1.0 (V.Max / Autoroute)
+    float suspStiff=0.f;                      // -1.0 (Souple / Stunt) .. +1.0 (Ferme / Piste)
     int totalLevel() const { int s=0; for(int l:level) s+=l; return s; }
     int maxTanks() const { return 1 + std::clamp(level[UP_TURBO], 0, 3); }          // 1..4 bottles
 };
@@ -57,11 +66,29 @@ const char* stageName(int lvl);
 int partCost(int part, int nextLevel);        // nextLevel in 1..3
 int bikePrice(int bikeIdx);                   // 0 = starter bike (free)
 
+constexpr int FINISH_COUNT = 5;
+constexpr int VINYL_COUNT  = 6;
+constexpr int NEON_MODE_COUNT = 3;
+constexpr int SWINGARM_COUNT  = 3;
+const char* finishName(int f);
+const char* vinylName(int v);
+const char* neonModeName(int m);
+const char* swingarmName(int s);
+
+struct AccentSpec { const char* name; float3 col; uint32_t hex; };
+const std::vector<AccentSpec>& accentList();
+
 struct NeonSpec { const char* name; float3 col; uint32_t hex; };
 const std::vector<NeonSpec>& neonList();
 
 struct FlameSpec { const char* name; float3 core, outer; uint32_t hex; };
 const std::vector<FlameSpec>& flameList();
+
+// Visual Star Rating (0.0..5.0★) & Magazine Cover showcases
+float starRatingOf(const Tuning& t, int paintIdx);
+int   starTierOf(float stars);
+struct MagCover { int stars; const char* magazine; const char* headline; int cashBonus; int repBonus; };
+const std::vector<MagCover>& magCovers();
 
 // ---------------------------------------------------------------- biker gangs / crews
 enum CrewId { CREW_APEX=0, CREW_REDLINE=1, CREW_JACKALS=2, CREW_PHANTOMS=3, CREW_COUNT=4 };
@@ -123,8 +150,10 @@ struct CityPoi {
     int param;                                // shop tab (0..2) or crewId (0..3)
     float frac;                               // legacy loop fraction (fallback)
     int side;                                 // -1 = left curb, +1 = right curb
-    float wx, wz;                             // true 2D Open-World Neon Bay City street coordinates (metres)
+    float wx, wz;                             // true 2D Open-World Nice Côte d'Azur street coordinates (metres)
     uint32_t hex;
     float3 colour;
+    bool hidden = false;                      // Career discovery: hidden shops show as '?' until player rides near them!
 };
 const std::vector<CityPoi>& cityPoiList();
+const char* cycleModeName(int mode);          // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE

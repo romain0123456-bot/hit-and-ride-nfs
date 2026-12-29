@@ -13,10 +13,19 @@ static float3 film(float3 c){ const float p=max3(c.r,c.g,c.b)+1e-4f, q=aces(floa
 static float3 squash(float3 x){ return x/(1+max3(x.r,x.g,x.b)); }
 fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> C [[texture(0)]], texture2d<float> M [[texture(1)]], texture2d<float> Bl [[texture(2)]], texture2d<float> Bl3 [[texture(3)]], constant float4&eye [[buffer(1)]]) {
     if(f.art.x==1) return float4(saturate(C.sample(smpC,v.uv).rgb),1);
-    float2 uv=v.uv, sz=f.res.xy, ir=f.inres.xy-1; auto Mv=[&](float2 q){ return M.read(uint2(saturate(q)*ir)).xy; }; float nz=ign(v.pos.xy,f.jitter.z); float2 vel=Mv(uv)*.16f; float len=length(vel*sz), cap=sz.y*.014f; if(len>cap) vel*=cap/len; len=min(len,cap);
-    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*.16f/len*1.25f-.12f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
+    float2 uv=v.uv, sz=f.res.xy, ir=f.inres.xy-1;
+    // Subtle micro screen-shake from wall scrapes, hard impacts & NOS
+    if(f.art.w>.001f){ float sh=f.art.w*.0075f; uv+=float2(sin(f.eye.w*67.f+1.1f),cos(f.eye.w*83.f+2.3f))*sh; uv=saturate(uv); }
+    auto Mv=[&](float2 q){ return M.read(uint2(saturate(q)*ir)).xy; }; float nz=ign(v.pos.xy,f.jitter.z);
+    float2 radDir=(uv-.5f); float spdVfx=saturate(f.art.y), nosVfx=saturate(f.art.z);
+    float2 vel=Mv(uv)*.16f + radDir*(spdVfx*.018f + nosVfx*.032f)*dot(radDir,radDir)*4.f;
+    float len=length(vel*sz), cap=sz.y*(.014f + nosVfx*.014f); if(len>cap) vel*=cap/len; len=min(len,cap);
+    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*.16f/len*1.25f-.12f + (spdVfx+nosVfx)*.45f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
+    // Stylized radial Chromatic Aberration at high speed & Nitro boost!
+    float ca=(spdVfx*.0032f + nosVfx*.0095f)*smoothstep(.12f,.72f,length(radDir));
+    if(ca>.0004f){ float2 co=radDir*ca; c.r=mix(c.r,C.sample(smpC,saturate(uv+co)).r,.82f); c.b=mix(c.b,C.sample(smpC,saturate(uv-co)).b,.82f); }
     { float2 px=1/sz; float3 A=squash(C.sample(smpC,uv+float2(0,-px.y)).rgb),B=squash(C.sample(smpC,uv+float2(0,px.y)).rgb),L=squash(C.sample(smpC,uv+float2(-px.x,0)).rgb),Q=squash(C.sample(smpC,uv+float2(px.x,0)).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.19f*saturate(1.2f-len*.1f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
-    c=mix(c,Bl.sample(smpC,uv).rgb,.055f); if(f.look.w>0) c=mix(c,Bl3.sample(smpC,uv).rgb,f.look.w); float2 q=uv-.5; c*=1-.55f*dot(q,q)*1.25f; c=film(c*f.look.z*eye.x); { float l=lum(c); c=mix(float3(l),c,1.10f); c*=mix(float3(1.0f,.99f,.985f),float3(1.02f,1.0f,.965f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.22f); }
+    c=mix(c,Bl.sample(smpC,uv).rgb,.055f+nosVfx*.028f); if(f.look.w>0) c=mix(c,Bl3.sample(smpC,uv).rgb,f.look.w); float2 q=uv-.5; c*=1-(.55f+nosVfx*.20f)*dot(q,q)*1.25f; c=film(c*f.look.z*eye.x); { float l=lum(c); c=mix(float3(l),c,1.10f+nosVfx*.08f); c*=mix(float3(1.0f,.99f,.985f),float3(1.02f,1.0f,.965f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.22f); }
     float gr=h01(int(v.pos.x)+int(f.jitter.z)*37,int(v.pos.y)+int(f.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.012f,0.f); return float4(c*c,1);
 }
 

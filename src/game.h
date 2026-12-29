@@ -26,16 +26,17 @@ struct Game {
     bool plain=false;
     Hands feel(float dt); std::vector<Thump> thumps; float shifted=9;
     float shake[2]={0,0}; int pad=0;
-    enum Panel { NOTHING, SETTINGS, STATS, LEAVE, CREWS, MISSIONS, WORLDMAP, PUB, FREERIDE }; int panel=NOTHING;
+    enum Panel { NOTHING, SETTINGS, STATS, LEAVE, CREWS, MISSIONS, WORLDMAP, PUB, FREERIDE, MAGAZINE }; int panel=NOTHING;
     bool typing=false, roam=false; std::string myName="PLAYER", myNumber="07";
     void close(); float setting(const char*k,float d) const { return save.get(k,d); }
     int cam=CHASE, shown=CHASE, first=-1, bike=-1, colour=-1; float t=0, pageT=0; uint32_t seed=0;
     // Underground Moto Story Mode, City Shops, Biker Pubs, GPS & Live 24h Day/Night Cycle
     int gameMode=MODE_ROAM, tod=TOD_DAY, loadedTod=-1, askedTod=-1;
     float dayTime=11.5f;                      // continuous 0..24h accelerated Mediterranean cycle
-    bool autoCycle=true;                      // live Matin -> Jour -> Soir -> Nuit progression
+    bool autoCycle=true;                      // true when cycleMode==1 (live Matin -> Jour -> Soir -> Nuit)
+    int  cycleMode=1;                         // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE
     int crew=-1, radioIdx=0, loadedRadio=-1, activeMission=-1;
-    int homeRow=0, lastOwnedBike=STARTER_BIKE, freeRow=0, freeBikeIdx=STARTER_BIKE;
+    int homeRow=0, lastOwnedBike=STARTER_BIKE, freeRow=0, freeBikeIdx=STARTER_BIKE, magTier=0;
     bool manualGear=false, freeBike=false, freeIsRace=false;
     int shopKind=-1;                          // 0=Paint&Dealer Shop, 1=Tuning Shop, 2=Neon Shop (-1=view-only)
     int pubCrew=-1;                           // which gang pub the player entered (0..3)
@@ -44,12 +45,15 @@ struct Game {
     float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
     int garageTab=0, garageRow=0, missionScroll=0, lastCashGain=0, lastRepGain=0;
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
-    float radioToastT=0;
+    float radioToastT=0, flashT=0;
     Game(Renderer&r,const std::string&rt):R(r),root(rt),home(rt){}
     void start(); void jump(float s); void showRide(std::function<bool(Race&)> f,int laps,int paint){ ride(); replay=f; race.laps=laps?laps:race.laps; const Paint&p=paintList()[std::clamp(paint,0,int(paintList().size())-1)]; looks[0]={p.paint,p.suit,p.trim}; }
     void resume(){ cut=true; }
     int paintNow(int b) const;
     Tuning tuningOf(int b) const;
+    Look lookOf(int b) const;
+    void checkMagazineCover();
+    bool poiFound(int idx) const;
     bool ownsBike(int b) const;
     bool garageUnlocked() const { return crew>=0||demo!=ME||wait; }
     int missionsDoneCount() const;
@@ -63,6 +67,7 @@ struct Game {
     void setRadio(int idx, bool announce=true);
     void setTod(int t_);
     void setAutoCycle(bool on);
+    void setCycleMode(int m);
     std::string dayClockText() const;
     void setManualGear(bool on);
     void enterPoi(int poiIdx);
@@ -86,7 +91,7 @@ private:
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();
     struct Option{ const char*name; std::string value; const char*note; }; std::vector<Option> options() const;
-    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u);
+    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u); void drawMagazine(UI&u);
     bool top=false, behind=false, closed=false, launchPending=false; int nav=0, row=0, gearWas=1; std::vector<float> carWas; std::string draft; int caret=0;
     void say(const std::string&s,float secs=2.4f,bool big=false){ toast=s; toastT=toastLen=secs; loud=big; } bool ours() const { return page==RIDE||page==PAUSED; } int field() const { return std::min(int(race.b.size()),COP()); }
     bool onScreen(float3 p,float W,float2&at,float&far) const;
