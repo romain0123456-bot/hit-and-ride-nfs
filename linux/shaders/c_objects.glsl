@@ -174,9 +174,26 @@ void main(){ SO o=sprite_vs(uint(gl_VertexIndex),uint(gl_InstanceIndex)); gl_Pos
 #endif
 #ifdef E_sprite_fs
 float4 sprite_fs(SO v){
-    float r=length(v.q); if(r>1) discard; float zz=texelFetch(TEX(0),ivec2((uint2(v.pos.xy))),0).r, dz=.1f/max(zz,1e-6f)-v.depth;
-    if(v.misc.y>2.5f){ float k=1-r*r; return float4(0,0,0,k*sqrt(k)*v.col.a*smoothstep(-.050f,-.012f,dz)*smoothstep(.30f,.10f,dz)); }          // where a tyre presses on the road hardly any light gets in
-    if(v.misc.y>.5f){ float g=v.misc.y>1.5f?smoothstep(1.f,.0f,r):pow(1-r,2.6f); return float4(v.col.rgb*g*v.col.a*(v.misc.y>1.5f?step(0.f,dz):smoothstep(-.8f,.2f,dz)),0); }
+    float r=length(v.q);
+    float zz=texelFetch(TEX(0),ivec2((uint2(v.pos.xy))),0).r, dz=.1f/max(zz,1e-6f)-v.depth;
+    if(v.misc.y>2.5f){ if(r>1) discard; float k=1-r*r; return float4(0,0,0,k*sqrt(k)*v.col.a*smoothstep(-.050f,-.012f,dz)*smoothstep(.30f,.10f,dz)); }          // where a tyre presses on the road hardly any light gets in
+    if(v.misc.y>1.5f){
+        if(v.misc.w>1.5f){
+            float u=saturate(v.q.x*.5f+.5f);
+            float halfW=mix(.82f,.06f,pow(u,.68f));
+            float ay=fabs(v.q.y)/max(halfW,1e-3f);
+            if(ay>1.f) discard;
+            float n=texture(sampler2D(TEX(1),smpR),float2(u*1.4f-FRAME.eye.w*9.f,v.q.y*.65f+v.misc.w)).r;
+            float core=pow(saturate(1.f-ay),2.2f)*smoothstep(1.f,.10f,u)*smoothstep(0.f,.08f,u);
+            float mach=.82f+.18f*sin(u*20.f-FRAME.eye.w*48.f+v.misc.w*6.f);
+            float g=core*(.78f+.38f*n)*mach;
+            return float4(v.col.rgb*g*v.col.a*smoothstep(-.02f,.05f,dz),0);
+        }
+        if(r>1) discard;
+        return float4(v.col.rgb*smoothstep(1.f,.0f,r)*v.col.a*step(0.f,dz),0);
+    }
+    if(r>1) discard;
+    if(v.misc.y>.5f){ float g=pow(1-r,3.8f); return float4(v.col.rgb*g*v.col.a*smoothstep(-.04f,.14f,dz),0); }
     float n=texture(sampler2D(TEX(1),smpR),v.q*.21f+v.misc.w).r*.62f+texture(sampler2D(TEX(1),smpR),v.q*.55f+v.misc.w*1.7f).g*.38f, a=smoothstep(1.f,.25f,r+(n-.5f)*1.15f)*v.col.a*saturate(dz/.7f); return float4(v.col.rgb*(.72f+.56f*n)*a,a);
 }
 layout(location=0) in float2 i_q; layout(location=1) in float4 i_col; layout(location=2) in float4 i_misc; layout(location=3) in float i_depth; layout(location=0) out float4 c0;

@@ -68,7 +68,7 @@ struct Race {
     Tuning playerTune; int playerCrew=-1;
     float nosCharge=0, styleScore=0, slipT=0; int nearMisses=0, perfectShifts=0;
     // Rider wheelie, stoppie, clutch, dual-brake, backfire & controllable drift/slide telemetry (player 0)
-    float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, clutchSlip=0, clutchRev=0;
+    float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;

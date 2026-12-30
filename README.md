@@ -2,9 +2,15 @@
 
 A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built in C++20 and Metal (Vulkan on Linux) with zero game engine, forked from [hit-and-ride](https://github.com/RitulKumawat/hit-and-ride).
 
-## What's Inside (v4.0.0 — Azuria Bay Edition)
+## What's Inside (v4.2.0 — Real Nice Plan, Scenery, VFX & Audio Overhaul)
 
-- **Faithful 3D Mediterranean City — `AZURIA BAY` (NEW in v4.0.0):**
+- **GPS-Calibrated Real Nice Plan & Flat Mediterranean Seafront (NEW in v4.2.0):**
+  - Road layout re-calibrated against real Nice geography (54 nodes, 84 edges, 0 unintended crossings, smooth tapered intersection aprons with zero protruding curbs): true gentle **Baie des Anges** arc, NNW **Avenue Jean-Médecin**, parallel **Rue de France / Bd Victor Hugo / Avenue Thiers**, Vieux-Nice triangle (**Cours Saleya** striped flower market, **Cathédrale Sainte-Réparate**), NE **Promenade du Paillon** to **Place Garibaldi**, **Colline du Château** with **Cascade du Château** waterfall, and **Port Lympia** with **Église Notre-Dame-du-Port**.
+  - **0.05° Flat Seafront Promenade des Anglais**: completely horizontal roadbed and wide rose-ochre pedestrian esplanade, continuous **green painted cycle lane**, **white double-rail Riviera balustrade**, **stone retaining sea-wall**, and **pebble beach** cabanas/parasols, flanked by **Hôtel Negresco**, **Palais de la Méditerranée**, and **Gare de Nice-Ville**.
+- **Clean Optical Lighting, Tapered Exhaust Flames, Realistic Stoppie & Audio (NEW in v4.2.0):**
+  - Eliminated giant light halo artifacts (`0.58 m` pin-point streetlamp glare, tight depth occlusion with zero wall-bleed, and soft HDR bloom knee preserving reflections and auto-exposure).
+  - Fork-compression & angular-torque **Stoppie** physics (progressive fork dive, wet-grip sensitivity, gravity return & landing thump), **pitch-tracked tapered supersonic exhaust jet cones**, and overhauled **4-stroke engine growl, broadband supersonic backfire crackles, BOV air flutter & disc-brake audio**.
+- **Faithful 3D Mediterranean City — `AZURIA BAY`:**
   - Rebuilt seafront inspired by Nice: **Promenade des Anglais** with planted floral beds, Riviera *Chaises Bleues*, and a continuous golden bay lamp ribbon; **Jardin Albert 1er** with manicured lawns, the **Grande Roue** Ferris wheel, and the monumental **Arc de Venet 115.5°**; **Place Masséna** checkerboard plaza with the **Fontaine du Soleil (Apollo statue)**; **Promenade du Paillon & Miroir d'Eau**; **Les Ponchettes** white arched seafront colonnades; **Vieille Ville** tangerine/ochre/pink facades with wrought-iron Juliet balconies, café parasols, **Cathédrale Sainte-Réparate** Baroque dome, and **Tour Saint-François** belfry; and **Port d'Azuria (Port Lympia)** with 18 yachts, quay trees, and Fort du Mont Alban.
 - **Autoroute Nord A8 & Dedicated 1000 m Straight Drag Strip (NEW in v4.0.0):**
   - **Autoroute Nord A8 (`A8 · AUTOROUTE AZURIA`)**: full high-speed 2×2 northern motorway with Jersey barriers, viaduct piers, French motorway gantries, **Aire d'Autoroute A8** service station, and **Tunnel Autoroute A8** connecting Azuria Bay North directly into **Bayview Village (Map 2)** alongside the coastal Basse Corniche / Route 99.

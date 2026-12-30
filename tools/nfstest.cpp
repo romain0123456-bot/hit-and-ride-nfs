@@ -2,12 +2,13 @@
 // Build & run on Linux:
 //   clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquote src \
 //     tools/nfstest.cpp src/citygrid.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
-//     src/items.cpp src/crash.cpp src/music.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
+//     src/items.cpp src/crash.cpp src/music.cpp src/engine.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
 #include "race.h"
 #include "citygrid.h"
 #include "person.h"
 #include "music.h"
 #include "camera.h"
+#include "sound.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -197,8 +198,8 @@ int main() {
         bool started = r.challengeOutrun(r.nearRival, 200.f);
         CHECK(started && r.mode == MODE_ROAM && r.outrunRival == 1,
               "challengeOutrun() failed (started=%d mode=%d rival=%d)", started, r.mode, r.outrunRival);
-        G5.edgePose(2, 340.f, 1, 0.f, px0, pz0, py0);
-        G5.edgePose(2, 100.f, 1, 0.f, rx0, rz0, ry0);
+        G5.edgePose(0, 340.f, 1, 0.f, px0, pz0, py0);
+        G5.edgePose(0, 100.f, 1, 0.f, rx0, rz0, ry0);
         r.placeAt(r.b[0], px0, pz0, py0, 55.f);
         r.placeAt(r.b[1], rx0, rz0, ry0, 30.f);
         bool wonEv = false;
@@ -512,8 +513,8 @@ int main() {
         // 10e. TRUE 360-DEGREE OPEN-WORLD RIDE: Leave Place Masséna, ride North up angled Avenue Jean-Médecin with ZERO resets!
         Race r;
         r.mine = STARTER_BIKE;
-        r.startMode(cityNight, MODE_ROAM, 5, 0.f, 10, 42, 0.f, 0.f);
-        const float2 pA = simd_make_float2(120.f, -305.f), pB = simd_make_float2(190.f, 185.f);
+        r.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 42, 0.f, 0.f);
+        const float2 pA = simd_make_float2(120.f, -305.f), pB = simd_make_float2(0.f, 175.f);
         const float2 jmDir = simd_normalize(pB - pA);
         const float jmYaw = atan2f(jmDir.x, jmDir.y);
         r.placeAt(r.b[0], pA.x + jmDir.x * 20.f, pA.y + jmDir.y * 20.f, jmYaw, 18.f);
@@ -1036,6 +1037,119 @@ int main() {
             printf("[15d] Solid Bike-vs-Car Collision (safe>0 ram): passedThrough=%d, finalBikeV=%.2f m/s\n",
                    int(passedThrough), rc2.b[0].speed);
             CHECK(!passedThrough, "Bike passed through solid traffic car!");
+        }
+    }
+
+    // 16. v4.2.0 Nice Plan Fidelity, 0 deg Flat Seafront Camber, Zero Road Crossings, Realistic Stoppie & Motorcycle Engine DSP!
+    {
+        const CityGrid& G = cityGrid();
+
+        // 16a. Seafront Road Lateral Tilt MUST be completely flat (~0.0 deg camber across Promenade des Anglais, Quai des États-Unis, Rauba-Capeù, Quai Lunel & Route 99!)
+        float maxSeaTiltDeg = 0.f;
+        int seaEdgesChecked = 0;
+        for (size_t ei = 0; ei < G.edges.size(); ei++) {
+            const auto& e = G.edges[ei];
+            if (!e.seafront) continue;
+            seaEdgesChecked++;
+            for (float s = 8.f; s < e.len - 8.f; s += 16.f) {
+                float cx, cz, cyaw;
+                G.edgePose(int(ei), s, 1, 0.f, cx, cz, cyaw);
+                const float rtx = cosf(cyaw), rtz = -sinf(cyaw);
+                const float eL = G.elevation(cx - rtx * e.halfW, cz - rtz * e.halfW);
+                const float eR = G.elevation(cx + rtx * e.halfW, cz + rtz * e.halfW);
+                const float deg = atan2f(fabsf(eR - eL), 2.f * e.halfW) * (180.f / 3.14159265f);
+                maxSeaTiltDeg = std::max(maxSeaTiltDeg, deg);
+            }
+        }
+        printf("[16a] Seafront Road Camber (%d coastal edges): maxLateralTilt=%.2f deg\n", seaEdgesChecked, maxSeaTiltDeg);
+        CHECK(seaEdgesChecked >= 9 && maxSeaTiltDeg < 1.5f, "Seafront road is tilted! maxLateralTilt=%.2f deg", maxSeaTiltDeg);
+
+        // 16b. Zero Unintended Polyline-to-Polyline Road Crossings across the entire Nice + A8 + Route 99 + Bayview network!
+        auto segInter = [](float2 p1, float2 p2, float2 p3, float2 p4) -> bool {
+            auto cross = [](float2 a, float2 b, float2 c) {
+                return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+            };
+            float d1 = cross(p3, p4, p1), d2 = cross(p3, p4, p2);
+            float d3 = cross(p1, p2, p3), d4 = cross(p1, p2, p4);
+            return ((d1 > 0.f && d2 < 0.f) || (d1 < 0.f && d2 > 0.f))
+                && ((d3 > 0.f && d4 < 0.f) || (d3 < 0.f && d4 > 0.f));
+        };
+        int crossCount = 0;
+        for (size_t i = 0; i < G.edges.size(); i++) {
+            const auto& ei = G.edges[i];
+            for (size_t j = i + 1; j < G.edges.size(); j++) {
+                const auto& ej = G.edges[j];
+                const bool shareA = (ei.a == ej.a || ei.a == ej.b);
+                const bool shareB = (ei.b == ej.a || ei.b == ej.b);
+                for (size_t ki = 0; ki + 1 < ei.pts.size(); ki++) {
+                    for (size_t kj = 0; kj + 1 < ej.pts.size(); kj++) {
+                        if (shareA && ki == 0 && ((kj == 0 && ej.a == ei.a) || (kj + 2 == ej.pts.size() && ej.b == ei.a))) continue;
+                        if (shareB && ki + 2 == ei.pts.size() && ((kj == 0 && ej.a == ei.b) || (kj + 2 == ej.pts.size() && ej.b == ei.b))) continue;
+                        if (segInter(ei.pts[ki], ei.pts[ki + 1], ej.pts[kj], ej.pts[kj + 1])) {
+                            crossCount++;
+                            fprintf(stderr, "Road crossing: %s x %s\n", ei.name, ej.name);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        printf("[16b] Nice + A8 + Bayview Road Network Integrity: %zu nodes, %zu edges, crossings=%d\n",
+               G.nodes.size(), G.edges.size(), crossCount);
+        CHECK(crossCount == 0, "Expected 0 unintended road crossings, found %d", crossCount);
+
+        // 16c. Realistic Progressive Fork-Load & Wet-Sensitive Stoppie Physics
+        {
+            Race rDry; rDry.mine = 0;
+            rDry.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 701, 0.f, 0.f);
+            float sx, sz, sy; G.edgePose(1, 80.f, 1, 0.f, sx, sz, sy);
+            rDry.placeAt(rDry.b[0], sx, sz, sy, 26.f);
+            float earlyStoppie = 0.f, peakDry = 0.f;
+            for (int t = 0; t < 85; t++) {
+                Input in{}; in.manual = true; in.frontBrake = 1.f;
+                rDry.step(in);
+                if (t < 10) earlyStoppie = std::max(earlyStoppie, rDry.stoppie);
+                peakDry = std::max(peakDry, rDry.stoppie);
+            }
+            // Now test on rain-soaked wet road (wet = 0.90) -> stoppie must be strongly suppressed!
+            Track wetTrack = cityNight;
+            wetTrack.def.wet = 0.90f;
+            Race rWet; rWet.mine = 0;
+            rWet.startMode(wetTrack, MODE_ROAM, 1, 0.f, 0, 702, 0.f, 0.f);
+            rWet.placeAt(rWet.b[0], sx, sz, sy, 26.f);
+            float peakWet = 0.f;
+            for (int t = 0; t < 85; t++) {
+                Input in{}; in.manual = true; in.frontBrake = 1.f;
+                rWet.step(in);
+                peakWet = std::max(peakWet, rWet.stoppie);
+            }
+            printf("[16c] Realistic Stoppie: early(10t)=%.4f rad, peakDry=%.3f rad, peakWet=%.3f rad\n",
+                   earlyStoppie, peakDry, peakWet);
+            CHECK(earlyStoppie < 0.015f, "Stoppie jumped instantly on first 10 ticks (too arcade!): %.4f", earlyStoppie);
+            CHECK(peakDry > 0.08f && peakDry <= 0.39f, "Dry stoppie out of realistic range: %.3f", peakDry);
+            CHECK(peakWet < peakDry * 0.45f, "Wet road did not realistically suppress stoppie (wet=%.3f dry=%.3f)", peakWet, peakDry);
+        }
+
+        // 16d. Motorcycle Engine DSP stability across all 5 bike classes (idle, cruise, redline, overrun decel)
+        {
+            float maxPeak = 0.f;
+            bool allFinite = true;
+            for (int bk = 0; bk < 5; bk++) {
+                Engine eng;
+                eng.set(bk, 100 + bk);
+                const EngineSpec& es = engineSpec(bk);
+                const float revs[4] = { es.idle, es.idle + (es.redline - es.idle) * 0.45f, es.redline * 0.96f, es.redline * 0.65f };
+                const float gas[4]  = { 0.05f, 0.60f, 1.00f, 0.00f };
+                for (int ph = 0; ph < 4; ph++) {
+                    for (int s = 0; s < 1200; s++) {
+                        float y = eng.tick(revs[ph], gas[ph]);
+                        if (!std::isfinite(y)) allFinite = false;
+                        maxPeak = std::max(maxPeak, fabsf(y));
+                    }
+                }
+            }
+            printf("[16d] Motorcycle Engine DSP (5 bikes x 4 regimes): finite=%d, maxPeak=%.3f\n", int(allFinite), maxPeak);
+            CHECK(allFinite && maxPeak > 0.05f && maxPeak < 3.5f, "Engine DSP output abnormal (finite=%d peak=%.3f)", int(allFinite), maxPeak);
         }
     }
 

@@ -79,6 +79,7 @@ struct CityGrid {
     std::vector<RoadNode> nodes;
     std::vector<RoadEdge> edges;
     std::vector<SolidBox> staticSolids;
+    std::vector<float2> shorePts; // monotonic X seafront road centerline polyline for flat Promenade terrace
     int niceNodeCount = 0;
     int hwyEdgeIdx = -1;
     int dragEdgeIdx = -1;

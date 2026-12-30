@@ -56,11 +56,11 @@ std::vector<float3> Track::route() const {
     if(def.biome==ALPINE){ const float in[][3]={{2,640,260},{18,600,200},{33,690,110},{43,900,52},{52,760,30},{57,1010,30},{65,850,28},{70,1130,30},{79,1010,34},{88,1240,70},{104,1290,110},{119,1180,80},{130,1290,60},{141,1120,48},{147,880,32},{157,1010,30},{164,770,40},{177,660,90},{195,640,190},{213,700,130},{228,620,110},{243,690,170},{259,780,75},{272,640,60},{288,620,180},{307,690,140},{322,620,120},{341,650,240}};
         for(auto&q:in){ float a=q[0]*.0174533f; c.push_back(simd_make_float3(sinf(a)*q[1],cosf(a)*q[1],q[2])); } return c; }
     if(def.biome==CITY){
-        // Organic curved Nice street circuit: Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port -> Mont Boron -> Voie Mathis -> Cimiez -> Fabron!
+        // Authentic GPS-calibrated Nice perimeter circuit: Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port Lympia -> Riquier -> Voie Mathis -> Cimiez -> Valrose -> Fabron!
         const float in[][3]={
-            {-1100,-645,42}, {-735,-525,95}, {-340,-455,110}, {80,-425,110}, {420,-438,95}, {665,-478,60},
-            {835,-545,45}, {980,-480,45}, {975,-160,65}, {860,175,70}, {635,425,75}, {235,465,95},
-            {-210,405,95}, {-610,160,75}, {-920,-145,70}, {-990,-415,50}
+            {-1100,-610,42}, {-740,-525,95}, {-395,-468,105}, {-145,-440,105}, {80,-425,110}, {415,-432,95}, {655,-458,58},
+            {795,-545,45}, {980,-485,45}, {975,-155,65}, {945,155,68}, {650,425,75}, {265,465,90},
+            {-30,425,85}, {-210,405,85}, {-590,140,72}, {-970,-170,68}, {-1020,-430,50}
         };
         for(auto&q:in) c.push_back(simd_make_float3(q[0],q[1],q[2])); return c; }
     // degrees round the island, metres in from the waterline, radius: along the sea, twice up into the hills

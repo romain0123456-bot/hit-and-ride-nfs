@@ -90,18 +90,59 @@ struct Effects {
     // bangs: metal on metal, glass, plastic
     void bangs(const Race&g,const World&w,float3 eye){ for(auto&e:g.events) if(e.rider>=0&&e.rider<int(g.b.size())){ const Body&b=g.b[e.rider]; float3 at=v3(b.x,b.y+.55f,b.z); if(length(at-eye)>150) continue; float3 r=v3(cosf(b.yaw),0,-sinf(b.yaw)), f=v3(sinf(b.yaw),0,cosf(b.yaw)); if(e.kind==HIT_RAIL) sparks(at+r*((b.d>0?1:-1)*.42f),f*b.speed*.8f,int(14+56*e.power)); if(e.kind==CLIP) sparks(at,f*b.speed*.7f,int(8+20*e.power));
         if(e.kind==HIT_CAR){ sparks(at,f*6.f,40); float3 L=lightAt(w,at); for(int i=0;i<70;i++){ Puff q={}; q.kind=2; q.p=at+v3(Q()*.5f,R()*.7f,Q()*.5f); q.v=f*(R()*9)+v3(Q()*4.5f,1.5f+4*R(),Q()*4.5f); q.life=.5f+.7f*R(); q.s0=.010f+.012f*R(); q.grav=9.8f; q.drag=.5f; q.col=L*(4+10*R()); q.seed=R(); add(q); } for(int i=0;i<10;i++) puff(at+v3(Q()*.6f,Q()*.4f,Q()*.6f),f*(R()*5)+v3(Q()*1.5f,1+R(),Q()*1.5f),L*.9f,.22f,1.6f+R()); } } }
-    // Nitro, Perfect Shift & Pops-and-Bangs / Anti-Lag exhaust bursts
+    // Nitro, Perfect Shift & Pops-and-Bangs / Anti-Lag exhaust bursts (pitch & lean tracked to exact muffler exit!)
     float popFlash=0;
-    void collected(const Race&g,float3 eye){ const auto&FL=flameList(); const FlameSpec&pf=FL[std::clamp(g.playerTune.flame,0,int(FL.size())-1)]; const bool als=(g.playerTune.exhaustMode==2); for(auto&e:g.events) if(e.rider>=0&&e.rider<int(g.b.size())&&(e.kind==BOOST||e.kind==PERFECT_SHIFT||e.kind==BACKFIRE)){ const Body&b=g.b[e.rider]; const float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x), at=v3(b.x,b.y+.85f,b.z); if(length(at-eye)>120) continue; if(e.kind==BACKFIRE&&e.rider==0) popFlash=std::max(popFlash,als?.22f:.16f); const int cnt=(e.kind==BACKFIRE)?(als?24:16):28; const float3 c=(e.rider==0)?(e.kind==BACKFIRE?(pf.core*.55f+pf.outer*.45f):pf.outer):v3(1,.42f,.06f); for(int i=0;i<cnt;i++){ Puff q={}; q.kind=2; q.p=at+r*(.17f+.35f*b.lean)-f*1.02f-v3(0,.40f,0); q.v=f*(b.speed*(.45f+.3f*R())-(als?4.2f:3.f))+v3(Q()*1.3f,.25f+1.1f*R(),Q()*1.3f); q.life=(e.kind==BACKFIRE?.16f:.30f)+.28f*R(); q.s0=.014f+.012f*R(); q.grav=3.5f; q.drag=1.8f; q.col=(c+v3(.18f,.12f,.08f))*(24+26*R()); q.seed=R(); add(q); } } }
-    void glowing(const Race&g,std::vector<Sprite>&o,float3 eye,float t){ auto glow=[&](float3 p,float size,float3 c,float a){ o.push_back({make_float4(p,size),make_float4(c,a),simd_make_float4(0,1,1,0)}); };
+    static void exhaustNozzle(const Body&b, float swExt, float3& outPos, float3& outDir){
+        const float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x), u=v3(0,1,0);
+        // Bike local muffler exit relative to ground center (x = right, y = up, z = forward)
+        float lx=0.16f, ly=0.43f, lz=-0.95f+swExt;
+        // Apply lean roll around Z axis (ground contact line)
+        const float cl=cosf(b.lean), sl=sinf(b.lean);
+        const float rx=lx*cl+ly*sl, ry=-lx*sl+ly*cl;
+        // Apply pitch around rear axle (wheelie, pitch < 0) or front axle (stoppie, pitch > 0)
+        const float pivZ=(b.pitch<0.f)?(-0.68f+swExt):0.68f;
+        const float dz=lz-pivZ;
+        const float cp=cosf(b.pitch), sp=sinf(b.pitch);
+        const float pz=pivZ+dz*cp+ry*sp;
+        const float py=-dz*sp+ry*cp;
+        outPos=v3(b.x,b.y,b.z)+r*rx+u*std::max(0.12f,py)+f*pz;
+        // Exhaust jet aims straight back along bike pitch + slight 6 deg upward muffler angle
+        const float3 exLocal=normalize(v3(0.03f,0.10f*cp+sp,-cp+0.10f*sp));
+        outDir=normalize(r*(exLocal.x*cl+exLocal.y*sl)+u*(-exLocal.x*sl+exLocal.y*cl)+f*exLocal.z);
+    }
+    void collected(const Race&g,float3 eye){ const auto&FL=flameList(); const FlameSpec&pf=FL[std::clamp(g.playerTune.flame,0,int(FL.size())-1)]; const bool als=(g.playerTune.exhaustMode==2); for(auto&e:g.events) if(e.rider>=0&&e.rider<int(g.b.size())&&(e.kind==BOOST||e.kind==PERFECT_SHIFT||e.kind==BACKFIRE)){ const Body&b=g.b[e.rider]; float3 exP,exD; exhaustNozzle(b,(e.rider==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD); if(length(exP-eye)>120) continue; if(e.kind==BACKFIRE&&e.rider==0) popFlash=std::max(popFlash,als?.13f:.09f); const int cnt=(e.kind==BACKFIRE)?(als?14:9):16; const float3 c=(e.rider==0)?(e.kind==BACKFIRE?(pf.core*.55f+pf.outer*.45f):pf.outer):v3(1,.42f,.06f); const float3 bf=v3(sinf(b.yaw),0,cosf(b.yaw)); for(int i=0;i<cnt;i++){ Puff q={}; q.kind=2; q.p=exP+exD*(.04f+.08f*R()); q.v=bf*(b.speed*.55f)+exD*(5.5f+7.5f*R())+v3(Q()*.9f,.15f+.7f*R(),Q()*.9f); q.life=(e.kind==BACKFIRE?.09f:.16f)+.14f*R(); q.s0=.007f+.006f*R(); q.grav=4.2f; q.drag=2.2f; q.col=(c+v3(.14f,.08f,.04f))*(18+18*R()); q.seed=R(); add(q); } } }
+    void glowing(const Race&g,std::vector<Sprite>&o,const Camera&cam,float t){
         const auto&FL=flameList(); const FlameSpec&pf=FL[std::clamp(g.playerTune.flame,0,int(FL.size())-1)];
         popFlash=std::max(0.f,popFlash-1.f/60.f);
-        for(size_t idx=0;idx<g.b.size();idx++){ const auto&b=g.b[idx]; if(b.state!=RIDING) continue; const float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x), at=v3(b.x,b.y,b.z);
-            const float pFlash=(idx==0)?std::max(std::min(1.35f,g.popFlash),std::min(1.f,popFlash*9.f)):0.f;
-            const float flameA=std::max(std::min(1.f,b.nitro*3), pFlash);
-            if(flameA>.02f){ const float3 c0=(idx==0)?pf.core:v3(.35f,.62f,1.f), c1=(idx==0)?pf.outer:v3(1.f,.36f,.05f); const int nf=(b.nitro>0)?7:(pFlash>1.0f?6:4); for(int i=0;i<nf;i++){ const float u=i/float(std::max(1,nf-1)), w=.75f+.5f*R(); glow(at+r*(.17f+.42f*b.lean)+f*(-.98f-u*(b.nitro>0?.95f:(pFlash>1.0f?.72f:.52f))*w)+v3(0,.44f+.04f*u,0),(.21f-.10f*u)*w,(i<2?c0:c1)*((2.6f-1.6f*u)*flameA),1); } } } }
+        const float3 eye=cam.eye, cfd=normalize(cam.at-cam.eye), crt=normalize(cross(v3(0,1,0),cfd)), cup=cross(cfd,crt);
+        for(size_t idx=0;idx<g.b.size();idx++){ const auto&b=g.b[idx]; if(b.state!=RIDING) continue;
+            const float pFlash=(idx==0)?std::max(std::min(1.15f,g.popFlash),std::min(1.f,popFlash*10.f)):0.f;
+            const float flameA=std::max(std::min(1.f,b.nitro*2.6f), pFlash);
+            if(flameA<=.03f) continue;
+            const float swExt=(idx==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f;
+            float3 noz, exD; exhaustNozzle(b,swExt,noz,exD);
+            if(length(noz-eye)>140.f) continue;
+            const float3 c0=(idx==0)?pf.core:v3(.45f,.72f,1.f), c1=(idx==0)?pf.outer:v3(1.f,.40f,.06f);
+            // Project 3D exhaust jet axis onto camera screen plane for exact directional tapered flame cone!
+            const float sx=dot(exD,crt), sy=dot(exD,cup);
+            const float sLen=hypotf(sx,sy);
+            const float rot=(sLen>1e-3f)?atan2f(sy,sx):0.f;
+            const float flick=.86f+.28f*R();
+            const float jetLen=(b.nitro>0?.48f:(pFlash>.85f?.38f:.26f))*std::clamp(flameA,.25f,1.15f)*flick;
+            const float coreLen=jetLen*.56f;
+            const float outerR=(.052f+.026f*std::min(1.f,flameA))*flick;
+            const float coreR =(.028f+.014f*std::min(1.f,flameA))*flick;
+            const float outerStretch=std::clamp((jetLen*.52f*std::max(.32f,sLen))/std::max(outerR,1e-3f),1.15f,7.5f);
+            const float coreStretch =std::clamp((coreLen*.52f*std::max(.32f,sLen))/std::max(coreR,1e-3f),1.15f,6.5f);
+            // 1. Outer tapered supersonic flame plume anchored cleanly at the muffler exit (misc.w > 1.5 -> flame cone shader)
+            o.push_back({make_float4(noz+exD*(jetLen*.46f),outerR),make_float4(c1*(2.1f*flameA),.95f),simd_make_float4(rot,2,outerStretch,2.1f+fmodf(t*3.7f,4.f))});
+            // 2. Incandescent blue-white inner Mach core
+            o.push_back({make_float4(noz+exD*(coreLen*.42f),coreR),make_float4(c0*(3.4f*flameA),1.f),simd_make_float4(rot,2,coreStretch,3.3f+fmodf(t*5.1f,4.f))});
+            // 3. Compact incandescent glow right inside the exhaust mouth (zero oversized halo)
+            o.push_back({make_float4(noz+exD*.03f,.068f*flick),make_float4((c0*.65f+c1*.35f)*(1.65f*flameA),.85f),simd_make_float4(0,1,1,0)});
+        } }
     void sparks(float3 p,float3 v,int n){ for(int i=0;i<n;i++){ Puff q={}; q.kind=2; q.p=p+v3(Q()*.15f,R()*.2f,Q()*.15f); q.v=v*(.4f+.5f*R())+v3(Q()*3.2f,1.0f+3.5f*R(),Q()*3.2f); q.life=.25f+.55f*R(); q.s0=.014f+.012f*R(); q.grav=9.8f; q.drag=.6f; q.col=v3(1,.52f+.2f*R(),.16f)*(22+20*R()); q.seed=R(); add(q); } }
 };
 // everything loose in the air for one camera: clouds, sparks, skidmarks, rain. Used by the game and by the recorder
 struct Show { Effects fx; std::vector<Sprite> spr; float rain=0; float3 last=v3(0,0,0);
-    void step(const Race&g,const World&w,float dt,const Camera&c,bool cut,bool rainOn=false){ const float3 eye=c.eye, prev=last, move=cut||dt<1e-5f||length(eye-last)>6?v3(0,0,0):(eye-last)/dt; last=eye; if(cut){ fx.all.clear(); if(length(eye-prev)>120.f) fx.skids.clear(); } fx.ride(g,w,dt,eye,rainOn); if(dt>0){ fx.bangs(g,w,eye); fx.collected(g,eye); } fx.step(dt); spr.clear(); fx.draw(spr,c,move,std::min(dt,.02f)*.7f); fx.glowing(g,spr,eye,g.t); float in=((rainOn||(w.trk.def.biome==CITY&&w.trk.def.wet>.7f))&&!w.trk.roofed(g.b[0].s))?1.f:0.f; rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };
+    void step(const Race&g,const World&w,float dt,const Camera&c,bool cut,bool rainOn=false){ const float3 eye=c.eye, prev=last, move=cut||dt<1e-5f||length(eye-last)>6?v3(0,0,0):(eye-last)/dt; last=eye; if(cut){ fx.all.clear(); if(length(eye-prev)>120.f) fx.skids.clear(); } fx.ride(g,w,dt,eye,rainOn); if(dt>0){ fx.bangs(g,w,eye); fx.collected(g,eye); } fx.step(dt); spr.clear(); fx.draw(spr,c,move,std::min(dt,.02f)*.7f); fx.glowing(g,spr,c,g.t); float in=((rainOn||(w.trk.def.biome==CITY&&w.trk.def.wet>.7f))&&!w.trk.roofed(g.b[0].s))?1.f:0.f; rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };

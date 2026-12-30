@@ -1,12 +1,13 @@
 // ================= after the lighting: bloom, motion blur, sharpening, film look
 #ifdef E_bloom_down
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C0_ { int first_; };
-void bloom_down(uint3 tid_){ const bool first=C0_(SB(0)).first_!=0; uint2 g=tid_.xy;  float2 r=1/float2(imageSize(IMG(1))), uv=((float2(g))+.5)*r; float3 c=float3(0); float W=0; const float2 k[5]={(float2(0)),float2(-1,-1),float2(1,-1),float2(-1,1),float2(1,1)}; for(int i=0;i<5;i++){ float3 x=textureLod(sampler2D(TEX(0),smpC),uv+k[i]*r*.75,0).rgb; float w=i>0?1.f:2.f; if(first){ x=min(x,60.f); w/=1+max3(x.r,x.g,x.b)*.25f; } c+=x*w; W+=w; } imageStore(IMG(1),int2(g),float4(c/W,1)); }
+void bloom_down(uint3 tid_){ const bool first=C0_(SB(0)).first_!=0; uint2 g=tid_.xy;  float2 r=1/float2(imageSize(IMG(1))), uv=((float2(g))+.5)*r; float3 c=float3(0); float W=0; const float2 k[5]={(float2(0)),float2(-1,-1),float2(1,-1),float2(-1,1),float2(1,1)}; for(int i=0;i<5;i++){ float3 x=textureLod(sampler2D(TEX(0),smpC),uv+k[i]*r*.75,0).rgb; float w=i>0?1.f:2.f; if(first){ x=min(x,18.f); w/=1+max3(x.r,x.g,x.b)*.35f; } c+=x*w; W+=w; } imageStore(IMG(1),int2(g),float4(c/W,1)); }
 layout(local_size_x=8,local_size_y=8) in;
 void main(){ bloom_down(gl_GlobalInvocationID); }
 #endif
 #ifdef E_bloom_up
-void bloom_up(uint3 tid_){  uint2 g=tid_.xy;  float2 r=1/float2(imageSize(IMG(2))), uv=((float2(g))+.5)*r; float3 c=float3(0); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c+=textureLod(sampler2D(TEX(0),smpC),uv+float2(x,y)*r*1.6,0).rgb*(2-abs(x))*(2-abs(y))/16.f; imageStore(IMG(2),int2(g),float4(texelFetch(TEX(1),ivec2(g),0).rgb*.45f+c*.62f,1)); }
+float3 hdrKnee(float3 v){ float m=max3(v.r,v.g,v.b); float s=smoothstep(1.10f,2.40f,m)*max(m-1.05f,0.f)/max(m,1e-4f); return v*s; }
+void bloom_up(uint3 tid_){  uint2 g=tid_.xy;  float2 r=1/float2(imageSize(IMG(2))), uv=((float2(g))+.5)*r; float3 c=float3(0); for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++) c+=textureLod(sampler2D(TEX(0),smpC),uv+float2(x,y)*r*1.5,0).rgb*(2-abs(x))*(2-abs(y))/16.f; imageStore(IMG(2),int2(g),float4(hdrKnee(texelFetch(TEX(1),ivec2(g),0).rgb)*.42f+c*.55f,1)); }
 layout(local_size_x=8,local_size_y=8) in;
 void main(){ bloom_up(gl_GlobalInvocationID); }
 #endif
@@ -66,7 +67,7 @@ float4 post_fs(FS v){
     float ca=(spdVfx*.0032f + nosVfx*.0095f)*smoothstep(.12f,.72f,length(radDir));
     if(ca>.0004f){ float2 co=radDir*ca; c.r=mix(c.r,textureLod(sampler2D(TEX(0),smpC),saturate(uv+co),0).r,.82f); c.b=mix(c.b,textureLod(sampler2D(TEX(0),smpC),saturate(uv-co),0).b,.82f); }
     { float2 px=1/sz; float3 A=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,-px.y),0).rgb),B=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,px.y),0).rgb),L=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(-px.x,0),0).rgb),Q=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(px.x,0),0).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.19f*saturate(1.2f-len*.1f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
-    c=mix(c,textureLod(sampler2D(TEX(2),smpC),uv,0).rgb,.055f+nosVfx*.028f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-(.55f+nosVfx*.20f)*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.10f+nosVfx*.08f); c*=mix(float3(1.0f,.99f,.985f),float3(1.02f,1.0f,.965f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.22f); }
+    c+=textureLod(sampler2D(TEX(2),smpC),uv,0).rgb*(.036f+nosVfx*.024f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-(.55f+nosVfx*.20f)*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.10f+nosVfx*.08f); c*=mix(float3(1.0f,.99f,.985f),float3(1.02f,1.0f,.965f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.22f); }
     float gr=h01(int(v.pos.x)+int(FRAME.jitter.z)*37,int(v.pos.y)+int(FRAME.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.012f,0.f); return float4(c*c,1);
 }
 layout(location=0) in float2 i_uv; layout(location=0) out float4 c0;

@@ -134,9 +134,27 @@ vertex SO sprite_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Fra
     return {f.viewProj*float4(w,1),q,s.col,s.misc,dot(w-f.eye.xyz,f.fwd.xyz)};
 }
 fragment float4 sprite_fs(SO v [[stage_in]], constant Frame&f [[buffer(0)]], depth2d<float> Z [[texture(0)]], texture2d<float> Nz [[texture(1)]]) {
-    float r=length(v.q); if(r>1) discard_fragment(); float zz=Z.read(uint2(v.pos.xy)), dz=.1f/max(zz,1e-6f)-v.depth;
-    if(v.misc.y>2.5f){ float k=1-r*r; return float4(0,0,0,k*sqrt(k)*v.col.a*smoothstep(-.050f,-.012f,dz)*smoothstep(.30f,.10f,dz)); }          // where a tyre presses on the road hardly any light gets in
-    if(v.misc.y>.5f){ float g=v.misc.y>1.5f?smoothstep(1.f,.0f,r):pow(1-r,2.6f); return float4(v.col.rgb*g*v.col.a*(v.misc.y>1.5f?step(0.f,dz):smoothstep(-.8f,.2f,dz)),0); }
+    float r=length(v.q);
+    float zz=Z.read(uint2(v.pos.xy)), dz=.1f/max(zz,1e-6f)-v.depth;
+    if(v.misc.y>2.5f){ if(r>1) discard_fragment(); float k=1-r*r; return float4(0,0,0,k*sqrt(k)*v.col.a*smoothstep(-.050f,-.012f,dz)*smoothstep(.30f,.10f,dz)); }          // where a tyre presses on the road hardly any light gets in
+    if(v.misc.y>1.5f){
+        if(v.misc.w>1.5f){
+            // Realistic tapered supersonic exhaust jet cone (q.x = -1 nozzle -> +1 pointed tip)
+            float u=saturate(v.q.x*.5f+.5f);
+            float halfW=mix(.82f,.06f,pow(u,.68f));
+            float ay=fabs(v.q.y)/max(halfW,1e-3f);
+            if(ay>1.f) discard_fragment();
+            float n=Nz.sample(smpR,float2(u*1.4f-f.eye.w*9.f,v.q.y*.65f+v.misc.w)).r;
+            float core=pow(saturate(1.f-ay),2.2f)*smoothstep(1.f,.10f,u)*smoothstep(0.f,.08f,u);
+            float mach=.82f+.18f*sin(u*20.f-f.eye.w*48.f+v.misc.w*6.f);
+            float g=core*(.78f+.38f*n)*mach;
+            return float4(v.col.rgb*g*v.col.a*smoothstep(-.02f,.05f,dz),0);
+        }
+        if(r>1) discard_fragment();
+        return float4(v.col.rgb*smoothstep(1.f,.0f,r)*v.col.a*step(0.f,dz),0);
+    }
+    if(r>1) discard_fragment();
+    if(v.misc.y>.5f){ float g=pow(1-r,3.8f); return float4(v.col.rgb*g*v.col.a*smoothstep(-.04f,.14f,dz),0); }
     float n=Nz.sample(smpR,v.q*.21f+v.misc.w).r*.62f+Nz.sample(smpR,v.q*.55f+v.misc.w*1.7f).g*.38f, a=smoothstep(1.f,.25f,r+(n-.5f)*1.15f)*v.col.a*saturate(dz/.7f); return float4(v.col.rgb*(.72f+.56f*n)*a,a);
 }
 

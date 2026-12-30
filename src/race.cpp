@@ -24,7 +24,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     trk=&tr; mode=std::clamp(mode_,0,MODE_COUNT-1); roam=(mode==MODE_ROAM); startS=tr.wrapS(atS);
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
     nosCharge=0; styleScore=0; slipT=0; nearMisses=0; perfectShifts=0;
-    wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; clutchSlip=0; clutchRev=0;
+    wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; forkLoad=0; clutchSlip=0; clutchRev=0;
     frontBrakeNow=0; rearBrakeNow=0; rearSlide=0; powerSlide=0; driftAngle=0; prevThrottle=0; popTimer=0; popFlash=0; wallScrapeT=0; prevGear=1; wasClutch=false;
     burnout=0; burnArm=0; burnSpin=0; tireTemp=32.f; alsBoost=0;
     fuel=std::clamp(fuel,0.f,1.f); lowFuel=fuelEnabled&&(fuel<.18f); outOfFuel=fuelEnabled&&(fuel<=.0001f);
@@ -224,7 +224,7 @@ void Race::move(int i,Input in){
         clutchSlip=mix(clutchSlip,cl,ease(20));
         frontBrakeNow=mix(frontBrakeNow,fb,ease(22));
         rearBrakeNow=mix(rearBrakeNow,rb,ease(22));
-        popFlash=std::max(0.f,popFlash-DT*6.5f);
+        popFlash=std::max(0.f,popFlash-DT*11.5f);
         alsBoost=std::max(0.f,alsBoost-DT);
         burnStage=(in.manual&&fb>.45f&&clutchHeld&&in.throttle>.25f&&av<3.5f&&!k.air&&k.off<.35f);
         if(clutchHeld){
@@ -379,24 +379,45 @@ void Race::move(int i,Input in){
                 } else wheelieHoldT=0;
             } else { wheelieHoldT=0; }
         }
-        // Stoppie (front-wheel endo under heavy front braking between ~32 and 155 km/h — drops cleanly before 16 km/h!)
-        if(k.air||v<4.5f||wheelie>.02f||k.off>.25f||fabsf(k.lean)>.38f){
-            stoppie=mix(stoppie,0.f,ease(16.f)); stoppieVel=0.f;
-        } else {
-            const float stLoad=sstep(.62f,.96f,frontBrakeNow)*(1.f-sstep(.15f,.45f,rearBrakeNow))*(1.f-sstep(.10f,.35f,in.throttle));
-            const float spdWin=sstep(8.2f,15.f,av)*(1.f-.35f*sstep(40.f,65.f,av));
-            const float stuntPop=1.f-.12f*std::clamp(playerTune.suspStiff,-1.f,1.f);
-            const float wantSt=stLoad*spdWin*(.34f+.04f*playerTune.level[UP_BRAKES])*stuntPop;
-            if(wantSt>.02f||stoppie>.005f){
-                float sAcc=(wantSt-stoppie)*14.f-2.4f*stoppieVel;
-                if(wantSt<=.01f) sAcc=-3.2f-4.5f*stoppieVel;
-                stoppieVel+=sAcc*DT;
+        // Realistic Stoppie Physics (progressive front-fork compression -> front-tire grip torque vs gravity -> smooth touchdown!)
+        if(k.air||v<4.5f||wheelie>.02f||k.off>.18f||fabsf(k.lean)>.30f){
+            forkLoad=mix(forkLoad,0.f,ease(14.f));
+            if(stoppie>.001f){
+                stoppieVel=(stoppieVel-4.2f*DT)*expf(-3.2f*DT);
                 stoppie+=stoppieVel*DT;
-                if(stoppie<0.f){ stoppie=0.f; stoppieVel=0.f; }
-                if(stoppie>.44f){ stoppie=.44f; stoppieVel=std::min(stoppieVel,0.f); }
-                if(stoppie>.10f&&!k.done&&clock>0){
+                if(stoppie<=0.f){ if(stoppieVel<-.55f) k.shake=std::min(1.f,k.shake+.14f); stoppie=0.f; stoppieVel=0.f; }
+            } else { stoppie=0.f; stoppieVel=0.f; }
+        } else {
+            // 1. Front fork compresses progressively over ~0.16 s under hard front braking before the rear tire can lift
+            const float wantFork=sstep(.52f,.96f,frontBrakeNow)*(1.f-sstep(.10f,.32f,in.throttle))*sstep(5.5f,12.f,av);
+            forkLoad=mix(forkLoad,wantFork,ease(wantFork>forkLoad?7.5f:13.f));
+
+            // 2. Real front-tire grip (heavy rain strongly suppresses stoppie; dry & warm tires bite progressively)
+            const float wetGrip=1.f-0.54f*sstep(0.55f,0.95f,T.def.wet);
+            const float warmGrip=1.f+0.08f*sstep(35.f,75.f,tireTemp);
+            const float upright=1.f-sstep(.10f,.26f,fabsf(k.lean));
+            const float noRear=1.f-sstep(.14f,.42f,rearBrakeNow);
+            const float noGas=1.f-sstep(.08f,.28f,in.throttle);
+            const float spdWin=sstep(7.2f,15.5f,av)*(1.f-.30f*sstep(42.f,68.f,av));
+            const float stuntPop=1.f-.10f*std::clamp(playerTune.suspStiff,-1.f,1.f);
+            const float brakePitch=sstep(.44f,.95f,forkLoad)*sstep(.62f,.96f,frontBrakeNow)*spdWin*wetGrip*warmGrip*upright*noRear*noGas
+                                  *(5.25f+.35f*playerTune.level[UP_BRAKES])*stuntPop;
+
+            if(brakePitch>.15f||stoppie>.002f||stoppieVel>.02f){
+                // True angular torque balance: braking pitch moment vs gravity restoring torque + natural ~18 deg balance ceiling
+                const float softCap=1.f-.80f*sstep(.18f,.34f,stoppie);
+                const float gravTrq=(brakePitch>.15f)?(-2.65f*cosf(stoppie)):(-3.85f*cosf(stoppie));
+                const float sAcc=brakePitch*softCap+gravTrq;
+                stoppieVel=(stoppieVel+sAcc*DT)*expf(-2.6f*DT);
+                stoppie+=stoppieVel*DT;
+                if(stoppie<=0.f){
+                    if(stoppieVel<-.55f) k.shake=std::min(1.f,k.shake+.14f); // realistic rear-wheel landing thump
+                    stoppie=0.f; stoppieVel=0.f;
+                }
+                if(stoppie>.38f){ stoppie=.38f; stoppieVel=std::min(stoppieVel,0.f); }
+                if(stoppie>.08f&&!k.done&&clock>0){
                     nosCharge=std::min(100.f,nosCharge+7.5f*DT*(playerCrew==CREW_APEX?1.15f:1.f));
-                    styleScore+=40.f*DT;
+                    styleScore+=42.f*DT;
                 }
             }
         }
@@ -504,12 +525,12 @@ void Race::move(int i,Input in){
     // Speed-scaled pitch + real wheelie, stoppie & burnout front-fork compression!
     if(i==0&&in.manual&&wheelie>.005f){
         k.pitch=mix(k.pitch,-wheelie,ease(26));
-    } else if(i==0&&in.manual&&stoppie>.005f){
-        k.pitch=mix(k.pitch,stoppie,ease(20));
+    } else if(i==0&&in.manual&&stoppie>.002f){
+        k.pitch=mix(k.pitch,0.042f*forkLoad+stoppie,ease(18));
     } else if(i==0&&in.manual&&(burnStage||burnout>.02f)){
         k.pitch=mix(k.pitch,.040f*frontBrakeNow+.015f*burnout,ease(12));
     } else {
-        const float dive=(i==0&&in.manual)?(frontBrakeNow*sstep(4.5f,15.f,av)*.058f-rearBrakeNow*.012f):k.brake*sstep(4.5f,15.f,av)*.052f;
+        const float dive=(i==0&&in.manual)?(frontBrakeNow*sstep(4.5f,15.f,av)*.048f+forkLoad*.024f-rearBrakeNow*.012f):k.brake*sstep(4.5f,15.f,av)*.052f;
         const float lift=k.throttle*driveEngage*std::min(1.f,18/std::max(av,9.f))*.055f;
         k.pitch=mix(k.pitch,-(lift-dive),ease(8));
     }
@@ -590,12 +611,12 @@ void Race::move(int i,Input in){
             float rx, rz, ryaw; G.edgePose(eIdx, bestS, 1, 0.f, rx, rz, ryaw);
             if(fabsf(remainderf(ryaw-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx, bestS, -1, 0.f, rx, rz, ryaw);
             placeAt(k,rx,rz,ryaw,in.manual?0.f:12.f);
-            if(i==0){ wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=0; }
+            if(i==0){ wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=forkLoad=0; }
             events.push_back({RESET,i,1});
         }
     } else {
         if(!in.manual){ bool lost=(fabsf(n.d)>H+2.5f&&k.speed<9)||fabsf(e)>1.9f; k.stuck=lost?k.stuck+DT:0; }
-        if((!in.manual&&k.stuck>1.8f)||fabsf(n.d)>58||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),in.manual?0:12); if(i==0){ wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=0; } events.push_back({RESET,i,1}); }
+        if((!in.manual&&k.stuck>1.8f)||fabsf(n.d)>58||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),in.manual?0:12); if(i==0){ wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=forkLoad=0; } events.push_back({RESET,i,1}); }
     }
 }
 

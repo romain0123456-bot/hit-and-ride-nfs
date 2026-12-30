@@ -7,16 +7,33 @@ const EngineSpec& engineSpec(int b){ static const EngineSpec L[]={
     {2,{0,.4375f,0,0},880,5900,.95f,.34f,.55f,.22f,.12f,1.0f},             // V-twin: two beats close together, then a gap
     {2,{0,.375f,0,0},1100,8300,.78f,.38f,.55f,.40f,.22f,.80f},             // twin with a 270-degree crank
     {1,{0,0,0,0},1500,9400,.66f,.30f,.80f,.45f,.25f,.70f} }; return L[std::clamp(b,0,4)]; }
-void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); r=Dice(seed); smooth.set(8500); soft.set(5200); body.set(95+60*(1-e.depth),1.1f); intake.set(240+130*(1-e.depth),2.2f); edge.set(2600,1.0f); al.set(1800); tl.set(3800); for(int c=0;c<4;c++) hl[c].set(3200+r.n()*300); for(auto&b:bl) b.set(2500); gust.set(900); }
+void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760); }
 float Engine::tick(float revs,float gas){
-    load+=(gas-load)*.0022f; turn+=revs/120/SR; if(turn>=1) turn-=1; const float hi=std::clamp((revs-e.idle)/(e.redline-e.idle),0.f,1.05f); float sum=0, breath=0, hiss=r.n();
+    load+=(gas-load)*.0026f; turn+=revs/120/SR; if(turn>=1) turn-=1; const float hi=std::clamp((revs-e.idle)/(e.redline-e.idle),0.f,1.05f); float sum=0, breath=0, hiss=r.n();
+    const bool decel=(load<.14f&&hi>.22f);
     for(int c=0;c<e.cyl;c++){ float p=float(turn)-e.fire[c]; if(p<0) p+=1; int k=p<.5f; if(k&&!last[c]){            // this cylinder fires now; no two explosions are quite the same
-            float uneven=.05f+.16f*(1-load)*(1-hi*.6f); strength[c]=1+uneven*r.n()+(c==1?-.07f:c==2?.05f:0); hot[c]=0; if(load<.12f&&hi>.28f&&r.u()<.075f){ strength[c]*=2.0f; hot[c]=1; } if(hi>1.0f&&r.u()<.45f) strength[c]=.1f; } last[c]=k;
-        float x=p*720, open=x/(13+7*hi), blow=x<240?open*expf(1-open):0, push=x<205?sinf(x/205*3.14159f):0; float puff=strength[c]*(blow*(.36f+.64f*load)+push*(.16f+.12f*load)); puff+=hiss*(blow+push*.5f)*(.06f+.07f*load+.45f*hot[c])*strength[c];
-        float L=2*(e.pipe*(1+.035f*(c-1)))/560*SR; float y=puff-hl[c](head[c].at(L))*.46f; head[c].put(y); sum+=y; float q=p+.5f; if(q>=1) q-=1; breath+=q*720<230?sinf(q*720/230*3.14159f):0; }
-    sum*=1.15f/sqrtf(float(e.cyl)); sum+=out1; float y=0; static const float LEN[3]={.19f,.31f,.47f}; for(int i=0;i<3;i++){ float b=sum*.5f-bl[i](box[i].at(LEN[i]*(.6f+e.muffler)*2/440*SR))*.44f; box[i].put(b); y+=b*(i==1?-.8f:1); }      // the muffler: three chambers of different length
-    float t=tl(tail.at(.42f/440*2*SR)); tail.put(y-t*.38f); y-=t*.38f; y=dc(y); body(y); edge(y);
-    float drive=.8f+1.7f*load*(.5f+hi); y=y*.75f+body.bp*(.55f+.9f*e.depth)*(1-.45f*hi)+edge.bp*(.25f+e.bark*1.3f*load*(.35f+hi)); y=tanhf(y*drive)/sqrtf(drive);
-    float howl=breath*(.35f+.65f*load)+al(hiss)*.55f*breath; intake(howl); float in=intake.bp*e.howl*load*(.25f+1.0f*hi);                                     // the air rushing in
-    float mesh=sinf(TURN*float(fmod(turn*2*23,1.)))*.5f+sinf(TURN*float(fmod(turn*2*31,1.)))*.35f; float gear=mesh*e.whine*.030f*(.25f+hi*hi*1.3f)+hiss*breath*.012f*(.4f+hi);      // straight-cut gears and rattling valves
-    return soft(smooth(y*(.50f+.32f*load+.28f*hi)+in*.55f))+gear; }
+            float uneven=.06f+.18f*(1-load)*(1-hi*.55f); strength[c]=1+uneven*r.n()+(c==1?-.07f:c==2?.05f:0); hot[c]=0;
+            // Natural off-throttle exhaust overrun burble (throaty low pops, never harsh buzzing)
+            if(decel&&r.u()<.11f){ strength[c]*=1.55f+.65f*r.u(); hot[c]=1; }
+            if(hi>1.0f&&r.u()<.48f) strength[c]=.08f; } last[c]=k;
+        float x=p*720, open=x/(15+8*hi), blow=x<250?open*expf(1-open):0, push=x<225?sinf(x/225*3.14159f):0;
+        // Richer asymmetric combustion pulse + chesty fundamental exhaust push
+        float puff=strength[c]*(blow*(.34f+.66f*load)+push*(.28f+.18f*load+.16f*hot[c]));
+        puff+=al(hiss)*(blow*.65f+push*.45f)*(.045f+.055f*load+.28f*hot[c])*strength[c];
+        float L=2*(e.pipe*(1+.032f*(c-1)))/520*SR; float y=puff-hl[c](head[c].at(L))*.42f; head[c].put(y); sum+=y;
+        float q=p+.5f; if(q>=1) q-=1; breath+=q*720<240?sinf(q*720/240*3.14159f):0; }
+    sum*=1.18f/sqrtf(float(e.cyl)); sum+=out1; float y=0; static const float LEN[3]={.21f,.34f,.51f}; for(int i=0;i<3;i++){ float b=sum*.52f-bl[i](box[i].at(LEN[i]*(.65f+e.muffler)*2/420*SR))*.40f; box[i].put(b); y+=b*(i==1?-.72f:1.f); }      // three-chamber acoustic muffler
+    float t=tl(tail.at(.46f/420*2*SR)); tail.put(y-t*.34f); y-=t*.34f; y=dc(y); body(y); edge(y);
+    // Warm asymmetric tube/exhaust saturation + deep chest resonance + natural 1.35 kHz header bark
+    float drive=.85f+1.45f*load*(.52f+hi*.9f);
+    float chest=body.bp*(.78f+1.05f*e.depth)*(1-.22f*hi)+body.lp*(.34f+.42f*e.depth)*(1-.30f*hi);
+    float bark=edge.bp*(.16f+e.bark*.72f*load*(.35f+hi));
+    y=y*.68f+chest+bark;
+    y=tanhf(y*drive+.08f*y*y)/sqrtf(drive);
+    // Deep airbox intake induction roar under throttle
+    float howl=breath*(.42f+.58f*load)+al(hiss)*.36f*breath; intake(howl);
+    float in=(intake.bp*.85f+intake.lp*.35f)*e.howl*load*(.30f+1.05f*hi);
+    // Subtle authentic primary gear / cam-chain mechanical texture (no piercing sine whine)
+    float mesh=sinf(TURN*float(fmod(turn*2*23,1.)))*.45f+sinf(TURN*float(fmod(turn*2*31,1.)))*.28f;
+    float gear=mesh*e.whine*.012f*(.20f+hi*hi*1.1f)+al(hiss)*breath*.007f*(.35f+hi);
+    return soft(smooth(y*(.54f+.30f*load+.24f*hi)+in*.58f))+gear; }

@@ -67,38 +67,53 @@ float Sound::oneShot(Shot&h){
         case SWISH: over(.30f); { float e=t<.09f?t/.09f:expf(-(t-.09f)/.05f); float c=sinf(TURN*(320+1500*t)*t); return n*(.55f+.45f*c)*e*e*.20f*h.power; }
         case BEEP: case GO: { float f=h.what==GO?988:659, L=h.what==GO?.55f:.15f; over(L+.3f); float e=t<L?1:expf(-(t-L)/.04f); return (sinf(TURN*f*t)+.35f*sinf(TURN*2*f*t)+.2f*sinf(TURN*3*f*t))*e*.30f*h.power*std::min(1.f,t/.004f); }
         case PICK: { over(.7f); float x=0; static const float N[3]={72,79,84}; for(int i=0;i<3;i++){ const float u=t-i*.055f; if(u>0) x+=(sinf(TURN*hz(N[i])*u)+.4f*sinf(TURN*hz(N[i])*2*u))*expf(-u/.16f)*std::min(1.f,u/.002f); } return x*.20f*h.power; }          // something collected
-        case BLAST: { over(2.6f); const float up=1-expf(-t/.05f), e=up*expf(-std::max(0.f,t-1.5f)/.35f); return (n*(.40f+.25f*sinf(TURN*(38+9*t)*t))+sinf(TURN*(70+55*up)*t+2.2f*sinf(TURN*33*t))*.55f+n*expf(-t/.02f)*.8f)*e*.34f*h.power; }          // nitro
+        case BLAST: { // Pressurized nitrous injection rush + clean deep sub-bass thrust (zero robotic FM)
+            over(2.2f);
+            const float up=1.f-expf(-t/.045f), tail=expf(-std::max(0.f,t-1.35f)/.38f), e=up*tail;
+            const float rush=(n*(.68f+.18f*sinf(TURN*14.f*t))+n*expf(-t/.035f)*.95f);
+            const float sub=sinf(TURN*(52.f+24.f*up)*t)*.45f+sinf(TURN*(104.f+48.f*up)*t)*.14f;
+            return tanhf((rush*.75f+sub)*1.15f)*e*.34f*h.power;
+        }
         case CLICK: over(.09f); return (tone(1750,.010f)*.35f+tone(880,.018f)*.25f)*h.power;
         case CHIME: { over(2.4f); static const float N[4]={76,79,83,88}; float x=0; for(int i=0;i<4;i++){ float u=t-i*.085f; if(u>0) x+=sinf(TURN*hz(N[i])*u+1.6f*expf(-u/.2f)*sinf(TURN*hz(N[i])*3.5f*u))*expf(-u/.55f)*std::min(1.f,u/.002f); } return x*.16f*h.power; }
         case WHOOSH: over(.48f); { float e=t<.14f?(t/.14f):expf(-(t-.14f)/.075f); float dop=sinf(TURN*(260.f+1100.f*expf(-t*7.f))*t); return (n*(.62f+.25f*sinf(TURN*580*t))+dop*.14f)*e*e*.38f*h.power; }
         case HORN: over(.75f); { float e=std::min(1.f,t/.02f)*(t<.6f?1:expf(-(t-.6f)/.03f)); return tanhf(sinf(TURN*415*t)*.8f+sinf(TURN*523*t)*.8f+sinf(TURN*1246*t)*.3f)*e*.35f*h.power; }
         case SIREN: over(2.0f); { float f=620+420*(.5f-.5f*cosf(TURN*t*.9f)), ph=620*t+420*(.5f*t-.5f*sinf(TURN*t*.9f)/(TURN*.9f)); (void)f; float e=std::min(1.f,t/.08f)*std::min(1.f,(2-t)/.08f); return tanhf(1.6f*sinf(TURN*ph))*e*.22f*h.power; }
-        case BACKFIRE: { // Pops & Bangs exhaust crackle — sharp punchy pop + 2 trailing micro crackles
-            over(.36f);
+        case BACKFIRE: { // Authentic supersonic exhaust detonation: sharp broadband N-wave crack + deep muffler thump + organic random crackles (zero 430 Hz beep!)
+            over(.34f);
             float x=0.f;
-            for(int k=0;k<3;k++){
-                const float u=t-k*(.055f+.035f*d.u()); if(u<=0.f) continue;
-                const float a=(k==0?1.f:(k==1?.58f:.36f));
-                const float bang=sinf(TURN*(86.f*v1*(1.f+1.5f*expf(-u/.009f)))*u)*expf(-u/.028f)*.95f;
-                const float crack=(sinf(TURN*430.f*v1*u)*.38f+n*1.35f)*expf(-u/.011f);
-                x+=(bang+crack)*a;
+            const int bursts=2+(d.u()>.42f?1:0);
+            float tOff=0.f;
+            for(int k=0;k<bursts;k++){
+                if(k>0) tOff+=.038f+.058f*d.u();
+                const float u=t-tOff; if(u<=0.f) continue;
+                const float a=(k==0?1.f:(k==1?(.48f+.26f*d.u()):(.25f+.20f*d.u())));
+                const float f0=64.f+24.f*d.u();
+                // Deep exhaust header pressure thump (pitch drops rapidly in first 6ms)
+                const float thump=sinf(TURN*(f0*(1.f+2.1f*expf(-u/.0055f)))*u)*expf(-u/.024f)*.88f;
+                // Sharp supersonic broadband crack (3ms hot shockwave + 11ms turbulent tailpipe burst)
+                const float crack=n*(expf(-u/.0042f)*1.95f+expf(-u/.014f)*.62f);
+                // Warm secondary pipe echo
+                const float pipe=sinf(TURN*(f0*2.15f)*u)*expf(-u/.016f)*.22f;
+                x+=(thump+crack+pipe)*a;
             }
-            return tanhf(x*1.35f)*.46f*h.power;
+            return tanhf(x*1.25f)*.48f*h.power;
         }
-        case BOV: { // Turbo Blow-Off Valve "psssh-tu-tu-tu" compressor surge flutter
-            over(.38f);
-            const float env=std::min(1.f,t/.009f)*expf(-t/.11f);
-            const float flutter=.52f+.48f*sinf(TURN*(19.f*v1)*t);
-            const float hiss=(n*.65f+sinf(TURN*(2900.f*v1-950.f*t)*t)*.14f)*flutter;
-            const float chirp=sinf(TURN*(1850.f*v1*expf(-t*3.2f))*t)*expf(-t/.065f)*.22f;
-            return (hiss+chirp)*env*.34f*h.power;
+        case BOV: { // Authentic compressed-air Blow-Off Valve surge flutter (modulated broadband air rush, zero tonal sine whistle!)
+            over(.34f);
+            const float attack=std::min(1.f,t/.006f);
+            const float env=attack*expf(-t/.095f);
+            const float psssh=expf(-t/.026f)*1.15f;
+            const float surge=powf(.5f+.5f*sinf(TURN*(17.5f*v1)*t),2.1f)*expf(-t/.11f);
+            const float air=n*(psssh+surge*.85f);
+            return tanhf(air*1.1f)*env*.36f*h.power;
         }
     }
     h.what=0; return 0; }
 
 // ================================================================ 48,000 numbers a second
 void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
-    if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(2200,1.2f); pad2.set(420,1.4f); scrub1.set(480,1.1f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); turbo1.set(3200,3.2f); turbo2.set(5400,2.8f); }
+    if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(1800,1.1f); pad2.set(360,1.3f); scrub1.set(440,1.05f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); turbo1.set(2800,2.8f); turbo2.set(4600,2.4f); }
     const Scene g=slot[newest.load(std::memory_order_acquire)]; while(got!=put.load(std::memory_order_acquire)){ if(playing.size()<60) playing.push_back(queue[got&31]); got++; } if(auto*p=coming.exchange(nullptr)){ old=nullptr; tune=*p; delete p; at=0; fade=0; } if(back.exchange(false)){ at=0; fade=.9f; }
     for(int i=0;i<n;i++){
         if((i&31)==0){ const float a=.045f; for(int k=0;k<6;k++){ auto&q=ear[k]; auto&w=g.bike[k]; if(w.gain>0&&(!have[k]||q.bike!=w.bike)){ if(!have[k]||q.gain<.004f){ eng[k].set(w.bike,k*7+3); q=w; q.gain=0; have[k]=true; } } bool same=q.bike==w.bike&&w.gain>0; q.revs+=((same?w.revs:q.revs)-q.revs)*a; q.gas+=(w.gas-q.gas)*a*2; q.gain+=((same?w.gain:0)-q.gain)*a; q.pan+=(w.pan-q.pan)*a; if(q.gain<1e-4f&&w.gain<=0) have[k]=false; farL[k].set(15000*expf(-w.far/110)+700); }
@@ -109,54 +124,53 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
             // Dynamic pitch tracking for drilled stainless brake rotors, organic stick-slip tire rub & turbo turbine
             skidMod=std::clamp(skidLfo(r.n())*9.f,-1.f,1.f);
             const float spd=std::clamp(s.brakeSpd,0.f,1.2f);
-            pad1.set(1450.f+1750.f*spd, 1.15f);                                // sintered pad / drilled rotor friction hiss
-            pad2.set(290.f+360.f*spd, 1.35f);                                  // hydraulic caliper / low-speed rotor bite
-            scrub1.set(340.f+380.f*spd+70.f*skidMod, 1.10f);                   // grounded low-mid asphalt rubber shear
-            const float fChirp=(640.f+390.f*spd)*(1.f+.13f*skidMod);
-            skid1.set(fChirp, 2.55f);                                          // organic modulated tire chirp (zero flat whistle!)
-            skid2.set(fChirp*1.88f, 2.25f);
-            turbo1.set(2400.f+4600.f*s.turboSpool, 3.6f);
-            turbo2.set(4200.f+5200.f*s.turboSpool, 2.8f);
+            pad1.set(1250.f+1550.f*spd, 1.05f);                                // sintered pad / drilled rotor friction
+            pad2.set(260.f+320.f*spd, 1.25f);                                  // hydraulic caliper / low-speed rotor bite
+            scrub1.set(310.f+350.f*spd+65.f*skidMod, 1.05f);                   // grounded low-mid asphalt rubber shear
+            const float fChirp=(610.f+360.f*spd)*(1.f+.14f*skidMod);
+            skid1.set(fChirp, 2.35f);                                          // organic modulated tire chirp (zero flat whistle!)
+            skid2.set(fChirp*1.84f, 2.05f);
+            turbo1.set(2100.f+3800.f*s.turboSpool, 3.0f);
+            turbo2.set(3600.f+4400.f*s.turboSpool, 2.4f);
         }
-        float l=0,rr=0,wet=0; for(int k=0;k<6;k++) if(have[k]){ auto&q=ear[k]; float x=farL[k](eng[k].tick(q.revs,std::clamp(q.gas,0.f,1.f)))*q.gain*.40f, p=(q.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x; }
-        const float a=r.n(), b=r.n(), gu=gusts(r.n())*60; gustV+=(gu-gustV)*.0002f; float bl=1+.35f*std::clamp(gustV,-1.f,1.f), w=s.wind*s.wind; wind1(a); wind2(b); float wx=wind1.bp*w*.36f*bl+wind2.bp*w*w*.035f; l+=wx+wind2.hp*w*w*.004f; rr+=wx*.9f+wind1.hp*w*.004f;
+        float l=0,rr=0,wet=0; for(int k=0;k<6;k++) if(have[k]){ auto&q=ear[k]; float x=farL[k](eng[k].tick(q.revs,std::clamp(q.gas,0.f,1.f)))*q.gain*.42f, p=(q.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x; }
+        const float a=r.n(), b=r.n(), gu=gusts(r.n())*60; gustV+=(gu-gustV)*.0002f; float bl=1+.35f*std::clamp(gustV,-1.f,1.f), w=s.wind*s.wind; wind1(a); wind2(b); float wx=wind1.bp*w*.36f*bl+wind2.bp*w*w*.035f; l+=wx+wind2.hp*w*w*.004f; rr+=wx*.9f+wind1.hp*w*w*.004f;
         l+=roll1(a)*s.roll*.75f; rr+=roll1.z*s.roll*.75f; if(s.gravel>.002f){ float gr=(r.u()<.05f?r.n()*4:0)+a*.35f; gravel1(gr); gravel2(gr); float x=(gravel1.bp+gravel2.bp*.6f)*s.gravel*.32f; l+=x; rr+=x*.85f; }
-        // Turbocharger spool whine (when bike has Turbo upgrade installed)
+        // Realistic Turbocharger air-turbine spool rush (bandpassed compressor rush, zero harsh pure sine whistle)
         if(s.turboSpool>.04f){
-            turboPh+=(2500.f+4800.f*s.turboSpool)/SR; if(turboPh>=1.f) turboPh-=1.f;
             turbo1(a); turbo2(b);
-            const float whine=(sinf(TURN*turboPh)*.32f+turbo1.bp*.48f+turbo2.bp*.25f)*s.turboSpool*s.turboSpool*.042f;
-            l+=whine; rr+=whine*.95f; wet+=whine*1.4f;
+            const float whine=(turbo1.bp*.58f+turbo2.bp*.32f)*s.turboSpool*s.turboSpool*.048f;
+            l+=whine; rr+=whine*.95f; wet+=whine*1.2f;
         }
         // NOS sub-bass jet roar under active boost
         if(s.nosBoost>.02f){
-            nosPh+=(58.f+28.f*s.nosBoost)/SR; if(nosPh>=1.f) nosPh-=1.f;
-            const float sub=(sinf(TURN*nosPh)*.65f+sinf(TURN*nosPh*1.5f)*.35f)*s.nosBoost*.12f;
+            nosPh+=(54.f+24.f*s.nosBoost)/SR; if(nosPh>=1.f) nosPh-=1.f;
+            const float sub=(sinf(TURN*nosPh)*.58f+sinf(TURN*nosPh*1.5f)*.22f+a*.12f)*s.nosBoost*.11f;
             l+=sub; rr+=sub; wet+=sub*.4f;
         }
-        // 1. Realistic Drilled Disc-Brake Rotor & Sintered Pads ("tzzzz" metallic pad whir + caliper bite)
+        // 1. Realistic Drilled Disc-Brake Rotor & Sintered Pads (warm mechanical friction + caliper bite)
         if(s.brakePad>.003f){
-            rotorPh+=(16.f+240.f*s.brakeSpd)/SR; if(rotorPh>=1.f) rotorPh-=1.f;
-            const float holePulse=.72f+.28f*sinf(TURN*rotorPh)+.14f*sinf(TURN*rotorPh*2.f);
+            rotorPh+=(16.f+210.f*s.brakeSpd)/SR; if(rotorPh>=1.f) rotorPh-=1.f;
+            const float holePulse=.76f+.24f*sinf(TURN*rotorPh)+.10f*sinf(TURN*rotorPh*2.f);
             const float slowBite=std::max(0.f,1.f-s.brakeSpd*5.5f)*s.brakePad;
             pad1(a*holePulse); pad2(b*(.75f+.25f*holePulse));
-            float bx=(pad1.bp*.55f+pad1.hp*.14f+pad2.bp*(.42f+.55f*slowBite))*s.brakePad*.095f;
+            float bx=(pad1.bp*.44f+pad1.hp*.08f+pad2.bp*(.56f+.60f*slowBite))*s.brakePad*.090f;
             l+=bx; rr+=bx*.96f; wet+=bx*.25f;
         }
         // 2. Heavy Front Braking Asphalt Rubber Load + Subtle ABS Pulse & 3. Organic Stick-Slip Rear Slide / Power-Drift
         if(s.frontLoad>.003f||s.skid>.003f){
             absPh+=14.5f/SR; if(absPh>=1.f) absPh-=1.f;
-            slipPh+=(20.f+13.f*s.brakeSpd+4.f*skidMod)/SR; if(slipPh>=1.f) slipPh-=1.f;
-            const float absMod=(s.frontLoad>.72f)?(.78f+.22f*sinf(TURN*absPh)):1.f;
-            const float chatter=.62f+.38f*sinf(TURN*slipPh)*(0.75f+0.25f*skidMod);
+            slipPh+=(19.f+12.f*s.brakeSpd+4.f*skidMod)/SR; if(slipPh>=1.f) slipPh-=1.f;
+            const float absMod=(s.frontLoad>.72f)?(.80f+.20f*sinf(TURN*absPh)):1.f;
+            const float chatter=.64f+.36f*sinf(TURN*slipPh)*(0.75f+0.25f*skidMod);
             const float dry=1.f-.65f*s.wetRoad;
             scrub1(a*.85f+b*.35f);
-            float sx=scrub1.bp*(s.frontLoad*.105f*absMod + s.skid*.115f);      // deep gritty rubber-on-tarmac shear
+            float sx=scrub1.bp*(s.frontLoad*.115f*absMod + s.skid*.125f);      // deep gritty rubber-on-tarmac shear
             if(s.skid>.004f){
                 const float e=(a*.70f+b*.30f)*chatter;
                 skid1(e); skid2(e);
-                const float chirp=tanhf((skid1.bp*1.25f+skid2.bp*.55f)*1.45f)*s.skid*dry*.072f;
-                const float wetHiss=(pad1.hp*.55f+scrub1.hp*.30f)*s.skid*s.wetRoad*.055f;
+                const float chirp=tanhf((skid1.bp*1.15f+skid2.bp*.45f)*1.35f)*s.skid*dry*.065f;
+                const float wetHiss=(pad1.hp*.45f+scrub1.hp*.30f)*s.skid*s.wetRoad*.052f;
                 sx+=chirp+wetHiss;
             }
             l+=sx; rr+=sx*.94f; wet+=sx*.35f;

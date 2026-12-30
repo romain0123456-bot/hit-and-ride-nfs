@@ -75,132 +75,146 @@ CityGrid::CityGrid() {
         return eid;
     };
 
-    // ==================== ZONE 0: NICE — CÔTE D'AZUR (29 organic non-square nodes) ====================
-    // Curved Baie des Anges seafront (Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port de Nice)
-    const int nFabronSea  = addNode(-1100.f, -645.f, 0, 9.2f); // 0
-    const int nMagnanSea  = addNode( -735.f, -525.f, 0, 9.2f); // 1
-    const int nNegresco   = addNode( -340.f, -455.f, 0, 9.2f); // 2
-    const int nOperaSea   = addNode(   80.f, -425.f, 0, 9.6f); // 3
-    const int nSaleyaSea  = addNode(  420.f, -438.f, 0, 9.2f); // 4
-    const int nQuaiUS     = addNode(  665.f, -478.f, 0, 9.0f); // 5
-    const int nRaubaCapeu = addNode(  835.f, -545.f, 0, 9.2f); // 6 (#ILoveNICE cape around Colline du Château)
-    const int nPortNice   = addNode(  980.f, -480.f, 0, 9.6f); // 7 (Port Lympia -> Route 99 East)
+    // ==================== ZONE 0: NICE — CÔTE D'AZUR (GPS-calibrated real Nice street plan!) ====================
+    // 1. Curved Baie des Anges seafront: Fabron -> Magnan -> Negresco -> Palais de la Méditerranée -> Jardin Albert 1er / Opéra -> Quai des États-Unis -> Cap Rauba-Capeù -> Port Lympia
+    const int nFabronSea  = addNode(-1100.f, -610.f, 0, 9.2f); // 0
+    const int nMagnanSea  = addNode( -740.f, -525.f, 0, 9.2f); // 1
+    const int nNegresco   = addNode( -395.f, -468.f, 0, 9.2f); // 2  (Hôtel Negresco)
+    const int nPalaisMed  = addNode( -145.f, -440.f, 0, 9.2f); // 3  (Palais de la Méditerranée)
+    const int nOperaSea   = addNode(   80.f, -425.f, 0, 9.6f); // 4  (Jardin Albert 1er / Opéra de Nice)
+    const int nSaleyaSea  = addNode(  415.f, -432.f, 0, 9.2f); // 5  (Quai des États-Unis / Cours Saleya)
+    const int nQuaiUS     = addNode(  655.f, -458.f, 0, 9.0f); // 6  (Les Ponchettes / Est Quai des États-Unis)
+    const int nRaubaCapeu = addNode(  795.f, -545.f, 0, 9.2f); // 7  (#ILoveNICE cape around Colline du Château)
+    const int nPortNice   = addNode(  980.f, -485.f, 0, 9.6f); // 8  (Port Lympia Sud -> Basse Corniche / Route 99)
 
-    // Place Masséna, Rue de France, Gambetta Sud & Vieille Ville
-    const int nMassena    = addNode(  120.f, -305.f, 0, 12.f); // 8 (Place Masséna checkerboard plaza!)
-    const int nFrance     = addNode( -320.f, -280.f, 0, 8.6f); // 9
-    const int nGambettaS  = addNode( -685.f, -310.f, 0, 8.6f); // 10
-    const int nCalifornie = addNode( -990.f, -415.f, 0, 8.6f); // 11
-    const int nVieuxNice  = addNode(  435.f, -285.f, 0, 8.2f); // 12 (Vieille Ville / Place Rossetti)
-    const int nGaribaldiS = addNode(  580.f, -210.f, 0, 8.4f); // 13
+    // 2. First inland parallel: Av. de la Californie -> Rue de France -> Rue de la Liberté -> Place Masséna + Vieux-Nice triangle
+    const int nMassena    = addNode(  120.f, -305.f, 0, 12.f); // 9  (Place Masséna checkerboard plaza!)
+    const int nPalaisMedN = addNode( -165.f, -295.f, 0, 8.6f); // 10 (Rue de la Liberté / Rue Macé)
+    const int nFrance     = addNode( -415.f, -315.f, 0, 8.6f); // 11 (Rue de France / Rue du Congrès)
+    const int nGambettaS  = addNode( -725.f, -355.f, 0, 8.6f); // 12 (Bd Gambetta / Rue de France)
+    const int nCalifornie = addNode(-1020.f, -430.f, 0, 8.6f); // 13 (Av. de la Californie)
+    const int nVieuxNice  = addNode(  445.f, -315.f, 0, 8.2f); // 14 (Cours Saleya / Cathédrale Sainte-Réparate)
+    const int nGaribaldiS = addNode(  595.f, -215.f, 0, 8.4f); // 15 (Rue Pairolière / Vieux-Nice Est)
 
-    // Carré d'Or, Boulevard Victor Hugo, Avenue Jean-Médecin, Promenade du Paillon & Port Nord
-    const int nGambettaM  = addNode( -665.f,  -75.f, 0, 8.6f); // 14
-    const int nVictorHugo = addNode( -285.f,  -60.f, 0, 8.6f); // 15
-    const int nJeanMedM   = addNode(  155.f,  -75.f, 0, 9.2f); // 16 (Av. Jean-Médecin)
-    const int nPaillon    = addNode(  395.f, -155.f, 0, 8.8f); // 17 (Av. Félix Faure / Paillon)
-    const int nGaribaldi  = addNode(  605.f,  -15.f, 0, 9.2f); // 18 (Place Garibaldi)
-    const int nPortNord   = addNode(  975.f, -160.f, 0, 8.8f); // 19 (Port Nord / Mont Boron Sud)
+    // 3. Second inland parallel: Bd Victor Hugo / Av. Jean-Médecin (real NNW axis!) / Promenade du Paillon / Place Garibaldi / Port Lympia Nord
+    const int nGambettaM  = addNode( -675.f, -110.f, 0, 8.6f); // 16 (Bd Gambetta / Bd Victor Hugo)
+    const int nVictorHugo = addNode( -270.f,  -85.f, 0, 8.6f); // 17 (Carré d'Or / Quartier des Musiciens)
+    const int nJeanMedM   = addNode(   55.f,  -80.f, 0, 9.2f); // 18 (Avenue Jean-Médecin — authentic NNW alignment!)
+    const int nPaillon    = addNode(  395.f, -165.f, 0, 8.8f); // 19 (Promenade du Paillon / Miroir d'Eau)
+    const int nGaribaldi  = addNode(  645.f,  -25.f, 0, 9.4f); // 20 (Place Garibaldi)
+    const int nPortNord   = addNode(  975.f, -155.f, 0, 9.0f); // 21 (Place de l'Île-de-Beauté / Port Lympia Nord)
 
-    // Gare de Nice-Ville (Thiers), Carabacel, Riquier & Voie Mathis West
-    const int nMathisW    = addNode( -920.f, -145.f, 0, 8.8f); // 20
-    const int nParcImp    = addNode( -610.f,  160.f, 0, 8.8f); // 21
-    const int nThiersW    = addNode( -245.f,  175.f, 0, 8.6f); // 22
-    const int nGareNice   = addNode(  190.f,  185.f, 0, 9.2f); // 23 (Gare de Nice-Ville)
-    const int nCarabacel  = addNode(  580.f,  200.f, 0, 8.8f); // 24 (Bd Carabacel)
-    const int nRiquier    = addNode(  860.f,  175.f, 0, 8.8f); // 25 (Riquier / Mont Boron)
+    // 4. Third inland parallel: Av. des Fleurs / Parc Impérial / Gare de Nice-Ville (Thiers) / Raimbaldi / Carabacel / République / Riquier
+    const int nMathisW    = addNode( -970.f, -170.f, 0, 8.8f); // 22 (Av. des Fleurs / Voie Mathis Ouest)
+    const int nParcImp    = addNode( -590.f,  140.f, 0, 8.8f); // 23 (Parc Impérial / Gambetta Nord)
+    const int nGareNice   = addNode( -240.f,  175.f, 0, 9.2f); // 24 (Gare de Nice-Ville / Avenue Thiers — real W of Jean-Médecin!)
+    const int nThiersJean = addNode(    0.f,  175.f, 0, 9.0f); // 25 (Carrefour Jean-Médecin / Avenue Thiers)
+    const int nCarabacel  = addNode(  375.f,  195.f, 0, 8.8f); // 26 (Bd Raimbaldi / Carabacel)
+    const int nRepublique = addNode(  740.f,  185.f, 0, 8.8f); // 27 (Av. de la République / Acropolis)
+    const int nRiquier    = addNode(  945.f,  155.f, 0, 8.8f); // 28 (Quartier Riquier / Mont Boron)
 
-    // Curved Northern Foothills Expressway (Voie Mathis / Cimiez — zero square corners!)
-    const int nValrose    = addNode( -210.f,  405.f, 0, 9.0f); // 26
-    const int nCimiez     = addNode(  235.f,  465.f, 0, 9.2f); // 27 (Libération / Cimiez)
-    const int nPasteur    = addNode(  635.f,  425.f, 0, 9.0f); // 28
-    niceNodeCount = int(nodes.size());
+    // 5. Northern Foothills: Valrose / Libération (Gare du Sud) / Cimiez / Pasteur
+    const int nValrose    = addNode( -210.f,  405.f, 0, 9.0f); // 29 (Valrose — East end of 1000m Drag Strip)
+    const int nLiberation = addNode(  -30.f,  425.f, 0, 9.0f); // 30 (Place de la Libération / Gare du Sud)
+    const int nCimiez     = addNode(  265.f,  465.f, 0, 9.2f); // 31 (Boulevard de Cimiez)
+    const int nPasteur    = addNode(  650.f,  425.f, 0, 9.0f); // 32 (Pasteur / Voie Mathis Est)
 
-    // ---- Promenade des Anglais & Quai des États-Unis (gracefully curved along Baie des Anges)
-    addEdge(nFabronSea,  nMagnanSea,  0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -18.f, 8);
-    addEdge(nMagnanSea,  nNegresco,   0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -16.f, 8);
-    addEdge(nNegresco,   nOperaSea,   0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -12.f, 8);
-    addEdge(nOperaSea,   nSaleyaSea,  0, 8.6f, "QUAI DES ÉTATS-UNIS",   true,  true, true,   -6.f, 6);
-    addEdge(nSaleyaSea,  nQuaiUS,     0, 8.4f, "QUAI DES ÉTATS-UNIS",   true,  true, true,   -6.f, 6);
-    addEdge(nQuaiUS,     nRaubaCapeu, 0, 8.2f, "QUAI RAUBA-CAPEÙ",      true,  true, true,   22.f, 8);
-    addEdge(nRaubaCapeu, nPortNice,   0, 8.2f, "QUAI LUNEL · PORT",     true,  true, true,   24.f, 8);
+    // ---- Promenade des Anglais & Quai des États-Unis -> Cap Rauba-Capeù -> Port Lympia (graceful Baie des Anges arc)
+    const int eSea0 = addEdge(nFabronSea,  nMagnanSea,  0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -10.f, 8);
+    const int eSea1 = addEdge(nMagnanSea,  nNegresco,   0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,   -8.f, 8);
+    const int eSea2 = addEdge(nNegresco,   nPalaisMed,  0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,   -5.f, 6);
+    const int eSea3 = addEdge(nPalaisMed,  nOperaSea,   0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,   -4.f, 6);
+    const int eSea4 = addEdge(nOperaSea,   nSaleyaSea,  0, 8.6f, "QUAI DES ÉTATS-UNIS",   true,  true, true,   -3.f, 6);
+    const int eSea5 = addEdge(nSaleyaSea,  nQuaiUS,     0, 8.4f, "QUAI DES ÉTATS-UNIS",   true,  true, true,   -3.f, 6);
+    const int eSea6 = addEdge(nQuaiUS,     nRaubaCapeu, 0, 8.2f, "QUAI RAUBA-CAPEÙ",      true,  true, true,   14.f, 8);
+    const int eSea7 = addEdge(nRaubaCapeu, nPortNice,   0, 8.2f, "QUAI LUNEL · PORT",     true,  true, true,   14.f, 8);
 
-    // ---- Avenue Jean-Médecin (iconic central N-NNE artery from Sea -> Place Masséna -> Gare -> Cimiez)
+    // ---- Avenue Jean-Médecin (true NNW Nice spine: Sea -> Place Masséna -> Jean-Médecin -> Thiers -> Malausséna -> Libération)
     addEdge(nOperaSea,   nMassena,    0, 8.6f, "AVENUE DE VERDUN",      false, true, true,    0.f, 4);
     addEdge(nMassena,    nJeanMedM,   0, 8.6f, "AVENUE JEAN-MÉDECIN",   false, true, true,    0.f, 5);
-    addEdge(nJeanMedM,   nGareNice,   0, 8.6f, "AVENUE JEAN-MÉDECIN",   false, true, true,    0.f, 5);
-    addEdge(nGareNice,   nCimiez,     0, 8.4f, "AVENUE MALAUSSÉNA",     false, true, true,    0.f, 5);
+    addEdge(nJeanMedM,   nThiersJean, 0, 8.6f, "AVENUE JEAN-MÉDECIN",   false, true, true,    0.f, 5);
+    addEdge(nThiersJean, nLiberation, 0, 8.4f, "AVENUE MALAUSSÉNA",     false, true, true,    0.f, 5);
 
-    // ---- Promenade du Paillon / Avenue Félix Faure (diagonal NE boulevard along Vieille Ville!)
-    addEdge(nMassena,    nPaillon,    0, 8.4f, "AVENUE FÉLIX FAURE",    false, true, true,   -8.f, 6);
-    addEdge(nPaillon,    nGaribaldi,  0, 8.2f, "PROMENADE DU PAILLON",  false, true, true,   -6.f, 6);
-    addEdge(nGaribaldi,  nCarabacel,  0, 7.8f, "AV. DE LA RÉPUBLIQUE",  false, true, true,    0.f, 5);
-    addEdge(nCarabacel,  nPasteur,    0, 7.8f, "BD DE CIMIEZ",          false, true, false,   0.f, 5);
+    // ---- Promenade du Paillon (Coulée Verte NE axis: Place Masséna -> Miroir d'Eau -> Place Garibaldi -> République -> Pasteur)
+    addEdge(nMassena,    nPaillon,    0, 8.4f, "AVENUE FÉLIX FAURE",    false, true, true,   -6.f, 6);
+    addEdge(nPaillon,    nGaribaldi,  0, 8.2f, "PROMENADE DU PAILLON",  false, true, true,   -5.f, 6);
+    addEdge(nGaribaldi,  nRepublique, 0, 7.8f, "AV. DE LA RÉPUBLIQUE",  false, true, true,    0.f, 5);
+    addEdge(nRepublique, nPasteur,    0, 7.8f, "VOIE PAILLON NORD",     false, true, false,   0.f, 5);
 
-    // ---- Vieille Ville (narrower Mediterranean streets behind Cours Saleya)
+    // ---- Vieux-Nice Triangle (between Quai des États-Unis, Colline du Château & Promenade du Paillon)
     addEdge(nSaleyaSea,  nVieuxNice,  0, 6.8f, "COURS SALEYA",          false, true, false,   0.f, 4);
     addEdge(nVieuxNice,  nPaillon,    0, 6.8f, "RUE DE LA PRÉFECTURE",  false, true, false,   0.f, 4);
     addEdge(nVieuxNice,  nGaribaldiS, 0, 6.8f, "RUE PAIROLIÈRE",        false, true, false,   0.f, 4);
     addEdge(nGaribaldiS, nGaribaldi,  0, 7.0f, "PLACE GARIBALDI",       false, true, false,   0.f, 4);
-    addEdge(nGaribaldi,  nPortNord,   0, 7.6f, "RUE CASSINI · PORT",    false, true, true,    8.f, 6);
-    addEdge(nPortNice,   nPortNord,   0, 8.0f, "QUAI DES DEUX-EMMANUEL",false, true, true,   10.f, 6);
 
-    // ---- West / Carré d'Or / Rue de France / Boulevard Victor Hugo / Gambetta / Thiers
+    // ---- Port Lympia Basin (Quai des Deux-Emmanuel, Rue Cassini & Bd Stalingrad)
+    addEdge(nGaribaldi,  nPortNord,   0, 7.6f, "RUE CASSINI · PORT",    false, true, true,    6.f, 6);
+    addEdge(nPortNice,   nPortNord,   0, 8.0f, "QUAI DES DEUX-EMMANUEL",false, true, true,    8.f, 6);
+    addEdge(nRiquier,    nPortNord,   0, 7.8f, "BD STALINGRAD · PORT",  false, true, true,    0.f, 5);
+
+    // ---- Parallel 1 (West / Carré d'Or): Av. de la Californie -> Rue de France -> Rue de la Liberté -> Place Masséna
     addEdge(nFabronSea,  nCalifornie, 0, 7.6f, "AV. DE LA CALIFORNIE",  false, true, false,   0.f, 5);
-    addEdge(nCalifornie, nGambettaS,  0, 7.6f, "RUE DE FRANCE",         false, true, false,  -6.f, 5);
-    addEdge(nGambettaS,  nFrance,     0, 7.6f, "RUE DE FRANCE",         false, true, true,   -4.f, 5);
-    addEdge(nFrance,     nMassena,    0, 8.0f, "RUE DE LA LIBERTÉ",     false, true, true,    0.f, 5);
+    addEdge(nCalifornie, nGambettaS,  0, 7.6f, "RUE DE FRANCE",         false, true, false,  -4.f, 5);
+    addEdge(nGambettaS,  nFrance,     0, 7.6f, "RUE DE FRANCE",         false, true, true,   -3.f, 5);
+    addEdge(nFrance,     nPalaisMedN, 0, 7.8f, "RUE DE LA LIBERTÉ",     false, true, true,    0.f, 5);
+    addEdge(nPalaisMedN, nMassena,    0, 8.0f, "RUE DE LA LIBERTÉ",     false, true, true,    0.f, 5);
 
+    // ---- Clean N-S Avenues crossing Carré d'Or & Quartier des Musiciens
     addEdge(nMagnanSea,  nGambettaS,  0, 7.8f, "BOULEVARD GAMBETTA",    false, true, true,    0.f, 4);
     addEdge(nGambettaS,  nGambettaM,  0, 7.8f, "BOULEVARD GAMBETTA",    false, true, true,    0.f, 4);
     addEdge(nGambettaM,  nParcImp,    0, 7.6f, "BOULEVARD GAMBETTA",    false, true, true,    0.f, 4);
 
     addEdge(nNegresco,   nFrance,     0, 7.4f, "RUE DU CONGRÈS",        false, true, false,   0.f, 4);
-    addEdge(nFrance,     nVictorHugo, 0, 7.6f, "RUE MACÉ · CARRÉ D'OR", false, true, false,   0.f, 4);
-    addEdge(nVictorHugo, nThiersW,    0, 7.4f, "BD TZAREWITCH",         false, true, false,   0.f, 4);
-    addEdge(nThiersW,    nValrose,    0, 7.4f, "AV. DE VALROSE",        false, true, false,   0.f, 4);
+    addEdge(nFrance,     nVictorHugo, 0, 7.6f, "RUE DE LA BUFFA",       false, true, false,   0.f, 4);
+    addEdge(nVictorHugo, nGareNice,   0, 7.6f, "BD TZAREWITCH · GARE",  false, true, false,   0.f, 4);
+    addEdge(nGareNice,   nValrose,    0, 7.4f, "AV. DE VALROSE",        false, true, false,   0.f, 4);
+    addEdge(nPalaisMed,  nPalaisMedN, 0, 7.4f, "RUE MACÉ · PALAIS MÉD.",false, true, false,   0.f, 4);
 
+    // ---- Parallel 2: Av. des Fleurs -> Bd Victor Hugo -> Bd Dubouchage (ZERO sharp diagonal overlaps!)
+    addEdge(nMathisW,    nGambettaM,  0, 7.6f, "AV. DES FLEURS",        false, true, false,   0.f, 5);
     addEdge(nGambettaM,  nVictorHugo, 0, 7.8f, "BD VICTOR HUGO",        false, true, true,    0.f, 5);
     addEdge(nVictorHugo, nJeanMedM,   0, 8.0f, "BD VICTOR HUGO",        false, true, true,    0.f, 5);
-    addEdge(nJeanMedM,   nPaillon,    0, 7.6f, "BD DUBOUCHAGE",         false, true, false,   0.f, 4);
-    addEdge(nJeanMedM,   nGaribaldi,  0, 7.6f, "BD CARABACEL",          false, true, false,  12.f, 6);
+    addEdge(nJeanMedM,   nPaillon,    0, 7.6f, "BD DUBOUCHAGE",         false, true, true,    0.f, 5);
 
-    addEdge(nParcImp,    nThiersW,    0, 7.8f, "AVENUE THIERS",         false, true, true,    0.f, 5);
-    addEdge(nThiersW,    nGareNice,   0, 8.0f, "AVENUE THIERS · GARE",  false, true, true,    0.f, 5);
-    addEdge(nGareNice,   nCarabacel,  0, 7.8f, "BD RAIMBALDI",          false, true, true,    0.f, 5);
-    addEdge(nCarabacel,  nRiquier,    0, 7.8f, "BD DE RIQUIER",         false, true, true,    0.f, 5);
+    // ---- Parallel 3: Avenue Thiers (Gare de Nice-Ville) -> Bd Raimbaldi -> Bd Carabacel -> Rue Barla / Riquier + Bd de Cimiez
+    addEdge(nParcImp,    nGareNice,   0, 7.8f, "AVENUE THIERS · GARE",  false, true, true,    0.f, 5);
+    addEdge(nGareNice,   nThiersJean, 0, 8.0f, "AVENUE THIERS",         false, true, true,    0.f, 5);
+    addEdge(nThiersJean, nCarabacel,  0, 7.8f, "BD RAIMBALDI",          false, true, true,    0.f, 5);
+    addEdge(nCarabacel,  nRepublique, 0, 7.8f, "BD CARABACEL",          false, true, true,    0.f, 5);
+    addEdge(nRepublique, nRiquier,    0, 7.8f, "RUE BARLA · RIQUIER",   false, true, true,    0.f, 5);
+    addEdge(nCarabacel,  nCimiez,     0, 7.8f, "BOULEVARD DE CIMIEZ",   false, true, true,    0.f, 5);
 
-    // ---- Curved Northern Voie Mathis Expressway & Mont Boron Ring (no square corners!)
-    addEdge(nCalifornie, nMathisW,    0, 8.2f, "VOIE PIERRE MATHIS",    false, true, true,  -16.f, 6);
-    addEdge(nMathisW,    nGambettaM,  0, 7.6f, "AV. DES FLEURS",        false, true, false,   0.f, 5);
-    addEdge(nMathisW,    nParcImp,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -28.f, 8);
-    addEdge(nParcImp,    nValrose,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -30.f, 8);
-    addEdge(nValrose,    nCimiez,     0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -18.f, 8);
-    addEdge(nCimiez,     nPasteur,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -16.f, 8);
+    // ---- Voie Pierre Mathis & Mont Boron Ring (all smooth, clean junction angles >= 35 deg!)
+    addEdge(nCalifornie, nMathisW,    0, 8.2f, "VOIE PIERRE MATHIS",    false, true, true,  -12.f, 6);
+    addEdge(nMathisW,    nParcImp,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,   -6.f, 7);
+    addEdge(nParcImp,    nValrose,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,    0.f, 7);
+    addEdge(nValrose,    nLiberation, 0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,    0.f, 4);
+    addEdge(nLiberation, nCimiez,     0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,   -8.f, 6);
+    addEdge(nCimiez,     nPasteur,    0, 8.4f, "VOIE PIERRE MATHIS",    false, true, true,  -10.f, 7);
     addEdge(nPasteur,    nRiquier,    0, 8.2f, "CORNICHE MONT BORON",   false, true, true,  -22.f, 8);
-    addEdge(nRiquier,    nPortNord,   0, 8.2f, "BD MONT BORON",         false, true, true,  -16.f, 7);
 
-    // ---- ZONE INDUSTRIELLE / DOCKS DU PORT (wide drift curves & container depot East of Port de Nice)
+    // ---- ZONE INDUSTRIELLE / DOCKS DU PORT (wide drift curves & container depot East of Port Lympia)
     const int nDocksW    = addNode( 1165.f, -310.f, 0, 9.6f);
     const int nDocksE    = addNode( 1335.f, -200.f, 0, 9.6f);
     const int nDocksN    = addNode( 1170.f,   10.f, 0, 9.4f);
-    addEdge(nPortNice,   nDocksW,     0, 9.0f, "QUAI INDUSTRIEL · DOCKS",  false, true, true,  -16.f, 7);
-    addEdge(nDocksW,     nDocksE,     0, 9.2f, "CIRCUIT DES DOCKS · DRIFT",false, true, true,   28.f, 8);
-    addEdge(nDocksE,     nDocksN,     0, 9.0f, "BOUCLE DES ENTREPÔTS",     false, true, true,   22.f, 8);
-    addEdge(nDocksN,     nPortNord,   0, 8.4f, "AVENUE DU PORT EST",       false, true, true,  -12.f, 6);
+    addEdge(nPortNice,   nDocksW,     0, 9.0f, "QUAI INDUSTRIEL · DOCKS",  false, true, true,  -14.f, 7);
+    addEdge(nDocksW,     nDocksE,     0, 9.2f, "CIRCUIT DES DOCKS · DRIFT",false, true, true,   26.f, 8);
+    addEdge(nDocksE,     nDocksN,     0, 9.0f, "BOUCLE DES ENTREPÔTS",     false, true, true,   20.f, 8);
+    addEdge(nDocksN,     nPortNord,   0, 8.4f, "AVENUE DU PORT EST",       false, true, true,  -10.f, 6);
 
     // ---- LACETS PANORAMIQUES DU MONT BORON (technical hillside touge switchbacks overlooking Baie des Anges!)
-    const int nBoronMid  = addNode( 1140.f,  230.f, 0, 8.6f);
-    const int nBoronPeak = addNode( 1360.f,  155.f, 0, 8.6f);
+    const int nBoronMid  = addNode( 1155.f,  225.f, 0, 8.6f);
+    const int nBoronPeak = addNode( 1370.f,  155.f, 0, 8.6f);
     const int nBoronEast = addNode( 1465.f,  -55.f, 0, 8.6f);
-    addEdge(nRiquier,    nBoronMid,   0, 7.6f, "LACETS DU MONT BORON",     false, true, true,  -34.f, 9);
-    addEdge(nBoronMid,   nBoronPeak,  0, 7.4f, "CORNICHE PANORAMIQUE",     false, true, true,   36.f, 9);
-    addEdge(nBoronPeak,  nBoronEast,  0, 7.4f, "DESCENTE MONT BORON",      false, true, true,  -30.f, 9);
-    addEdge(nBoronEast,  nDocksE,     0, 7.8f, "ÉPINGLE DES DOCKS",        false, true, true,   18.f, 7);
+    addEdge(nRiquier,    nBoronMid,   0, 7.6f, "LACETS DU MONT BORON",     false, true, true,  -24.f, 8);
+    addEdge(nBoronMid,   nBoronPeak,  0, 7.4f, "CORNICHE PANORAMIQUE",     false, true, true,   30.f, 8);
+    addEdge(nBoronPeak,  nBoronEast,  0, 7.4f, "DESCENTE MONT BORON",      false, true, true,  -26.f, 8);
+    addEdge(nBoronEast,  nDocksE,     0, 7.8f, "ÉPINGLE DES DOCKS",        false, true, true,   16.f, 7);
+
     // ---- DEDICATED 1000 M STRAIGHT DRAG STRIP (Azuria Bay Nord-Ouest: exact 1000.0 m dead-straight boulevard!)
     const int nDragW = addNode(DRAG_X0, DRAG_Z, 0, 10.2f);
     dragEdgeIdx = addEdge(nDragW, nValrose, 0, 9.6f, "LIGNE DROITE · DRAG 1000M", false, true, true, 0.f, 10);
-    addEdge(nMathisW, nDragW, 0, 8.0f, "AVENUE DE FABRON · OUEST", false, true, true, 16.f, 8);
+    addEdge(nMathisW, nDragW, 0, 8.0f, "AVENUE DE FABRON · OUEST", false, true, true, 14.f, 8);
     niceNodeCount = int(nodes.size());
 
     // ==================== ZONE 2: BAYVIEW VILLAGE (3x3 American roadside village) ====================
@@ -219,21 +233,30 @@ CityGrid::CityGrid() {
         for (int r = 0; r < VZ - 1; r++)
             addEdge(vNodes[r][c], vNodes[r + 1][c], 2, vxHalf[c], vxName[c], false, false, c == 1, 0.f, 4);
 
-    // ==================== ZONE 1: BASSE CORNICHE / ROUTE 99 (Port d'Azuria <-> Bayview Village) ====================
-    hwyEdgeIdx = addEdge(nPortNice, vNodes[0][0], 1, HWY_HALF, "BASSE CORNICHE · ROUTE 99", true, false, true, -24.f, 16);
+    // ==================== ZONE 1: BASSE CORNICHE / ROUTE 99 (Port Lympia <-> Bayview Village) ====================
+    hwyEdgeIdx = addEdge(nPortNice, vNodes[0][0], 1, HWY_HALF, "BASSE CORNICHE · ROUTE 99", true, false, true, -18.f, 16);
+
+    // Cache exact monotonic seafront centerline polyline so shoreZ(x) & elevation(x,z) stay 100% FLAT (0.0 deg camber!)
+    shorePts.clear();
+    const int seaChain[9] = {eSea0, eSea1, eSea2, eSea3, eSea4, eSea5, eSea6, eSea7, hwyEdgeIdx};
+    for (int ci = 0; ci < 9; ci++) {
+        const auto& pts = edges[size_t(seaChain[ci])].pts;
+        for (size_t k = 0; k + 1 < pts.size(); k++) shorePts.push_back(pts[k]);
+    }
+    shorePts.push_back(edges[size_t(hwyEdgeIdx)].pts.back());
 
     // ==================== ZONE 3: AUTOROUTE NORD A8 (Azuria Bay Nord <-> Bayview Village Nord!) ====================
     const int nA8West    = addNode(-1210.f, 595.f, 3, 10.8f);
-    const int nA8Center  = addNode(  235.f, 640.f, 3, 10.8f);
+    const int nA8Center  = addNode(  265.f, 640.f, 3, 10.8f);
     const int nA8Pasteur = addNode(  720.f, 615.f, 3, 10.8f);
     const int nA8Aire    = addNode( 1420.f, 520.f, 3, 11.2f); // Aire Autoroute A8 · Gas Station
     const int nA8TunnelE = addNode( 2020.f, 260.f, 3, 10.8f); // East portal of Tunnel A8 -> descends into Bayview Village North
     a8Edges.clear();
-    a8Edges.push_back(addEdge(nA8West,    nA8Center,    3, 10.2f, "AUTOROUTE A8 · AZURIA NORD", false, false, true, -14.f, 14));
-    a8Edges.push_back(addEdge(nA8Center,  nA8Pasteur,   3, 10.2f, "AUTOROUTE A8 · CIMIEZ",      false, false, true,  -8.f,  8));
+    a8Edges.push_back(addEdge(nA8West,    nA8Center,    3, 10.2f, "AUTOROUTE A8 · AZURIA NORD", false, false, true, -12.f, 14));
+    a8Edges.push_back(addEdge(nA8Center,  nA8Pasteur,   3, 10.2f, "AUTOROUTE A8 · CIMIEZ",      false, false, true,  -6.f,  8));
     a8Edges.push_back(addEdge(nA8Pasteur, nA8Aire,      3, 10.2f, "AUTOROUTE A8 · VIADUC EST",  false, false, true, -10.f, 10));
     a8Edges.push_back(addEdge(nA8Aire,    nA8TunnelE,   3, 10.2f, "AUTOROUTE A8 · TUNNEL NORD", false, false, true,   0.f, 10));
-    a8Edges.push_back(addEdge(nA8TunnelE, vNodes[2][1], 3,  9.6f, "SORTIE A8 · BAYVIEW NORD",   false, false, true,  12.f,  8));
+    a8Edges.push_back(addEdge(nA8TunnelE, vNodes[2][1], 3,  9.6f, "SORTIE A8 · BAYVIEW NORD",   false, false, true, -14.f,  8));
     // 3 Azuria Bay Motorway Interchanges (West Drag/Fabron, North Cimiez, East Pasteur)
     addEdge(nDragW,   nA8West,    3, 8.4f, "BRETELLE A8 · OUEST",   false, true, true,  0.f, 4);
     addEdge(nCimiez,  nA8Center,  3, 8.4f, "BRETELLE A8 · CIMIEZ",  false, true, true,  0.f, 4);
@@ -253,101 +276,106 @@ CityGrid::CityGrid() {
         };
         for (int k = 0; k < 7; k++) addBox(PLENSA[k][0], PLENSA[k][1], 0.65f, 0.65f, 0.f);
     }
-    // 2. Iconic Azuria Bay Monuments: Fontaine du Soleil, Grande Roue base, Arc de Venet, Sainte-Réparate & Tour Saint-François
+    // 2. Iconic Nice Monuments: Fontaine du Soleil, Grande Roue base, Arc de Venet, Sainte-Réparate & Tour Saint-François
     addBox(152.f, -346.f, 5.8f, 5.8f, 0.f);    // Fontaine du Soleil (Apollo statue basin)
     addBox(  8.f, -365.f, 4.5f, 9.5f, 0.f);    // Grande Roue Ferris Wheel base
     addBox( 62.f, -408.f, 2.2f, 2.2f, 0.f);    // Arc de Venet 115.5° pedestal
-    addBox(485.f, -335.f, 11.f, 13.f, 0.f);    // Cathédrale Sainte-Réparate
+    addBox(495.f, -335.f, 11.f, 13.f, 0.f);    // Cathédrale Sainte-Réparate (Vieux-Nice)
     addBox(525.f, -245.f,  4.8f, 4.8f, 0.f);   // Tour Saint-François belfry
     // 3. Azuria Bay 2 Gas Stations (boutique building + 2 fuel pump islands; forecourt lane remains drivable!)
     auto addGasSolids = [&](float gx, float gz, float yw) {
         float rtx = cosf(yw), rtz = -sinf(yw), fwx = sinf(yw), fwz = cosf(yw);
-        // Shop building behind canopy (+fw * 8.2, 20 x 7.6 m)
         addBox(gx + fwx * 8.2f, gz + fwz * 8.2f, 10.2f, 4.0f, yw);
-        // 2 fuel pump islands under canopy (-fw * 2.0, +/- rt * 3.8, 1.6 x 6.8 m)
         for (float isl : {-3.8f, 3.8f})
             addBox(gx - fwx * 2.0f + rtx * isl, gz - fwz * 2.0f + rtz * isl, 0.95f, 3.5f, yw);
     };
-    addGasSolids(-542.f, -454.f, -0.175f);     // Station Promenade · Ouest
+    addGasSolids(-568.f, -464.f, -0.165f);     // Station Promenade · Ouest (Magnan)
     addGasSolids(1420.f,  496.f,  3.14159f);   // Aire Autoroute A8 · Nord
     // 4. Docks Industrial Warehouses (3 solid corrugated halls)
     addBox(1235.f, -110.f, 17.2f, 10.2f,  0.20f);
     addBox(1085.f, -185.f, 17.2f, 10.2f, -0.10f);
     addBox(1280.f, -315.f, 17.2f, 10.2f,  0.35f);
     // 5. Bayview Village Landmark Buildings (Route 99 Gas & Garage, Bayview Motel & L-Wing, Route 99 Diner)
-    addBox(2290.f, -443.5f, 12.2f, 5.0f, 0.f);  // Route 99 Gas convenience store & service garage
-    for (float isl : {-4.2f, 4.2f}) addBox(2290.f + isl, -456.5f, 1.0f, 3.7f, 0.f); // Route 99 Gas pump islands
-    addBox(2595.f, -442.5f, 18.2f, 4.8f, 0.f);  // Bayview Motor Inn main 2-storey wing
-    addBox(2608.5f, -457.5f, 4.8f, 10.2f, 0.f); // Bayview Motor Inn east L-wing office
-    addBox(2395.f, -445.0f,  9.7f,  4.5f, 0.f); // Route 99 American Diner
+    addBox(2290.f, -443.5f, 12.2f, 5.0f, 0.f);
+    for (float isl : {-4.2f, 4.2f}) addBox(2290.f + isl, -456.5f, 1.0f, 3.7f, 0.f);
+    addBox(2595.f, -442.5f, 18.2f, 4.8f, 0.f);
+    addBox(2608.5f, -457.5f, 4.8f, 10.2f, 0.f);
+    addBox(2395.f, -445.0f,  9.7f,  4.5f, 0.f);
 }
 
 static float smoothstep_clamp(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
 
-// Curved Mediterranean Baie des Anges shoreline Z(x) — water is South (z < shoreZ(x))
+// Curved Mediterranean Baie des Anges sea-wall edge Z(x): exactly 22 m south of the Promenade des Anglais / Quai des États-Unis / Route 99 road centerline!
+// North of shoreZ(x) is the 100% flat Promenade pedestrian esplanade + roadway; South of shoreZ(x) is the stone sea-wall, pebble beach & turquoise sea!
 float CityGrid::shoreZ(float x) const {
-    if (x >= 1020.f) {
-        // Gentle coastal curve along Basse Corniche / Route 99 & Bayview Village
-        float t = std::clamp((x - HWY_X0) / (HWY_X1 - HWY_X0), 0.f, 1.f);
-        float bend = 12.f * 4.f * t * (1.f - t);
-        return -522.f + bend;
+    if (shorePts.size() < 2) return -480.f;
+    if (x <= shorePts.front().x) {
+        return shorePts.front().y - 22.0f - 0.24f * (shorePts.front().x - x);
     }
-    // Curved Baie des Anges bay sweep (-1200 .. +665) + Colline du Château cape jutting South at x ~ 835!
-    float bay = -444.f - 235.f * powf(std::clamp((120.f - x) / 1320.f, 0.f, 1.6f), 1.85f);
-    float eastDip = -46.f * sstep(340.f, 680.f, x);
-    float cape = -102.f * expf(-((x - 835.f) * (x - 835.f)) / (2.f * 135.f * 135.f));
-    return bay + eastDip + cape;
+    if (x >= shorePts.back().x) {
+        return shorePts.back().y - 22.0f;
+    }
+    size_t lo = 0, hi = shorePts.size() - 1;
+    while (hi - lo > 1) {
+        size_t mid = (lo + hi) >> 1;
+        if (shorePts[mid].x <= x) lo = mid;
+        else hi = mid;
+    }
+    float x0 = shorePts[lo].x, z0 = shorePts[lo].y;
+    float x1 = shorePts[hi].x, z1 = shorePts[hi].y;
+    float t = (x - x0) / std::max(1e-4f, x1 - x0);
+    return lerpf(z0, z1, t) - 22.0f;
 }
 
 float CityGrid::elevation(float x, float z) const {
     const float sh = shoreZ(x);
     const float inland = z - sh;
-    // Smooth Mediterranean pebble beach sloping cleanly into turquoise Baie des Anges sea!
-    if (inland < -22.f) return -9.5f;
-    if (inland < 0.f)   return lerpf(-9.5f, 0.2f, smoothstep_clamp((inland + 22.f) / 22.f));
-    float beachRamp = 5.4f * sstep(0.f, 24.f, inland);
+    // 1. Mediterranean Sea floor -> gentle pebble beach (plage de galets) -> vertical stone sea-wall -> 100% FLAT Promenade terrace (5.8 m)!
+    if (inland < -44.f) return -9.5f;
+    if (inland < -22.f) return lerpf(-9.5f, -0.2f, smoothstep_clamp((inland + 44.f) / 22.f));
+    if (inland < -4.5f) return lerpf(-0.2f,  1.5f, smoothstep_clamp((inland + 22.f) / 17.5f));
+    if (inland <  0.0f) return lerpf( 1.5f,  5.8f, smoothstep_clamp((inland + 4.5f) / 4.5f));
 
-    // Colline du Château: iconic 56 m limestone headland overlooking Baie des Anges & Port d'Azuria!
-    // Shaped cleanly inside the loop between Vieille Ville, Quai Rauba-Capeù & Port d'Azuria so streets stay gentle.
-    float chx = (x - CHATEAU_X) / 115.f, chz = (z - CHATEAU_Z) / 96.f;
+    // 2. Colline du Château: steep limestone headland strictly INSIDE the loop between Vieux-Nice, Quai Rauba-Capeù & Port Lympia
+    //    Masked away from z < -458 and x > 900 so Quai des États-Unis, Quai Rauba-Capeù & Quai Lunel remain 100% FLAT (0 deg camber)!
+    float chx = (x - CHATEAU_X) / 82.f, chz = (z - CHATEAU_Z) / 72.f;
     float chDist2 = chx * chx + chz * chz;
-    float chateau = 54.f * expf(-chDist2 * 1.45f) * sstep(0.f, 18.f, inland);
+    float chateau = 54.f * expf(-chDist2 * 1.95f) * sstep(-458.f, -412.f, z) * sstep(900.f, 840.f, x);
 
-    // Gentle Azuria Bay coastal plain rising gracefully northward toward Gare Thiers & Cimiez foothills
-    float northRise = 14.f * sstep(-200.f, 520.f, z) * sstep(1380.f, 920.f, fabsf(x));
+    // 3. Gentle coastal plain rising strictly north of Place Masséna / Carré d'Or toward Gare Thiers & Cimiez foothills
+    float northRise = 14.f * sstep(-210.f, 520.f, z) * sstep(1380.f, 920.f, fabsf(x));
 
-    // Gentle plateau under Bayview Village (Map 2)
+    // 4. Gentle plateau under Bayview Village (Map 2) — strictly north of Route 99 so seafront stays flat
     float vx = (x - 2460.f) / 520.f, vz = (z + 180.f) / 420.f;
-    float vHill = 4.0f * expf(-(vx * vx + vz * vz) * .90f);
+    float vHill = 4.0f * expf(-(vx * vx + vz * vz) * .90f) * sstep(-440.f, -340.f, z);
 
-    // Keep 1000 m Drag Strip & Autoroute Nord A8 roadbed smooth & high-speed (>300 km/h) through the foothills!
+    // 5. Keep 1000 m Drag Strip & Autoroute Nord A8 roadbed smooth & high-speed (>300 km/h) through the foothills!
     float2 pt = f2(x, z), cl;
     float dDrag = segDist(pt, f2(DRAG_X0, DRAG_Z), f2(DRAG_X1, DRAG_Z), cl);
     static const float2 A8P[6] = {
-        {-1210.f, 595.f}, {235.f, 640.f}, {720.f, 615.f}, {1420.f, 520.f}, {2020.f, 260.f}, {2460.f, 0.f}
+        {-1210.f, 595.f}, {265.f, 640.f}, {720.f, 615.f}, {1420.f, 520.f}, {2020.f, 260.f}, {2460.f, 0.f}
     };
     float dA8 = 1e9f;
     for (int k = 0; k < 5; k++) dA8 = std::min(dA8, segDist(pt, A8P[k], A8P[k + 1], cl));
-    // Also smooth the 3 motorway interchanges & West Fabron drag feeder
     dA8 = std::min(dA8, segDist(pt, f2(-1210.f, 405.f), f2(-1210.f, 595.f), cl));
-    dA8 = std::min(dA8, segDist(pt, f2(235.f, 465.f), f2(235.f, 640.f), cl));
-    dA8 = std::min(dA8, segDist(pt, f2(635.f, 425.f), f2(720.f, 615.f), cl));
-    dDrag = std::min(dDrag, segDist(pt, f2(-920.f, -145.f), f2(-1210.f, 405.f), cl));
+    dA8 = std::min(dA8, segDist(pt, f2(265.f, 465.f), f2(265.f, 640.f), cl));
+    dA8 = std::min(dA8, segDist(pt, f2(650.f, 425.f), f2(720.f, 615.f), cl));
+    dDrag = std::min(dDrag, segDist(pt, f2(-970.f, -170.f), f2(-1210.f, 405.f), cl));
 
-    // Cimiez, Fabron & Mont Boron Mediterranean hills rising as an amphitheater behind the city (never under the sea!)
+    // 6. Cimiez, Fabron & Mont Boron Mediterranean hills rising as an amphitheater behind Nice (never tilting coastal road!)
     float dNice = hypotf(x * .82f, (z - 40.f) * 1.05f);
     float dVil  = hypotf(x - 2460.f, z + 240.f);
     float hx    = std::clamp(x, HWY_X0, HWY_X1);
     float dHwy  = hypotf(x - hx, (z - HWY_Z) * 1.55f);
     float dNet  = std::min({dNice, dVil + 420.f, dHwy + 950.f});
     float roadCut = sstep(48.f, 175.f, dA8) * sstep(45.f, 155.f, dDrag);
-    float hills = sstep(780.f, 2100.f, dNet) * sstep(15.f, 120.f, inland) * roadCut
+    float hills = sstep(820.f, 2100.f, dNet) * sstep(45.f, 155.f, inland) * roadCut
                 * (42.f + 210.f * ridge((x + 1053.6f) * .0012f, (z - 570.4f) * .0012f, 7));
 
     // Smooth elevated motorway deck lift (~8 m) along Autoroute Nord A8
     float a8Bench = 8.5f * (1.f - sstep(25.f, 130.f, dA8)) * sstep(2200.f, 1750.f, x);
 
-    return 0.4f + beachRamp + northRise + chateau + vHill + a8Bench + hills;
+    return 5.8f + northRise + chateau + vHill + a8Bench + hills;
 }
 
 float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int* outZone, float2* outClosest) const {
@@ -737,6 +765,9 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
             const int offI = int(idx.size());
             float2 minP = f2(1e9f, 1e9f), maxP = f2(-1e9f, -1e9f);
 
+            const float rA = G.nodes[size_t(e.a)].radius;
+            const float rB = G.nodes[size_t(e.b)].radius;
+
             for (int i = 0; i <= steps; i++) {
                 float s = lerpf(s0, s1, float(i) / float(steps));
                 float cx, cz, cyaw;
@@ -747,13 +778,26 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
                 minP = simd_min(minP, center);
                 maxP = simd_max(maxP, center);
 
+                // Smoothly taper raised curbs and dip road tips underneath the unified intersection disc!
+                const float dStart = s;
+                const float dEnd   = e.len - s;
+                const float curbFade = sstep(rA + 1.5f, rA + 11.f, dStart) * sstep(rB + 1.5f, rB + 11.f, dEnd);
+                const float tipFade  = sstep(rA * 0.45f, rA + 3.5f, dStart) * sstep(rB * 0.45f, rB + 3.5f, dEnd);
+                const float endDip   = -0.014f * (1.f - tipFade);
+
                 for (int j = 0; j < X; j++) {
                     float d = at[j];
-                    float2 q = center + rt * d;
-                    float y = elev(q.x, q.y) + 0.032f;
-                    if (j == 0 || j == X - 1) y -= 1.8f;
-                    else if (fabsf(d) > halfW + .64f) y += e.raisedCurb ? .15f : .04f;
-                    else y += .014f * (1.f - std::min(1.f, fabsf(d) / std::max(1.f, F)));
+                    // Near intersection corners, pull outer sidewalk skirt inward slightly so adjacent roads never protrude across corners
+                    float dEff = d;
+                    if (fabsf(d) > halfW + 0.5f) {
+                        float over = fabsf(d) - halfW;
+                        dEff = (d < 0.f ? -1.f : 1.f) * (halfW + over * lerpf(0.35f, 1.0f, curbFade));
+                    }
+                    float2 q = center + rt * dEff;
+                    float y = elev(q.x, q.y) + 0.032f + endDip;
+                    if (j == 0 || j == X - 1) y -= lerpf(0.35f, 1.8f, curbFade);
+                    else if (fabsf(d) > halfW + .64f) y += (e.raisedCurb ? .15f : .04f) * curbFade;
+                    else y += .014f * (1.f - std::min(1.f, fabsf(d) / std::max(1.f, F))) * tipFade;
                     float3 nn = normAt(q.x, q.y);
                     Vtx v{};
                     v.p = {q.x, y, q.y};
@@ -778,10 +822,10 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
         }
     };
 
-    // Smooth paved intersection disc at every node (handles 3-way, 4-way, Y-junctions & angled Nice boulevards cleanly!)
+    // Smooth unified paved intersection apron at every node (handles 3-way, 4-way & angled Nice junctions with zero curb bleed or Z-fighting!)
     auto addNodeDisc = [&](const CityGrid::RoadNode& nd) {
-        const int RINGS = 2, SEGS = 18;
-        const float R = nd.radius + 1.4f;
+        const int RINGS = 3, SEGS = 24;
+        const float R = nd.radius + 2.6f;
         const uint32_t baseV = uint32_t(verts.size());
         const int offI = int(idx.size());
         // Center vertex
@@ -795,14 +839,16 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
             v.jn = {255, 128, 0, 0};
             verts.push_back(v);
         }
+        static const float rFrac[3] = {0.42f, 0.78f, 1.00f};
+        static const float rLift[3] = {0.044f, 0.040f, 0.028f};
         for (int r = 1; r <= RINGS; r++) {
-            float rad = R * (float(r) / float(RINGS));
+            float rad = R * rFrac[r - 1];
             for (int k = 0; k < SEGS; k++) {
                 float a = float(k) * 6.2831853f / float(SEGS);
                 float x = nd.x + cosf(a) * rad, z = nd.z + sinf(a) * rad;
                 float3 nn = normAt(x, z);
                 Vtx v{};
-                v.p = {x, elev(x, z) + (r == RINGS ? 0.030f : 0.042f), z};
+                v.p = {x, elev(x, z) + rLift[r - 1], z};
                 v.n = {nn.x, nn.y, nn.z};
                 v.uv = {x + 1200.f, 3.0f};
                 v.col = {0, 128, 0, 0};
@@ -814,10 +860,14 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
             int kn = (k + 1) % SEGS;
             uint32_t t0[3] = {baseV, baseV + 1 + uint32_t(k), baseV + 1 + uint32_t(kn)};
             idx.insert(idx.end(), t0, t0 + 3);
-            uint32_t a0 = baseV + 1 + uint32_t(k), a1 = baseV + 1 + uint32_t(kn);
-            uint32_t b0 = baseV + 1 + SEGS + uint32_t(k), b1 = baseV + 1 + SEGS + uint32_t(kn);
-            uint32_t q[6] = {a0, b0, a1, a1, b0, b1};
-            idx.insert(idx.end(), q, q + 6);
+            for (int r = 0; r < RINGS - 1; r++) {
+                uint32_t a0 = baseV + 1 + uint32_t(r * SEGS + k);
+                uint32_t a1 = baseV + 1 + uint32_t(r * SEGS + kn);
+                uint32_t b0 = baseV + 1 + uint32_t((r + 1) * SEGS + k);
+                uint32_t b1 = baseV + 1 + uint32_t((r + 1) * SEGS + kn);
+                uint32_t q[6] = {a0, b0, a1, a1, b0, b1};
+                idx.insert(idx.end(), q, q + 6);
+            }
         }
         chunks.push_back({simd_make_float4(nd.x, elev(nd.x, nd.z), nd.z, R + 8.f), offI, int(idx.size()) - offI});
     };
