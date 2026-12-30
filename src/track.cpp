@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=20;                         // change this when the landscape code changes
+static constexpr int VERSION=21;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -58,9 +58,9 @@ std::vector<float3> Track::route() const {
     if(def.biome==CITY){
         // Authentic IGN-calibrated Nice perimeter circuit: Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port Lympia -> Riquier -> Pénétrante du Paillon -> Cimiez -> Valrose -> Voie Mathis -> Fabron!
         const float in[][3]={
-            {-1120,-630,42}, {-750,-528,95}, {-395,-468,105}, {-145,-440,105}, {80,-425,110}, {415,-432,95}, {655,-458,58},
-            {805,-545,45}, {955,-485,45}, {970,-155,65}, {975,155,68}, {815,455,72}, {310,475,88},
-            {-35,425,85}, {-210,405,85}, {-605,95,72}, {-985,-230,68}, {-1045,-445,50}
+            {-1120,-630,22}, {-750,-528,95}, {-395,-468,105}, {-145,-440,105}, {80,-425,110}, {415,-432,95}, {655,-458,48},
+            {805,-545,28}, {955,-485,24}, {970,-155,65}, {975,155,68}, {815,455,72}, {310,475,88},
+            {-35,425,85}, {-210,405,85}, {-595,145,72}, {-995,-185,68}, {-1045,-445,30}
         };
         for(auto&q:in) c.push_back(simd_make_float3(q[0],q[1],q[2])); return c; }
     // degrees round the island, metres in from the waterline, radius: along the sea, twice up into the hills

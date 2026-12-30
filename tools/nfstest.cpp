@@ -1160,7 +1160,7 @@ int main() {
             const float hChateau = G.elevation( 745.f, -355.f); // Colline du Château rock summit
             const float hPort    = G.elevation( 955.f, -485.f); // Port Lympia water-level quay
             const float hBoron   = G.elevation(1410.f,   80.f); // Mont Boron / Mont Alban ridge East of Port Lympia
-            const float hCimiez  = G.elevation( 315.f,  505.f); // Colline de Cimiez hill North of Carabacel
+            const float hCimiez  = G.elevation( 235.f,  515.f); // Colline de Cimiez hill (Arènes de Cimiez) beside Bretelle A8
             const float hFabron  = G.elevation(-1120.f, 100.f); // Western Fabron / La Madeleine hills
             printf("[16e] IGN Nice Relief: Prom=%.1fm Masséna=%.1fm Paillon=%.1fm Port=%.1fm | Château=%.1fm Cimiez=%.1fm Fabron=%.1fm MontBoron=%.1fm\n",
                    hProm, hMassena, hPaillon, hPort, hChateau, hCimiez, hFabron, hBoron);
@@ -1170,6 +1170,78 @@ int main() {
             CHECK(hBoron > 85.f && hBoron > hPort + 75.f, "Mont Boron ridge East of Port Lympia too low (%.1fm)", hBoron);
             CHECK(hCimiez > 45.f && hCimiez > hPaillon + 20.f, "Colline de Cimiez must rise clearly above Paillon valley (Cimiez=%.1f Paillon=%.1f)", hCimiez, hPaillon);
             CHECK(hFabron > 50.f, "Western Fabron/Madeleine hills too low (%.1fm)", hFabron);
+        }
+
+        // 16f. v4.4.0 Road Smoothness, Zero Sharp Junctions, 100% Drivable Gas Stations & Structured Turn-by-Turn Sat-Nav GPS
+        {
+            float maxSlopeAll = 0.f, maxTiltAll = 0.f;
+            int steepCount = 0, tiltedCount = 0;
+            for (size_t ei = 0; ei < G.edges.size(); ei++) {
+                const auto& e = G.edges[ei];
+                float eSlope = 0.f, eTilt = 0.f;
+                float prevY = 0.f; bool hasPrev = false;
+                for (float s = 6.f; s <= e.len - 6.f; s += 10.f) {
+                    float cx, cz, cyaw; G.edgePose(int(ei), s, 1, 0.f, cx, cz, cyaw);
+                    float yc = G.elevation(cx, cz);
+                    if (hasPrev) eSlope = std::max(eSlope, fabsf(yc - prevY) / 10.f);
+                    prevY = yc; hasPrev = true;
+                    float rtx = cosf(cyaw), rtz = -sinf(cyaw);
+                    float yL = G.elevation(cx - rtx * e.halfW, cz - rtz * e.halfW);
+                    float yR = G.elevation(cx + rtx * e.halfW, cz + rtz * e.halfW);
+                    float tilt = atan2f(fabsf(yR - yL), 2.f * e.halfW) * (180.f / 3.14159265f);
+                    eTilt = std::max(eTilt, tilt);
+                }
+                maxSlopeAll = std::max(maxSlopeAll, eSlope);
+                maxTiltAll  = std::max(maxTiltAll, eTilt);
+                if (eSlope > 0.12f) steepCount++;
+                if (eTilt  > 2.5f)  tiltedCount++;
+            }
+            int sharpJunc = 0;
+            for (size_t ni = 0; ni < G.nodes.size(); ni++) {
+                const auto& nd = G.nodes[ni];
+                std::vector<float> angs;
+                for (int ei : nd.adj) {
+                    const auto& e = G.edges[size_t(ei)];
+                    float2 d = (e.a == int(ni)) ? (e.pts[1] - e.pts[0]) : (e.pts[e.pts.size() - 2] - e.pts.back());
+                    angs.push_back(atan2f(d.y, d.x));
+                }
+                std::sort(angs.begin(), angs.end());
+                for (size_t k = 0; k < angs.size(); k++) {
+                    float diff = angs[(k + 1) % angs.size()] - angs[k];
+                    if (k + 1 == angs.size()) diff += 6.2831853f;
+                    if (diff * (180.f / 3.14159265f) < 30.f) sharpJunc++;
+                }
+            }
+            // All 3 Gas Stations + Port Bike Meet forecourts must be 100% open asphalt with zero invisible wall collisions
+            struct OpenCheck { const char* name; float x, z; };
+            const OpenCheck stations[4] = {
+                {"Station Promenade Ouest", -568.f, -468.f},
+                {"Aire Autoroute A8",       1460.f,  500.f},
+                {"Bayview Route 99 Gas",    2290.f, -458.f},
+                {"Port Bike Meet",           940.f, -494.f}
+            };
+            int blockedStations = 0;
+            for (const auto& st : stations) {
+                float sx = st.x, sz = st.z;
+                float2 bn; float pen = 0.f;
+                if (G.collide(sx, sz, 0.65f, bn, pen) || G.distFromAsphalt(st.x, st.z) > 0.f) {
+                    blockedStations++;
+                    fprintf(stderr, "Blocked station/meet: %s (pen=%.2f fa=%.2f)\n", st.name, pen, G.distFromAsphalt(st.x, st.z));
+                }
+            }
+            // Structured Sat-Nav GPS Turn-by-Turn Verification (Promenade -> Jean-Médecin -> Cimiez)
+            float gx, gz, gyaw; G.edgePose(2, 160.f, 1, 0.f, gx, gz, gyaw);
+            auto satNav = G.route(gx, gz, gyaw, 310.f, 475.f);
+            printf("[16f] v4.4.0 Audit: maxSlope=%.1f%% (steep=%d), maxTilt=%.2f deg (tilted=%d), sharpJunc=%d, blockedStations=%d | SatNav dir=%d dist=%.0fm street='%s'\n",
+                   maxSlopeAll * 100.f, steepCount, maxTiltAll, tiltedCount, sharpJunc, blockedStations,
+                   satNav.turnDir, satNav.turnDist, satNav.nextStreet.c_str());
+            CHECK(steepCount == 0 && maxSlopeAll <= 0.12f, "Found %d steep roads (maxSlope=%.1f%%)", steepCount, maxSlopeAll * 100.f);
+            CHECK(tiltedCount == 0 && maxTiltAll <= 2.5f, "Found %d tilted roads (maxTilt=%.2f deg)", tiltedCount, maxTiltAll);
+            CHECK(sharpJunc == 0, "Found %d sharp junctions (<30 deg)", sharpJunc);
+            CHECK(blockedStations == 0, "%d gas stations / meet forecourts are blocked!", blockedStations);
+            CHECK(satNav.turnDir == -1 && satNav.turnDist > 100.f && satNav.turnDist < 450.f && !satNav.nextStreet.empty(),
+                  "Structured Sat-Nav turn guidance invalid (dir=%d dist=%.0f street='%s')",
+                  satNav.turnDir, satNav.turnDist, satNav.nextStreet.c_str());
         }
     }
 

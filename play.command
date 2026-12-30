@@ -10,7 +10,7 @@ fi
 if [ ! -x rash ] || [ -n "$(find src third_party -newer rash -name '*.[hmc]*' ! -name '*.metal' | head -1)" ]; then echo "Building..."; ./build.sh || exit 1; fi
 cat <<'KEYS'
 
-  UNDERGROUND MOTO v4.3.0 — RELIEF & TRACÉ IGN DE NICE · ÉCLAIRAGE PROPRE SANS PHARES FANTÔMES
+  UNDERGROUND MOTO v4.4.0 — TRACÉ NICE SANS TROTTOIRS COUPÉS · PENTES LISSEES · STATIONS OUVERTES · GPS SAT-NAV
 
   Menus     Arrow keys to choose, ENTER to select, ESC to go back
   Ride      UP throttle     DOWN front brake (Stoppie)     SPACE/B rear brake (Drift)     SHIFT clutch (Wheelie)

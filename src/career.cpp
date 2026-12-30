@@ -375,12 +375,12 @@ const std::vector<CityPoi>& cityPoiList(){
         {"mis_massena","DÉPART PLACE MASSÉNA",      "PLACE MASSÉNA",            "Grand départ course de nuit depuis Place Masséna",        POI_MISSION, 1,         0.190f,  1,  120.f, -305.f, 0xFF8C24, v3(1.f,.56f,.14f), false},
         {"mis_drag",   "DRAG 1000M · LIGNE DROITE", "LIGNE DROITE · DRAG 1000M","Départ officiel 1000 m en ligne droite (boîte manuelle)", POI_MISSION, 2,         0.720f,  1,-1190.f,  405.f, 0xFF3850, v3(1.f,.22f,.30f), false},
         // 2 Azuria Bay Interactive Gas Stations (plus Bayview Village Route 99 Gas & Garage below!)
-        {"gas_prom",   "STATION PROMENADE · OUEST", "PROMENADE DES ANGLAIS",    "Station-service 24/7 — Faire le plein d'essence",         POI_GAS, 0,             0.050f,  1, -566.f, -484.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
-        {"gas_a8",     "AIRE AUTOROUTE A8 · NORD",  "AUTOROUTE NORD · A8",      "Aire d'autoroute A8 vers Bayview Village — Plein 24/7",   POI_GAS, 1,             0.550f,  1, 1460.f,  513.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
+        {"gas_prom",   "STATION PROMENADE · OUEST", "PROMENADE DES ANGLAIS",    "Station-service 24/7 — Faire le plein d'essence",         POI_GAS, 0,             0.050f,  1, -568.f, -468.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
+        {"gas_a8",     "AIRE AUTOROUTE A8 · NORD",  "AUTOROUTE NORD · A8",      "Aire d'autoroute A8 vers Bayview Village — Plein 24/7",   POI_GAS, 1,             0.550f,  1, 1460.f,  500.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
         // Port Bike Meet (Rassemblement de Motards au Port d'Azuria!)
-        {"meet_port",  "BIKE MEET · PORT D'AZURIA", "PORT D'AZURIA & CHÂTEAU",  "Rassemblement de motards au Port : défis, Outrun & GP",   POI_MEET, 0,            0.380f,  1,  955.f, -485.f, 0xFF38C8, v3(1.f,.22f,.78f), false},
+        {"meet_port",  "BIKE MEET · PORT D'AZURIA", "PORT D'AZURIA & CHÂTEAU",  "Rassemblement de motards au Port : défis, Outrun & GP",   POI_MEET, 0,            0.380f,  1,  940.f, -494.f, 0xFF38C8, v3(1.f,.22f,.78f), false},
         // Bayview Village (Map 2 — linked East via Autoroute Nord A8 & Basse Corniche / Route 99)
-        {"vil_gas",    "ROUTE 99 GAS & GARAGE",     "BAYVIEW VILLAGE",          "Station-service & Atelier Route 99 (Plein + Tuning)",     POI_SHOP_TUNE, 1,       0.140f,  1, 2290.f, -470.f, 0xFF9E1A, v3(1.f,.62f,.10f), false},
+        {"vil_gas",    "ROUTE 99 GAS & GARAGE",     "BAYVIEW VILLAGE",          "Station-service & Atelier Route 99 (Plein + Tuning)",     POI_SHOP_TUNE, 1,       0.140f,  1, 2290.f, -458.f, 0xFF9E1A, v3(1.f,.62f,.10f), false},
         {"vil_motel",  "BAYVIEW MOTEL & BAR",       "BAYVIEW VILLAGE",          "Motel américain classique & Pub Roadhouse (Carte 2)",     POI_PUB, CREW_REDLINE,  0.160f,  1, 2595.f, -470.f, 0x2CE6D8, v3(.16f,.92f,.86f), false},
     };
     return L;

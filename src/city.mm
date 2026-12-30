@@ -1010,7 +1010,7 @@ void buildCity(const Track&T,CityGeo&O){
             float sd = (idx&1)?1.f:-1.f;
             float px, pz, pyaw;
             G.edgePose(ei, s, 1, sd*(e.halfW + 1.9f), px, pz, pyaw);
-            if(G.inMassena(px, pz, 8.f)) continue;
+            if(G.inMassena(px, pz, 8.f) || G.distFromOpenZone(px, pz) < 4.f) continue;
             float3 p = v3(px, G.elevation(px, pz)+.14f, pz);
             float3 fwd = v3(sinf(pyaw), 0, cosf(pyaw));
             float3 inDir = v3(-fwd.z*sd, 0, fwd.x*sd);
@@ -1202,9 +1202,12 @@ void buildCity(const Track&T,CityGeo&O){
                     if(int(s)%48 < 24)
                         O.lamps.push_back({make_float4(v3(ax,ay+7.2f,az),26.f), make_float4(v3(1.f,.58f,.18f)*36.f,0), simd_make_float4(0,-1,0,.35f)});
                 } else {
-                    // Left & right motorway Jersey barriers + high-speed lamps every 72 m
-                    for(int sd : {-1, 1})
-                        box(P, v3(ax,ay+.55f,az)+rt*(sd*(ae.halfW+1.2f)), v3(24.4f, 1.05f, .46f), yw, railC, {180,110,0,0});
+                    // Left & right motorway Jersey barriers (leave wide 48m open entrance into Aire Autoroute A8 service bay!)
+                    for(int sd : {-1, 1}){
+                        float3 bp = v3(ax,ay+.55f,az)+rt*(sd*(ae.halfW+1.2f));
+                        if((sd > 0 && ax >= 1434.f && ax <= 1486.f && az > 470.f) || G.distFromOpenZone(bp.x, bp.z) < 3.5f) continue;
+                        box(P, bp, v3(24.4f, 1.05f, .46f), yw, railC, {180,110,0,0});
+                    }
                     // Elevated motorway viaduct piers along Viaduc Est (x = 760..1400)
                     if(ax > 760.f && ax < 1400.f && int(s)%48 < 24){
                         for(int sd : {-1, 1})
@@ -1241,8 +1244,8 @@ void buildCity(const Track&T,CityGeo&O){
             int bk = blk(v3(gx, gy, gz)); Geo& P = O.bPlain[bk]; Geo& E = O.bNeon[bk];
             const u8x4 wh={240,238,232,255}, padC={142,144,148,255}, warmW={255,222,148,255};
             float3 rt=v3(cosf(yw),0,-sinf(yw)), fw=v3(sinf(yw),0,cosf(yw));
-            // Concrete forecourt pad
-            box(P, v3(gx, gy+.08f, gz), v3(28.f, .34f, 22.f), yw, padC, {0,210,0,0});
+            // Flush concrete forecourt pad (seamless roll-in from road tarmac — zero step!)
+            box(P, v3(gx, gy-.06f, gz), v3(28.f, .24f, 22.f), yw, padC, {0,210,0,0});
             // Bright illuminated station canopy + colored Riviera/Autoroute fascia
             float3 canC = v3(gx, gy, gz) - fw*2.0f;
             box(P, canC+v3(0,5.0f,0),  v3(18.5f, .90f, 10.5f), yw, wh, {0,165,0,0});
@@ -1292,8 +1295,8 @@ void buildCity(const Track&T,CityGeo&O){
         {
             const float gx=2290.f, gz=-454.f, gy=G.elevation(gx,gz);
             int bk=blk(v3(gx,gy,gz)); Geo& P=O.bPlain[bk]; Geo& E=O.bNeon[bk];
-            // Concrete forecourt pad
-            box(P,v3(gx,gy+.06f,gz+4.f),v3(32.f,.24f,24.f),0,{166,162,154,255},{0,215,0,0});
+            // Flush concrete forecourt pad (seamless roll-in from Route 99 — zero step!)
+            box(P,v3(gx,gy-.06f,gz+4.f),v3(32.f,.24f,24.f),0,{166,162,154,255},{0,215,0,0});
             // Iconic wide Gas Station Canopy (19 x 11 m, red & white fascia + bright canopy ceiling glow)
             box(P,v3(gx,gy+4.9f,gz-2.5f),v3(19.5f,.85f,11.2f),0,wh,matM);
             box(P,v3(gx,gy+4.65f,gz-2.5f),v3(19.8f,.34f,11.5f),0,rd,matM);

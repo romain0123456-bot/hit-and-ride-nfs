@@ -42,7 +42,7 @@ struct CityGrid {
     static constexpr float DRAG_Z  =   405.f;
 
     struct RoadNode {
-        float x = 0.f, z = 0.f;
+        float x = 0.f, z = 0.f, y = 5.8f; // explicit IGN-calibrated smooth road elevation (m)
         int zone = 0;       // 0 = Azuria Bay, 2 = Bayview Village, 3 = Autoroute Nord A8
         float radius = 8.5f;
         std::vector<int> adj; // indices into edges
@@ -59,6 +59,7 @@ struct CityGrid {
         std::vector<float2> pts;    // polyline from node a -> node b (2+ points; curved streets have 5..14 points)
         std::vector<float> cumLen;  // cumulative arc-length along pts
         float len = 0.f;
+        float minX = 0.f, maxX = 0.f, minZ = 0.f, maxZ = 0.f; // precomputed AABB for O(1) reject
     };
 
     struct SolidBox {
@@ -76,9 +77,35 @@ struct CityGrid {
         return b;
     }
 
+    // Oriented flat drivable asphalt aprons (Place Masséna, Gas Station forecourts & Port Bike Meet pad!)
+    struct OpenZone {
+        float cx = 0.f, cz = 0.f;
+        float hx = 10.f, hz = 10.f;
+        float cs = 1.f, sn = 0.f;
+        float y = 5.8f;             // flat elevation matching the adjoining road
+        float boundR = 16.f;
+    };
+    static OpenZone makeOpen(float cx, float cz, float hx, float hz, float yaw, float y) {
+        OpenZone z;
+        z.cx = cx; z.cz = cz; z.hx = hx; z.hz = hz;
+        z.cs = cosf(yaw); z.sn = sinf(yaw); z.y = y;
+        z.boundR = hypotf(hx, hz);
+        return z;
+    }
+
+    // Fast 2D spatial acceleration grid for O(1) road-carved elevation() & distFromAsphalt() queries
+    static constexpr int GRID_X = 128;
+    static constexpr int GRID_Z = 64;
+    static constexpr float GRID_X0 = -1500.f;
+    static constexpr float GRID_X1 =  3100.f;
+    static constexpr float GRID_Z0 =  -850.f;
+    static constexpr float GRID_Z1 =   950.f;
+    std::vector<int> cellEdges[GRID_X * GRID_Z];
+
     std::vector<RoadNode> nodes;
     std::vector<RoadEdge> edges;
     std::vector<SolidBox> staticSolids;
+    std::vector<OpenZone> openZones;
     std::vector<float2> shorePts; // monotonic X seafront road centerline polyline for flat Promenade terrace
     int niceNodeCount = 0;
     int hwyEdgeIdx = -1;
@@ -93,8 +120,11 @@ struct CityGrid {
     // Curved Mediterranean Baie des Anges shoreline Z(x) (water lies South of shoreZ(x))
     float shoreZ(float x) const;
 
-    // Smooth Mediterranean coastal city + Colline du Château + Cimiez hills + A8 motorway + Corniche + Bayview Village terrain
+    // Smooth road-carved IGN Nice terrain: 0.0 deg lateral road tilt, realistic <=9.5% grades + towering Château/Mont Boron/Cimiez/Fabron hills!
     float elevation(float x, float z) const;
+
+    // Distance outside nearest openZone (<= 0 when inside Place Masséna, Gas Station forecourt or Port Bike Meet pad)
+    float distFromOpenZone(float x, float z, float* outY = nullptr, float2* outClosest = nullptr) const;
 
     // Zone helpers
     bool inVillage(float x, float z) const { (void)z; return x >= vxAt[0] - 35.f; }
@@ -117,13 +147,13 @@ struct CityGrid {
     // Closest point & distance to the nearest road centerline across Azuria Bay + A8 + Basse Corniche + Bayview Village
     float distToStreet(float x, float z, float* outHalf = nullptr, int* outEdge = nullptr, int* outZone = nullptr, float2* outClosest = nullptr) const;
 
-    // Distance past the asphalt edge (<= 0 when on asphalt or Place Masséna plaza, 0..WALK on sidewalk, > WALK off-road)
+    // Distance past the asphalt edge (<= 0 when on asphalt, Place Masséna, or Gas Station forecourt; 0..WALK on sidewalk; > WALK off-road)
     float distFromAsphalt(float x, float z) const;
 
     // Village block bounds (Map 2 American village)
     void villageBlockBounds(int col, int row, float& x0, float& x1, float& z0, float& z1, float extraInset = 0.f) const;
 
-    // Smooth collision keeping bikes outside ALL buildings, landmarks, gas stations, and cliffs
+    // Smooth collision keeping bikes outside ALL buildings, landmarks, gas pump islands, and cliffs while allowing entry into all gas forecourts!
     bool collide(float& x, float& z, float radius, float2& outNormal, float& outPen) const;
 
     // Keep chase/crash camera outside buildings & cliffs
@@ -140,11 +170,14 @@ struct CityGrid {
     int nearestNode(float x, float z) const;
     float2 nodePos(int id) const { return simd_make_float2(nodes[size_t(id)].x, nodes[size_t(id)].z); }
 
-    // Shortest-path 2D GPS route along the complete Nice + Route 99 + Bayview Village road network
+    // Shortest-path 2D GPS route along the complete Nice + A8 + Route 99 + Bayview Village road network
     struct GpsRoute {
         std::vector<float2> pts;
         float distance = 0.f;
-        std::string nextCue;
+        float turnDist = 0.f;       // distance (m) to the upcoming turn or arrival
+        int turnDir = 0;            // 0=straight, 1=right, -1=left, 2=u-turn, 3=arrived
+        std::string nextStreet;     // upcoming street or destination name
+        std::string nextCue;        // formatted turn-by-turn French instruction
         bool turnAround = false;
     };
     GpsRoute route(float x0, float z0, float yaw, float x1, float z1) const;
