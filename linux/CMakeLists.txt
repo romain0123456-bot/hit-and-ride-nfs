@@ -97,3 +97,11 @@ target_link_libraries(nfstest PRIVATE ride_sim)
 add_dependencies(tests ride_test nfstest)
 add_test(NAME ride_test COMMAND ride_test)
 add_test(NAME nfstest COMMAND nfstest)
+
+# Keep only the game logic used by this test, leaving out hardware backends.
+add_executable(career_test EXCLUDE_FROM_ALL ${ROOT}/tests/career_test.cpp ${ROOT}/src/game.mm)
+target_compile_options(career_test PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(career_test PRIVATE -Wl,--gc-sections)
+target_link_libraries(career_test PRIVATE ride_sim)
+add_dependencies(tests career_test)
+add_test(NAME career_test COMMAND career_test)

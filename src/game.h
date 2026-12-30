@@ -13,6 +13,7 @@
 struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0; int pad=0; };
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40, K_V=9, K_N=45, K_Z=6, K_Q=12, K_E=14, K_T=17, K_TAB=48, K_B=11, K_H=4, K_SHIFT=56 };
 #include "save.h"
+#include "gps_routes.h"
 #include <future>
 std::map<std::string,float> countRides(const std::string&folder); std::map<std::string,float> countRides(const std::vector<std::string>&files);
 
@@ -42,10 +43,11 @@ struct Game {
     bool manualGear=false, freeBike=false, freeIsRace=false, lowFuelWarned=false;
     int shopKind=-1;                          // 0=Paint&Dealer Shop, 1=Tuning Shop, 2=Neon Shop (-1=view-only)
     int pubCrew=-1;                           // which gang pub the player entered (0..3)
+    GpsRoutes gpsRoutes;
     int gpsPoi=-1, nearPoi=-1, mapSel=0;      // active GPS destination POI, nearby POI while riding, selected POI on full map
     float returnS=-1.f;                       // resume position in Azuria Bay when exiting a Shop/Pub/Meet
     float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
-    int garageTab=0, garageRow=0, missionScroll=0, lastCashGain=0, lastRepGain=0;
+    int garageTab=0, garageRow=0, missionScroll=0, lastCashGain=0, lastRepGain=0, lastStyleRep=0;
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
     float radioToastT=0, flashT=0;
     Game(Renderer&r,const std::string&rt):R(r),root(rt),home(rt){}
@@ -86,6 +88,7 @@ struct Game {
     float poiS(int poiIdx) const;
     void update(float dt,const Keys&k); void draw(id<MTLTexture> out,id<MTLCommandBuffer> cb);
 private:
+    friend struct CareerTest;
     Race was, view; std::shared_ptr<Tape> tape; int tail=0; float tvT=9;
     bool onTv() const { return page==RESULT&&tv.k>=0; } const Race& seen() const { return onTv()?tv.view:page==SHED?race:view; }
     CamRig rig; Camera shot; std::vector<Look> looks; bool cut=true; float acc=0, wipe=-1, dim=1, slowT=0; int pick=0, loaded=-1, asked=-1, item=0, lastShot=-1, steps=0;

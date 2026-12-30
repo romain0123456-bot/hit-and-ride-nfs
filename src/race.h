@@ -89,6 +89,7 @@ struct Race {
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
+    bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
     bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
@@ -120,6 +121,7 @@ struct Race {
 private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void fights(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
+    void bankDrift();
     void updateOutrun();
     void spawnGridCar(size_t idx, float minDist, float maxDist);
     void spawnGridRival(int idx);

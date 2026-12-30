@@ -141,6 +141,12 @@ bool Race::challengeOutrun(int rivalIdx, float targetGap){
 
 float3 Race::focus(int i) const { const Body&k=b[i]; if(k.state==RIDING||k.state==MOUNT||k.state==AWAY||doll.empty()) return v3(k.x,k.y,k.z); return doll[i].p[0]-v3(0,.45f,0); }
 
+void Race::bankDrift(){
+    driftScore+=driftChain*driftMul;
+    styleScore+=driftChain*.25f;
+    driftChain=0.f; driftMul=1.f; driftHoldT=0; driftWallBonus=false;
+}
+
 // laps, sprint/drag/drift distance finish, thirds of a lap
 void Race::count(int i,float s){
     Body&k=b[i]; const Track&T=*trk;
@@ -149,7 +155,7 @@ void Race::count(int i,float s){
     k.s=s; if(k.done||clock<0||i==COP()) return;
     if(mode==MODE_SPRINT||mode==MODE_DRAG||mode==MODE_DRIFT){
         if(targetDist>0&&k.prog>=targetDist){
-            if(mode==MODE_DRIFT&&i==0&&driftChain>0.f){ driftScore+=driftChain*driftMul; driftChain=0.f; driftMul=1.f; driftWallBonus=false; }
+            if(i==0&&driftChain>0.f) bankDrift();
             float at=clock-(k.prog-targetDist)/std::max(1.f,k.speed);
             k.done=at; events.push_back({FINISH,i,at});
         }
@@ -219,7 +225,7 @@ void Race::move(int i,Input in){
     const float top=B.speedScale(), av=fabsf(v);
     const int oldGear=k.gear;
     float r=av/(top*gear[k.gear]);
-    const bool manualShift=(i==0&&in.manual&&!k.done&&(manualGear||mode==MODE_DRAG));
+    const bool manualShift=(i==0&&in.manual&&!k.done&&usesManualGears());
     if(manualShift){
         if(shiftLock<=0&&in.shiftUp&&k.gear<6){
             const bool fresh=k.gear+1>highestGear;
@@ -497,9 +503,7 @@ void Race::move(int i,Input in){
                 driftMul=std::min(5.f,1.f+driftChain/1800.f);
                 driftHoldT=1.65f;
             } else if(driftChain>0.f && (driftHoldT-=DT)<=0.f){
-                driftScore+=driftChain*driftMul;
-                styleScore+=driftChain*.25f;
-                driftChain=0.f; driftMul=1.f; driftHoldT=0;
+                bankDrift();
             }
         }
     }
@@ -748,7 +752,7 @@ void Race::rank(){
         return;
     }
     if(mode==MODE_DRIFT){
-        if(!b[0].done) b[0].place=(driftScore+driftChain*driftMul>=driftTarget)?1:2;
+        b[0].place=(driftScore+driftChain*driftMul>=driftTarget)?1:2;
         return;
     }
     for(int i=0;i<n;i++){ int pl=1; for(int j=0;j<n;j++) if(j!=i){ const Body&x=b[j],&y=b[i]; bool ahead=x.done&&y.done?x.done<y.done:x.done?true:y.done?false:x.prog>y.prog||(x.prog==y.prog&&j<i); pl+=ahead; } b[i].place=pl; }

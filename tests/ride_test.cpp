@@ -2,6 +2,7 @@
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "save.h"
+#include "gps_routes.h"
 #include "sound.h"
 #include <cstdlib>
 #include <unistd.h>
@@ -41,6 +42,18 @@ static void saveTest(){
 int main(){
     saveTest();
     const auto& grid=cityGrid();
+    GpsRoutes gps;
+    const auto& p=cityPoiList().front();
+    const auto& arrival=gps.to(0,p.wx,p.wz,0);
+    CHECK(arrival.turnDir==3&&arrival.distance==0);
+    CHECK(&gps.to(0,p.wx,p.wz,0)==&arrival);
+    CHECK(&gps.to(1,p.wx,p.wz,0)!=&arrival);
+    for(float yaw:{0.f,3.14f}){
+        const auto& route=gps.to(0,p.wx+110.f,p.wz,yaw);
+        const auto direct=grid.route(p.wx+110.f,p.wz,yaw,p.wx,p.wz);
+        CHECK(route.distance==direct.distance&&route.turnDir==direct.turnDir&&route.nextCue==direct.nextCue);
+    }
+    CHECK(gps.to(0,p.wx+45.f,p.wz,0).turnDir==3);
     for(int tile=0;tile<120;++tile){
         float buf[16*20]={};
         const float x0=float((tile*811)%7700-3850), z0=float((tile*73)%1800-900);
@@ -70,6 +83,7 @@ int main(){
     }
     r.mine=STARTER_BIKE;
     r.startMode(t,MODE_DRAG,2,0,0,2);
+    CHECK(!r.manualGear&&r.usesManualGears());
     CHECK(riderList()[r.b[1].who].name=="DIESEL"&&r.b[1].tanks==1);
     auto& me=r.b[0];
     const auto& spec=bikeList()[me.bike];
@@ -110,6 +124,15 @@ int main(){
     Input coast; coast.manual=true;
     for(int i=0;i<220;i++) r.step(coast);
     CHECK(r.driftChain==0&&r.driftScore==1600);
+    CHECK(!r.usesManualGears()&&r.b[0].place==2);
+    r.driftChain=4200; r.driftMul=2; r.driftHoldT=1;
+    r.b[0].speed=15; r.b[0].prog=r.targetDist-.05f;
+    const float priorStyle=r.styleScore;
+    r.step(coast);
+    CHECK(r.b[0].done>0&&r.b[0].place==1&&r.driftScore==10000&&r.driftChain==0);
+    CHECK(fabsf(r.styleScore-priorStyle-1050.f)<.01f);
+    r.step(coast);
+    CHECK(r.driftScore==10000&&r.b[0].place==1);
     r.startMode(t,MODE_SPRINT,4,0,0,4,2400,1000);
     r.enablePatrol();
     CHECK(r.fieldSize()==4&&r.b[COP()].state==AWAY);

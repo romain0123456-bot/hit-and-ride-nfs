@@ -5,7 +5,7 @@ static std::string moneyText(int v){ char b[32]; if(v>=1000) snprintf(b,sizeof b
 static float smooth01(float x){ x=std::clamp(x,0.f,1.f); return x*x*(3-2*x); }
 static float4 W(float a=1){ return rgb(PAPER,a); } static float4 O(float a=1){ return rgb(ACCENT,a); } static float4 K(float a=1){ return rgb(INK,a); }
 static float4 RED(float a=1){ return rgb(0xFF2416,a); } static float4 BLUE(float a=1){ return rgb(0x2A6BFF,a); } static float4 CYAN(float a=1){ return rgb(0x00E5FF,a); } static float4 GREEN(float a=1){ return rgb(0x28F068,a); } static float4 GOLD(float a=1){ return rgb(0xFFC424,a); }
-static const char*const TH[9]={"","ST","ND","RD","TH","TH","TH","TH","TH"};
+static const char*const TH[9]={"","ER","E","E","E","E","E","E","E"};
 static float4 colourOf(int who,float a=1){ float3 c=riderList()[size_t(std::clamp(who,0,int(riderList().size())-1))].paint; float m=std::max(c.x,std::max(c.y,c.z)); c*=std::max(1.f,.42f/std::max(m,.01f)); return make_float4(c,a); }
 static void shade(UI&u,const std::string&s,float x,float y,float size,float4 c,Font f=BLACK_I,int al=0,float track=0){ float d=std::max(2.f,size*.028f); u.text(s,x+d,y+d*1.3f,size,rgb(0,.45f*c.w),f,al,track); u.text(s,x,y,size,c,f,al,track); }
 
@@ -811,7 +811,7 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
         // Bold glowing Dijkstra GPS Route Path straight from player to destination!
         if(race.mode==MODE_ROAM&&gpsPoi>=0&&gpsPoi<int(PL.size())){
             const CityPoi& gp=PL[size_t(gpsPoi)];
-            auto gr=G.route(me.x,me.z,me.yaw,gp.wx,gp.wz);
+            const auto& gr=gpsRoutes.to(gpsPoi,me.x,me.z,me.yaw);
             if(gr.pts.size()>=2){
                 for(size_t k=0;k+1<gr.pts.size();k++){
                     float2 a=toRadar(gr.pts[k].x,gr.pts[k].y), b=toRadar(gr.pts[k+1].x,gr.pts[k+1].y), ca, cb;
@@ -907,7 +907,13 @@ void Game::drawGpsHud(UI&u,float a){
     if(!freeBike&&demo==ME&&!wait){
         const int st=storyStage();
         const std::string ch=storyChapterTitle(st);
-        const std::string ob=storyObjectiveText(st);
+        std::string ob=storyObjectiveText(st);
+        if(st==5&&dragWon()&&!visitedVillage()) ob="Prends l’autoroute A8 jusqu’à Bayview Village.";
+        else if(st==3||(st==4&&visitedMeet())||(st==5&&dragWon()&&visitedVillage())||st==6){
+            ob=activeMission>=0&&activeMission<int(missionList().size())
+                ? std::string("Prochaine course · ")+missionList()[size_t(activeMission)].title
+                : "Toutes les courses sont terminées !";
+        }
         const float bw=std::min(540.f, std::max(u.width(ch,17,BLACK_I), u.width(ob,15,SEMI))+36.f);
         u.box(34,24,bw,54,K(.72f*a),7,0,0,-.08f);
         u.box(34,24,bw,54,GOLD(.55f*a),7,0,1.5f,-.08f);
@@ -926,7 +932,7 @@ void Game::drawGpsHud(UI&u,float a){
     if(gpsPoi>=0&&gpsPoi<int(PL.size())&&race.outrunRival<=0){
         const CityPoi&p=PL[size_t(gpsPoi)];
         const CityGrid& G=cityGrid();
-        const auto gr=G.route(me.x,me.z,me.yaw,p.wx,p.wz);
+        const auto& gr=gpsRoutes.to(gpsPoi,me.x,me.z,me.yaw);
         char totBuf[32], turnBuf[32];
         if(gr.distance<46.f) snprintf(totBuf,sizeof totBuf,"ARRIVÉ !");
         else if(gr.distance>=1000.f) snprintf(totBuf,sizeof totBuf,"%.2f KM",gr.distance/1000.f);
@@ -937,7 +943,7 @@ void Game::drawGpsHud(UI&u,float a){
         else if(gr.turnDist>=1000.f) snprintf(turnBuf,sizeof turnBuf,"DANS %.1f KM",gr.turnDist/1000.f);
         else snprintf(turnBuf,sizeof turnBuf,"DANS %.0f M",std::max(10.f,roundf(gr.turnDist/10.f)*10.f));
 
-        const std::string topLine=(gr.turnDir==3) ? "DESTINATION ATTEINTE — ENTRER"
+        const std::string topLine=(gr.turnDir==3) ? (freeBike?"DESTINATION ATTEINTE":"DESTINATION ATTEINTE — ENTRER")
                                  :(gr.turnDir==2) ? "FAITES DEMI-TOUR  ->  "+gr.nextStreet
                                  :(gr.turnDir==1) ? ("TOURNER À DROITE  ·  "+std::string(turnBuf)+"  ->  "+gr.nextStreet)
                                  :(gr.turnDir==-1)? ("TOURNER À GAUCHE  ·  "+std::string(turnBuf)+"  ->  "+gr.nextStreet)
@@ -1103,15 +1109,15 @@ void Game::drawModeHud(UI&u,float a){
 }
 
 void Game::drawAhead(UI&u){
-    const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*430, y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"BRAKE",x,y+98,46,RED(a),BLACK_I,1,1); }
-    if(cop&&me.state!=AWAY&&!race.busted){ float x=u.W/2, y=132, d=fabsf(copGap); bool f=sinf(t*17)>0; char b[64]; snprintf(b,sizeof b,"POLICE  %.0f M %s",d,copGap>=0?"BEHIND":"AHEAD"); float w=u.width(b,34,BLACK_I)+56; u.box(x-w/2,y-2,w,52,K(.72f),5,0,0,-.16f); u.box(x-w/2-32,y-2,26,52,f?BLUE():BLUE(.25f),4,0,0,-.16f); u.box(x+w/2+6,y-2,26,52,f?RED(.25f):RED(),4,0,0,-.16f); u.text(b,x,y+38,34,W(),BLACK_I,1); }
-    if(wrongT>.7f){ float w=u.width("WRONG WAY",70,BLACK_I)+90; u.box(u.W/2-w/2,u.H*.40f,w,108,O(.95f),7,0,0,-.18f); u.text("WRONG WAY",u.W/2,u.H*.40f+80,70,W(),BLACK_I,1); }
-    if(lostT>1.1f||wrongT>2.5f){ float w=keyWidth(u,"R","BACK ON THE ROAD",36); u.box(u.W/2-w/2-28,u.H*.60f-50,w+56,78,K(.70f),7); keyCap(u,"R","BACK ON THE ROAD",u.W/2-w/2,u.H*.60f,1,36); }
+    const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*430, y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"FREINE",x,y+98,46,RED(a),BLACK_I,1,1); }
+    if(cop&&me.state!=AWAY&&!race.busted){ float x=u.W/2, y=132, d=fabsf(copGap); bool f=sinf(t*17)>0; char b[64]; snprintf(b,sizeof b,"POLICE  %.0f M %s",d,copGap>=0?"DERRIÈRE":"DEVANT"); float w=u.width(b,34,BLACK_I)+56; u.box(x-w/2,y-2,w,52,K(.72f),5,0,0,-.16f); u.box(x-w/2-32,y-2,26,52,f?BLUE():BLUE(.25f),4,0,0,-.16f); u.box(x+w/2+6,y-2,26,52,f?RED(.25f):RED(),4,0,0,-.16f); u.text(b,x,y+38,34,W(),BLACK_I,1); }
+    if(wrongT>.7f){ float w=u.width("CONTRESENS",70,BLACK_I)+90; u.box(u.W/2-w/2,u.H*.40f,w,108,O(.95f),7,0,0,-.18f); u.text("CONTRESENS",u.W/2,u.H*.40f+80,70,W(),BLACK_I,1); }
+    if(lostT>1.1f||wrongT>2.5f){ float w=keyWidth(u,"R","REMISE EN PISTE",36); u.box(u.W/2-w/2-28,u.H*.60f-50,w+56,78,K(.70f),7); keyCap(u,"R","REMISE EN PISTE",u.W/2-w/2,u.H*.60f,1,36); }
 }
 
 void Game::drawKeys(UI&u,float a){
     if(a<=0) return; struct Kk{ const char*k,*n; };
-    const bool man=(race.manualGear||race.mode==MODE_DRAG);
+    const bool man=race.usesManualGears();
     const Kk row[2][6]={
         {{"UP","ACCÉLÉRER"},{"DOWN","FREIN AVANT"},{"SPACE","FREIN ARRIÈRE"},{"SHIFT","EMBRAYAGE / WHEELING"},{nullptr,nullptr}},
         {{man?"X":"N",man?"RAPPORTS X/Z":"NITRO (NOS)"},{"TAB","CARTE GPS"},{"T","HEURE 24H"},{"J/K","RADIO FM"},{nullptr,nullptr}}
@@ -1306,19 +1312,19 @@ void Game::drawHud(UI&u){
     {
         const float gy=cy-96, gh=104;
         u.box(gx,gy,gw,gh,K(.82f),8,0,0,-.08f);
-        u.box(gx,gy,gw,gh,race.manualGear?GOLD(.70f):CYAN(.55f),8,0,2,-.08f);
+        u.box(gx,gy,gw,gh,race.usesManualGears()?GOLD(.70f):CYAN(.55f),8,0,2,-.08f);
         snprintf(s,sizeof s,"%d",b.gear); if(b.speed<-.05f) snprintf(s,sizeof s,"R");
-        u.text("GEAR",gx+gw/2,gy+22,16,W(.60f),BOLD,1,2);
+        u.text("RAPPORT",gx+gw/2,gy+22,16,W(.60f),BOLD,1,2);
         u.text(s,gx+gw/2,gy+76,60,W(),BLACK_I,1);
-        u.text(race.manualGear?"MANUAL":"AUTO",gx+gw/2,gy+96,15,race.manualGear?GOLD():CYAN(),BLACK_I,1,1.5f);
+        u.text(race.usesManualGears()?"MANUEL":"AUTO",gx+gw/2,gy+96,15,race.usesManualGears()?GOLD():CYAN(),BLACK_I,1,1.5f);
     }
     // Live Front Brake / Rear Brake / Clutch Micro-Bars
     {
         struct Tel { const char* lbl; float val; float4 col; };
         const Tel tel[3]={
-            {"F-BRK", race.frontBrakeNow, RED(.95f)},
-            {"R-BRK", race.rearBrakeNow,  GOLD(.95f)},
-            {"CLUTCH",race.clutchSlip,    rgb(0xB84CFF,.95f)}
+            {"F.AV", race.frontBrakeNow, RED(.95f)},
+            {"F.AR", race.rearBrakeNow,  GOLD(.95f)},
+            {"EMB.",race.clutchSlip,    rgb(0xB84CFF,.95f)}
         };
         for(int i=0;i<3;i++){
             const float ty=cy+22+i*36;
@@ -1349,7 +1355,7 @@ void Game::drawPause(UI&u){
         else if(i==3) val=dayClockText();
         else if(i==4) val=cycleModeName(cycleMode);
         else if(i==5) val=std::string(rs.freq)+" "+rs.name;
-        else if(i==6) val=manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE";
+        else if(i==6) val=race.mode==MODE_DRAG?"MANUELLE · DRAG":manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE";
         else if(i==7) val=cam==EYES?"1ÈRE PERSONNE":"3ÈME PERSONNE";
         else if(i==8) val=race.help?"ACTIVÉE":"DÉSACTIVÉE";
         else if(i==9) val="SAUVER";
@@ -1368,7 +1374,8 @@ void Game::drawWorldMap(UI&u){
     u.text("AZURIA BAY  +  AUTOROUTE A8  +  DRAG 1000M  +  BAYVIEW VILLAGE",M+82,163,20,W(.94f),BOLD_I,0,2.2f);
     const int stage=storyStage();
     ugFrame(u,u.W-M-540,32,540,58,1,10,GOLD(.85f),UG_BG(1));
-    u.text(std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash()),u.W-M-270,68,19,GOLD(),BLACK_I,1);
+    const std::string status=freeBike?"MODE LIBRE  ·  GPS SEUL":std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash());
+    u.text(status,u.W-M-270,68,19.f*std::min(1.f,504.f/u.width(status,19,BLACK_I)),GOLD(),BLACK_I,1);
 
     const CityGrid& G=cityGrid();
     const auto&PL=cityPoiList();
@@ -1415,7 +1422,7 @@ void Game::drawWorldMap(UI&u){
         else if(locked) rtag="BLOQUÉ";
         else if(isPub&&crew==p.param) rtag="TON GANG";
         else {
-            float d=G.route(px,pz,pyaw,p.wx,p.wz).distance;
+            float d=gpsRoutes.to(i,px,pz,pyaw).distance;
             char b[32]; if(d>=1000.f) snprintf(b,sizeof b,"%.1f KM",d/1000.f); else snprintf(b,sizeof b,"%.0f M",d);
             rtag=b;
         }
@@ -1531,7 +1538,7 @@ void Game::drawWorldMap(UI&u){
     if(routeIdx>=0&&routeIdx<N){
         const CityPoi& tp=PL[size_t(routeIdx)];
         const bool fnd=poiFound(routeIdx);
-        auto gr=G.route(px,pz,pyaw,tp.wx,tp.wz);
+        const auto& gr=gpsRoutes.to(routeIdx,px,pz,pyaw);
         if(gr.pts.size()>=2){
             std::vector<float2> rp; rp.reserve(gr.pts.size());
             for(const auto& q:gr.pts) rp.push_back(MR.pt(q.x,q.y));
@@ -1543,7 +1550,10 @@ void Game::drawWorldMap(UI&u){
         if(gr.distance>=1000.f) snprintf(rbuf,sizeof rbuf,"GPS ROUTE : %s  ·  %.2f KM",nm,gr.distance/1000.f);
         else snprintf(rbuf,sizeof rbuf,"GPS ROUTE : %s  ·  %.0f M",nm,gr.distance);
         u.text(rbuf,mx+24,my+30,19,GOLD(.95f),BLACK_I);
-        u.text(gr.nextCue,mx+mw-24,my+30,18,CYAN(.92f),BOLD_I,2);
+        const std::string cue=freeBike&&gr.turnDir==3?"ARRIVÉE":gr.nextCue;
+        const float space=std::max(1.f,mw-72.f-u.width(rbuf,19,BLACK_I));
+        const float fs=18.f*std::min(1.f,space/std::max(1.f,u.width(cue,18,BOLD_I)));
+        u.text(cue,mx+mw-24,my+30,fs,CYAN(.92f),BOLD_I,2);
     }
 
     // Draw all clickable Shops, Biker Pubs, Gas Stations, Port Bike Meet & Mission icons
@@ -1622,7 +1632,7 @@ void Game::drawWorldMap(UI&u){
 
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    ugFooter(u,{{"ENTER",page==HOME?"GPS & ROULER":"DÉFINIR GPS"},{"UP DOWN","CHOISIR POI (16)"},{"C","EFFACER GPS"},{"TAB","FERMER"}},rs,playing,sound.songBpm.load(),1);
+    ugFooter(u,{{"ENTER",page==HOME?"GPS & ROULER":"DÉFINIR GPS"},{"UP DOWN","CHOISIR UN LIEU"},{"C","EFFACER GPS"},{"TAB","FERMER"}},rs,playing,sound.songBpm.load(),1);
 }
 
 // ================================================================ BIKER PUB INTERIOR OVERLAY (JOIN A GANG & UNLOCK SHOPS)
@@ -1862,20 +1872,30 @@ void Game::drawResult(UI&u){
     float in=smooth01((pageT-.4f)/.6f), x=96-(1-in)*80; auto&T=R.w->trk; const Body&b=race.b[0]; u.fade(0,0,u.W*.76f,u.H,UG_DARK(.90f*in),K(0)); if(in<=0) return; const int n=field(); bool bust=race.busted;
     u.text(T.def.name+"  ·  "+modeName(race.mode)+"  ·  "+todName(tod),x,126,32,UG_CYAN(in),BOLD_I,0,2);
     if(bust){ bool f=sinf(t*15)>0; u.box(x,156,26,110,f?BLUE(in):BLUE(.25f*in),4); u.text("ARRÊTÉ",x+48,252,120,W(in),BLACK_I); u.text("Intercepté après "+clockText(bustAt),x+4,308,30,W(.85f*in),SEMI); }
-    else {
-        std::string p=std::to_string(b.place); float w=u.text(p,x-6,276,176,b.place<=3?UG_CYAN(in):W(in),BLACK_I,0,-3);
+    else if(race.mode==MODE_DRIFT){
+        const bool passed=race.driftScore>=race.driftTarget;
+        u.text(passed?"DRIFT RÉUSSI !":"DRIFT MANQUÉ",x,238,76,passed?UG_CYAN(in):W(in),BLACK_I);
+        char score[80];
+        snprintf(score,sizeof score,"%.0f / %.0f POINTS",race.driftScore,race.driftTarget);
+        u.text(score,x+4,286,32,W(in),BOLD_I);
+    } else {
+        const std::string p=std::to_string(b.place);
+        float w=u.text(p,x-6,276,176,b.place<=3?UG_CYAN(in):W(in),BLACK_I,0,-3);
         u.text(TH[std::clamp(b.place,1,8)],x+w+4,204,64,b.place<=3?UG_CYAN(in):W(in),BLACK_I);
-        std::string headline=lastMissionWon?"MISSION ACCOMPLIE !":(race.mode==MODE_OUTRUN?(race.outrunResult==1?"DUEL GAGNÉ":"DUEL PERDU"):(race.mode==MODE_DRIFT?(race.driftScore>=race.driftTarget?"DRIFT RÉUSSI !":"DRIFT MANQUÉ"):(b.place==1?"VICTOIRE !":b.place<=3?"PODIUM !":"TERMINÉ")));
-        u.text(headline,x+w+110,272,72,W(in),BLACK_I);
+        const std::string headline=lastMissionWon?"MISSION ACCOMPLIE !":race.mode==MODE_OUTRUN?
+            (race.outrunResult==1?"DUEL GAGNÉ":"DUEL PERDU"):(b.place==1?"VICTOIRE !":b.place<=3?"PODIUM !":"TERMINÉ");
+        const float fs=72.f*std::min(1.f,(u.W-x-w-204.f)/u.width(headline,72,BLACK_I));
+        u.text(headline,x+w+110,272,fs,W(in),BLACK_I);
     }
-    // Cash & REP Payout Box
     if(lastCashGain>0||lastRepGain>0){
         ugFrame(u,x,310,860,64,in,9,GREEN(1),UG_BG(1)); u.box(x+2,314,8,56,GREEN(in),2);
-        u.text("+"+moneyText(lastCashGain)+"   CRÉDITS",x+28,354,32,GREEN(in),BLACK_I);
-        u.text("+"+std::to_string(lastRepGain)+"   REP",x+320,354,32,GOLD(in),BLACK_I);
-        if(lastRankUp.size()) u.text("RANG : "+lastRankUp,x+836,352,24,UG_CYAN(in),BLACK_I,2);
-        else if(race.mode==MODE_DRIFT){ char df[64]; snprintf(df,sizeof df,"SCORE DRIFT : %.0f / %.0f PTS",race.driftScore,race.driftTarget); u.text(df,x+836,352,22,rgb(0xFF4FBF,in),BLACK_I,2); }
-        else u.text("FRÔLEMENTS : "+std::to_string(race.nearMisses)+"  ·  PASSAGES : "+std::to_string(race.perfectShifts),x+836,352,21,W(.82f*in),SEMI,2);
+        u.text("+"+moneyText(lastCashGain),x+28,354,32,GREEN(in),BLACK_I);
+        u.text("+"+std::to_string(lastRepGain)+" REP",x+212,354,30,GOLD(in),BLACK_I);
+        std::string detail="FRÔLEMENTS "+std::to_string(race.nearMisses)+"  ·  PASSAGES "+std::to_string(race.perfectShifts);
+        if(lastStyleRep) detail="DONT STYLE  +"+moneyText(5*lastStyleRep)+"  ·  +"+std::to_string(lastStyleRep)+" REP";
+        if(!lastRankUp.empty()) detail=lastRankUp;
+        const float fs=21.f*std::min(1.f,420.f/u.width(detail,21,BOLD_I));
+        u.text(detail,x+836,352,fs,UG_CYAN(in),BOLD_I,2);
     }
     std::vector<int> o; for(int i=0;i<n;i++) o.push_back(i); std::sort(o.begin(),o.end(),[&](int a,int b){ return race.b[a].place<race.b[b].place; });
     float y=428, first=race.b[o[0]].done; u.text("TEMPS",x+620,y-28,19,W(.55f*in),BOLD,2,2); u.text("GANG",x+836,y-28,19,W(.55f*in),BOLD,2,2);

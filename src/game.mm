@@ -187,7 +187,7 @@ float Game::poiS(int poiIdx) const {
     return P[size_t(poiIdx)].frac*R.w->trk.len;
 }
 void Game::autoSetGps(){
-    if(!R.w||R.w->trk.def.biome!=CITY||gpsPoi>=0) return;
+    if(freeBike||!R.w||R.w->trk.def.biome!=CITY||gpsPoi>=0) return;
     const auto&P=cityPoiList();
     auto findId=[&](const char* id){ for(int i=0;i<int(P.size());i++) if(std::string(P[size_t(i)].id)==id) return i; return -1; };
     auto findKind=[&](int k){ for(int i=0;i<int(P.size());i++) if(P[size_t(i)].kind==k&&!P[size_t(i)].hidden) return i; return -1; };
@@ -282,6 +282,7 @@ void Game::setRadio(int idx, bool announce){
     const RadioStation&st=RL[size_t(radioIdx)];
     if(announce) radioToastT=4.2f;
     if(st.songId[0]=='\0'){
+        ++radioJob;
         sound.musicOn=0; save.n["music"]=0; save.store(); loadedRadio=radioIdx;
         if(announce) sound.play(Sound::CLICK,.8f);
         return;
@@ -291,6 +292,7 @@ void Game::setRadio(int idx, bool announce){
     loadedRadio=radioIdx;
     const int myJob=++radioJob; const std::string sid=st.songId, dir=cacheOf(root), assetsDir=root+"/assets";
     auto load=[this,myJob,sid,dir,assetsDir]{
+        if(radioJob.load()!=myJob) return;
         auto tunes=radioTunesFor(sid,assetsDir,dir);
         if(radioJob.load()==myJob&&!tunes.empty()) sound.songs(std::move(tunes));
     };
@@ -440,7 +442,7 @@ void Game::ride(){
         lastOwnedBike=bike;
     }
     page=RIDE; pageT=0; panel=NOTHING; nearPoi=-1; launchPending=false; dress();
-    lastCashGain=0; lastRepGain=0; lastMissionWon=false; lastRankUp.clear(); lastDistrict.clear();
+    lastCashGain=0; lastRepGain=lastStyleRep=0; lastMissionWon=false; lastRankUp.clear(); lastDistrict.clear();
     int useMode=gameMode; float distOrLaps=0, atS=0; int nRiders=int(riderList().size());
     if(runningMission>=0&&runningMission<int(missionList().size())){
         const MissionSpec&m=missionList()[size_t(runningMission)];
@@ -494,7 +496,9 @@ void Game::grantRewards(bool won, int place, bool isOutrun){
         // Prologue Mission 1 clears on podium (top 3) so a starter Nineteen 500 rider progresses cleanly; later missions require 1st
         const bool cleared=(runningMission==0)?(place<=3):won;
         if(missionMatch&&cleared){
-            baseCash=m.cash; baseRep=m.rep;
+            // Reward riding style on cleared missions only, capped at 15% of base REP.
+            lastStyleRep=int(std::clamp(race.styleScore/20.f,0.f,.15f*m.rep));
+            baseCash=m.cash+5*lastStyleRep; baseRep=m.rep+lastStyleRep;
             if(!missionDone(runningMission)){
                 save.n[std::string("mis_")+m.id]=1; lastMissionWon=true;
                 if(crew<0) lastRankUp="CHAPITRE 2 : REJOINS UN GANG POUR DÉBLOQUER LES ATELIERS !";
@@ -547,7 +551,7 @@ void Game::update(float dt,const Keys&k){
             if(sound.musicOn>.5f){ sound.musicOn=0; save.n["music"]=0; save.store(); say("RADIO COUPÉE",1.6f); }
             else { if(radioIdx==RADIO_OFF_IDX()) setRadio(0,true); else { sound.musicOn=1; save.n["music"]=1; save.store(); radioToastT=3.2f; } }
         }
-        const bool qeIsShift=(page==RIDE&&(race.manualGear||race.mode==MODE_DRAG));
+        const bool qeIsShift=(page==RIDE&&race.usesManualGears());
         if(hit(K_J)||hit(K_K)){ setRadio(radioIdx+(hit(K_K)?1:-1),true); }
         else if(page!=SHED&&!qeIsShift&&(hit(K_Q)||hit(K_E))){ setRadio(radioIdx+(hit(K_E)?1:-1),true); }
     }
@@ -605,7 +609,7 @@ void Game::update(float dt,const Keys&k){
         if(hit(K_RIGHT,2)&&item==4){ setCycleMode(cycleMode+1); sound.play(Sound::CLICK); }
         if(hit(K_LEFT,0)&&item==5){ setRadio(radioIdx-1,true); }
         if(hit(K_RIGHT,2)&&item==5){ setRadio(radioIdx+1,true); }
-        if((hit(K_LEFT,0)||hit(K_RIGHT,2))&&item==6){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
+        if((hit(K_LEFT,0)||hit(K_RIGHT,2))&&item==6&&race.mode!=MODE_DRAG){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
         const int clicked=click?pauseRow(mouse):-1;
         if(clicked>=0) item=clicked;
         if(hit(K_ESC)) page=RIDE;
@@ -616,7 +620,7 @@ void Game::update(float dt,const Keys&k){
             if(item==3){ setTod(tod+1); sound.play(Sound::CLICK); }
             if(item==4){ setCycleMode(cycleMode+1); sound.play(Sound::CLICK); }
             if(item==5) setRadio(radioIdx+1,true);
-            if(item==6){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
+            if(item==6&&race.mode!=MODE_DRAG){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
             if(item==7) setCam(cam==EYES?CHASE:EYES);
             if(item==8) setHelp(!race.help);
             if(item==9) saveGame(true);
@@ -645,7 +649,7 @@ void Game::update(float dt,const Keys&k){
             else wantReset=true;
         }
         wantNitro|=hit(K_N);
-        if(race.manualGear||race.mode==MODE_DRAG){
+        if(race.usesManualGears()){
             wantShiftUp|=hit(K_X,K_E);
             wantShiftDown|=hit(K_Z,K_Q);
         }
@@ -796,7 +800,7 @@ void Game::watch(float dt){
     }
     // Detect nearby City Shops, Biker Pubs, Gas Stations, Port Bike Meet & Mission Meetups + discover Hidden Shops (?)
     nearPoi=-1;
-    if(T.def.biome==CITY&&race.mode==MODE_ROAM&&b.state==RIDING){
+    if(!freeBike&&T.def.biome==CITY&&race.mode==MODE_ROAM&&b.state==RIDING){
         const auto&PL=cityPoiList(); float bestD=46.f;
         for(int i=0;i<int(PL.size());i++){
             const float d=hypotf(b.x-PL[size_t(i)].wx,b.z-PL[size_t(i)].wz);
@@ -862,7 +866,7 @@ void Game::poiBeacons(){
 }
 
 void Game::launchFreeRide(){
-    freeBike=true; runningMission=-1;
+    freeBike=true; runningMission=-1; gpsPoi=-1;
     bike=std::clamp(freeBikeIdx,0,BIKES()-1);
     if(!freeIsRace){
         gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
