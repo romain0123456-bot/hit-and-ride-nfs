@@ -382,7 +382,7 @@ void Race::traffic(){
             c.x=tx; c.z=tz;
             c.yaw=remainderf(c.yaw+remainderf(tyaw-c.yaw,6.2831853f)*ease(10),6.2831853f);
             float hl=S.len*.30f, fx=sinf(c.yaw)*hl, fz=cosf(c.yaw)*hl;
-            float yf=G.elevation(c.x+fx,c.z+fz)+.036f, yr=G.elevation(c.x-fx,c.z-fz)+.036f;
+            float yf=G.elevation(c.x+fx,c.z+fz)+.046f, yr=G.elevation(c.x-fx,c.z-fz)+.046f;
             c.y=(yf+yr)*.5f; c.grade=atan2f(yf-yr,2.f*hl); c.roll=0.f;
             c.wheel=fmodf(c.wheel+c.v*DT/.33f,6.2831853f);
         }

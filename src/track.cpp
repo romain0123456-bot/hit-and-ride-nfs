@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=19;                         // change this when the landscape code changes
+static constexpr int VERSION=20;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -41,7 +41,7 @@ float Track::base(float x,float z) const {
     if(def.biome==ALPINE){                                   // a lake in a bowl of mountains
         float wx=x+fbm(sx*.0019f,sz*.0019f,4)*320, wz=z+fbm(sx*.0019f+7,sz*.0019f+3,4)*320, a=atan2f(wx,wz), r=sqrtf(wx*wx+wz*wz)/(1+.16f*sinf(a*2+1.2f)+.08f*sinf(a*3+.4f)), shore=r-470; if(shore<0) return -14*(1-expf(shore/60));
         float up=sstep(0,2600,shore), m=sstep(260,1900,shore), rg=ridge((wx+900)*.00105f,(wz-400)*.00105f,9); return 1.2f+.070f*std::min(shore,900.f)+up*150+m*(80+350*rg*rg*1.15f)+fbm(sx*.0062f,sz*.0062f,7)*46*sstep(20,300,shore); }
-    if(def.biome==CITY){ return cityGrid().elevation(x,z); } // curved Nice Côte d'Azur bay, Colline du Château & Cimiez hills
+    if(def.biome==CITY){ return cityGrid().elevation(x,z); } // curved Nice Côte d'Azur bay, Colline du Château, Mont Boron & Cimiez hills
     float t=islandInland(x,z); if(t<0) return -15*(1-expf(t/80));
     float cliff=vnoise(sx*.004f,sz*.004f), h=(16+16*cliff)*sstep(0,28+80*(1-cliff),t)+.03f*std::min(t,400.f);
     float wx=sx+fbm(sx*.003f,sz*.003f,4)*170, wz=sz+fbm(sx*.003f+17,sz*.003f+4,4)*170, m=sstep(150,900,t);
@@ -56,11 +56,11 @@ std::vector<float3> Track::route() const {
     if(def.biome==ALPINE){ const float in[][3]={{2,640,260},{18,600,200},{33,690,110},{43,900,52},{52,760,30},{57,1010,30},{65,850,28},{70,1130,30},{79,1010,34},{88,1240,70},{104,1290,110},{119,1180,80},{130,1290,60},{141,1120,48},{147,880,32},{157,1010,30},{164,770,40},{177,660,90},{195,640,190},{213,700,130},{228,620,110},{243,690,170},{259,780,75},{272,640,60},{288,620,180},{307,690,140},{322,620,120},{341,650,240}};
         for(auto&q:in){ float a=q[0]*.0174533f; c.push_back(simd_make_float3(sinf(a)*q[1],cosf(a)*q[1],q[2])); } return c; }
     if(def.biome==CITY){
-        // Authentic GPS-calibrated Nice perimeter circuit: Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port Lympia -> Riquier -> Voie Mathis -> Cimiez -> Valrose -> Fabron!
+        // Authentic IGN-calibrated Nice perimeter circuit: Promenade des Anglais -> Quai des États-Unis -> Rauba-Capeù -> Port Lympia -> Riquier -> Pénétrante du Paillon -> Cimiez -> Valrose -> Voie Mathis -> Fabron!
         const float in[][3]={
-            {-1100,-610,42}, {-740,-525,95}, {-395,-468,105}, {-145,-440,105}, {80,-425,110}, {415,-432,95}, {655,-458,58},
-            {795,-545,45}, {980,-485,45}, {975,-155,65}, {945,155,68}, {650,425,75}, {265,465,90},
-            {-30,425,85}, {-210,405,85}, {-590,140,72}, {-970,-170,68}, {-1020,-430,50}
+            {-1120,-630,42}, {-750,-528,95}, {-395,-468,105}, {-145,-440,105}, {80,-425,110}, {415,-432,95}, {655,-458,58},
+            {805,-545,45}, {955,-485,45}, {970,-155,65}, {975,155,68}, {815,455,72}, {310,475,88},
+            {-35,425,85}, {-210,405,85}, {-605,95,72}, {-985,-230,68}, {-1045,-445,50}
         };
         for(auto&q:in) c.push_back(simd_make_float3(q[0],q[1],q[2])); return c; }
     // degrees round the island, metres in from the waterline, radius: along the sea, twice up into the hills

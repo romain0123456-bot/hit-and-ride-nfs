@@ -363,22 +363,22 @@ const std::vector<CityPoi>& cityPoiList(){
         // 4 Customisation Shops across Azuria Bay (customising bikes is ONLY possible inside shops!)
         {"shop_paint", "ATELIER MASSÉNA PAINT",     "PLACE MASSÉNA",            "Peintures, finitions, vinyles, jantes & bras Drag",      POI_SHOP_PAINT, 0, 0.095f,  1,  154.f, -305.f, 0x00E5FF, v3(.05f,.88f,1.f), false},
         {"shop_tune",  "GARAGE JEAN-MÉDECIN",       "JEAN-MÉDECIN · CARRÉ D'OR","Moteur/ECU, Turbo/NOS, Freins, Pneus & Banc Dyno",       POI_SHOP_TUNE,  1, 0.440f, -1,   60.f,  -80.f, 0x28F068, v3(.15f,1.f,.38f), false},
-        {"shop_neon",  "NEON & CUSTOM CIMIEZ",      "CIMIEZ · VOIE MATHIS",     "Néons BPM/RPM, néons de jantes & couvertures Magazine",  POI_SHOP_NEON,  2, 0.640f,  1,  265.f,  460.f, 0xFF28B8, v3(1.f,.14f,.72f), true},
-        {"shop_docks", "DOCKS SECRET GARAGE",       "DOCKS INDUSTRIELS · DRIFT","Atelier clandestin des Docks : Dyno, Turbo & Drift !",   POI_SHOP_TUNE,  1, 0.250f,  1, 1335.f, -200.f, 0x00FF98, v3(.06f,1.f,.60f), true},
+        {"shop_neon",  "NEON & CUSTOM CIMIEZ",      "CIMIEZ · VOIE MATHIS",     "Néons BPM/RPM, néons de jantes & couvertures Magazine",  POI_SHOP_NEON,  2, 0.640f,  1,  310.f,  475.f, 0xFF28B8, v3(1.f,.14f,.72f), true},
+        {"shop_docks", "DOCKS SECRET GARAGE",       "DOCKS INDUSTRIELS · DRIFT","Atelier clandestin des Docks : Dyno, Turbo & Drift !",   POI_SHOP_TUNE,  1, 0.250f,  1, 1385.f, -185.f, 0x00FF98, v3(.06f,1.f,.60f), true},
         // 4 Biker Gang Pubs across Azuria Bay (ride here & enter to join a gang!)
         {"pub_redline","REDLINE PUB · SALEYA",      "VIEILLE VILLE",            "Rejoindre REDLINE SYNDICATE (+15% Cash & débloque shops)",POI_PUB, CREW_REDLINE,  0.220f,  1,  445.f, -315.f, 0xFF2820, v3(1.f,.16f,.12f), false},
         {"pub_apex",   "APEX LOUNGE · GARIBALDI",   "VIEILLE VILLE",            "Rejoindre MIDNIGHT APEX (+15% NOS & débloque shops)",     POI_PUB, CREW_APEX,     0.360f, -1,  645.f,  -25.f, 0x00B8FF, v3(.08f,.74f,1.f), false},
-        {"pub_phantom","PHANTOM CLUB · GAMBETTA",   "JEAN-MÉDECIN · CARRÉ D'OR","Rejoindre NEON PHANTOMS (+20% REP & débloque shops)",   POI_PUB, CREW_PHANTOMS, 0.570f, -1, -725.f, -355.f, 0xD828FF, v3(.84f,.18f,1.f), false},
-        {"pub_jackals","JACKALS BAR · PORT AZURIA", "PORT D'AZURIA & CHÂTEAU",  "Rejoindre IRON JACKALS (+12% Départ & débloque shops)",   POI_PUB, CREW_JACKALS,  0.775f,  1,  978.f, -320.f, 0xFFB000, v3(1.f,.68f,.05f), false},
+        {"pub_phantom","PHANTOM CLUB · GAMBETTA",   "JEAN-MÉDECIN · CARRÉ D'OR","Rejoindre NEON PHANTOMS (+20% REP & débloque shops)",   POI_PUB, CREW_PHANTOMS, 0.570f, -1, -730.f, -355.f, 0xD828FF, v3(.84f,.18f,1.f), false},
+        {"pub_jackals","JACKALS BAR · PORT AZURIA", "PORT D'AZURIA & CHÂTEAU",  "Rejoindre IRON JACKALS (+12% Départ & débloque shops)",   POI_PUB, CREW_JACKALS,  0.775f,  1,  962.f, -320.f, 0xFFB000, v3(1.f,.68f,.05f), false},
         // 3 Interactive Landmark Mission & Drag Starts
         {"mis_spot",   "RENDEZ-VOUS PROMENADE",     "PROMENADE DES ANGLAIS",    "Lancer la mission en cours / Course du soir Promenade",   POI_MISSION, 0,         0.020f, -1,   80.f, -425.f, 0xFFE030, v3(1.f,.88f,.18f), false},
         {"mis_massena","DÉPART PLACE MASSÉNA",      "PLACE MASSÉNA",            "Grand départ course de nuit depuis Place Masséna",        POI_MISSION, 1,         0.190f,  1,  120.f, -305.f, 0xFF8C24, v3(1.f,.56f,.14f), false},
         {"mis_drag",   "DRAG 1000M · LIGNE DROITE", "LIGNE DROITE · DRAG 1000M","Départ officiel 1000 m en ligne droite (boîte manuelle)", POI_MISSION, 2,         0.720f,  1,-1190.f,  405.f, 0xFF3850, v3(1.f,.22f,.30f), false},
         // 2 Azuria Bay Interactive Gas Stations (plus Bayview Village Route 99 Gas & Garage below!)
         {"gas_prom",   "STATION PROMENADE · OUEST", "PROMENADE DES ANGLAIS",    "Station-service 24/7 — Faire le plein d'essence",         POI_GAS, 0,             0.050f,  1, -566.f, -484.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
-        {"gas_a8",     "AIRE AUTOROUTE A8 · NORD",  "AUTOROUTE NORD · A8",      "Aire d'autoroute A8 vers Bayview Village — Plein 24/7",   POI_GAS, 1,             0.550f,  1, 1420.f,  513.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
+        {"gas_a8",     "AIRE AUTOROUTE A8 · NORD",  "AUTOROUTE NORD · A8",      "Aire d'autoroute A8 vers Bayview Village — Plein 24/7",   POI_GAS, 1,             0.550f,  1, 1460.f,  513.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
         // Port Bike Meet (Rassemblement de Motards au Port d'Azuria!)
-        {"meet_port",  "BIKE MEET · PORT D'AZURIA", "PORT D'AZURIA & CHÂTEAU",  "Rassemblement de motards au Port : défis, Outrun & GP",   POI_MEET, 0,            0.380f,  1,  968.f, -486.f, 0xFF38C8, v3(1.f,.22f,.78f), false},
+        {"meet_port",  "BIKE MEET · PORT D'AZURIA", "PORT D'AZURIA & CHÂTEAU",  "Rassemblement de motards au Port : défis, Outrun & GP",   POI_MEET, 0,            0.380f,  1,  955.f, -485.f, 0xFF38C8, v3(1.f,.22f,.78f), false},
         // Bayview Village (Map 2 — linked East via Autoroute Nord A8 & Basse Corniche / Route 99)
         {"vil_gas",    "ROUTE 99 GAS & GARAGE",     "BAYVIEW VILLAGE",          "Station-service & Atelier Route 99 (Plein + Tuning)",     POI_SHOP_TUNE, 1,       0.140f,  1, 2290.f, -470.f, 0xFF9E1A, v3(1.f,.62f,.10f), false},
         {"vil_motel",  "BAYVIEW MOTEL & BAR",       "BAYVIEW VILLAGE",          "Motel américain classique & Pub Roadhouse (Carte 2)",     POI_PUB, CREW_REDLINE,  0.160f,  1, 2595.f, -470.f, 0x2CE6D8, v3(.16f,.92f,.86f), false},

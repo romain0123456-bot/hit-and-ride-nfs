@@ -389,27 +389,26 @@ void buildCity(const Track&T,CityGeo&O){
             box(P, v3(tx, ty, tz), v3(tile-.04f, .04f, tile-.04f), 0, ((i+j)&1)?tileW:tileB, tm);
         }
 
-        // 3B. Signature Place Masséna red-ochre arched buildings with golden-yellow trim & green shutters!
+        // 3B. Signature Place Masséna terracotta-ochre arched palazzos with golden-yellow trim & green shutters on ALL visible walls!
         auto massenaFacade=[&](float3 c, float3 n, float w, float dep, int seed){
             float3 t=along(n); float yw=yawOf(t);
-            const u8x4 redWall={184,52,36,255}, yelTrim={240,198,96,255}, shutG={52,102,68,255};
+            const u8x4 redWall={164,62,46,255}, yelTrim={236,198,108,255}, shutG={52,102,68,255};
             const u8x4 warmWin={255,222,150,255}, archDark={34,26,24,255};
-            const u8x4 wm={0,190,0,0}, litM={0,40,95,255};
+            const u8x4 wm={0,195,0,0}, litM={0,40,95,255};
             const float H=18.2f;
             float3 mid=c-n*(dep*.5f);
-            // Main red-ochre palazzo body + terracotta roof
+            // Main terracotta-ochre palazzo body + wraparound yellow cornice/stringcourse + terracotta roof
             box(P, mid+v3(0,H*.5f-1.f,0), v3(w,H+2.f,dep), yw, redWall, wm);
             terracottaRoof(P, mid, t, n, w, dep, H-.05f, 3.0f, seed);
-            // Golden-yellow cornice, horizontal stringcourses & vertical pilasters
-            box(P, c+n*.18f+v3(0,H-.15f,0), v3(w+.5f,.52f,.62f), yw, yelTrim, wm);
-            box(P, c+n*.14f+v3(0,5.2f,0), v3(w+.3f,.36f,.42f), yw, yelTrim, wm);
+            box(P, mid+v3(0,H-.15f,0), v3(w+.55f,.52f,dep+.55f), yw, yelTrim, wm);
+            box(P, mid+v3(0,5.2f,0), v3(w+.34f,.36f,dep+.34f), yw, yelTrim, wm);
             int bays=std::max(3, int(w/3.4f));
             float bw=w/bays;
             for(int b=0;b<=bays;b++){
                 float bx=-w*.5f+b*bw;
                 box(P, c+t*bx+n*.12f+v3(0,H*.5f,0), v3(.38f,H,.32f), yw, yelTrim, wm);
             }
-            // Ground-floor glowing arcades + upper floors with warm windows & Provençal green shutters
+            // Ground-floor glowing arcades + upper floors with warm windows & Provençal green shutters (front)
             for(int b=0;b<bays;b++){
                 float bx=-w*.5f+(b+.5f)*bw;
                 box(P, c+t*bx+n*.06f+v3(0,2.3f,0), v3(bw*.68f,4.1f,.16f), yw, archDark, wm);
@@ -420,6 +419,22 @@ void buildCity(const Track&T,CityGeo&O){
                     box(P, c+t*bx+n*.09f+v3(0,wy,0), v3(1.15f,1.95f,.12f), yw, lit?warmWin:u8x4{42,48,58,255}, lit?litM:u8x4{0,40,180,0});
                     for(int sd=-1;sd<=1;sd+=2)
                         box(P, c+t*(bx+sd*.82f)+n*.11f+v3(0,wy,0), v3(.42f,2.0f,.08f), yw, shutG, wm);
+                }
+            }
+            // Side & back wall windows + shutters so buildings never look like blank red slabs from Promenade des Anglais!
+            int sbays=std::max(2, int(dep/4.5f));
+            float sbw=dep/sbays;
+            for(int side : {-1, 1}){
+                float3 sc=mid+t*(float(side)*w*.5f);
+                for(int b=0;b<sbays;b++){
+                    float bz=-dep*.5f+(b+.5f)*sbw;
+                    for(int fl=0;fl<3;fl++){
+                        float wy=7.1f+fl*3.5f;
+                        bool lit=((b+fl+seed+side)%3)==0;
+                        box(P, sc-n*bz+t*(float(side)*.09f)+v3(0,wy,0), v3(.12f,1.90f,1.15f), yw, lit?warmWin:u8x4{42,48,58,255}, lit?litM:u8x4{0,40,180,0});
+                        for(int sd=-1;sd<=1;sd+=2)
+                            box(P, sc-n*(bz+sd*.80f)+t*(float(side)*.11f)+v3(0,wy,0), v3(.08f,1.95f,.40f), yw, shutG, wm);
+                    }
                 }
             }
             O.lamps.push_back({make_float4(c+n*3.5f+v3(0,4.5f,0),26),make_float4(v3(1,.74f,.38f)*260,0),make_float4(0,-1,0,-1)});
@@ -909,9 +924,9 @@ void buildCity(const Track&T,CityGeo&O){
             if(G.distFromAsphalt(qx, qz) < 6.f) qx -= 11.f;
             addUmbrellaPine(O.bPlain[blk(v3(qx, G.elevation(qx,qz), qz))], qx, qz, .78f+.22f*R(k,73), 7800+k);
         }
-        // Mont Boron hilltop watchtower (Fort du Mont Alban overlooking Port d'Azuria — Photo 3!)
+        // Mont Boron hilltop watchtower (Fort du Mont Alban crowning the real Mont Boron/Alban ridge East of Port Lympia!)
         {
-            float fx=1255.f, fz=220.f, fy=G.elevation(fx, fz);
+            float fx=1380.f, fz=180.f, fy=G.elevation(fx, fz);
             int fb=blk(v3(fx, fy, fz)); Geo& FP=O.bPlain[fb];
             box(FP, v3(fx, fy+4.5f, fz), v3(24.f, 10.f, 24.f), 0.35f, {218,206,184,255}, {0,220,0,0});
             for(float dx : {-10.f, 10.f}) for(float dz : {-10.f, 10.f})
@@ -962,11 +977,22 @@ void buildCity(const Track&T,CityGeo&O){
             box(P, v3(mx+11.f,my+7.6f,mz-6.f), v3(1.2f,.55f,.55f), 0, ambN, {0,25,220,255});
         }
 
-        // Mediterranean hills backdrop: umbrella pines & Italian cypresses on Cimiez, Fabron & Mont Boron foothills!
-        for(int k=0;k<190;k++){
-            float a = lerpf(0.08f, 3.06f, R(k,65)); // West -> North -> East arc behind Azuria Bay
-            float r = 740.f + 560.f*R(k,66);
-            float tx = 60.f + cosf(a)*r*1.22f, tz = 40.f + sinf(a)*r*0.88f;
+        // Mediterranean hills forest canopy: Mont Boron / Mont Alban wooded ridge, Colline de Cimiez & Fabron/Baumettes western hills!
+        for(int k=0;k<220;k++){
+            float tx=0.f, tz=0.f;
+            if(k < 80){
+                // Dense Mont Boron & Cap de Nice maritime pine forest East of Port Lympia!
+                tx = 1140.f + 460.f*R(k,65);
+                tz = -360.f + 720.f*R(k,66);
+            } else if(k < 140){
+                // Colline de Cimiez wooded hillside North of Carabacel
+                tx = 60.f + 520.f*R(k,65);
+                tz = 320.f + 320.f*R(k,66);
+            } else {
+                // Western Fabron / Baumettes / La Madeleine terraced hills & northern foothills
+                tx = -1280.f + 720.f*R(k,65);
+                tz = -340.f + 860.f*R(k,66);
+            }
             if(tz < G.shoreZ(tx)+22.f || G.distFromAsphalt(tx, tz) < 14.f) continue;
             int tb = blk(v3(tx, G.elevation(tx, tz), tz));
             if(k%3==0) addCypress(O.bPlain[tb], tx, tz, .95f+.70f*R(k,67), 4100+k);
@@ -1040,12 +1066,12 @@ void buildCity(const Track&T,CityGeo&O){
                 lamp(P, O.lamps, v3(px, py, pz), v3(fwd.z, 0, -fwd.x), 2.2f, SOD, 460);
             }
         }
-        // 9B. TUNNEL DE LA CORNICHE (x = 1365..1775 along Basse Corniche — triggers live concrete tunnel reverb in sound.mm!)
+        // 9B. TUNNEL DE LA CORNICHE (x = 1425..1825 along Basse Corniche M6098 — triggers live concrete tunnel reverb in sound.mm!)
         {
             const u8x4 conc={126,124,120,255}, cMat={0,210,0,0}, vault={84,86,90,255}, tunGlow={255,168,68,255}, glowM={0,30,220,255};
-            for(float s=380.f; s<810.f; s+=24.f){
+            for(float s=260.f; s<760.f; s+=24.f){
                 float cx, cz, cyaw; G.edgePose(G.hwyEdgeIdx, s, 1, 0.f, cx, cz, cyaw);
-                if(cx < 1365.f || cx > 1775.f) continue;
+                if(cx < 1425.f || cx > 1825.f) continue;
                 float cy = G.elevation(cx, cz);
                 int bk = blk(v3(cx, cy, cz)); Geo& P = O.bPlain[bk];
                 float3 fwd = v3(sinf(cyaw), 0, cosf(cyaw)), rt = v3(fwd.z, 0, -fwd.x);
@@ -1060,11 +1086,11 @@ void buildCity(const Track&T,CityGeo&O){
         }
         // Mediterranean umbrella pines & coastal pines along northern Corniche hillside
         for(int k=0;k<90;k++){
-            float x=1015.f+1110.f*R(k,91);
-            float z=-454.f+180.f*powf(R(k,92),1.25f);
+            float x=1160.f+970.f*R(k,91);
+            float z=-460.f+180.f*powf(R(k,92),1.25f);
             if(G.distFromAsphalt(x, z) < 10.f) continue;
             int bk=blk(v3(x,G.elevation(x,z),z));
-            if(x < 1600.f) addUmbrellaPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
+            if(x < 1650.f) addUmbrellaPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
             else           addPine(O.bPlain[bk],x,z,.85f+.65f*R(k,93),5000+k);
         }
     }
@@ -1074,7 +1100,7 @@ void buildCity(const Track&T,CityGeo&O){
         const u8x4 steel={104,114,126,255}, sMat={170,110,0,0}, craneY={232,174,24,255}, craneR={198,42,30,255}, cM={130,90,0,0};
         const u8x4 contCol[4]={{32,102,178,255},{214,72,28,255},{36,142,84,255},{184,38,44,255}};
         // 3 Industrial Corrugated Warehouses flanking the Docks drift loop
-        const float whPos[3][3]={{1235.f,-110.f,0.2f},{1085.f,-185.f,-0.1f},{1280.f,-315.f,0.35f}};
+        const float whPos[3][3]={{1290.f,-105.f,0.2f},{1140.f,-185.f,-0.1f},{1330.f,-315.f,0.35f}};
         for(int w=0;w<3;w++){
             float wx=whPos[w][0], wz=whPos[w][1], wy=G.elevation(wx,wz), yaw=whPos[w][2];
             int bk=blk(v3(wx,wy,wz)); Geo& P=O.bPlain[bk];
@@ -1084,7 +1110,7 @@ void buildCity(const Track&T,CityGeo&O){
         }
         // Stacked shipping containers
         for(int c=0;c<12;c++){
-            float cx=1120.f+(c%4)*26.f, cz=-265.f+(c/4)*18.f;
+            float cx=1165.f+(c%4)*26.f, cz=-265.f+(c/4)*18.f;
             if(G.distFromAsphalt(cx,cz)<11.f) continue;
             float cy=G.elevation(cx,cz); int bk=blk(v3(cx,cy,cz));
             const float cyw=.15f*float(c%3);
@@ -1094,16 +1120,16 @@ void buildCity(const Track&T,CityGeo&O){
         }
         // 2 Towering Port Gantry Cranes visible across Port de Nice & Baie des Anges
         for(int k=0;k<2;k++){
-            float gx=1045.f+k*175.f, gz=-350.f+k*55.f, gy=G.elevation(gx,gz);
+            float gx=1075.f+k*175.f, gz=-345.f+k*55.f, gy=G.elevation(gx,gz);
             if(G.distFromAsphalt(gx,gz)<8.f) gz+=16.f;
             int bk=blk(v3(gx,gy,gz)); Geo& P=O.bPlain[bk];
             for(float dx:{-5.f,5.f}) for(float dz:{-3.f,3.f}) box(P,v3(gx+dx,gy+16.f,gz+dz),v3(1.1f,32.f,1.1f),0,k?craneR:craneY,cM);
             box(P,v3(gx,gy+29.f,gz),v3(14.f,2.4f,38.f),.3f,k?craneR:craneY,cM);
             box(P,v3(gx,gy+33.f,gz),v3(3.f,3.f,3.f),0,{255,48,28,255},{0,30,220,255}); // red aviation beacon
         }
-        // Mont Boron Panoramic Belvedere stone parapet + pines at (1340, 175)
+        // Mont Boron Panoramic Belvedere stone parapet + pines at (1410, 175)
         {
-            float bx=1340.f, bz=175.f, by=G.elevation(bx,bz);
+            float bx=1410.f, bz=175.f, by=G.elevation(bx,bz);
             int bk=blk(v3(bx,by,bz));
             box(O.bPlain[bk],v3(bx,by+1.0f,bz-12.f),v3(28.f,2.0f,1.2f),.25f,{218,208,188,255},{0,210,0,0});
             for(int p=0;p<6;p++) addUmbrellaPine(O.bPlain[bk],bx-24.f+p*10.f,bz+14.f,.95f+.3f*R(p,77),6100+p);
@@ -1166,7 +1192,7 @@ void buildCity(const Track&T,CityGeo&O){
                 int bk = blk(v3(ax, ay, az)); Geo& P = O.bPlain[bk];
                 float3 fwd = v3(sinf(ayaw), 0, cosf(ayaw)), rt = v3(fwd.z, 0, -fwd.x);
                 const float yw = yawOf(fwd);
-                const bool inA8Tun = (ax >= 1590.f && ax <= 1930.f && az > 250.f);
+                const bool inA8Tun = (ax >= 1610.f && ax <= 1940.f && az > 250.f);
                 if(inA8Tun){
                     // TUNNEL AUTOROUTE A8 concrete vault + glowing sodium ceiling strips (triggers tunnel reverb in sound.mm!)
                     const float span = ae.halfW + 1.8f;
@@ -1179,8 +1205,8 @@ void buildCity(const Track&T,CityGeo&O){
                     // Left & right motorway Jersey barriers + high-speed lamps every 72 m
                     for(int sd : {-1, 1})
                         box(P, v3(ax,ay+.55f,az)+rt*(sd*(ae.halfW+1.2f)), v3(24.4f, 1.05f, .46f), yw, railC, {180,110,0,0});
-                    // Elevated motorway viaduct piers along Viaduc Est (x = 740..1360)
-                    if(ax > 740.f && ax < 1360.f && int(s)%48 < 24){
+                    // Elevated motorway viaduct piers along Viaduc Est (x = 760..1400)
+                    if(ax > 760.f && ax < 1400.f && int(s)%48 < 24){
                         for(int sd : {-1, 1})
                             box(P, v3(ax,ay-9.f,az)+rt*(sd*(ae.halfW-1.8f)), v3(2.4f, 18.f, 2.4f), yw, conc, {0,215,0,0});
                     }
@@ -1253,7 +1279,7 @@ void buildCity(const Track&T,CityGeo&O){
         // (1) Station Promenade · Ouest (directly on north sidewalk of Promenade des Anglais · Magnan)
         buildGasStation(-568.f, -464.f, -0.165f, {24,132,218,255}, 0);
         // (2) Aire Autoroute A8 · Nord (directly beside the A8 Motorway service bay)
-        buildGasStation(1420.f, 496.f, 3.14159f, {236,154,24,255}, 5);
+        buildGasStation(1460.f, 496.f, 3.14159f, {236,154,24,255}, 5);
     }
 
     // 12. BAYVIEW VILLAGE (MAP 2 — AMERICAN ROADSIDE VILLAGE: GAS STATION, MOTEL, DINER, CLAPBOARD HOMES — ZERO SKYSCRAPERS!)

@@ -14,7 +14,7 @@
 struct CityGrid {
     static constexpr float WALK = 4.2f;       // sidewalk / shoulder width between curb and building frontages
     static constexpr float HWY_Z = -480.f;    // Basse Corniche / Route 99 coastal connector Z reference
-    static constexpr float HWY_X0 = 980.f;    // Port d'Azuria East exit
+    static constexpr float HWY_X0 = 1135.f;   // Cap de Nice / Port Lympia East exit onto Basse Corniche (M6098)
     static constexpr float HWY_X1 = 2160.f;   // Bayview Village West entrance
     static constexpr float HWY_HALF = 8.0f;   // Coastal road tarmac half-width
 
@@ -107,10 +107,10 @@ struct CityGrid {
     }
     // Tunnel acoustic trigger: Basse Corniche Tunnel, Voie Mathis underpass & Autoroute A8 Tunnel
     bool inTunnel(float x, float z) const {
-        const bool cornicheTun = (x >= 1360.f && x <= 1780.f && fabsf(z - (-458.f)) < 38.f);
-        const bool mathisTun   = (x >= -220.f && x <= 120.f && z >= 525.f && z <= 620.f);
-        const float a8Z        = 520.f + (260.f - 520.f) * ((x - 1420.f) / 600.f);
-        const bool a8Tun       = (x >= 1590.f && x <= 1930.f && fabsf(z - a8Z) < 36.f);
+        const bool cornicheTun = (x >= 1420.f && x <= 1830.f && fabsf(z - (-482.f)) < 42.f);
+        const bool mathisTun   = (x >= -190.f && x <= 140.f && z >= 155.f && z <= 225.f);
+        const float a8Z        = 520.f + (260.f - 520.f) * ((x - 1460.f) / 560.f);
+        const bool a8Tun       = (x >= 1610.f && x <= 1940.f && fabsf(z - a8Z) < 36.f);
         return cornicheTun || mathisTun || a8Tun;
     }
 

@@ -10,13 +10,13 @@ fi
 if [ ! -x rash ] || [ -n "$(find src third_party -newer rash -name '*.[hmc]*' ! -name '*.metal' | head -1)" ]; then echo "Building..."; ./build.sh || exit 1; fi
 cat <<'KEYS'
 
-  UNDERGROUND MOTO v4.2.0 — PLAN RÉEL DE NICE · PROMENADE PLATE · STOPPIE, FLAMMES & AUDIO RÉALISTES
+  UNDERGROUND MOTO v4.3.0 — RELIEF & TRACÉ IGN DE NICE · ÉCLAIRAGE PROPRE SANS PHARES FANTÔMES
 
   Menus     Arrow keys to choose, ENTER to select, ESC to go back
   Ride      UP throttle     DOWN front brake (Stoppie)     SPACE/B rear brake (Drift)     SHIFT clutch (Wheelie)
   Burnout   Hold DOWN + SHIFT + UP, then release SHIFT for progressive tire-warming burnout!
   Gearbox   X / Z shift up / down (Manual & Drag 1000 m)     N nitro (NOS)
-  City GPS  TAB full World Map & 3D Holo-GPS     ENTER / H enter Shop, Pub, Station Essence, Bike Meet or Outrun
+  City GPS  TAB full World Map & GPS     ENTER / H enter Shop, Pub, Station Essence, Bike Meet or Outrun
   Radio     J / K 2000s Underground FM (6 stations)     M mute     T Matin/Jour/Soir/Nuit
   Other     C camera     R reset / dépannage essence ($150)     F fullscreen     ESC pause
   Pad       DualSense, DualShock 4 & Xbox work automatically (L1 clutch, B/Circle rear brake)

@@ -1151,6 +1151,26 @@ int main() {
             printf("[16d] Motorcycle Engine DSP (5 bikes x 4 regimes): finite=%d, maxPeak=%.3f\n", int(allFinite), maxPeak);
             CHECK(allFinite && maxPeak > 0.05f && maxPeak < 3.5f, "Engine DSP output abnormal (finite=%d peak=%.3f)", int(allFinite), maxPeak);
         }
+
+        // 16e. Authentic IGN Nice Topographic Relief (flat plain + Paillon valley vs Colline du Château, Mont Boron, Cimiez & Fabron hills!)
+        {
+            const float hProm    = G.elevation(  80.f, -425.f); // Promenade des Anglais / Opéra
+            const float hMassena = G.elevation( 120.f, -305.f); // Place Masséna alluvial plain
+            const float hPaillon = G.elevation( 735.f,  225.f); // Vallée du Paillon (Acropolis)
+            const float hChateau = G.elevation( 745.f, -355.f); // Colline du Château rock summit
+            const float hPort    = G.elevation( 955.f, -485.f); // Port Lympia water-level quay
+            const float hBoron   = G.elevation(1410.f,   80.f); // Mont Boron / Mont Alban ridge East of Port Lympia
+            const float hCimiez  = G.elevation( 315.f,  505.f); // Colline de Cimiez hill North of Carabacel
+            const float hFabron  = G.elevation(-1120.f, 100.f); // Western Fabron / La Madeleine hills
+            printf("[16e] IGN Nice Relief: Prom=%.1fm Masséna=%.1fm Paillon=%.1fm Port=%.1fm | Château=%.1fm Cimiez=%.1fm Fabron=%.1fm MontBoron=%.1fm\n",
+                   hProm, hMassena, hPaillon, hPort, hChateau, hCimiez, hFabron, hBoron);
+            CHECK(fabsf(hProm - 5.8f) < 0.2f && fabsf(hPort - 5.8f) < 0.2f, "Seafront must stay dead-flat at 5.8m (Prom=%.2f Port=%.2f)", hProm, hPort);
+            CHECK(hMassena < 9.5f && hPaillon < 22.f, "Alluvial center & Paillon valley must stay low (Masséna=%.1f Paillon=%.1f)", hMassena, hPaillon);
+            CHECK(hChateau > 58.f, "Colline du Château summit too low (%.1fm)", hChateau);
+            CHECK(hBoron > 85.f && hBoron > hPort + 75.f, "Mont Boron ridge East of Port Lympia too low (%.1fm)", hBoron);
+            CHECK(hCimiez > 45.f && hCimiez > hPaillon + 20.f, "Colline de Cimiez must rise clearly above Paillon valley (Cimiez=%.1f Paillon=%.1f)", hCimiez, hPaillon);
+            CHECK(hFabron > 50.f, "Western Fabron/Madeleine hills too low (%.1fm)", hFabron);
+        }
     }
 
     if (failures == 0) {

@@ -771,59 +771,19 @@ void Game::poiBeacons(){
     for(int i=0;i<int(PL.size());i++){
         const CityPoi&p=PL[size_t(i)];
         const float dist=hypotf(p.wx-px,p.wz-pz);
-        if(dist>560.f) continue;
-        const float gy=G.elevation(p.wx,p.wz)+.16f;
-        const float pulse=.85f+.15f*sinf(t*4.6f+float(i)*1.3f);
         const bool isGps=(i==gpsPoi), isNear=(i==nearPoi);
-        const float boost=(isGps||isNear)?1.6f:1.0f;
-        const float3 col=p.colour*pulse*boost;
-        // Glowing vertical neon street beacon right outside each Shop / Biker Pub / Mission Meetup!
-        for(int k=0;k<3;k++){
-            const float h=1.2f+float(k)*2.1f;
-            const float r=(isGps?1.55f:1.10f)*(1.f+float(k)*.12f);
-            float3 pos=v3(p.wx,gy+h,p.wz);
-            glow.push_back({make_float4(pos,r),make_float4(col*1.8f,1),simd_make_float4(0,1,0,0)});
-            glow.push_back({make_float4(pos,r*.32f),make_float4(col*6.5f+v3(.6f,.6f,.6f),1),simd_make_float4(0,1,0,0)});
-        }
-        if(isGps){
-            float3 top=v3(p.wx,gy+12.f,p.wz);
-            glow.push_back({make_float4(top,2.6f),make_float4(col*2.2f,1),simd_make_float4(0,1,0,0)});
-        }
-        if(dist<210.f){
-            lamps.push_back({make_float4(v3(p.wx,gy+3.4f,p.wz),isGps?28.f:18.f),make_float4(col*(isGps?18.f:11.f),0),simd_make_float4(0,0,0,-1)});
-        }
-    }
-    // 3D Holographic GPS Ground Chevrons floating along active GPS route (NFSU2 neon guidance!)
-    if(gpsPoi>=0&&gpsPoi<int(PL.size())){
-        const CityPoi& dst=PL[size_t(gpsPoi)];
-        const CityGrid::GpsRoute gr=G.route(px,pz,race.b[0].yaw,dst.wx,dst.wz);
-        if(gr.pts.size()>=2){
-            float acc=0.f, nextMark=16.f;
-            int placed=0;
-            for(size_t s=0;s+1<gr.pts.size()&&placed<8;s++){
-                float2 a=gr.pts[s], b=gr.pts[s+1];
-                float segL=hypotf(b.x-a.x,b.y-a.y);
-                if(segL<1.f) continue;
-                float2 dir=simd_make_float2((b.x-a.x)/segL,(b.y-a.y)/segL);
-                float2 rt=simd_make_float2(dir.y,-dir.x);
-                while(acc+segL>=nextMark&&placed<8){
-                    const float u=(nextMark-acc)/segL;
-                    const float cx=lerpf(a.x,b.x,u), cz=lerpf(a.y,b.y,u);
-                    const float cy=G.elevation(cx,cz)+.62f;
-                    const float wave=.55f+.45f*sinf(t*6.5f-float(placed)*.95f);
-                    const float3 hcol=(dst.colour*.45f+v3(.04f,.92f,1.f)*.75f)*(1.4f+1.6f*wave);
-                    // Build a crisp 5-point holographic 3D chevron arrow pointing along (dir.x, dir.y)
-                    for(int k=-2;k<=2;k++){
-                        const float side=float(k)*.72f;
-                        const float back=-fabsf(float(k))*.68f;
-                        const float wx=cx+dir.x*back+rt.x*side, wz=cz+dir.y*back+rt.y*side;
-                        const float sz=(k==0?.62f:.46f);
-                        glow.push_back({make_float4(v3(wx,cy,wz),sz),make_float4(hcol,1),simd_make_float4(0,1,0,0)});
-                    }
-                    placed++; nextMark+=34.f;
-                }
-                acc+=segL;
-            }
+        const float maxD=isGps?320.f:180.f;
+        if(dist>maxD) continue;
+        const float gy=G.elevation(p.wx,p.wz)+.16f;
+        const float fade=sstep(maxD, maxD*.55f, dist);
+        const float pulse=(.86f+.14f*sinf(t*4.0f+float(i)*1.3f))*fade;
+        const float3 col=p.colour*pulse*(isNear?1.35f:isGps?1.15f:.85f);
+        // Subtle grounded entrance marker at the shop/pub/meet sidewalk (no towering floating orb columns!)
+        const float r=isGps?.72f:.48f;
+        glow.push_back({make_float4(v3(p.wx,gy+1.35f,p.wz),r),make_float4(col*1.05f,1),simd_make_float4(0,1,0,0)});
+        glow.push_back({make_float4(v3(p.wx,gy+1.35f,p.wz),r*.34f),make_float4(col*2.6f+v3(.25f,.25f,.25f)*fade,1),simd_make_float4(0,1,0,0)});
+        if(dist<120.f){
+            lamps.push_back({make_float4(v3(p.wx,gy+2.8f,p.wz),isGps?18.f:13.f),make_float4(col*(isGps?11.f:7.f),0),simd_make_float4(0,0,0,-1)});
         }
     }
 }
