@@ -51,7 +51,16 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
     if(R>COP()&&g.b[COP()].state!=AWAY){ const Body&b=g.b[COP()]; float3 to=v3(b.x,b.y+1,b.z)-eye; float d=length(to), vr=cut||lastCop<0||dt<=0?0:std::clamp((d-lastCop)/dt,-70.f,70.f); lastCop=d; n.siren=1.15f/(1+d*.045f)*(b.state==RIDING?1:.5f); n.sirenRate=343/(343+vr); n.sirenPan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/6),-1.f,1.f)*.8f; } else lastCop=-1;
     int bio=g.trk?g.trk->def.biome:0; bool wetRain=rainOn||(g.trk&&bio==3&&g.trk->def.wet>.7f); n.sea=bio==0?.7f:0; n.insects=bio==0?.5f:bio==1?.8f:0; n.hum=bio==3?1:0; n.rain=wetRain?(n.tunnel>.5f?.15f:1):0; int k=(newest.load()+1)&3; slot[k]=n; newest.store(k,std::memory_order_release); }
 void Sound::play(int what,float power,float pan){ uint32_t k=put.load(); if(k-got>=30) return; queue[k&31]={what,power,pan,0,k*7919+13}; put.store(k+1,std::memory_order_release); }
-void Sound::song(std::shared_ptr<Tune> t){ if(t) songBpm=t->bpm; auto*p=new std::shared_ptr<Tune>(t); if(auto*o=coming.exchange(p)) delete o; }
+void Sound::song(std::shared_ptr<Tune> t){
+    std::vector<std::shared_ptr<Tune>> list;
+    if(t&&t->len()>0) list.push_back(std::move(t));
+    songs(std::move(list));
+}
+void Sound::songs(std::vector<std::shared_ptr<Tune>> list){
+    if(!list.empty()&&list[0]) songBpm=list[0]->bpm;
+    auto*p=new std::vector<std::shared_ptr<Tune>>(std::move(list));
+    if(auto*o=comingList.exchange(p)) delete o;
+}
 
 // ================================================================ single sounds
 float Sound::oneShot(Shot&h){
@@ -114,7 +123,9 @@ float Sound::oneShot(Shot&h){
 // ================================================================ 48,000 numbers a second
 void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
     if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(1800,1.1f); pad2.set(360,1.3f); scrub1.set(440,1.05f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); turbo1.set(2800,2.8f); turbo2.set(4600,2.4f); }
-    const Scene g=slot[newest.load(std::memory_order_acquire)]; while(got!=put.load(std::memory_order_acquire)){ if(playing.size()<60) playing.push_back(queue[got&31]); got++; } if(auto*p=coming.exchange(nullptr)){ old=nullptr; tune=*p; delete p; at=0; fade=0; } if(back.exchange(false)){ at=0; fade=.9f; }
+    const Scene g=slot[newest.load(std::memory_order_acquire)]; while(got!=put.load(std::memory_order_acquire)){ if(playing.size()<60) playing.push_back(queue[got&31]); got++; }
+    if(auto*p=comingList.exchange(nullptr)){ old=nullptr; playlist=std::move(*p); delete p; trackIdx=0; tune=playlist.empty()?nullptr:playlist[0]; at=0; fade=0; if(tune) songBpm=tune->bpm; }
+    if(back.exchange(false)){ at=0; fade=.9f; }
     for(int i=0;i<n;i++){
         if((i&31)==0){ const float a=.045f; for(int k=0;k<6;k++){ auto&q=ear[k]; auto&w=g.bike[k]; if(w.gain>0&&(!have[k]||q.bike!=w.bike)){ if(!have[k]||q.gain<.004f){ eng[k].set(w.bike,k*7+3); q=w; q.gain=0; have[k]=true; } } bool same=q.bike==w.bike&&w.gain>0; q.revs+=((same?w.revs:q.revs)-q.revs)*a; q.gas+=(w.gas-q.gas)*a*2; q.gain+=((same?w.gain:0)-q.gain)*a; q.pan+=(w.pan-q.pan)*a; if(q.gain<1e-4f&&w.gain<=0) have[k]=false; farL[k].set(15000*expf(-w.far/110)+700); }
             auto go=[&](float&x,float y){ x+=(y-x)*.03f; }; go(s.wind,g.wind); go(s.gravel,g.gravel); go(s.skid,g.skid); go(s.roll,g.roll); go(s.sea,g.sea); go(s.hum,g.hum); go(s.rain,g.rain); go(s.insects,g.insects); go(s.muffle,g.muffle); go(s.scrape,g.scrape); go(s.siren,g.siren); go(s.sirenPan,g.sirenPan); go(s.sirenRate,g.sirenRate);
@@ -184,10 +195,59 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         // Room reverb + concrete Tunnel reverb when riding inside a tunnel/underpass
         float e1,e2,t1,t2; room(wet,e1,e2); tunHall(wet*s.tunnel,t1,t2);
         l=(l+e1*.13f+t1*.52f*s.tunnel)*worG; rr=(rr+e2*.13f+t2*.52f*s.tunnel)*worG;
-        // Music playback with tunnel ducking (-32%) and NOS sub-bass punch (+55% low end)
-        float ml=0,mr=0; if(tune&&tune->len()){ if(at>=tune->len()) at=0; fade=std::min(1.f,fade+1/(SR*.8f)); const float tunDuck=1.f-.32f*s.tunnel; ml=mufL(tune->l[at])*fade*musG*.42f*tunDuck; mr=mufR(tune->r[at])*fade*musG*.42f*tunDuck; if(s.nosBoost>.02f){ ml+=subL(ml)*.55f*s.nosBoost; mr+=subR(mr)*.55f*s.nosBoost; } at++; }
+        // Music playback with multi-track progression, tunnel ducking (-32%) and NOS sub-bass punch (+55% low end)
+        float ml=0,mr=0; if(tune&&tune->len()){ if(at>=tune->len()){ if(playlist.size()>1){ trackIdx=(trackIdx+1)%playlist.size(); tune=playlist[trackIdx]; songBpm=tune->bpm; fade=0; } at=0; } fade=std::min(1.f,fade+1/(SR*.8f)); const float tunDuck=1.f-.32f*s.tunnel; ml=mufL(tune->l[at])*fade*musG*.42f*tunDuck; mr=mufR(tune->r[at])*fade*musG*.42f*tunDuck; if(s.nosBoost>.02f){ ml+=subL(ml)*.55f*s.nosBoost; mr+=subR(mr)*.55f*s.nosBoost; } at++; }
         float pk=std::max(fabsf(l+ml),fabsf(rr+mr)); limit+=(std::min(1.f,.60f/std::max(pk,1e-5f))-limit)*(pk*limit>.60f?.08f:.00012f); auto soft=[](float x){ float a=fabsf(x); return a<.60f?x:copysignf(.60f+.11f*tanhf((a-.60f)/.11f),x);          /* never above .71: compressing the sound for a video adds a little on top */ }; L[i]=soft((l+ml)*limit); Rr[i]=soft((rr+mr)*limit); if(fl){ fl[i]=soft(l*limit); fr[i]=soft(rr*limit); } }
     playing.erase(std::remove_if(playing.begin(),playing.end(),[](const Shot&h){ return h.what==0; }),playing.end()); if(tune) beat=at/SR*tune->bpm/60; }
+
+bool decodeAudioFile(const std::string&path,Tune&out){
+#ifdef __APPLE__
+    @autoreleasepool {
+        NSString*nsPath=[NSString stringWithUTF8String:path.c_str()];
+        if(!nsPath) return false;
+        NSURL*url=[NSURL fileURLWithPath:nsPath];
+        NSError*err=nil;
+        AVAudioFile*file=[[AVAudioFile alloc]initForReading:url error:&err];
+        if(!file||err) return false;
+        AVAudioFormat*srcFmt=file.processingFormat;
+        AVAudioFormat*dstFmt=[[AVAudioFormat alloc]initWithCommonFormat:AVAudioPCMFormatFloat32 sampleRate:48000.0 channels:2 interleaved:NO];
+        if(!dstFmt) return false;
+        AVAudioFrameCount totalFrames=(AVAudioFrameCount)file.length;
+        if(totalFrames==0) return false;
+        double ratio=48000.0/std::max(1.0,srcFmt.sampleRate);
+        AVAudioFrameCount estOut=(AVAudioFrameCount)(totalFrames*ratio)+4096;
+        out.l.clear(); out.r.clear(); out.l.reserve(estOut); out.r.reserve(estOut);
+        AVAudioConverter*conv=[[AVAudioConverter alloc]initFromFormat:srcFmt toFormat:dstFmt];
+        if(!conv) return false;
+        const AVAudioFrameCount chunk=16384;
+        AVAudioPCMBuffer*inBuf=[[AVAudioPCMBuffer alloc]initWithPCMFormat:srcFmt frameCapacity:chunk];
+        AVAudioPCMBuffer*outBuf=[[AVAudioPCMBuffer alloc]initWithPCMFormat:dstFmt frameCapacity:(AVAudioFrameCount)(chunk*ratio+1024)];
+        if(!inBuf||!outBuf) return false;
+        __block bool eof=false;
+        while(!eof){
+            outBuf.frameLength=0; NSError*cErr=nil;
+            AVAudioConverterOutputStatus st=[conv convertToBuffer:outBuf error:&cErr withInputFromBlock:^AVAudioBuffer*_Nullable(AVAudioPacketCount,AVAudioConverterInputStatus*outStatus){
+                if(eof){ *outStatus=AVAudioConverterInputStatus_EndOfStream; return nil; }
+                inBuf.frameLength=0; NSError*rErr=nil;
+                if(![file readIntoBuffer:inBuf error:&rErr]||inBuf.frameLength==0){ eof=true; *outStatus=AVAudioConverterInputStatus_EndOfStream; return nil; }
+                *outStatus=AVAudioConverterInputStatus_HaveData;
+                return inBuf;
+            }];
+            if(cErr||st==AVAudioConverterOutputStatus_Error) break;
+            AVAudioFrameCount n=outBuf.frameLength;
+            if(n>0){
+                const float*ch0=outBuf.floatChannelData[0], *ch1=outBuf.floatChannelData[1];
+                out.l.insert(out.l.end(),ch0,ch0+n);
+                out.r.insert(out.r.end(),ch1,ch1+n);
+            }
+            if(st==AVAudioConverterOutputStatus_EndOfStream) break;
+        }
+        return !out.l.empty();
+    }
+#else
+    (void)path; (void)out; return false;
+#endif
+}
 
 #ifdef __APPLE__          // on Windows: win/sound.cpp
 void Sound::start(){ if(getenv("MUTE")) return; AVAudioEngine*e=[AVAudioEngine new]; AVAudioFormat*f=[[AVAudioFormat alloc]initStandardFormatWithSampleRate:SR channels:2]; Sound*me=this; AVAudioSourceNode*n=[[AVAudioSourceNode alloc]initWithFormat:f renderBlock:^OSStatus(BOOL*silence,const AudioTimeStamp*t,AVAudioFrameCount c,AudioBufferList*o){ me->render((float*)o->mBuffers[0].mData,(float*)o->mBuffers[1].mData,nullptr,nullptr,int(c)); return noErr; }]; [e attachNode:n]; [e connect:n to:e.mainMixerNode format:f]; NSError*er=nil; if(![e startAndReturnError:&er]) fprintf(stderr,"no sound: %s\n",er.localizedDescription.UTF8String); live=(void*)CFBridgingRetain(@[e,n]); }

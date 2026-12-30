@@ -2,7 +2,10 @@
 #include "dsp.h"
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <dirent.h>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -246,3 +249,90 @@ Tune compose(const std::string&road){ for(auto&e:BOOK) if(road==e.road) return e
 Tune tuneFor(const std::string&road,const std::string&dir){                // kept on disk as 16-bit numbers after the first time
     std::string f=dir+"/"+road+"_song"+std::to_string(VERSION_OF_SONGS)+".pcm"; Tune t; if(FILE*i=fopen(f.c_str(),"rb")){ int32_t n=0; float b=0; if(fread(&n,4,1,i)==1&&fread(&b,4,1,i)==1&&n>0&&n<48000*600){ std::vector<int16_t> d(size_t(n)*2); if(fread(d.data(),4,n,i)==size_t(n)){ t.l.resize(n); t.r.resize(n); for(int k=0;k<n;k++){ t.l[k]=d[k*2]/32767.f; t.r[k]=d[k*2+1]/32767.f; } t.bpm=b; t.name=songName(road); } } fclose(i); if(t.len()) return t; }
     t=compose(road); if(!t.len()) return t; if(FILE*o=fopen((f+".part").c_str(),"wb")){ int32_t n=t.len(); std::vector<int16_t> d(size_t(n)*2); for(int k=0;k<n;k++){ d[k*2]=int16_t(lrintf(std::clamp(t.l[k],-1.f,1.f)*32767)); d[k*2+1]=int16_t(lrintf(std::clamp(t.r[k],-1.f,1.f)*32767)); } fwrite(&n,4,1,o); fwrite(&t.bpm,4,1,o); fwrite(d.data(),4,n,o); fclose(o); rename((f+".part").c_str(),f.c_str()); } return t; }
+
+static std::string lowerExt(const std::string&name){
+    size_t dot=name.rfind('.'); if(dot==std::string::npos) return "";
+    std::string e=name.substr(dot); for(char&c:e) c=char(std::tolower(static_cast<unsigned char>(c))); return e;
+}
+
+static std::string stemOf(const std::string&path){
+    size_t slash=path.find_last_of("/\\"), start=(slash==std::string::npos)?0:slash+1;
+    size_t dot=path.rfind('.'); if(dot==std::string::npos||dot<start) dot=path.size();
+    return path.substr(start,dot-start);
+}
+
+static bool loadWavFallback(const std::string&path,Tune&out){
+    FILE*f=fopen(path.c_str(),"rb"); if(!f) return false;
+    auto rd16=[](const uint8_t*p)->uint16_t{ return uint16_t(p[0])|(uint16_t(p[1])<<8); };
+    auto rd32=[](const uint8_t*p)->uint32_t{ return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24); };
+    uint8_t hdr[12]; if(fread(hdr,1,12,f)!=12||memcmp(hdr,"RIFF",4)!=0||memcmp(hdr+8,"WAVE",4)!=0){ fclose(f); return false; }
+    uint16_t fmt=0, ch=0, bits=0; uint32_t sr=0; std::vector<uint8_t> data;
+    uint8_t chHdr[8];
+    while(fread(chHdr,1,8,f)==8){
+        uint32_t sz=rd32(chHdr+4);
+        if(memcmp(chHdr,"fmt ",4)==0&&sz>=16){
+            std::vector<uint8_t> fb(sz); if(fread(fb.data(),1,sz,f)!=sz) break;
+            fmt=rd16(fb.data()); ch=rd16(fb.data()+2); sr=rd32(fb.data()+4); bits=rd16(fb.data()+14);
+        } else if(memcmp(chHdr,"data",4)==0&&sz>0&&sz<256u*1024u*1024u){
+            data.resize(sz); if(fread(data.data(),1,sz,f)!=sz){ data.clear(); break; }
+        } else { fseek(f,long(sz),SEEK_CUR); }
+        if(sz&1) fseek(f,1,SEEK_CUR);
+    }
+    fclose(f);
+    if((fmt!=1&&fmt!=3)||(ch!=1&&ch!=2)||sr==0||data.empty()) return false;
+    size_t bps=bits/8; if(bps==0||data.size()<bps*ch) return false;
+    size_t frames=data.size()/(bps*ch);
+    std::vector<float> sl(frames), srCh(frames);
+    auto sampleAt=[&](size_t idx,size_t c)->float{
+        const uint8_t*p=data.data()+(idx*ch+c)*bps;
+        if(fmt==3&&bits==32){ float v=0; memcpy(&v,p,4); return std::clamp(v,-1.f,1.f); }
+        if(fmt==1&&bits==16){ int16_t v=int16_t(rd16(p)); return v/32768.f; }
+        if(fmt==1&&bits==24){ int32_t v=int32_t(uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)); if(v&0x800000) v|=~0xFFFFFF; return v/8388608.f; }
+        if(fmt==1&&bits==32){ int32_t v=int32_t(rd32(p)); return float(double(v)/2147483648.0); }
+        return 0.f;
+    };
+    for(size_t i=0;i<frames;i++){ sl[i]=sampleAt(i,0); srCh[i]=(ch==2)?sampleAt(i,1):sl[i]; }
+    if(sr==48000){ out.l=std::move(sl); out.r=std::move(srCh); }
+    else {
+        double ratio=double(sr)/48000.0; size_t outN=size_t(double(frames)/ratio);
+        out.l.resize(outN); out.r.resize(outN);
+        for(size_t i=0;i<outN;i++){
+            double pos=i*ratio; size_t k=std::min(size_t(pos),frames-1), k2=std::min(k+1,frames-1);
+            float f0=float(pos-double(k));
+            out.l[i]=sl[k]*(1.f-f0)+sl[k2]*f0; out.r[i]=srCh[k]*(1.f-f0)+srCh[k2]*f0;
+        }
+    }
+    return !out.l.empty();
+}
+
+std::vector<std::string> radioFiles(const std::string&station,const std::string&assetsDir){
+    std::vector<std::string> out; if(station.empty()||assetsDir.empty()) return out;
+    std::string dir=assetsDir+"/radio/"+station;
+    DIR*d=opendir(dir.c_str()); if(!d) return out;
+    while(dirent*ent=readdir(d)){
+        if(ent->d_name[0]=='.') continue;
+        std::string n=ent->d_name, ext=lowerExt(n);
+        if(ext==".wav"||ext==".mp3"||ext==".m4a") out.push_back(dir+"/"+n);
+    }
+    closedir(d);
+    std::sort(out.begin(),out.end());
+    return out;
+}
+
+std::vector<std::shared_ptr<Tune>> radioTunesFor(const std::string&station,const std::string&assetsDir,const std::string&cacheDir){
+    std::vector<std::shared_ptr<Tune>> list;
+    for(const auto&path:radioFiles(station,assetsDir)){
+        Tune t;
+        if(!decodeAudioFile(path,t)) loadWavFallback(path,t);
+        if(t.len()>0){
+            if(t.name.empty()) t.name=stemOf(path);
+            if(t.by.empty()) t.by="Google Flow Music";
+            list.push_back(std::make_shared<Tune>(std::move(t)));
+        }
+    }
+    if(list.empty()){
+        Tune fallback=tuneFor(station,cacheDir);
+        if(fallback.len()>0) list.push_back(std::make_shared<Tune>(std::move(fallback)));
+    }
+    return list;
+}

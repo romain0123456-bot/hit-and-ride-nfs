@@ -237,10 +237,10 @@ void Game::setRadio(int idx, bool announce){
     sound.musicOn=1; save.n["music"]=1; save.store();
     if(loadedRadio==radioIdx){ if(announce) sound.play(Sound::CLICK,.8f); return; }
     loadedRadio=radioIdx;
-    const int myJob=++radioJob; const std::string sid=st.songId, dir=cacheOf(root);
-    auto load=[this,myJob,sid,dir]{
-        auto song=std::make_shared<Tune>(tuneFor(sid,dir));
-        if(radioJob.load()==myJob&&song->len()>0) sound.song(song);
+    const int myJob=++radioJob; const std::string sid=st.songId, dir=cacheOf(root), assetsDir=root+"/assets";
+    auto load=[this,myJob,sid,dir,assetsDir]{
+        auto tunes=radioTunesFor(sid,assetsDir,dir);
+        if(radioJob.load()==myJob&&!tunes.empty()) sound.songs(std::move(tunes));
     };
     if(wait) load();
     else dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{ load(); });
