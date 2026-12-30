@@ -33,7 +33,22 @@ struct Effects {
         const float night=hour<0?d.night:daylight.night;
         const float3 sky=(hour<0?d.sun:daylight.sunCol)*.055f+v3(.10f,.115f,.14f)*(d.biome==COAST?.9f:1.5f);
         if(night<.01f) return sky;
-        float3 c=v3(.012f,.013f,.017f); for(auto&l:w.props.lamps){ float3 q=l.posR.xyz-p; float r2=dot(q,q),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; c+=l.col.xyz*(a*a/(r2+3)*.055f); } } return sky*(1-night)+c*night; }
+        float3 c=v3(.018f,.024f,.043f);
+        if(const auto* local=w.lightsNear(p.x,p.z)){
+            for(uint16_t index:local->ids){
+                if(index==65535) break;
+                const auto& l=w.props.lamps[index];
+                const float3 q=l.posR.xyz-p;
+                const float r2=dot(q,q),R2=l.posR.w*l.posR.w;
+                if(r2>=R2) continue;
+                float a=1-r2/R2;
+                if(l.dir.w>-1.f&&r2>.001f)
+                    a*=sstep(l.dir.w,1.f,dot(-q,l.dir.xyz)/sqrtf(r2));
+                c+=l.col.xyz*(a*a/(r2+3)*.075f);
+            }
+        }
+        return sky*(1-night)+c*night;
+    }
     // what the wheels throw up, for every bike near the camera
     void ride(const Race&g,const World&w,float dt,float3 eye,bool rainOn=false){
         const Track&T=w.trk; owed.resize(g.b.size(),0); if(dt<=0) return;
@@ -43,8 +58,13 @@ struct Effects {
             if(b.state!=RIDING){ slide(g,w,int(i),dt); continue; }
             const float burnNow=(i==0)?g.burnout:0.f;
             if(b.speed<5&&burnNow<.04f) continue;
-            float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x), back=at-f*.78f;
-            float v=b.speed, wet=((rainOn||T.def.wet>.7f)&&!T.roofed(b.s))?1.f:0.f, dirt=b.off;
+            float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x);
+            const float3 forward=f*cosf(b.grade)+v3(0,sinf(b.grade),0);
+            const float3 normal=normalize(cross(forward,r));
+            const float extension=i==0?.14f*std::clamp(g.playerTune.swingarm,0,2):0.f;
+            const float3 back=at-forward*(.78f+extension);
+            const bool covered=T.def.biome==CITY?cityShelter(b.x,b.z):T.roofed(b.s);
+            float v=b.speed, wet=((rainOn||T.def.wet>.7f)&&!covered&&!b.air)?1.f:0.f, dirt=b.off;
             // Knee-down / footpeg sparks on extreme cornering lean!
             if(fabsf(b.lean)>.56f&&v>18.f&&dirt<.25f&&!b.air){
                 const float pegAmt=std::clamp((fabsf(b.lean)-.56f)/.28f,0.f,1.f);
@@ -66,7 +86,7 @@ struct Effects {
                         skidOwed-=floorf(skidOwed);
                         const float3 patchP=back+r*(sinf(b.lean)*.06f)+v3(0,.012f,0);
                         const float segLen=burnNow>.05f?.34f:std::clamp(v*.045f,.32f,.92f);
-                        addSkid({patchP,v3(0,1,0),b.yaw,.125f+.035f*burnNow,segLen,0.f,18.f+6.f*burnNow,std::clamp(markAmt*(1.f-.35f*wet)*.78f,.12f,.82f)});
+                        addSkid({patchP,normal,b.yaw,.125f+.035f*burnNow,segLen,0.f,18.f+6.f*burnNow,std::clamp(markAmt*(1.f-.35f*wet)*.78f,.12f,.82f)});
                     }
                 }
             }
@@ -86,8 +106,24 @@ struct Effects {
                 continue;
             }
             float burn=std::max(std::clamp((b.brake-.75f)*4,0.f,1.f)*(1-wet), slideSmoke*(1-.50f*wet))*(1-dirt)*std::clamp((v-6)/12,0.f,1.f);
-            float rate=wet*std::min(1.f,v/18)*(rainOn?68.f:46.f)+dirt*std::min(1.f,v/12)*42+burn*36; owed[i]+=rate*dt; int k=int(owed[i]); owed[i]-=k; if(!k) continue; float3 L=lightAt(w,back+v3(0,.7f,0)); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):T.def.biome==ALPINE?v3(.40f,.38f,.34f):T.def.biome==CITY?v3(.4f,.4f,.4f):v3(.46f,.36f,.24f); for(int j=0;j<k;j++){ float u=R(); Puff q={}; q.p=back+r*(Q()*.09f)+f*(u*v*dt)+v3(0,.10f,0); q.rot=R()*6.3f; q.spin=Q()*1.5f; q.seed=R()*9;
-                if(wet>0&&burn<.35f&&R()<.85f){ q.v=f*(v*(.46f+.28f*R()))+r*(Q()*(.65f+v*.034f))+v3(0,1.15f+v*.052f*R(),0); q.life=.40f+.32f*R(); q.s0=.11f; q.s1=.62f+v*.024f; q.a=.095f+.085f*std::min(1.f,v/42); q.grav=3.6f; q.drag=2.4f; q.col=L*1.32f+(i==0?plNeon*.18f:v3(0,0,0)); }
+            const float sprayLod=1.f-.82f*sstep(22.f,80.f,length(at-eye));
+            float rate=wet*sprayLod*std::min(1.f,v/18)*(rainOn?64.f:44.f)+dirt*std::min(1.f,v/12)*42+burn*36; owed[i]+=rate*dt; int k=int(owed[i]); owed[i]-=k; if(!k) continue; float3 L=lightAt(w,back+v3(0,.7f,0)); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):T.def.biome==ALPINE?v3(.40f,.38f,.34f):T.def.biome==CITY?v3(.4f,.4f,.4f):v3(.46f,.36f,.24f); for(int j=0;j<k;j++){ float u=R(); Puff q={}; q.p=back+r*(Q()*.09f)+f*(u*v*dt)+v3(0,.10f,0); q.rot=R()*6.3f; q.spin=Q()*1.5f; q.seed=R()*9;
+                if(wet>0&&burn<.35f){
+                    // Two low fans of water and finer, slower mist. Count both
+                    // against the same particle allowance as the old plume.
+                    const float rush=sstep(5.f,48.f,v), side=Q()<0?-1.f:1.f;
+                    const bool fan=R()<.54f;
+                    q.p=back-forward*(v*dt*u)+r*(side*.065f)+normal*.075f;
+                    q.v=forward*(v*(.34f+.28f*R()))+r*(side*(fan?1.4f+3.1f*rush:.5f+1.6f*rush))
+                        +normal*(fan?.6f+1.2f*R():1.3f+2.f*rush*R());
+                    q.life=fan?.19f+.11f*R():.39f+.23f*R();
+                    q.s0=fan?.046f:.095f;
+                    q.s1=fan?.20f+.26f*rush:.54f+.97f*rush;
+                    q.a=(fan?.27f:.105f)*(.54f+.66f*rush);
+                    q.grav=fan?8.7f:3.6f; q.drag=fan?1.15f:2.4f;
+                    q.col=L*(fan?2.45f:1.55f)+(i==0?plNeon*.17f:v3(0,0,0));
+                    q.col+=v3(.18f,.008f,.002f)*b.brake;
+                }
                 else if(dirt>0){ q.v=f*(v*(.35f+.25f*R()))+r*(Q()*1.6f)+v3(0,.7f+1.2f*R(),0); q.life=.9f+.9f*R(); q.s0=.18f; q.s1=1.5f+1.4f*R(); q.a=.20f*dirt; q.grav=.2f; q.drag=1.9f; q.col=L*soil*2.0f; }
                 else if(burn>0){ q.v=f*(v*(.28f+.20f*R()))+r*(Q()*.9f)+v3(0,.65f+.65f*R(),0); q.life=.90f+.70f*R(); q.s0=.16f; q.s1=1.45f+R(); q.a=.20f*burn; q.grav=-.34f; q.drag=2.0f; q.col=L*.95f+v3(.07f,.07f,.07f)+(i==0?plNeon*.28f:v3(0,0,0)); } else continue; add(q); } } }
     // a bike sliding on its side: sparks from the metal, dust or spray; the rider rolling beside it

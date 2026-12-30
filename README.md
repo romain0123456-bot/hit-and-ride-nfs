@@ -65,6 +65,21 @@ cmake -S linux -B build/linux -G Ninja && cmake --build build/linux -j 4
 linux/play.sh
 ```
 
+### Graphics check on a real GPU
+
+After building and starting the game once to fetch the assets, run
+`bash tools/graphics_check.sh` from the checkout. The recorder drives the same
+six seconds of Azuria Bay at noon, sunset and in night rain (chase and helmet).
+Each run writes a PNG and a log into a fresh temporary directory. The script
+prints the directory and a summary. Run it on the same machine and power mode
+when comparing builds.
+
+The recorder options `--bench --hour 23.25 --rain .88 --cam 3` render every
+frame even with `--shot`. The script fixes output at 1920×1080 with 67% internal
+scale and discards the first 60 frames. Check GPU p50, p95 and the number
+of samples over 16.67 ms (60 Hz). This excludes CPU and display time.
+Verify frame pacing separately in the interactive game with dynamic resolution.
+
 ### Headless Verification Suite
 
 Build the Linux test targets with `cmake --build build/linux --target tests`, then run `ctest --test-dir build/linux --output-on-failure`. These cover gamepads, riding, persistence and the full city simulation.

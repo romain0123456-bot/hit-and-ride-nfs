@@ -18,6 +18,27 @@ struct Look { float3 paint=v3(.50f,.016f,.012f), suit=v3(.42f,.012f,.010f), trim
 // eyes = we look out of the helmet of "who", so it is not drawn; bare = parked bikes without riders; only the one called who has its lamps on
 struct View { const Race*race=nullptr; const std::vector<Look>*looks=nullptr; Camera cam; int who=0; float t=0, blur=0, black=0, rain=0, storm=0, dayHour=-1.f; bool cut=false, bare=false, eyes=false; const std::vector<Sprite>*sprites=nullptr; const std::vector<Light>*lights=nullptr; };
 struct World {                    // everything that belongs to one track
+    // Sparse CPU copy of the exact 16 m cells uploaded for deferred lighting.
+    // Mist and tyre spray only evaluate lights that can reach the particle.
+    struct LocalLights { int cell; uint16_t ids[12]; };
+    std::vector<LocalLights> localLights;
+    void indexLights(const std::vector<uint16_t>& cells){
+        localLights.clear();
+        for(size_t offset=0;offset+12<=cells.size();offset+=12){
+            if(cells[offset]==65535) continue;
+            LocalLights entry{int(offset/12),{}};
+            std::copy_n(cells.data()+offset,12,entry.ids);
+            localLights.push_back(entry);
+        }
+    }
+    const LocalLights* lightsNear(float x,float z) const {
+        const int col=int(floorf((x-Track::ORG)/16)), row=int(floorf((z-Track::ORG)/16));
+        if(col<0||row<0||col>=512||row>=512) return nullptr;
+        const int id=row*512+col;
+        auto it=std::lower_bound(localLights.begin(),localLights.end(),id,
+            [](const LocalLights& entry,int key){ return entry.cell<key; });
+        return it!=localLights.end()&&it->cell==id?&*it:nullptr;
+    }
     Track trk; Props props; FloraSet flora; std::vector<FloraDraw> floraDraws; id<MTLTexture> ground[8],land,landNrm,info,hill,sky,env,envD; id<MTLBuffer> roadVB,roadIB,gridVB,gridIB,lampB,lampCells; std::vector<int> roadAt[2]; std::vector<GridRoadChunk> gridChunks; float sunRot=0; float3 sunDir, sunSky;
 };
 struct Renderer {

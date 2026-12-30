@@ -12,6 +12,15 @@ struct CareerTest {
     static void run(){
         Renderer renderer{};
         renderer.w=std::make_shared<World>();
+        std::vector<uint16_t> cells(24,65535);
+        cells[12]=7;
+        renderer.w->indexLights(cells);
+        CHECK(!renderer.w->lightsNear(Track::ORG+2,Track::ORG+2));
+        CHECK(!renderer.w->lightsNear(Track::ORG-1,Track::ORG+2));
+        auto nearby=renderer.w->lightsNear(Track::ORG+18,Track::ORG+2);
+        CHECK(nearby&&nearby->ids[0]==7&&nearby->ids[1]==65535);
+        renderer.w->indexLights({});
+        CHECK(!renderer.w->lightsNear(Track::ORG+18,Track::ORG+2));
         renderer.w->trk.def=trackList()[0];
         Game g(renderer,"");
         g.bike=STARTER_BIKE;
