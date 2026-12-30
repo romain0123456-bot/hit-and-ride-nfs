@@ -67,10 +67,12 @@ linux/play.sh
 
 ### Headless Verification Suite
 
+Build the Linux test targets with `cmake --build build/linux --target tests`, then run `ctest --test-dir build/linux --output-on-failure`. These cover gamepads, riding, persistence and the full city simulation.
+
 ```bash
-clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquote src \
+clang++ -std=c++20 -O2 -fblocks -ffunction-sections -Wl,--gc-sections -include linux/shim/prefix.h -Ilinux/shim -iquote src \
   tools/nfstest.cpp src/citygrid.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
-  src/items.cpp src/crash.cpp src/music.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
+  src/items.cpp src/crash.cpp src/music.cpp src/engine.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
 ```
 
 ## Controls
@@ -109,7 +111,9 @@ clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquot
 | `D-Pad Up` | `D-Pad Up` | Enter **Shop / Biker Pub** or Outrun Duel |
 | `D-Pad L / R` | `D-Pad L / R` | Previous / Next FM Radio station |
 | `Y` | `Triangle` | Camera view |
-| `View` / `Menu` | `Share` / `Options` | Reset / Pause |
+| `View` | `Share` / `Create` | Open or close GPS map |
+| `D-Pad Down` | `D-Pad Down` | Reset to road / roadside fuel |
+| `Menu` | `Options` | Pause |
 
 ## Credits
 

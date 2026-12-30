@@ -1,5 +1,22 @@
 // Who is in the race, on what, and against what traffic. All names are made up.
 #include "race.h"
+#include "sound.h"
+
+int bikeRedline(int idx){
+    return int(engineSpec(bikeList()[std::clamp(idx,0,BIKES())].engine).redline);
+}
+const Transmission& transmission(int engine){
+    // Triple, inline four, large twin, parallel twin, single.
+    static constexpr Transmission boxes[]={
+        {{0,.35f,.51f,.65f,.78f,.91f,1.06f}, .86f,1.00f,1.00f,.075f},
+        {{0,.40f,.55f,.68f,.80f,.92f,1.05f}, .74f, .90f,1.13f,.055f},
+        {{0,.31f,.47f,.63f,.78f,.95f,1.12f}, .98f,1.28f,1.22f,.110f},
+        {{0,.32f,.48f,.63f,.77f,.91f,1.07f}, .91f,1.12f, .92f,.085f},
+        {{0,.30f,.45f,.60f,.75f,.90f,1.05f}, .88f,1.20f, .80f,.090f}
+    };
+    return boxes[std::clamp(engine,0,4)];
+}
+
 const std::vector<BikeSpec>& bikeList(){
     static const std::vector<BikeSpec> L={      // model, engine | pull, power, drag, brakes, lean | quick, tough, soft ground | lamps | grips, hips, feet, back, toes
         {"naked","BACKTALK 900","Street triple","Does everything well and nothing politely.",0,0, 9.5f,452,.00160f,10.5f,.93f, 1,1,1, {0,.920f,.635f},{0,.897f,-.862f}, {}, {.755f,-.815f,.845f,-.70f}},
@@ -10,6 +27,9 @@ const std::vector<BikeSpec>& bikeList(){
         {"patrol","PATROL","",  "",2,2, 9.5f,452,.00160f,10.5f,.93f, 1,1,1, {0,.856f,.560f},{0,.625f,-1.075f}, {{31,95.5f,29},{0,77.5f,-44},{25,28.5f,15},.27f,.30f}},
     };
     return L;
+}
+float BikeSpec::top() const {
+    return std::min(cbrtf(power/drag),speedScale()*transmission(engine).gear[6]);
 }
 BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     const auto& L=bikeList();
@@ -29,8 +49,9 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     const int sw=std::clamp(t.swingarm,0,2);
     const int bm=std::clamp(t.boostMap,0,BOOST_MAP_COUNT-1);
     static const float BM_PWR[3]={.96f,1.f,1.07f}, BM_PUL[3]={1.06f,1.f,1.04f}, BM_DRG[3]={1.01f,1.f,.975f};
-    B.power *= PWR[eng] * BM_PWR[bm] * (crew==CREW_APEX ? 1.03f : 1.f) * (1.f + .035f*gr);
-    B.drag  *= DRG[eng] * BM_DRG[bm] * (1.f - .085f*gr);                     // +gearRatio = longer gearing / higher top speed
+    B.finalDrive=1.f+.12f*gr;
+    B.power *= PWR[eng] * BM_PWR[bm] * (crew==CREW_APEX ? 1.03f : 1.f);
+    B.drag  *= DRG[eng] * BM_DRG[bm];
     B.brake *= BRK[brk];
     B.lean   = std::min(1.18f, B.lean * LNK[tir] * (1.f + .04f*su));
     B.agile *= AGL[tir] * (1.f + .07f*su) * (1.f - .03f*float(sw));         // longer swingarm trades slight agility for drag stability

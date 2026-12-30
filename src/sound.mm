@@ -124,7 +124,17 @@ float Sound::oneShot(Shot&h){
 void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
     if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(1800,1.1f); pad2.set(360,1.3f); scrub1.set(440,1.05f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); turbo1.set(2800,2.8f); turbo2.set(4600,2.4f); }
     const Scene g=slot[newest.load(std::memory_order_acquire)]; while(got!=put.load(std::memory_order_acquire)){ if(playing.size()<60) playing.push_back(queue[got&31]); got++; }
-    if(auto*p=comingList.exchange(nullptr)){ old=nullptr; playlist=std::move(*p); delete p; trackIdx=0; tune=playlist.empty()?nullptr:playlist[0]; at=0; fade=0; if(tune) songBpm=tune->bpm; }
+    // Do not release the previous samples in the real-time callback. The
+    // main thread collects them. A pending switch can wait one frame.
+    if(!retiredList.load()){
+        if(auto*p=comingList.exchange(nullptr)){
+            playlist.swap(*p);
+            trackIdx=0; tune=playlist.empty()?nullptr:playlist[0];
+            at=0; fade=0;
+            if(tune) songBpm=tune->bpm;
+            retiredList.store(p);
+        }
+    }
     if(back.exchange(false)){ at=0; fade=.9f; }
     for(int i=0;i<n;i++){
         if((i&31)==0){ const float a=.045f; for(int k=0;k<6;k++){ auto&q=ear[k]; auto&w=g.bike[k]; if(w.gain>0&&(!have[k]||q.bike!=w.bike)){ if(!have[k]||q.gain<.004f){ eng[k].set(w.bike,k*7+3); q=w; q.gain=0; have[k]=true; } } bool same=q.bike==w.bike&&w.gain>0; q.revs+=((same?w.revs:q.revs)-q.revs)*a; q.gas+=(w.gas-q.gas)*a*2; q.gain+=((same?w.gain:0)-q.gain)*a; q.pan+=(w.pan-q.pan)*a; if(q.gain<1e-4f&&w.gain<=0) have[k]=false; farL[k].set(15000*expf(-w.far/110)+700); }

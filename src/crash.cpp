@@ -112,9 +112,13 @@ void Race::tumble(int i){
     } else {
         float bar=T.bar()-((side?1:-1)*k.tip*cosf(k.yaw-T.dir(n.i))>0?1.85f:.55f); if(fabsf(n.d)>bar&&fabsf(n.d)<bar+2.5f&&(T.rail[n.i]>>side&1)){ float sg=side?1:-1; float2 rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x)*sg; float push=fabsf(n.d)-bar, vn=k.bvx*rt.x+k.bvz*rt.y; k.x-=rt.x*push; k.z-=rt.y*push; n.d=sg*bar; if(vn>0){ k.bvx-=rt.x*vn*1.35f; k.bvz-=rt.y*vn*1.35f; if(vn>1.5f){ k.bspin+=(rnd()-.5f)*vn*.9f; events.push_back({HIT_RAIL,i,std::min(1.f,vn/10)}); } } }
     }
-    k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?sstep(.45f,3.f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); count(i,n.s);
+    k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?sstep(.45f,3.f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); if(!openDrag()) count(i,n.s);
     if(k.state!=MOUNT) k.lean=mix(k.lean,k.tip*1.44f,ease(6)); { float2 h=simd_make_float2(sinf(k.yaw),cosf(k.yaw))*.7f; float hf=T.ground(k.x+h.x,k.z+h.y,T.project(k.x+h.x,k.z+h.y,n.i)), hr=T.ground(k.x-h.x,k.z-h.y,T.project(k.x-h.x,k.z-h.y,n.i)), sl=sinf(k.lean); k.y=mix(k.y,(hf+hr)/2+.29f*sl*sl*sl*sl*sl*sl,ease(30)); k.grade=mix(k.grade,atan2f(hf-hr,1.4f),ease(14)); }
-    const bool gone=k.y<.3f||(!openCity()&&fabsf(k.d)>60)||D.p[PEL].y<.2f;
+    const bool gone=k.y<.3f||(!openCity()&&!openDrag()&&fabsf(k.d)>60)||D.p[PEL].y<.2f;
+    if(openDrag()&&(gone||k.stateT>=1.25f)){
+        resetDrag(i,14.f);
+        return;
+    }
     if(k.state==FALL){
         dollStep(i,true);
         // Fast arcade respawn (<1.3s) for player on violent frontal crash so action never stalls

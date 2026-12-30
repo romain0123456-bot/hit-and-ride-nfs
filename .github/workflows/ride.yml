@@ -1,0 +1,34 @@
+name: Ride checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ride-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./build.sh
+      - name: Run simulation regressions
+        run: |
+          clang++ -std=c++20 -O2 -iquote src tests/ride_test.cpp build/{career,citygrid,track,riders,race,rivals,items,crash,engine}.cpp.o -o build/ride_test
+          build/ride_test
+  linux:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - name: Install build dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates clang cmake ninja-build pkg-config libvulkan-dev glslc libsdl3-dev libharfbuzz-dev libzstd-dev
+      - uses: actions/checkout@v4
+      - run: cmake -S linux -B build/linux -G Ninja
+      - run: cmake --build build/linux --target hit-and-ride tests -j 3
+      - run: ctest --test-dir build/linux --output-on-failure

@@ -51,7 +51,8 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
     for (int tries = 0; tries < 36; tries++) {
         int ei = std::clamp(int(rnd() * nEdges), 0, nEdges - 1);
         if (tries < 24) {
-            if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .68f) ei = G.hwyEdgeIdx;
+            if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .68f) ei = pz>475.f&&!G.a8Edges.empty()
+                ? G.a8Edges[std::min(size_t(rnd()*G.a8Edges.size()),G.a8Edges.size()-1)] : G.hwyEdgeIdx;
             else if (pZone == 2 && G.edges[size_t(ei)].zone == 0) continue;
             else if (pZone == 0 && G.edges[size_t(ei)].zone == 2) continue;
         }
@@ -95,7 +96,8 @@ void Race::spawnGridRival(int idx) {
     for (int tries = 0; tries < 32; tries++) {
         int ei = std::clamp(int(rnd() * nEdges), 0, nEdges - 1);
         if (tries < 22) {
-            if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .65f) ei = G.hwyEdgeIdx;
+            if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .65f) ei = pz>475.f&&!G.a8Edges.empty()
+                ? G.a8Edges[std::min(size_t(rnd()*G.a8Edges.size()),G.a8Edges.size()-1)] : G.hwyEdgeIdx;
             else if (pZone == 2 && G.edges[size_t(ei)].zone == 0) continue;
             else if (pZone == 0 && G.edges[size_t(ei)].zone == 2) continue;
         }
@@ -173,7 +175,14 @@ Input Race::rival(int i){
     // Drag mode rival: clean straight-line launch & high-speed acceleration
     if(mode==MODE_DRAG&&!cop){
         if(openDrag()){
-            const float tz=CityGrid::DRAG_Z+m.lane;
+            float tz=CityGrid::DRAG_Z+m.lane;
+            for(const auto& c:car){
+                const float ahead=c.x-k.x;
+                if(ahead>0&&ahead<35.f+v&&fabsf(c.z-tz)<carList()[c.model].wid*.5f+1.6f){
+                    tz=CityGrid::DRAG_Z+(c.z>CityGrid::DRAG_Z?-1.f:1.f);
+                    break;
+                }
+            }
             const float wantYaw=atan2f(42.f, tz-k.z);
             const float err=remainderf(wantYaw-k.yaw, 6.2831853f);
             Input in{};
@@ -416,8 +425,12 @@ void Race::resolveCarCollisions(){
     const bool isCity=(T.def.biome==CITY);
     if(b.empty()||car.empty()) return;
 
+    if(!open){
+        carNav.resize(car.size());
+        for(auto& nav:carNav) nav.hornCd=std::max(0.f,nav.hornCd-DT);
+    }
     for(int i=0;i<int(b.size());i++){
-        Body& k=b[i]; if(k.state!=RIDING) continue;
+        Body& k=b[i]; if(k.state!=RIDING||k.done) continue;
         const float kfx=sinf(k.yaw), kfz=cosf(k.yaw);
         const float kvx=kfx*k.speed, kvz=kfz*k.speed;
 
@@ -427,9 +440,9 @@ void Race::resolveCarCollisions(){
             float dx=k.x-c.x, dz=k.z-c.z;
             if(fabsf(dx)>reach||fabsf(dz)>reach){
                 // Oncoming horn cue on non-open tracks
-                if(!open&&i==0&&clock>0&&c.way<0&&c.hurt<=0){
+                if(!open&&i==0&&clock>0&&c.way<0&&carNav[&c-car.data()].hornCd<=0){
                     const float far=-gap(k.s,c.s);
-                    if(far>7.f&&far<34.f+k.speed*.5f&&fabsf(k.d-c.d)<S.wid*.5f+1.1f){ c.hurt=3.f; events.push_back({HORN,0,1}); }
+                    if(far>7.f&&far<34.f+k.speed*.5f&&fabsf(k.d-c.d)<S.wid*.5f+1.1f){ carNav[&c-car.data()].hornCd=3.f; events.push_back({HORN,0,1}); }
                 }
                 continue;
             }
@@ -519,7 +532,7 @@ void Race::resolveCarCollisions(){
 void Race::police(){
     const int i=COP(); Body&c=b[i]; Body&me=b[0]; if(clock<copAt||busted) return; if(me.done){ if(c.state==RIDING) c.state=AWAY; return; }
     if(c.state==AWAY){ if(copT<0||me.state!=RIDING||me.speed<18) return; int fl=c.falls; place(c,me.s-95,0,me.speed+6); c.falls=fl; c.weapon=FIST; c.hp=1.f; c.prog=me.prog-95; c.state=RIDING; copT=0; mind[i]={}; mind[i].rest=1.5f; events.push_back({SIREN,i,1}); return; }
-    copT+=DT; float g=gap(me.s,c.s), far=fabsf(g); if(c.falls>0&&c.state!=RIDING&&c.stateT>3){ c.state=AWAY; copT=-1; copAt=1e9f; return; }
+    copT+=DT; float g=gap(me.s,c.s), far=fabsf(g); if(c.falls>0&&c.state!=RIDING&&c.stateT>3){ c.state=AWAY; copT=caught=0; copAt=clock+PACK.every; return; }
     if(far>420||copT>PACK.chase){ c.state=AWAY; copT=0; copAt=clock+PACK.every+35*rnd(); return; }
     float3 p=focus(0); float d=hypotf(p.x-c.x,p.z-c.z); if(c.state==RIDING&&me.state!=RIDING&&me.state!=AWAY){ if(g>-12){ float most=sqrtf(2*8.5f*std::max(0.f,g-3)); if(c.speed>most) c.speed=std::max(most,c.speed-17*DT); } if(d<13&&c.speed<9){ caught+=DT; if(caught>PACK.arrest){ busted=true; events.push_back({BUSTED,0,1}); } } else caught=std::max(0.f,caught-DT); }
     if(c.state==RIDING&&me.state==RIDING&&fabsf(me.speed)<3&&d<8&&me.safe<=0){ caught+=DT; if(caught>2.8f){ busted=true; events.push_back({BUSTED,0,1}); } } else if(me.state==RIDING) caught=0; }

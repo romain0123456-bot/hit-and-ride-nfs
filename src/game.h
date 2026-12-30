@@ -12,7 +12,8 @@
 #include "name.h"
 struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0; int pad=0; };
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40, K_V=9, K_N=45, K_Z=6, K_Q=12, K_E=14, K_T=17, K_TAB=48, K_B=11, K_H=4, K_SHIFT=56 };
-struct Save { std::string file; std::map<std::string,float> n; std::map<std::string,std::string> s; void load(const std::string&f); void store(); float get(const std::string&k,float d=0) const { auto i=n.find(k); return i==n.end()?d:i->second; } };
+#include "save.h"
+#include <future>
 std::map<std::string,float> countRides(const std::string&folder); std::map<std::string,float> countRides(const std::vector<std::string>&files);
 
 struct Game {
@@ -28,6 +29,7 @@ struct Game {
     float shake[2]={0,0}; int pad=0;
     enum Panel { NOTHING, SETTINGS, STATS, LEAVE, CREWS, MISSIONS, WORLDMAP, PUB, FREERIDE, MAGAZINE, MEET }; int panel=NOTHING;
     bool typing=false, roam=false; std::string myName="PLAYER", myNumber="07";
+    ~Game(){ finishJobs(true); }
     void close(); float setting(const char*k,float d) const { return save.get(k,d); }
     int cam=CHASE, shown=CHASE, first=-1, bike=-1, colour=-1; float t=0, pageT=0; uint32_t seed=0;
     // Underground Moto Story Mode, City Shops, Biker Pubs, Gas Stations, Port Bike Meet, GPS & Live 24h Day/Night Cycle
@@ -35,7 +37,7 @@ struct Game {
     float dayTime=11.5f;                      // continuous 0..24h accelerated Mediterranean cycle
     bool autoCycle=true;                      // true when cycleMode==1 (live Matin -> Jour -> Soir -> Nuit)
     int  cycleMode=1;                         // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE
-    int crew=-1, radioIdx=0, loadedRadio=-1, activeMission=-1;
+    int crew=-1, radioIdx=0, loadedRadio=-1, activeMission=-1, runningMission=-1;
     int homeRow=0, lastOwnedBike=STARTER_BIKE, freeRow=0, freeBikeIdx=STARTER_BIKE, magTier=0;
     bool manualGear=false, freeBike=false, freeIsRace=false, lowFuelWarned=false;
     int shopKind=-1;                          // 0=Paint&Dealer Shop, 1=Tuning Shop, 2=Neon Shop (-1=view-only)
@@ -53,6 +55,10 @@ struct Game {
     Tuning tuningOf(int b) const;
     Look lookOf(int b) const;
     void checkMagazineCover();
+    int nextMission() const;
+    bool unlockStyle(int tab,int option);
+    int styleCost(int tab,int option) const;
+    int pauseRow(float2 pos) const;
     bool poiFound(int idx) const;
     bool ownsBike(int b) const;
     bool garageUnlocked() const { return crew>=0||demo!=ME||wait; }
@@ -88,6 +94,10 @@ private:
     std::string toast; std::vector<float> lapList; std::vector<Sprite> glow; Show show; std::vector<Light> lamps; std::function<void()> then; float2 mouse; bool click=false, hot=false; Person person;
     int want=0; float rolled=0, revs=0, blip=0, since=9, bar[6]={}; std::vector<Look> shedLooks;
     std::shared_ptr<World> next; std::mutex nextMu; int nextTrack=-1, nextTod=-1; std::atomic<bool> ready{false}; std::atomic<float> prog{0}; std::atomic<const char*> step{""};
+    void background(std::function<void()> job);
+    void finishJobs(bool waitAll);
+    std::future<std::map<std::string,float>> rideStats;
+    std::vector<std::future<void>> workers;
     std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx);
@@ -98,7 +108,7 @@ private:
     struct Option{ const char*name; std::string value; const char*note; }; std::vector<Option> options() const;
     void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawMeet(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u); void drawMagazine(UI&u);
     bool top=false, behind=false, closed=false, launchPending=false; int nav=0, row=0, gearWas=1; std::vector<float> carWas; std::string draft; int caret=0;
-    void say(const std::string&s,float secs=2.4f,bool big=false){ toast=s; toastT=toastLen=secs; loud=big; } bool ours() const { return page==RIDE||page==PAUSED; } int field() const { return std::min(int(race.b.size()),COP()); }
+    void say(const std::string&s,float secs=2.4f,bool big=false){ toast=s; toastT=toastLen=secs; loud=big; } bool ours() const { return page==RIDE||page==PAUSED; } int field() const { return race.fieldSize(); }
     bool onScreen(float3 p,float W,float2&at,float&far) const;
     void drawHome(UI&u); void drawShed(UI&u); void drawLoading(UI&u); void drawHud(UI&u); void drawTags(UI&u); void drawList(UI&u,float a); void drawModeHud(UI&u,float a); void drawGpsHud(UI&u,float a); void drawAhead(UI&u); void drawKeys(UI&u,float a); void drawPause(UI&u); void drawWipe(UI&u); void drawRadio(UI&u,float x,float y,float a,bool compact=false); void drawResult(UI&u); void drawTv(UI&u); void drawMap(UI&u,float cx,float cy,float r); void drawToast(UI&u);
 };

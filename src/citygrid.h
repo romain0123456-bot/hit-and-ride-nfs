@@ -145,6 +145,7 @@ struct CityGrid {
     }
 
     // Closest point & distance to the nearest road centerline across Azuria Bay + A8 + Basse Corniche + Bayview Village
+    void streetDistances(float x0,float z0,float step,int size,float* out,int stride) const;
     float distToStreet(float x, float z, float* outHalf = nullptr, int* outEdge = nullptr, int* outZone = nullptr, float2* outClosest = nullptr) const;
 
     // Distance past the asphalt edge (<= 0 when on asphalt, Place Masséna, or Gas Station forecourt; 0..WALK on sidewalk; > WALK off-road)

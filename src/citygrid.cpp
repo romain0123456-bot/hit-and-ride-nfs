@@ -535,6 +535,36 @@ float CityGrid::elevation(float x, float z) const {
     return lerpf(roadY, natY, k);
 }
 
+// Exact nearest-segment distances for one square of the height map.
+// A segment farther than best + 2 * radius at the centre cannot win
+// anywhere inside: both distances can change by at most radius.
+void CityGrid::streetDistances(float x0,float z0,float step,int size,float* out,int stride) const {
+    const float half=(size-1)*step*.5f;
+    const float2 centre=f2(x0+half,z0+half);
+    const float margin=2.f*sqrtf(2.f)*half+.01f;
+    struct Segment { float2 a,b; float distance; };
+    std::vector<Segment> nearby;
+    float best=1e9f;
+    float2 cl;
+    for(const auto& e:edges){
+        for(size_t k=1;k<e.pts.size();++k){
+            const auto a=e.pts[k-1], b=e.pts[k];
+            const float d=segDist(centre,a,b,cl);
+            best=std::min(best,d);
+            if(d<=best+margin) nearby.push_back({a,b,d});
+        }
+    }
+    nearby.erase(std::remove_if(nearby.begin(),nearby.end(),[&](const Segment& s){
+        return s.distance>best+margin;
+    }),nearby.end());
+    for(int z=0;z<size;++z) for(int x=0;x<size;++x){
+        const auto point=f2(x0+step*x,z0+step*z);
+        float d=1e9f;
+        for(const auto& s:nearby) d=std::min(d,segDist(point,s.a,s.b,cl));
+        out[z*stride+x]=d;
+    }
+}
+
 float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int* outZone, float2* outClosest) const {
     const float2 p = f2(x, z);
     float best = 1e9f;
@@ -1111,7 +1141,7 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
             Vtx v{};
             v.p = {nd.x, elev(nd.x, nd.z) + 0.049f, nd.z};
             v.n = {nn.x, nn.y, nn.z};
-            v.uv = {nd.x + 1200.f, 2.0f};
+            v.uv = {nd.x + 3200.f, 2.0f};
             v.col = {0, 128, 0, 0};
             v.jn = {255, 128, 0, 0};
             verts.push_back(v);
@@ -1127,7 +1157,7 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
                 Vtx v{};
                 v.p = {x, elev(x, z) + rLift[r - 1], z};
                 v.n = {nn.x, nn.y, nn.z};
-                v.uv = {x + 1200.f, 2.0f};
+                v.uv = {x + 3200.f, 2.0f};
                 v.col = {0, 128, 0, 0};
                 v.jn = {255, 128, 0, 0};
                 verts.push_back(v);
@@ -1165,7 +1195,7 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
                 Vtx v{};
                 v.p = {wx, wy, wz};
                 v.n = {nn.x, nn.y, nn.z};
-                v.uv = {wx + 1200.f, 2.0f};
+                v.uv = {wx + 3200.f, 2.0f};
                 v.col = {0, 128, 0, 0};
                 v.jn = {255, 128, 0, 0};
                 verts.push_back(v);

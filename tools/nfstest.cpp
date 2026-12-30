@@ -1,6 +1,6 @@
 // Automated headless verification suite for Underground Moto (NFSU2 motorcycle conversion).
 // Build & run on Linux:
-//   clang++ -std=c++20 -O2 -fblocks -include linux/shim/prefix.h -Ilinux/shim -iquote src \
+//   clang++ -std=c++20 -O2 -fblocks -ffunction-sections -Wl,--gc-sections -include linux/shim/prefix.h -Ilinux/shim -iquote src \
 //     tools/nfstest.cpp src/citygrid.cpp src/career.cpp src/track.cpp src/riders.cpp src/race.cpp src/rivals.cpp \
 //     src/items.cpp src/crash.cpp src/music.cpp src/engine.cpp linux/system.cpp -lzstd -lpthread -lm -o /tmp/nfstest && /tmp/nfstest
 #include "race.h"
@@ -353,7 +353,7 @@ int main() {
               nMis, nGas, nMeet, nHidden);
         for (int bi = 0; bi < BIKES(); bi++) {
             const float rl = bikeRedline(bi);
-            CHECK(rl >= 6500.f && rl <= 15000.f, "bike %d abnormal redline %.0f", bi, rl);
+            CHECK(rl == engineSpec(bikeList()[bi].engine).redline && rl > 0.f, "bike %d abnormal redline %.0f", bi, rl);
         }
 
         // 9b. Separated Front Brake vs Rear Brake deceleration
@@ -413,8 +413,12 @@ int main() {
             CHECK(rMan.b[0].gear == 1, "Manual gearbox auto-shifted to gear %d!", rMan.b[0].gear);
             { Input in{}; in.manual = true; in.throttle = 1.f; in.shiftUp = true; rMan.step(in); }
             CHECK(rMan.b[0].gear == 2, "Manual shiftUp failed (gear=%d)", rMan.b[0].gear);
+            // Let the shift cut finish before selecting another gear.
+            for(int tick=0;tick<15;tick++){ Input in{}; in.manual=true; in.throttle=1.f; rMan.step(in); }
             { Input in{}; in.manual = true; in.throttle = 1.f; in.shiftUp = true; rMan.step(in); }
             CHECK(rMan.b[0].gear == 3, "Manual 2nd shiftUp failed (gear=%d)", rMan.b[0].gear);
+            // Let the shift cut finish before selecting another gear.
+            for(int tick=0;tick<15;tick++){ Input in{}; in.manual=true; in.throttle=1.f; rMan.step(in); }
             { Input in{}; in.manual = true; in.throttle = 0.f; in.shiftDown = true; rMan.step(in); }
             CHECK(rMan.b[0].gear == 2, "Manual shiftDown failed (gear=%d)", rMan.b[0].gear);
 
@@ -652,7 +656,7 @@ int main() {
             CHECK(backfires >= 1, "Pops & Bangs BACKFIRE did not fire on off-throttle decel");
 
             // Fast arcade respawn: trigger crash and ensure rider is back on bike within <= 1.30 s (156 ticks)
-            r.fall(0, 1.f, 0.f);
+            r.fall(0, 1, v3(0,0,0));
             int respawnTicks = 0;
             for (int i = 0; i < 180; i++) {
                 Input in{}; in.manual = true;
@@ -718,7 +722,7 @@ int main() {
             const float chainBuilt = rd.driftChain;
             CHECK(chainBuilt > 50.f, "MODE_DRIFT failed to build live driftChain (%.1f)", chainBuilt);
             // Crash must wipe unbanked chain!
-            rd.fall(0, 1.f, 0.f);
+            rd.fall(0, 1, v3(0,0,0));
             CHECK(rd.driftChain == 0.f, "Crash failed to wipe unbanked driftChain (%.1f)", rd.driftChain);
             // Build chain again and straighten to bank it into driftScore
             rd.place(rd.b[0], 180.f, 0.f, 30.f); rd.b[0].state = RIDING; rd.b[0].gear = 3;

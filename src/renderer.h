@@ -28,7 +28,7 @@ private:
     id<MTLRenderPipelineState> pTerrain,pRoad,pWater,pGrass,pMesh,pMeshL,pInst,pInstL,pSky,pWall,pNeon,pRain, pWire,pLight,pPost,pSprite,sMesh,sInst,sInstA; id<MTLComputePipelineState> cPlain,cDown,cUp,cMeter,cGrass,cArgs,cEnv,cEnvF,cHill;
     id<MTLDepthStencilState> ds; id<MTLTexture> g0,g1,g2,vel,em,depth,hdr,taa[2],shadow,bloom[6],bloomU[6],white; id<MTLFXTemporalScaler> fx;
     id<MTLTexture> noise,waves,canopy,black,airT; id<MTLComputePipelineState> cAir; id<MTLRenderPipelineState> pFlora,pImp,sFlora,sImp,pBake; id<MTLComputePipelineState> cFlora,cFloraArgs; id<MTLBuffer> floraI,floraC,floraA; id<MTLBuffer> ringIB,discIB,blades,bargs; std::vector<int> ringAt,discAt;
-    id<MTLBuffer> instB[3],boneB[3],sprB[3],meterB; Frame prev; std::vector<float4x4> prevRoot,prevStand,prevSuit,prevTool,prevCar; std::vector<float> prevWheel,prevCarW; std::vector<float3> chain; Mesh bat,link,baton,copKit,stand;
+    id<MTLBuffer> instB[3],boneB[3],sprB[3],meterB; Frame prev; std::vector<float4x4> prevRoot,prevStand,prevSuit,prevTool,prevCar; std::vector<float> prevWheel,prevRear,prevCarW; std::vector<float3> chain; Mesh bat,link,baton,copKit,stand,armExtension;
     id<MTLCounterSampleBuffer> stamps; std::vector<std::string> stampName; std::map<std::string,double> stampSum; int stampN=0; void stamp(MTLRenderPassDescriptor*r,const char*n); id<MTLComputeCommandEncoder> compute(id<MTLCommandBuffer> cb,const char*n);
     void loadSky(World&w); void loadLand(World&w); void loadRoad(World&w);
 };

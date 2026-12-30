@@ -161,9 +161,16 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
     const size_t A=size_t(M)*M; dist.assign(A,900.f); h.resize(A); soil.resize(A); const float F=def.half+VERGE;
     if(d.biome==CITY){
         const CityGrid& cg=cityGrid();
+        constexpr int tile=16, tiles=M/tile;
+        static_assert(M%tile==0);
+        par(tiles,[&](int row){
+            for(int col=0;col<tiles;++col){
+                const int x=col*tile,z=row*tile;
+                cg.streetDistances(ORG+(x+.5f)*CELL,ORG+(z+.5f)*CELL,CELL,tile,dist.data()+z*M+x,M);
+            }
+        });
         par(M,[&](int b){ for(int a=0;a<M;a++){
             size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
-            dist[o]=cg.distToStreet(X,Z);
             float baseH=cg.elevation(X,Z), fa=cg.distFromAsphalt(X,Z);
             float v=baseH;
             if(fa<4.6f) v=baseH-0.32f*(1.f-sstep(2.8f,4.6f,fa));

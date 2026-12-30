@@ -64,7 +64,7 @@ struct Frame {
     float4 right, up, fwd;
     float4 res;                    // output width, height, 1/width, 1/height
     float4 inres;                  // the same for the smaller picture we light, before upscaling
-    float4 jitter;                 // xy jitter in pixels, z frame number, w speed
+    float4 jitter;                 // xy jitter in pixels, z frame number, w rain intensity
     float4 map;                    // world x,z of the map corner, 1/size, metres per texel
     float4 look;                   // wetness, haze, exposure, menu blur
     float4 sunSky;                 // where the sun is in the sky photo (the light itself comes from a little higher), amount of valley mist
