@@ -3,6 +3,7 @@
 #include "citygrid.h"
 #include "save.h"
 #include "gps_routes.h"
+#include "ride_weather.h"
 #include "sound.h"
 #include <cstdlib>
 #include <unistd.h>
@@ -39,8 +40,36 @@ static void saveTest(){
     s.load(path); CHECK(!s.store());
     fs::remove_all(dir);
 }
+static void weatherTest(){
+    RideWeather state;
+    for(int i=0;i<120;++i) state.advance(1.f/60,52,.88f,true,1,false);
+    CHECK(state.glass>.85f&&state.wind>.98f&&state.detail>.99f);
+    const float phase=state.travel;
+    state.advance(1.f/60,0,0,true,.60f,false);
+    CHECK(state.travel>phase&&state.travel-phase<.024f&&state.glass>.75f);
+    for(int i=0;i<180;++i) state.advance(1.f/60,45,0,true,.60f,false);
+    CHECK(state.glass<.01f&&state.detail<.05f);
+    state.advance(.05f,45,1,false,1,true);
+    CHECK(state.glass==0&&state.detail<.10f);
+    for(int i=0;i<1440;++i){
+        const auto weights=reliefWeights(float(i)/60.f);
+        CHECK(weights.x>=0&&weights.y>=0&&weights.z>=0&&weights.w==0);
+        CHECK(fabsf(weights.x+weights.y+weights.z-1)<.00001f);
+    }
+    CHECK(reliefWeights(-1).w==1&&reliefWeights(13).y==1);
+    CHECK(cityShelter(1550,-482)&&cityShelter(0,200)&&!cityShelter(350,200));
+    float high=0;
+    for(int z=1050;z<3700;z+=40) for(int x=-3600;x<3600;x+=40){
+        float y=cityGrid().elevation(float(x),float(z));
+        CHECK(std::isfinite(y)&&y>0&&y<490);
+        high=std::max(high,y);
+    }
+    CHECK(high>350);
+}
+
 int main(){
     saveTest();
+    weatherTest();
     const auto& grid=cityGrid();
     GpsRoutes gps;
     const auto& p=cityPoiList().front();

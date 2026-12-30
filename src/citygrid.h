@@ -136,13 +136,7 @@ struct CityGrid {
         return fabsf(x - MASSENA_X) <= MASSENA_HX + pad && fabsf(z - MASSENA_Z) <= MASSENA_HZ + pad;
     }
     // Tunnel acoustic trigger: Basse Corniche Tunnel, Voie Mathis underpass & Autoroute A8 Tunnel
-    bool inTunnel(float x, float z) const {
-        const bool cornicheTun = (x >= 1420.f && x <= 1830.f && fabsf(z - (-482.f)) < 42.f);
-        const bool mathisTun   = (x >= -190.f && x <= 140.f && z >= 155.f && z <= 225.f);
-        const float a8Z        = 520.f + (260.f - 520.f) * ((x - 1460.f) / 560.f);
-        const bool a8Tun       = (x >= 1610.f && x <= 1940.f && fabsf(z - a8Z) < 36.f);
-        return cornicheTun || mathisTun || a8Tun;
-    }
+    bool inTunnel(float x,float z) const { return cityShelter(x,z); }
 
     // Closest point & distance to the nearest road centerline across Azuria Bay + A8 + Basse Corniche + Bayview Village
     void streetDistances(float x0,float z0,float step,int size,float* out,int stride) const;

@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <dispatch/dispatch.h>
-static constexpr int VERSION=21;                         // change this when the landscape code changes
+static constexpr int VERSION=22;                         // change this when the landscape code changes
 template<class F> static void par(int n,F f){ F*q=&f; dispatch_apply(n,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ (*q)(int(i)); }); }
 static float2 f2(float x,float y){ return simd_make_float2(x,y); }
 static float2 lerp2(float2 a,float2 b,float t){ return a+(b-a)*t; }
@@ -171,7 +171,10 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
         });
         par(M,[&](int b){ for(int a=0;a<M;a++){
             size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
-            float baseH=cg.elevation(X,Z), fa=cg.distFromAsphalt(X,Z);
+            // Beyond the northern streets reuse the cached 4 m terrain instead
+            // of evaluating the mountain noise again at every 2 m vertex.
+            float baseH=Z>1100.f?G(X,Z):cg.elevation(X,Z);
+            float fa=Z>1100.f?900.f:cg.distFromAsphalt(X,Z);
             float v=baseH;
             if(fa<4.6f) v=baseH-0.32f*(1.f-sstep(2.8f,4.6f,fa));
             h[o]=v; soil[o]=dep[size_t(b/2)*N+a/2]; } });

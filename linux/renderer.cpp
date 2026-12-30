@@ -93,8 +93,13 @@ void Renderer::loadLand(World&w){
     auto b8=blur(8),b32=blur(32); auto rd=[&](const std::vector<float>&b,int f,int x,int y){ int S=M/f; float u=std::clamp((x+.5f)/f-.5f,0.f,S-1.01f),v=std::clamp((y+.5f)/f-.5f,0.f,S-1.01f); int i=int(u),j=int(v); u-=i;v-=j; const float*q=&b[size_t(j)*S+i]; return lerpf(lerpf(q[0],q[1],u),lerpf(q[S],q[S+1],u),v); };
     par(M,[&](int y){ for(int x=0;x<M;x++){ size_t o=size_t(y)*M+x; hb[o]=uint16_t(std::clamp((h[o]-H_MIN)/H_RANGE,0.f,1.f)*65535+.5f); float l=h[o-(x>0)],r=h[o+(x<M-1)],u=h[o-(y>0?M:0)],d=h[o+(y<M-1?M:0)]; float3 n=normalize(v3((l-r)/(2*Track::CELL),1,(u-d)/(2*Track::CELL))); nb[o*2]=int16_t(n.x*32767); nb[o*2+1]=int16_t(n.z*32767);
         auto B=[](float v){ return uint8_t(std::clamp(v,0.f,1.f)*255+.5f); }; { float rd=fabsf(t.dist[o]); for(auto&k:t.sites) if(k.r>0){ float2 q={Track::ORG+(x+.5f)*Track::CELL,Track::ORG+(y+.5f)*Track::CELL}; float g=hypotf(q.x-k.p.x,q.y-k.p.z)-k.r; if(g<30) rd=std::min(rd,t.def.half+VERGE-.9f+std::max(0.f,g)); } ib[o*4]=B(rd/RD_MAX); } ib[o*4+1]=B(.5f+(h[o]-rd(b8,8,x,y))/9); ib[o*4+2]=B(.5f+t.soil[o]/5); ib[o*4+3]=B(.72f+(h[o]-rd(b32,32,x,y))/55); } });
-    land=fromMemory(dev,q,MTLPixelFormatR16Unorm,M,M,hb.data(),M*2); landNrm=fromMemory(dev,q,MTLPixelFormatRG16Snorm,M,M,nb.data(),M*4); info=fromMemory(dev,q,MTLPixelFormatRGBA8Unorm,M,M,ib.data(),M*4); hill=rt(dev,MTLPixelFormatR16Float,2048,2048,true);
-    float4 L=make_float4(w.sunDir,0), mp=f4(Track::ORG,Track::ORG,1/Track::SIZE,Track::CELL); id<MTLCommandBuffer> cb=q->commandBuffer(); id<MTLComputeCommandEncoder> k=cb->computeCommandEncoder(); k->setComputePipelineState(cHill); k->setTexture(land,0); k->setImage(hill,1); k->setBytes(&L,16,0); k->setBytes(&mp,16,1); k->dispatchThreads(MTLSizeMake(2048,2048,1),MTLSizeMake(8,8,1)); k->endEncoding(); cb->commit(); cb->waitUntilCompleted();
+    land=fromMemory(dev,q,MTLPixelFormatR16Unorm,M,M,hb.data(),M*2); landNrm=fromMemory(dev,q,MTLPixelFormatRG16Snorm,M,M,nb.data(),M*4); info=fromMemory(dev,q,MTLPixelFormatRGBA8Unorm,M,M,ib.data(),M*4); hill=rt(dev,MTLPixelFormatRGBA16Float,1024,1024,true);
+    const float4 directions[]={
+        make_float4(evalDayCycle(todToHour(TOD_MORNING),t.def.biome).sunDir,0),
+        make_float4(evalDayCycle(todToHour(TOD_DAY),t.def.biome).sunDir,0),
+        make_float4(evalDayCycle(todToHour(TOD_SUNSET),t.def.biome).sunDir,0),
+        make_float4(w.sunDir,0)};
+    float4 mp=f4(Track::ORG,Track::ORG,1/Track::SIZE,Track::CELL); id<MTLCommandBuffer> cb=q->commandBuffer(); id<MTLComputeCommandEncoder> k=cb->computeCommandEncoder(); k->setComputePipelineState(cHill); k->setTexture(land,0); k->setImage(hill,1); k->setBytes(directions,sizeof directions,0); k->setBytes(&mp,16,1); k->dispatchThreads(MTLSizeMake(1024,1024,1),MTLSizeMake(8,8,1)); k->endEncoding(); cb->commit(); cb->waitUntilCompleted();
 }
 void Renderer::loadRoad(World&w){ const Track&t=w.trk; auto&roadAt=w.roadAt;                 // a strip that follows the lap: 17 points across, one row a metre
     w.gridChunks.clear(); w.gridVB={}; w.gridIB={};
@@ -139,7 +144,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     const float3 sunSkyDir = liveCycle ? dl.sunDir : wo.sunSky;
     const float3 sunColV = liveCycle ? dl.sunCol : D.sun;
     const float nightNow = liveCycle ? dl.night : D.night;
-    const float wetNow = std::max(liveCycle ? dl.wet : D.wet, vw.rain > .4f ? .93f : 0.f);
+    const float wetNow = std::max(liveCycle ? dl.wet : D.wet, std::min(.96f,std::max(vw.rain,vw.storm)*1.08f));
     const float hazeNow = liveCycle ? dl.haze : D.haze;
     const float expNow = liveCycle ? dl.exposure : D.exposure;
     const float keyNow = liveCycle ? dl.key : D.key;
@@ -151,8 +156,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     const float plSpd=(!vw.bare&&vw.race&&!vw.race->b.empty())?fabsf(vw.race->b[0].speed):0.f;
     const float plNos=(!vw.bare&&vw.race&&!vw.race->b.empty())?std::min(1.f,vw.race->b[0].nitro*2.5f):0.f;
     const float plShk=(!vw.bare&&vw.race&&!vw.race->b.empty())?std::min(1.f,vw.race->wallScrapeT*.85f+plNos*.22f):0.f;
-    const float visorRain=(vw.eyes&&vw.rain>.18f)?std::clamp(vw.rain,0.f,1.f):0.f;
-    f.art=f4(float(drawing),sstep(46.f,78.f,plSpd),plNos,plShk); f.skyZ=liveCycle?make_float4(dl.skyZenith,dl.skyMix):f4(0,0,0,0); f.skyH=liveCycle?make_float4(dl.skyHorizon,dl.starAmt):f4(0,0,0,0); f.res=f4(OW,OH,1.f/OW,1.f/OH); f.inres=f4(W,H,1.f/W,1.f/H); f.jitter=f4(jx,jy,float(frame%1024),vw.rain); f.map=f4(Track::ORG,Track::ORG,1/Track::SIZE,Track::CELL); f.look=f4(wetNow,hazeNow,expNow*(1-vw.black),vw.blur); f.grade=gradeNow; f.sunSky=make_float4(sunSkyDir,D.mist); f.fill=fillNow; const bool farSh=hold||frame%4==0||(nightNow<.99f&&prev.sunCol.w>=.99f); f.roof=f4(trk->roof0,trk->roof1,D.biome==ALPINE?.72f:1,visorRain); f.roadc=f4(D.half,trk->len,D.biome,log2f(float(W)/OW)-.35f);
+    const float elapsed=hold?0.f:vw.t-prev.eye.w;
+    f.weather=weather.advance(elapsed,plSpd,vw.rain,vw.eyes,ss/std::max(.01f,ssMax),hold);
+    const float visorRain=f.weather.w;
+    f.weather.w=std::max(vw.storm,vw.rain);
+    f.relief=reliefWeights(vw.dayHour);
+    f.art=f4(float(drawing),sstep(46.f,78.f,plSpd),plNos,plShk); f.skyZ=liveCycle?make_float4(dl.skyZenith,dl.skyMix):f4(0,0,0,0); f.skyH=liveCycle?make_float4(dl.skyHorizon,dl.starAmt):f4(0,0,0,0); f.res=f4(OW,OH,1.f/OW,1.f/OH); f.inres=f4(W,H,1.f/W,1.f/H); f.jitter=f4(jx,jy,float(frame%1024),vw.rain); f.map=f4(Track::ORG,Track::ORG,1/Track::SIZE,Track::CELL); f.look=f4(wetNow,hazeNow,expNow*(1-vw.black),vw.blur); f.grade=gradeNow; f.sunSky=make_float4(sunSkyDir,D.mist); f.fill=fillNow; const bool farSh=hold||frame%(f.weather.x<.42f?7:4)==0||simd_dot(prev.sun.xyz,sunDir)<.9995f||(nightNow<.99f&&prev.sunCol.w>=.99f); f.roof=f4(trk->roof0,trk->roof1,D.biome==ALPINE?.72f:1,visorRain); f.roadc=f4(D.half,trk->len,D.biome,log2f(float(W)/OW)-.35f);
     const float ext[3]={16,80,520}, range[3]={120,320,1400}; for(int i=0;i<3;i++){ float3 at=c.eye+normalize(v3(fw.x,0,fw.z))*(ext[i]*(i==0?.30f:.42f)); float3 z=-sunDir, x=normalize(cross(v3(0,1,0),z)), y=cross(z,x); float t=ext[i]/SHD, u=floorf(dot(at,x)/t)*t, v=floorf(dot(at,y)/t)*t, d=dot(at,z), r=range[i], e=2/ext[i]; if(i==2&&!farSh){ f.shadow[2]=prev.shadow[2]; continue; } f.shadow[i]=simd_matrix(f4(x.x*e,y.x*e,-z.x/(2*r),0),f4(x.y*e,y.y*e,-z.y/(2*r),0),f4(x.z*e,y.z*e,-z.z/(2*r),0),f4(-u*e,-v*e,.5f+d/(2*r),1)); }
     // at night the three street lamps nearest to the action cast shadows of the riders
     f.lampSh=f4(-1,-1,-1,0); float3 lampAt[3]; if(nightNow>=.99f){ float3 aim=c.eye+fw*5; float bd[3]={60,60,60}; for(size_t i=0;i<props.lamps.size();i++){ auto&l=props.lamps[i]; if(l.dir.w<=-1||l.posR.w<15) continue; float d=simd_distance(l.posR.xyz,aim); for(int k=0;k<3;k++) if(d<bd[k]){ for(int j=2;j>k;j--){ bd[j]=bd[j-1]; f.lampSh[j]=f.lampSh[j-1]; lampAt[j]=lampAt[j-1]; } bd[k]=d; f.lampSh[k]=float(i); lampAt[k]=l.posR.xyz; break; } } for(int k=0;k<3;k++) if(f.lampSh[k]>=0) f.shadow[k]=MUL(perspective(128,1,.35f),lookAt(lampAt[k],lampAt[k]+normalize(v3(.02f,-1,.03f)),0)); }

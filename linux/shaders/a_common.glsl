@@ -137,12 +137,17 @@ void main(){ env_filter(gl_GlobalInvocationID); }
 #endif
 // how high above the ground the shadow of the hills reaches, for the whole map
 #ifdef E_hill_shadow
-layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C0_ { float4 L_; };
+layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C0_ { float4 dirs_[4]; };
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { float4 map_; };
-void hill_shadow(uint3 tid_){ const float4 L=C0_(SB(0)).L_; const float4 map=C1_(SB(1)).map_; uint2 g=tid_.xy;
-    float2 uv=(float2(g)+.5f)/imageSize(IMG(1)).x, d=normalize(L.xz); float tn=L.y/length(L.xz), top=-1e3f, st=3;
+void hill_shadow(uint3 tid_){  const float4 map=C1_(SB(1)).map_; uint2 g=tid_.xy;
+    float2 uv=(float2(g)+.5f)/imageSize(IMG(1)).x;
+    float4 heights;
+    for(int k=0;k<4;++k){
+    float4 L=C0_(SB(0)).dirs_[k]; float2 d=normalize(L.xz); float tn=L.y/length(L.xz), top=-1e3f, st=3;
     for(float t=4;t*tn<H_RANGE&&t<6000;t+=st,st*=1.045f){ float2 q=uv+d*t*map.z; if(any(lessThan(q,float2(0)))||any(greaterThan(q,float2(1)))) break; top=max(top,textureLod(sampler2D(TEX(0),smpC),q,clamp(log2(st/2),0.f,5.f)).r*H_RANGE+H_MIN-t*tn); }
-    imageStore(IMG(1),int2(g),float4(top));
+    heights[k]=top;
+    }
+    imageStore(IMG(1),int2(g),heights);
 }
 layout(local_size_x=8,local_size_y=8) in;
 void main(){ hill_shadow(gl_GlobalInvocationID); }

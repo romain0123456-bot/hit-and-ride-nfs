@@ -687,7 +687,8 @@ void Game::update(float dt,const Keys&k){
     if(race.b[0].state!=RIDING&&page!=HOME) mode=CRASH;
     if((page==HOME&&panel==SETTINGS)!=behind){ behind=!behind; rig.fresh=true; cut=true; } if(behind) mode=BACKVIEW;
     const float u=std::clamp(replay&&page==RIDE?(steps%2+acc/DT)*.5f:acc/DT,0.f,1.f); if(cut||was.b.size()!=race.b.size()) view=race; else { between(was,race,u,view); view.events=race.events; }
-    const bool inTunNow=(R.w->trk.def.biome==CITY&&!view.b.empty()&&cityGrid().inTunnel(view.b[0].x,view.b[0].z));
+    const bool inTunNow=!view.b.empty()&&(R.w->trk.def.biome==CITY?
+        cityGrid().inTunnel(view.b[0].x,view.b[0].z):R.w->trk.roofed(view.b[0].s));
     const bool rainNow=(cycleMode==2&&!inTunNow);
     shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut,rainNow); if(cycleMode==2) show.rain=inTunNow?0.f:.88f; startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }

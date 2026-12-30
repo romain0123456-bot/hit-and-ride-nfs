@@ -18,40 +18,20 @@ fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], textu
     // Subtle micro screen-shake from wall scrapes, hard impacts & NOS
     if(f.art.w>.001f){ float sh=f.art.w*.0075f; uv+=float2(sin(f.eye.w*67.f+1.1f),cos(f.eye.w*83.f+2.3f))*sh; uv=saturate(uv); }
     // Helmet visor raindrops & animated water beads in 1st-person camera during rain (f.roof.w)
-    float visorGlint=0.f;
-    if(f.roof.w>.02f){
-        float vr=saturate(f.roof.w);
-        float edge=smoothstep(.16f,.52f,length(uv-.5f));
-        float2 aspect=float2(sz.x/max(sz.y,1.f),1.f);
-        float2 dropOff=float2(0);
-        for(int ly=0;ly<2;ly++){
-            float sc=(ly==0?11.f:19.f);
-            float2 gu=uv*aspect*sc;
-            float colId=floor(gu.x);
-            float spd=(.35f+.55f*h01(int(colId)+ly*31,7))*(1.f+f.art.y*1.4f);
-            gu.y-=f.eye.w*spd + h01(int(colId)+ly*17,13)*10.f;
-            float rowId=floor(gu.y);
-            float2 lc=fract(gu)-.5f;
-            float seed=h01(int(colId)*73+int(rowId)*19+ly*101,5);
-            if(seed>.58f){
-                float2 ctr=float2((h01(int(colId)*29+int(rowId),11)-.5f)*.45f, sin(f.eye.w*2.2f+seed*9.f)*.12f);
-                float2 dd=(lc-ctr)*float2(1.15f,.78f);
-                float dr=length(dd);
-                float rad=.14f+.10f*h01(int(rowId)*41+int(colId),3);
-                float bead=smoothstep(rad,rad*.35f,dr);
-                dropOff-=dd*bead*(.028f*(ly==0?1.f:.65f));
-                visorGlint+=bead*smoothstep(.02f,rad,dd.y+rad*.4f)*.14f;
-            }
-        }
-        uv=saturate(uv+dropOff*vr*(.35f+.65f*edge));
-        visorGlint*=vr*(.30f+.70f*edge);
+    float4 lens=float4(0.f);
+    if(f.roof.w>.012f){
+        lens=glassDrops(uv,sz.x/max(sz.y,1.f),f.weather.y,f.weather.z,f.roof.w,f.weather.x);
+        uv=clamp(uv+lens.xy,0.f,1.f);
     }
     auto Mv=[&](float2 q){ return M.read(uint2(saturate(q)*ir)).xy; }; float nz=ign(v.pos.xy,f.jitter.z);
     float2 radDir=(uv-.5f); float spdVfx=saturate(f.art.y), nosVfx=saturate(f.art.z);
     float2 vel=Mv(uv)*.16f + radDir*(spdVfx*.018f + nosVfx*.032f)*dot(radDir,radDir)*4.f;
     float len=length(vel*sz), cap=sz.y*(.014f + nosVfx*.014f); if(len>cap) vel*=cap/len; len=min(len,cap);
     float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*.16f/len*1.25f-.12f + (spdVfx+nosVfx)*.45f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
-    if(visorGlint>.001f) c+=float3(.75f,.92f,1.f)*visorGlint;
+    if(lens.z+lens.w>.001f){
+        float3 glint=float3(.64f,.82f,1.f)+min(c,float3(3.f))*.55f;
+        c=c*(1.f-lens.w)+glint*lens.z;
+    }
     // Stylized radial Chromatic Aberration at high speed & Nitro boost!
     float ca=(spdVfx*.0032f + nosVfx*.0095f)*smoothstep(.12f,.72f,length(radDir));
     if(ca>.0004f){ float2 co=radDir*ca; c.r=mix(c.r,C.sample(smpC,saturate(uv+co)).r,.82f); c.b=mix(c.b,C.sample(smpC,saturate(uv-co)).b,.82f); }

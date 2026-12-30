@@ -39,8 +39,13 @@ kernel void env_filter(texture2d<float> src [[texture(0)]], texture2d<float,acce
     o.write(float4(s/w,1),g);
 }
 // how high above the ground the shadow of the hills reaches, for the whole map
-kernel void hill_shadow(texture2d<float> H [[texture(0)]], texture2d<float,access::write> o [[texture(1)]], constant float4&L [[buffer(0)]], constant float4&map [[buffer(1)]], uint2 g [[thread_position_in_grid]]) {
-    float2 uv=(float2(g)+.5)/o.get_width(), d=normalize(L.xz); float tn=L.y/length(L.xz), top=-1e3, st=3;
+kernel void hill_shadow(texture2d<float> H [[texture(0)]], texture2d<float,access::write> o [[texture(1)]], constant float4*dirs [[buffer(0)]], constant float4&map [[buffer(1)]], uint2 g [[thread_position_in_grid]]) {
+    float2 uv=(float2(g)+.5f)/float(o.get_width());
+    float4 heights;
+    for(int k=0;k<4;++k){
+    float4 L=dirs[k]; float2 d=normalize(L.xz); float tn=L.y/length(L.xz), top=-1e3, st=3;
     for(float t=4;t*tn<H_RANGE&&t<6000;t+=st,st*=1.045f){ float2 q=uv+d*t*map.z; if(any(q<0)||any(q>1)) break; top=max(top,H.sample(smpC,q,level(clamp(log2(st/2),0.f,5.f))).r*H_RANGE+H_MIN-t*tn); }
-    o.write(top,g);
+    heights[k]=top;
+    }
+    o.write(heights,g);
 }
