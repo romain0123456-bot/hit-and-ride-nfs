@@ -1,6 +1,7 @@
 rash
 assets/*
 !assets/cards/
+!assets/radio/
 rides/
 *.mp4
 build/

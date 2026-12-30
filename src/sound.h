@@ -29,11 +29,11 @@ struct Sound {
     void start(); void stop();                                                // live through the loudspeakers
     void render(float*l,float*r,float*fxL,float*fxR,int n);                   // the next n samples; fx = the same without music
     void listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float world,float muffle,float music,bool cut,int only=-1,bool turboOn=false,bool inTunnel=false,bool rainOn=false);      // where the ear is, how loud the world is, how far away the music sounds; only = every other engine is off
-    void play(int what,float power=1,float pan=0); void song(std::shared_ptr<Tune> t); void rewind(){ back=true; }
+    void play(int what,float power=1,float pan=0); void song(std::shared_ptr<Tune> t); void songs(std::vector<std::shared_ptr<Tune>> list); void rewind(){ back=true; }
     std::atomic<float> musicOn{1}, fxOn{1}, beat{0}, songBpm{120};
 private:
     void*live=nullptr; Scene slot[4]; std::atomic<int> newest{0}; struct Shot{ int what; float power,pan; int age; uint32_t seed; }; Shot queue[32]; std::atomic<uint32_t> put{0}; uint32_t got=0; std::vector<Shot> playing;
-    std::atomic<std::shared_ptr<Tune>*> coming{nullptr}; std::shared_ptr<Tune> tune,old; std::atomic<bool> back{false}; int at=0; float fade=0;
+    std::atomic<std::vector<std::shared_ptr<Tune>>*> comingList{nullptr}; std::vector<std::shared_ptr<Tune>> playlist; size_t trackIdx=0; std::shared_ptr<Tune> tune,old; std::atomic<bool> back{false}; int at=0; float fade=0;
     Engine eng[6]; Heard ear[6]; bool have[6]={}; Scene s; snd::Dice r{7}; snd::Filter wind1,wind2,gravel1,gravel2,sea1,skid1,skid2,pad1,pad2,scrub1,mufL,mufR,ins,rain1,rain2,turbo1,turbo2; float dropE=0; snd::Low1 gusts{.7f},waves{.13f},roll1{260},farL[6],skidLfo{3.5f},subL{135},subR{135}; float gustV=0,waveV=0,phIns=0,rotorPh=0,slipPh=0,absPh=0,skidMod=0,turboPh=0,nosPh=0,prevTurbo=0,prevGas=0,bovCd=0,limit=1; snd::Hall room{.55f,.9f,4200}, tunHall{1.15f,2.05f,2850,3}; std::vector<float> lastDist,cutT; std::vector<int> lastGear; int who[6]={-1,-1,-1,-1,-1,-1}, cwho[3]={-1,-1,-1}; std::vector<float> lastCar; float lastCop=-1; Scene::Pass carS[3]; snd::Filter tyre[3],hum_[3],scr1,scr2,scr3; float carPh[3]={},sirPh=0,sirLfo=0,scrE=0; simd_float3 lastEye{}; bool ready=false; float musG=0,worG=0;
     float oneShot(Shot&h);
 };
