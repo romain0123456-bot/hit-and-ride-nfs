@@ -560,8 +560,9 @@ void Race::move(int i,Input in){
     } else {
         float bar=T.bar()-.40f; int side=n.d>0;
         const bool hasRail=(T.rail[n.i]>>side&1)!=0;
-        if(hasRail&&fabsf(n.d)>bar&&fabsf(n.d)<bar+2){
-            float sg=side?1:-1, push_=fabsf(n.d)-bar, in_=std::max(0.f,sg*k.lat); rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x); k.x-=rt.x*sg*push_; k.z-=rt.y*sg*push_; n.d=sg*bar;
+        const float outerLim=hasRail?bar:(T.def.half+5.8f);
+        if(fabsf(n.d)>outerLim&&(!hasRail||fabsf(n.d)<bar+2.5f)){
+            float sg=side?1:-1, push_=fabsf(n.d)-outerLim, in_=std::max(0.f,sg*k.lat); rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x); k.x-=rt.x*sg*push_; k.z-=rt.y*sg*push_; n.d=sg*outerLim;
             const float headOnCos=av>1.f?in_/av:0.f;
             if(in_>(in.manual?ARC.rail*1.32f:11.f)&&(!in.manual||headOnCos>.65f)&&k.safe<=0&&!k.done){ k.d=n.d; k.hint=n.i; count(i,n.s); events.push_back({HIT_RAIL,i,1}); fall(i,-1,v3(-rt.x*sg*in_*1.25f,2.2f,-rt.y*sg*in_*1.25f)-v3(sinf(k.yaw),0,cosf(k.yaw))*(in_*.5f),.62f,.72f); return; }
             if(sg*e>0) k.yaw=th-e*.18f; k.shove=std::min(k.shove*sg,0.f)*sg-sg*std::min(2.2f,in_*.26f+.6f); k.speed*=1-std::min(.32f,in_*.028f); if(k.speed>0) k.speed=std::max(0.f,k.speed-(k.speed>9?5.f:2.f)*DT); if(!in.manual) k.steer*=.6f; else if(k.steer*sg>0) k.lean*=.88f; k.wob=std::min(.65f,k.wob+in_*.025f); if(i==0) wallScrapeT=std::min(1.f,wallScrapeT+.35f+in_*.04f); if(in_>0.8f) events.push_back({HIT_RAIL,i,std::min(1.f,in_/8.f)});
@@ -665,6 +666,7 @@ void Race::step(const Input&p){
         if(k.state!=RIDING){ tumble(i); continue; }
         move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:24) : k.done ? autopilot(i,99,24) : rival(i));
     }
+    resolveCarCollisions();
     if(clock>0){ contact(); updateOutrun(); }
     if(int(b.size())>cop&&mode!=MODE_ROAM&&mode!=MODE_DRAG) police();
     rank();

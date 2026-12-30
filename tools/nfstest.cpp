@@ -7,6 +7,7 @@
 #include "citygrid.h"
 #include "person.h"
 #include "music.h"
+#include "camera.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -928,6 +929,114 @@ int main() {
                rMeet.distance, rMeet.pts.size(), rMeet.nextCue.c_str());
         CHECK(rMeet.pts.size() >= 3 && rMeet.distance > 700.f && rMeet.distance < 1500.f,
               "Port Bike Meet GPS invalid (dist=%.0f pts=%zu)", rMeet.distance, rMeet.pts.size());
+    }
+
+    // ---------------------------------------------------------------- 15. v4.1.0 Physics Realism: Wheelie Camera Guard, Solid OBB Buildings, Solid Car Collisions & Smart Braking Traffic AI
+    {
+        const CityGrid& G = cityGrid();
+
+        // 15a. Wheelie Camera Anti-Clipping (3rd-person CHASE & 1st-person EYES at 38 deg wheelie!)
+        {
+            Race rc; rc.mine = 2;
+            rc.startMode(cityNight, MODE_ROAM, 1, 0.f, 0, 601, 0.f, 0.f);
+            float sx, sz, sy; G.edgePose(2, 120.f, 1, 0.f, sx, sz, sy);
+            rc.placeAt(rc.b[0], sx, sz, sy, 22.f);
+            rc.b[0].pitch = -0.66f; // full 38-degree wheelie!
+            CamRig rigChase{};
+            Camera cChase = cameraFor(rc, 0, CHASE, rigChase, 1.f / 60.f, 1.f);
+            const float3 f = v3(sinf(sy), 0, cosf(sy));
+            const float cp = cosf(-0.66f), sp = sinf(-0.66f);
+            const float rdz = 0.05f - (-0.72f), rdy = 1.35f - 0.31f;
+            const float3 riderHead = v3(rc.b[0].x, rc.b[0].y, rc.b[0].z) + f * (-0.72f + rdz * cp + rdy * sp) + v3(0, 0.31f - rdz * sp + rdy * cp, 0);
+            const float chaseBackDist = -dot(cChase.eye - riderHead, f);
+            const float chaseClear3D = simd_distance(cChase.eye, riderHead);
+
+            CamRig rigEyes{};
+            Camera cEyes = cameraFor(rc, 0, EYES, rigEyes, 1.f / 60.f, 1.f);
+            // In 1st-person EYES, helmet rotates backward & upward with wheelie pitch so eye.y rises above flat 1.40 m!
+            const float eyeHeightAboveBike = cEyes.eye.y - rc.b[0].y;
+            printf("[15a] Wheelie 38 deg Camera: CHASE clear=%.2f m (back=%.2f m), EYES height=%.2f m\n",
+                   chaseClear3D, chaseBackDist, eyeHeightAboveBike);
+            CHECK(chaseBackDist >= 2.6f && chaseClear3D >= 2.7f,
+                  "CHASE camera too close to rider during wheelie (back=%.2f dist=%.2f)", chaseBackDist, chaseClear3D);
+            CHECK(eyeHeightAboveBike > 1.50f && cEyes.at.y > cEyes.eye.y - 2.2f,
+                  "EYES camera did not follow wheelie pivot cleanly (h=%.2f atY-eyeY=%.2f)", eyeHeightAboveBike, cEyes.at.y - cEyes.eye.y);
+        }
+
+        // 15b. Solid 2D OBB Building & Monument Collisions (Place Masséna masts, Fontaine du Soleil, Bayview Motel, Gas Stations & Runtime OBBs)
+        {
+            auto mustBlock = [&](float tx, float tz, const char* lbl) {
+                float x = tx, z = tz; float2 bn; float pen = 0.f;
+                bool hit = G.collide(x, z, 0.65f, bn, pen);
+                CHECK(hit && pen > 0.f, "Solid structure '%s' at (%.1f, %.1f) failed to block bike!", lbl, tx, tz);
+            };
+            mustBlock(152.f, -346.f, "Fontaine du Soleil");
+            mustBlock(CityGrid::MASSENA_X - 26.f, CityGrid::MASSENA_Z - 14.f, "Place Massena Plensa Mast");
+            mustBlock(2595.f, -442.5f, "Bayview Motor Inn");
+            mustBlock(2290.f, -443.5f, "Route 99 Gas Shop");
+            mustBlock(1235.f, -110.f, "Docks Warehouse");
+            // Also verify runtime OBB registration works dynamically
+            std::vector<CityGrid::SolidBox> rtTest = { CityGrid::makeSolid(120.f, -305.f, 2.5f, 2.5f, 0.4f) };
+            G.setRuntimeSolids(rtTest);
+            mustBlock(120.f, -305.f, "Runtime Building OBB");
+            G.setRuntimeSolids({});
+            printf("[15b] Solid 2D OBB Building/Landmark collisions verified (static + runtime OBBs)\n");
+        }
+
+        // 15c. Smart Traffic AI: Car approaching a stopped motorcycle in its lane MUST brake, light brake lamps, honk & stop cleanly WITHOUT hitting the bike!
+        {
+            Race rt; rt.mine = 0;
+            rt.startMode(cityNight, MODE_ROAM, 1, 0.f, 1, 602, 0.f, 0.f);
+            float cx0, cz0, cy0, bx0, bz0, by0;
+            G.edgePose(2, 60.f, 1, 2.8f, cx0, cz0, cy0);
+            G.edgePose(2, 108.f, 1, 2.8f, bx0, bz0, by0); // stopped bike 48 m ahead in the SAME lane!
+            rt.carNav[0] = {2, 1, 60.f, 2.8f, 0.f, 0.f, 0.f};
+            rt.car[0].x = cx0; rt.car[0].z = cz0; rt.car[0].yaw = cy0;
+            rt.car[0].v = 16.f; rt.car[0].want = 16.f; rt.car[0].stop = 0.f; rt.car[0].hurt = 0.f; rt.car[0].model = 0;
+            rt.placeAt(rt.b[0], bx0, bz0, by0, 0.f);
+            float maxCarBrake = 0.f;
+            int hitEv = 0, hornEv = 0;
+            for (int i = 0; i < 6 * 120; i++) {
+                rt.events.clear();
+                Input in{}; in.manual = true;
+                rt.step(in);
+                maxCarBrake = std::max(maxCarBrake, rt.car[0].brake);
+                for (const auto& e : rt.events) {
+                    if (e.kind == HIT_CAR) hitEv++;
+                    if (e.kind == HORN) hornEv++;
+                }
+            }
+            const float stopGap = hypotf(rt.b[0].x - rt.car[0].x, rt.b[0].z - rt.car[0].z);
+            printf("[15c] Smart Traffic AI (stopped bike ahead): carV=%.2f m/s, maxBrake=%.2f, stopGap=%.2f m, hits=%d, horns=%d\n",
+                   rt.car[0].v, maxCarBrake, stopGap, hitEv, hornEv);
+            CHECK(rt.car[0].v < 0.5f && maxCarBrake > 0.7f, "Traffic car failed to brake & stop for stopped bike (v=%.2f brake=%.2f)", rt.car[0].v, maxCarBrake);
+            CHECK(hitEv == 0 && rt.b[0].falls == 0 && stopGap > 3.5f, "Traffic car collided with stopped bike (gap=%.2f hits=%d falls=%d)", stopGap, hitEv, rt.b[0].falls);
+        }
+
+        // 15d. Solid Anti-Tunneling Bike-vs-Car Collision: bike riding into a car (even with safe > 0!) can NEVER pass through the car!
+        {
+            Race rc2; rc2.mine = 0;
+            rc2.startMode(cityNight, MODE_ROAM, 1, 0.f, 1, 603, 0.f, 0.f);
+            float bx0, bz0, by0, cx0, cz0, cy0;
+            G.edgePose(2, 100.f, 1, 2.8f, bx0, bz0, by0);
+            G.edgePose(2, 114.f, 1, 2.8f, cx0, cz0, cy0);
+            rc2.carNav[0] = {2, 1, 114.f, 2.8f, 0.f, 0.f, 0.f};
+            rc2.car[0].x = cx0; rc2.car[0].z = cz0; rc2.car[0].yaw = cy0;
+            rc2.car[0].v = 0.f; rc2.car[0].want = 0.f; rc2.car[0].stop = 20.f; rc2.car[0].model = 0;
+            rc2.placeAt(rc2.b[0], bx0, bz0, by0, 11.f); // ram into rear bumper at 40 km/h with safe window!
+            rc2.b[0].safe = 5.f;
+            bool passedThrough = false;
+            const float cfx = sinf(cy0), cfz = cosf(cy0);
+            for (int i = 0; i < 180; i++) {
+                Input in{}; in.manual = true; in.throttle = 1.f;
+                rc2.step(in);
+                const float along = (rc2.b[0].x - rc2.car[0].x) * cfx + (rc2.b[0].z - rc2.car[0].z) * cfz;
+                if (along > -1.0f) passedThrough = true; // bike center penetrated past rear of car!
+            }
+            printf("[15d] Solid Bike-vs-Car Collision (safe>0 ram): passedThrough=%d, finalBikeV=%.2f m/s\n",
+                   int(passedThrough), rc2.b[0].speed);
+            CHECK(!passedThrough, "Bike passed through solid traffic car!");
+        }
     }
 
     if (failures == 0) {

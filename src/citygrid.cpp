@@ -7,10 +7,19 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
+
+static std::mutex gRuntimeSolidsMu;
+static std::vector<CityGrid::SolidBox> gRuntimeSolids;
 
 const CityGrid& cityGrid() {
     static const CityGrid G;
     return G;
+}
+
+void CityGrid::setRuntimeSolids(std::vector<SolidBox> solids) const {
+    std::lock_guard<std::mutex> lk(gRuntimeSolidsMu);
+    gRuntimeSolids = std::move(solids);
 }
 
 static float2 f2(float x, float z) { return simd_make_float2(x, z); }
@@ -229,6 +238,48 @@ CityGrid::CityGrid() {
     addEdge(nDragW,   nA8West,    3, 8.4f, "BRETELLE A8 · OUEST",   false, true, true,  0.f, 4);
     addEdge(nCimiez,  nA8Center,  3, 8.4f, "BRETELLE A8 · CIMIEZ",  false, true, true,  0.f, 4);
     addEdge(nPasteur, nA8Pasteur, 3, 8.4f, "BRETELLE A8 · PASTEUR", false, true, true,  0.f, 4);
+
+    // ==================== DETERMINISTIC SOLID 2D OBBs FOR LANDMARKS, GAS STATIONS & VILLAGE BUILDINGS ====================
+    staticSolids.clear();
+    auto addBox = [&](float cx, float cz, float hx, float hz, float yaw = 0.f) {
+        staticSolids.push_back(makeSolid(cx, cz, hx, hz, yaw));
+    };
+    // 1. Place Masséna 7 Jaume Plensa tall statue masts (solid pillars — plaza remains 100% open around them!)
+    {
+        const float mx = MASSENA_X, mz = MASSENA_Z;
+        static const float PLENSA[7][2] = {
+            {mx - 26.f, mz - 14.f}, {mx - 12.f, mz - 18.f}, {mx + 14.f, mz - 18.f},
+            {mx + 28.f, mz - 12.f}, {mx + 26.f, mz + 14.f}, {mx - 26.f, mz + 14.f}, {mx, mz + 20.f}
+        };
+        for (int k = 0; k < 7; k++) addBox(PLENSA[k][0], PLENSA[k][1], 0.65f, 0.65f, 0.f);
+    }
+    // 2. Iconic Azuria Bay Monuments: Fontaine du Soleil, Grande Roue base, Arc de Venet, Sainte-Réparate & Tour Saint-François
+    addBox(152.f, -346.f, 5.8f, 5.8f, 0.f);    // Fontaine du Soleil (Apollo statue basin)
+    addBox(  8.f, -365.f, 4.5f, 9.5f, 0.f);    // Grande Roue Ferris Wheel base
+    addBox( 62.f, -408.f, 2.2f, 2.2f, 0.f);    // Arc de Venet 115.5° pedestal
+    addBox(485.f, -335.f, 11.f, 13.f, 0.f);    // Cathédrale Sainte-Réparate
+    addBox(525.f, -245.f,  4.8f, 4.8f, 0.f);   // Tour Saint-François belfry
+    // 3. Azuria Bay 2 Gas Stations (boutique building + 2 fuel pump islands; forecourt lane remains drivable!)
+    auto addGasSolids = [&](float gx, float gz, float yw) {
+        float rtx = cosf(yw), rtz = -sinf(yw), fwx = sinf(yw), fwz = cosf(yw);
+        // Shop building behind canopy (+fw * 8.2, 20 x 7.6 m)
+        addBox(gx + fwx * 8.2f, gz + fwz * 8.2f, 10.2f, 4.0f, yw);
+        // 2 fuel pump islands under canopy (-fw * 2.0, +/- rt * 3.8, 1.6 x 6.8 m)
+        for (float isl : {-3.8f, 3.8f})
+            addBox(gx - fwx * 2.0f + rtx * isl, gz - fwz * 2.0f + rtz * isl, 0.95f, 3.5f, yw);
+    };
+    addGasSolids(-542.f, -454.f, -0.175f);     // Station Promenade · Ouest
+    addGasSolids(1420.f,  496.f,  3.14159f);   // Aire Autoroute A8 · Nord
+    // 4. Docks Industrial Warehouses (3 solid corrugated halls)
+    addBox(1235.f, -110.f, 17.2f, 10.2f,  0.20f);
+    addBox(1085.f, -185.f, 17.2f, 10.2f, -0.10f);
+    addBox(1280.f, -315.f, 17.2f, 10.2f,  0.35f);
+    // 5. Bayview Village Landmark Buildings (Route 99 Gas & Garage, Bayview Motel & L-Wing, Route 99 Diner)
+    addBox(2290.f, -443.5f, 12.2f, 5.0f, 0.f);  // Route 99 Gas convenience store & service garage
+    for (float isl : {-4.2f, 4.2f}) addBox(2290.f + isl, -456.5f, 1.0f, 3.7f, 0.f); // Route 99 Gas pump islands
+    addBox(2595.f, -442.5f, 18.2f, 4.8f, 0.f);  // Bayview Motor Inn main 2-storey wing
+    addBox(2608.5f, -457.5f, 4.8f, 10.2f, 0.f); // Bayview Motor Inn east L-wing office
+    addBox(2395.f, -445.0f,  9.7f,  4.5f, 0.f); // Route 99 American Diner
 }
 
 static float smoothstep_clamp(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
@@ -350,68 +401,125 @@ void CityGrid::villageBlockBounds(int col, int row, float& x0, float& x1, float&
     z1 = vzAt[row + 1] - vzHalf[row + 1] - WALK - extraInset;
 }
 
+static bool resolveObb(float& x, float& z, float radius, const CityGrid::SolidBox& s, float2& outN, float& outP) {
+    const float dx = x - s.cx, dz = z - s.cz;
+    const float reach = s.boundR + radius;
+    if (fabsf(dx) > reach || fabsf(dz) > reach) return false;
+    const float lx = dx * s.cs - dz * s.sn; // along local right (+X)
+    const float lz = dx * s.sn + dz * s.cs; // along local forward (+Z)
+    const float clx = std::clamp(lx, -s.hx, s.hx);
+    const float clz = std::clamp(lz, -s.hz, s.hz);
+    const float rx = lx - clx, rz = lz - clz;
+    const float d2 = rx * rx + rz * rz;
+    if (d2 >= radius * radius) return false;
+
+    float nlx = 0.f, nlz = 0.f, pen = 0.f;
+    if (d2 > 1e-8f) {
+        float d = sqrtf(d2);
+        pen = radius - d;
+        nlx = rx / d;
+        nlz = rz / d;
+    } else {
+        float px = s.hx - fabsf(lx);
+        float pz = s.hz - fabsf(lz);
+        if (px < pz) { pen = px + radius; nlx = (lx >= 0.f) ? 1.f : -1.f; }
+        else         { pen = pz + radius; nlz = (lz >= 0.f) ? 1.f : -1.f; }
+    }
+    const float nx =  nlx * s.cs + nlz * s.sn;
+    const float nz = -nlx * s.sn + nlz * s.cs;
+    x += nx * pen;
+    z += nz * pen;
+    outN = f2(nx, nz);
+    outP = pen;
+    return true;
+}
+
 bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, float& outPen) const {
     outNormal = f2(0.f, 0.f);
     outPen = 0.f;
+    bool hit = false;
 
-    // Inside Place Masséna open plaza (minus radius margin)? Completely open & drivable!
+    // A. Street corridor + Place Masséna plaza containment (tightened to WALK - 0.35 so frontages at WALK never clip!)
     const float mx = fabsf(x - MASSENA_X) - (MASSENA_HX - radius);
     const float mz = fabsf(z - MASSENA_Z) - (MASSENA_HZ - radius);
-    if (mx <= 0.f && mz <= 0.f) return false;
+    if (!(mx <= 0.f && mz <= 0.f)) {
+        const float2 p = f2(x, z);
+        float bestExcess = 1e9f;
+        float2 bestAnchor = p;
+        float bestLimit = 0.f;
+        const float walkLim = WALK - 0.35f;
 
-    const float2 p = f2(x, z);
-    float bestExcess = 1e9f;
-    float2 bestAnchor = p;
-    float bestLimit = 0.f;
+        // 1. Place Masséna plaza boundary
+        {
+            float cx = std::clamp(x, MASSENA_X - MASSENA_HX, MASSENA_X + MASSENA_HX);
+            float cz = std::clamp(z, MASSENA_Z - MASSENA_HZ, MASSENA_Z + MASSENA_HZ);
+            float2 cl = f2(cx, cz);
+            float d = simd_distance(p, cl);
+            float excess = d + radius;
+            if (excess < bestExcess) { bestExcess = excess; bestAnchor = cl; bestLimit = 0.f; }
+        }
 
-    // 1. Check Place Masséna anchor
-    {
-        float cx = std::clamp(x, MASSENA_X - MASSENA_HX, MASSENA_X + MASSENA_HX);
-        float cz = std::clamp(z, MASSENA_Z - MASSENA_HZ, MASSENA_Z + MASSENA_HZ);
-        float2 cl = f2(cx, cz);
-        float d = simd_distance(p, cl);
-        float excess = d + radius; // plaza boundary is exact building arcade line
-        if (excess < bestExcess) { bestExcess = excess; bestAnchor = cl; bestLimit = 0.f; }
-    }
+        // 2. All road edges (Azuria Bay, Basse Corniche, Bayview Village & Autoroute Nord A8)
+        for (const auto& e : edges) {
+            const float corridor = e.halfW + walkLim;
+            for (size_t k = 0; k + 1 < e.pts.size(); k++) {
+                float2 cl;
+                float d = segDist(p, e.pts[k], e.pts[k + 1], cl);
+                float excess = d - (corridor - radius);
+                if (excess < bestExcess) {
+                    bestExcess = excess;
+                    bestAnchor = cl;
+                    bestLimit = corridor - radius;
+                }
+            }
+        }
 
-    // 2. Check all road edges (Nice curved streets, Basse Corniche / Route 99, Bayview Village)
-    for (const auto& e : edges) {
-        const float corridor = e.halfW + (e.zone == 2 ? (WALK + 1.6f) : WALK);
-        for (size_t k = 0; k + 1 < e.pts.size(); k++) {
-            float2 cl;
-            float d = segDist(p, e.pts[k], e.pts[k + 1], cl);
+        // 3. Intersection round plazas (slightly tighter than building corners so turns stay smooth without entering corner walls)
+        for (const auto& n : nodes) {
+            float2 np = f2(n.x, n.z);
+            float d = simd_distance(p, np);
+            float corridor = n.radius + (walkLim - 0.45f);
             float excess = d - (corridor - radius);
             if (excess < bestExcess) {
                 bestExcess = excess;
-                bestAnchor = cl;
+                bestAnchor = np;
                 bestLimit = corridor - radius;
             }
         }
-    }
 
-    // 3. Check intersection round plazas at every node so corner turns never clip!
-    for (const auto& n : nodes) {
-        float2 np = f2(n.x, n.z);
-        float d = simd_distance(p, np);
-        float corridor = n.radius + WALK;
-        float excess = d - (corridor - radius);
-        if (excess < bestExcess) {
-            bestExcess = excess;
-            bestAnchor = np;
-            bestLimit = corridor - radius;
+        if (bestExcess > 0.f) {
+            float2 toCenter = bestAnchor - p;
+            float len = simd_length(toCenter);
+            float2 nrm = (len > 1e-5f) ? (toCenter / len) : f2(0.f, 1.f);
+            x = bestAnchor.x - nrm.x * bestLimit;
+            z = bestAnchor.y - nrm.y * bestLimit;
+            outNormal = nrm;
+            outPen = bestExcess;
+            hit = true;
         }
     }
 
-    if (bestExcess <= 0.f) return false;
+    // B. Exact 2D OBB solid collision against all static landmarks, gas stations, monuments AND runtime 3D buildings!
+    auto testList = [&](const std::vector<SolidBox>& list) {
+        for (const auto& s : list) {
+            float2 bn; float pen = 0.f;
+            if (resolveObb(x, z, radius, s, bn, pen)) {
+                if (!hit || pen > outPen) { outNormal = bn; outPen = pen; }
+                hit = true;
+            }
+        }
+    };
+    for (int pass = 0; pass < 2; pass++) {
+        bool anyBefore = hit;
+        testList(staticSolids);
+        {
+            std::lock_guard<std::mutex> lk(gRuntimeSolidsMu);
+            testList(gRuntimeSolids);
+        }
+        if (!hit && !anyBefore) break;
+    }
 
-    float2 toCenter = bestAnchor - p;
-    float len = simd_length(toCenter);
-    float2 nrm = (len > 1e-5f) ? (toCenter / len) : f2(0.f, 1.f);
-    x = bestAnchor.x - nrm.x * bestLimit;
-    z = bestAnchor.y - nrm.y * bestLimit;
-    outNormal = nrm;
-    outPen = bestExcess;
-    return true;
+    return hit;
 }
 
 void CityGrid::clampCamera(float& x, float& z) const {

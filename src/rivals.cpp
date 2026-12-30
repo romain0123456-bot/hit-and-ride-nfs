@@ -34,7 +34,7 @@ static void advanceNavEdge(const CityGrid& G, GridNav& g, int arrivedNode, float
 
 static void gridPose(const GridNav& g, float& x, float& z, float& yaw) {
     const CityGrid& G = cityGrid();
-    G.edgePose(g.edge, g.pos, g.dir, g.lane, x, z, yaw);
+    G.edgePose(g.edge, g.pos, g.dir, g.lane + g.laneShift, x, z, yaw);
 }
 
 void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
@@ -60,6 +60,8 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
         g.edge = ei;
         g.dir  = (rnd() < .5f) ? 1 : -1;
         g.lane = std::min(3.1f, e.halfW * .42f);
+        g.laneShift = 0.f;
+        g.hornCd = 0.f;
         g.pos  = 14.f + rnd() * std::max(1.f, e.len - 28.f);
 
         float x, z, yaw;
@@ -74,7 +76,7 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
         if (overlap && tries < 32) continue;
         c.x = x; c.z = z; c.yaw = yaw;
         c.y = G.elevation(x, z) + 0.036f;
-        c.v = c.want = (e.zone == 1 ? 18.f : 11.f) + 6.5f * rnd();
+        c.v = c.want = (e.zone == 1 || e.zone == 3 ? 19.f : 11.f) + 6.5f * rnd();
         c.brake = c.stop = c.hurt = c.grade = c.roll = 0.f;
         c.way = g.dir;
         c.s = 0.f; c.d = 0.f; c.hint = 0;
@@ -239,10 +241,25 @@ void Race::traffic(){
         if(!openDrag()&&carNav.size()!=car.size()){ carNav.resize(car.size()); for(size_t i=0;i<car.size();i++) spawnGridCar(i,65.f,380.f); }
         const float px=b.empty()?-140.f:b[0].x, pz=b.empty()?-480.f:b[0].z;
         for(size_t ci=0;ci<car.size();ci++){
-            Car& c=car[ci]; GridNav& g=carNav[ci];
+            Car& c=car[ci];
             const CarSpec& S=carList()[c.model];
             c.stop=std::max(0.f,c.stop-DT); c.hurt=std::max(0.f,c.hurt-DT);
             if(openDrag()){
+                float want=c.stop>0?0.f:c.want;
+                bool hardBrk=false;
+                const float cs=sinf(c.yaw), cc=cosf(c.yaw);
+                for(size_t j=0;j<b.size();j++){
+                    const Body& o=b[j]; if(o.state==AWAY) continue;
+                    const float dx=o.x-c.x, dz=o.z-c.z;
+                    const float fwdD=dx*cs+dz*cc, sideD=dx*cc-dz*cs;
+                    if(fwdD>0.f&&fwdD<28.f+S.len*.5f&&fabsf(sideD)<S.wid*.5f+1.15f){
+                        want=std::min(want,fwdD<S.len*.5f+5.f?0.f:std::max(0.f,(fwdD-S.len*.5f-5.f)*.7f));
+                        hardBrk=true;
+                    }
+                }
+                float a=std::clamp((want-c.v)*(hardBrk?3.2f:1.8f),hardBrk?-14.f:-8.f,2.2f);
+                c.v=std::max(0.f,c.v+a*DT);
+                c.brake=mix(c.brake,(a<-.7f||hardBrk||c.stop>0)?1.f:0.f,ease(15));
                 c.x+=float(c.way)*c.v*DT;
                 if(c.x<CityGrid::DRAG_X0+45.f) c.x=CityGrid::DRAG_X1-45.f;
                 if(c.x>CityGrid::DRAG_X1-45.f) c.x=CityGrid::DRAG_X0+45.f;
@@ -250,26 +267,114 @@ void Race::traffic(){
                 c.wheel=fmodf(c.wheel+c.v*DT/.33f,6.2831853f);
                 continue;
             }
+            GridNav& g=carNav[ci];
+            g.hornCd=std::max(0.f,g.hornCd-DT);
             if(hypotf(c.x-px,c.z-pz)>460.f){ spawnGridCar(ci,100.f,340.f); continue; }
+
             float want=c.stop>0?0.f:c.want;
-            // Follow distance behind cars on the same street
+            bool hardBrake=false, hornPlayer=false;
+            float wantShift=0.f;
+            const float cs=sinf(c.yaw), cc=cosf(c.yaw);
+            const float halfL=S.len*.5f, halfW=S.wid*.5f;
+            const float stopDist=7.5f+c.v*c.v/13.f+halfL;
+
+            // 1. Follow distance & intersection yield for other cars
             for(size_t j=0;j<car.size();j++) if(j!=ci){
-                float dx=car[j].x-c.x, dz=car[j].z-c.z;
-                float fwd=dx*sinf(c.yaw)+dz*cosf(c.yaw), side=dx*cosf(c.yaw)-dz*sinf(c.yaw);
-                if(fwd>0.f&&fwd<18.f+S.len&&fabsf(side)<2.2f) want=std::min(want,fwd<S.len+3.f?0.f:car[j].v*.9f);
+                const float dx=car[j].x-c.x, dz=car[j].z-c.z;
+                if(fabsf(dx)>stopDist+18.f||fabsf(dz)>stopDist+18.f) continue;
+                const float fwd=dx*cs+dz*cc, side=dx*cc-dz*cs;
+                const CarSpec& OS=carList()[car[j].model];
+                const float ocs=sinf(car[j].yaw), occ=cosf(car[j].yaw);
+                const float align=cs*ocs+cc*occ;
+                if(fwd>0.f&&fwd<stopDist+OS.len*.5f+6.f&&fabsf(side)<halfW+OS.wid*.5f+.55f&&align>.25f){
+                    const float gap_=fwd-(halfL+OS.len*.5f+3.2f);
+                    const float tgt=(gap_<=0.f)?0.f:std::min(car[j].v*.95f,sqrtf(2.f*6.5f*gap_));
+                    if(tgt<want){ want=tgt; if(gap_<6.f) hardBrake=true; }
+                } else if(fwd>1.f&&fwd<16.f+c.v*.85f&&fabsf(side)<9.5f&&fabsf(align)<.55f){
+                    // Cross-traffic car at intersection: check if it crosses our path soon
+                    const float ovSide=(ocs*cc-occ*cs)*car[j].v;
+                    if(side*ovSide<-0.6f){
+                        const float tc=fabsf(side)/std::max(1.f,fabsf(ovSide));
+                        if(tc<1.8f){ want=std::min(want,fwd<11.f?0.f:3.5f); hardBrake=true; }
+                    }
+                }
             }
-            float a=std::clamp((want-c.v)*1.8f,-8.f,2.2f);
+
+            // 2. Smart Motorcycle-Aware Traffic AI: detect, brake, yield, swerve slightly & honk for bikes and downed riders!
+            for(size_t j=0;j<b.size();j++){
+                const Body& o=b[j]; if(o.state==AWAY) continue;
+                float bx=o.x, bz=o.z, bvx=0.f, bvz=0.f;
+                if(o.state==RIDING){ bvx=sinf(o.yaw)*o.speed; bvz=cosf(o.yaw)*o.speed; }
+                else if(j<doll.size()){ bx=doll[j].p[0].x; bz=doll[j].p[0].z; }
+                const float dx=bx-c.x, dz=bz-c.z;
+                if(fabsf(dx)>stopDist+30.f||fabsf(dz)>stopDist+30.f) continue;
+                const float fwdD=dx*cs+dz*cc, sideD=dx*cc-dz*cs;
+                const float bFwd=bvx*cs+bvz*cc, bSide=bvx*cc-bvz*cs;
+                const float laneBand=halfW+1.05f;
+
+                if(fwdD>-halfL*.35f&&fwdD<stopDist+16.f&&fabsf(sideD)<laneBand){
+                    const float clear=fwdD-(halfL+5.8f);
+                    if(bFwd<-3.5f){
+                        // Oncoming bike in our lane! Brake firmly, steer gently aside within lane, and honk!
+                        const float closing=c.v-bFwd;
+                        const float ttc=std::max(0.f,fwdD-halfL)/std::max(1.f,closing);
+                        if(ttc<2.4f||fwdD<32.f){
+                            want=std::min(want,fwdD<14.f?0.f:std::max(0.f,c.want*.22f));
+                            hardBrake=true;
+                            wantShift=(sideD>=0.f?-1.10f:1.10f);
+                            if(j==0&&fwdD<40.f&&g.hornCd<=0.f) hornPlayer=true;
+                        }
+                    } else if(o.state!=RIDING||bFwd<c.v-.8f||clear<3.f){
+                        // Bike stopped, downed, or riding slower right ahead in our lane -> realistic progressive/emergency braking!
+                        const float safeV=(clear<=0.f)?0.f:((bFwd>1.f?bFwd*.85f:0.f)+sqrtf(2.f*7.2f*clear)*.68f);
+                        const float capV=(bFwd<=.8f)?(clear<=0.f?0.f:sqrtf(2.f*8.0f*clear)):safeV;
+                        if(capV<want){
+                            want=std::min(want,capV);
+                            if(clear<11.f||c.v-want>5.f){
+                                hardBrake=true;
+                                if(j==0&&fwdD<26.f&&c.v>4.f&&g.hornCd<=0.f) hornPlayer=true;
+                            }
+                        }
+                        if(clear<8.f&&fabsf(sideD)>.35f) wantShift=(sideD>=0.f?-.75f:.75f);
+                    }
+                } else if(fwdD>1.f&&fwdD<stopDist+18.f&&fabsf(sideD)>=laneBand&&fabsf(sideD)<13.f){
+                    // Bike cutting across our lane (intersection or sharp lane change): predict crossing TTC!
+                    if(sideD*bSide<-0.8f){
+                        const float tCross=fabsf(sideD)/std::max(1.f,fabsf(bSide));
+                        if(tCross<1.9f){
+                            const float fwdAt=fwdD+(bFwd-c.v)*tCross;
+                            if(fwdAt>-halfL-1.5f&&fwdAt<halfL+7.5f){
+                                want=0.f; hardBrake=true;
+                                if(j==0&&g.hornCd<=0.f) hornPlayer=true;
+                            }
+                        }
+                    }
+                }
+            }
+            if(hornPlayer){ g.hornCd=2.4f; events.push_back({HORN,0,1}); }
+
+            const float maxDecel=hardBrake?-14.5f:-8.8f;
+            float a=std::clamp((want-c.v)*(hardBrake?3.4f:1.8f),maxDecel,2.4f);
             c.v=std::max(0.f,c.v+a*DT);
-            c.brake=mix(c.brake,a<-.8f||c.stop>0?1.f:0.f,ease(12));
+            c.brake=mix(c.brake,(a<-.65f||hardBrake||c.stop>0||(want<.5f&&c.v<1.2f))?1.f:0.f,ease(16));
+
             if(g.edge<0||g.edge>=int(G.edges.size())) g.edge=0;
+            const auto& ceNow=G.edges[size_t(g.edge)];
+            const float maxRight=std::max(0.f,ceNow.halfW-halfW-.55f-g.lane);
+            const float clampedShift=std::clamp(wantShift,-1.20f,std::min(1.20f,maxRight));
+            if(c.v>.4f) g.laneShift=mix(g.laneShift,clampedShift,ease(fabsf(wantShift)>.05f?5.5f:2.0f));
+            else g.laneShift=mix(g.laneShift,0.f,ease(1.5f));
+
             g.pos+=g.dir*c.v*DT;
             const auto& ce=G.edges[size_t(g.edge)];
             if(g.dir>0 && g.pos>=ce.len){
                 advanceNavEdge(G, g, ce.b, c.yaw, rnd()<.58f, rnd());
                 g.lane=std::min(3.1f, G.edges[size_t(g.edge)].halfW*.42f);
+                g.laneShift*=.4f;
             } else if(g.dir<0 && g.pos<=0.f){
                 advanceNavEdge(G, g, ce.a, c.yaw, rnd()<.58f, rnd());
                 g.lane=std::min(3.1f, G.edges[size_t(g.edge)].halfW*.42f);
+                g.laneShift*=.4f;
             }
 
             float tx, tz, tyaw;
@@ -281,80 +386,133 @@ void Race::traffic(){
             c.y=(yf+yr)*.5f; c.grade=atan2f(yf-yr,2.f*hl); c.roll=0.f;
             c.wheel=fmodf(c.wheel+c.v*DT/.33f,6.2831853f);
         }
-
-        // True 2D bike-vs-car Near-Miss & collision check
-        if(clock>0) for(int i=0;i<int(b.size());i++){
-            Body& k=b[i]; if(k.state!=RIDING) continue;
-            for(auto& c:car){
-                float dx=k.x-c.x, dz=k.z-c.z;
-                if(fabsf(dx)>10.f||fabsf(dz)>10.f) continue;
-                const CarSpec& S=carList()[c.model];
-                const float cs=sinf(c.yaw), cc=cosf(c.yaw);
-                const float al=dx*cs+dz*cc;            // along car forward
-                const float ac=dx*cc-dz*cs;            // right of car
-                const float hl=S.len*.5f+.85f, hw=S.wid*.5f+(i?.34f:.22f);
-                // Relative speed vector
-                const float rvx=sinf(k.yaw)*k.speed-cs*c.v, rvz=cosf(k.yaw)*k.speed-cc*c.v;
-                const float relSp=hypotf(rvx,rvz);
-                if(i==0&&!k.done&&c.hurt<=0&&fabsf(al)<hl+1.2f&&fabsf(ac)>=hw&&fabsf(ac)<hw+1.65f&&relSp>18.f&&k.speed>22.f){
-                    c.hurt=2.8f; nearMisses++;
-                    const bool oncoming=(sinf(k.yaw)*cs+cosf(k.yaw)*cc)<0.f;
-                    const float bonus=(oncoming?34.f:24.f)*(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.10f);
-                    nosCharge+=bonus; styleScore+=oncoming?250.f:150.f;
-                    events.push_back({NEAR_MISS,0,relSp});
-                    const int capT=playerTune.maxTanks();
-                    if(nosCharge>=100.f){ if(k.tanks<capT){ nosCharge-=100.f; k.tanks++; events.push_back({NOS_REFILL,0,float(k.tanks)}); } else nosCharge=100.f; }
-                }
-                if(fabsf(al)>=hl||fabsf(ac)>=hw) continue;
-                const float pa=hl-fabsf(al), pc=hw-fabsf(ac);
-                if(pc<pa*.6f||relSp<5.f){
-                    float sg=ac>=0?1.f:-1.f;
-                    k.x+=cc*sg*pc; k.z-=cs*sg*pc;
-                    k.wob=std::min(1.f,k.wob+.25f); k.speed*=.92f;
-                    if(tick%20==0) events.push_back({CLIP,i,.5f});
-                } else {
-                    float sg=al>=0?1.f:-1.f;
-                    k.x+=cs*sg*pa; k.z+=cc*sg*pa;
-                    if(relSp>(i?9.f:12.5f)&&k.safe<=0&&!k.done){
-                        events.push_back({HIT_CAR,i,std::min(1.f,relSp/30)}); c.stop=5;
-                        fall(i,-1,v3(cs*sg*3.f,3.0f+std::min(4.f,relSp*.07f),cc*sg*3.f),.18f,.36f);
-                        break;
-                    }
-                    k.speed=std::max(0.f,k.speed*.35f);
-                }
-            }
-        }
         return;
     }
 
+    // Circuit / Sprint / Drift / Canyon / Touge Traffic AI
     if(car.size()&&b.size()){ bool any=false; for(auto&c:car){ const float g=gap(c.s,b[0].s); any|=g>-BEHIND-60&&g<AHEAD+150; } if(!any){ for(auto&c:car) c.s=-1; for(auto&c:car){ const bool back=rnd()<.22f; enter(c,back?-BEHIND:70,back?-70:AHEAD); } }
         else for(auto&c:car) if(c.stop<1e5f){ const float g=gap(c.s,b[0].s); if(g<-BEHIND) enter(c,AHEAD-260,AHEAD); else if(g>AHEAD+120){ if(c.way>0&&b[0].speed<14) enter(c,-BEHIND+20,-BEHIND+130); else enter(c,AHEAD-120,AHEAD+40); } } }
-    for(auto&c:car){ const CarSpec&S=carList()[c.model]; c.stop=std::max(0.f,c.stop-DT); float want=c.stop>0?0:c.want, room=8+c.v*c.v/9; int i0=T.wrap(int(c.s/T.ds)); want=std::min(want,1.02f*sqrtf(3.6f/std::max(fabsf(T.curv[i0]),1e-4f)));
-        for(auto&o:car) if(&o!=&c&&o.way==c.way){ float g=gap(o.s,c.s)*c.way; if(g>0&&g<room+S.len) want=std::min(want,g<S.len+3?0:o.v); }
-        const float lane=c.way*T.def.half*LANE, edge=std::max(T.def.half*LANE,T.def.half-S.wid/2+.30f); float side=lane, rush=.8f; for(size_t j=0;j<b.size();j++){ const Body&o=b[j]; if(o.state!=RIDING) continue; const float g=gap(o.s,c.s), rel=o.speed-c.way*c.v; if(g*rel>=0||fabsf(rel)<4||fabsf(g)>S.len/2+4+fabsf(rel)*2.4f||fabsf(g)<S.len*.3f||fabsf(o.d-c.d)>S.wid/2+1.5f) continue; const float away=c.d>=o.d?1:-1; side=std::clamp(o.d+away*(S.wid/2+1.55f),std::min(c.way*1.5f,c.way*edge),std::max(c.way*1.5f,c.way*edge)); rush=2.6f; if(j==0&&c.way<0) want=std::min(want,c.want*.55f); }
-        for(size_t j=0;j<b.size();j++){ const Body&o=b[j]; if(o.state==AWAY) continue; float g=gap(o.s,c.s)*c.way; if(g>0&&g<room+4&&fabsf(o.d-c.d)<1.7f&&(o.state!=RIDING||o.speed<c.v-3)) want=std::min(want,g<8?0:std::max(0.f,(g-8)*.5f)); if(o.state!=RIDING&&!doll.empty()){ auto q=T.project(doll[j].p[0].x,doll[j].p[0].z,o.hint); float g2=gap(q.s,c.s)*c.way; if(g2>0&&g2<room+4&&fabsf(q.d-c.d)<1.7f) want=std::min(want,g2<7?0:std::max(0.f,(g2-7)*.5f)); } }
-        float a=std::clamp((want-c.v)*1.6f,-8.f,2.2f); c.v=std::max(0.f,c.v+a*DT); c.brake=mix(c.brake,a<-.8f||c.stop>0?1:0,ease(12)); c.s=T.wrapS(c.s+c.way*c.v*DT); const float d0=c.d; if(c.v>.5f) c.d+=std::clamp(side-c.d,-1.7f*DT,1.7f*DT)*std::min(1.f,fabsf(side-c.d)*rush); c.hurt=std::max(0.f,c.hurt-DT);
+    for(auto&c:car){ const CarSpec&S=carList()[c.model]; c.stop=std::max(0.f,c.stop-DT); float want=c.stop>0?0:c.want, room=9+c.v*c.v/11; int i0=T.wrap(int(c.s/T.ds)); want=std::min(want,1.02f*sqrtf(3.6f/std::max(fabsf(T.curv[i0]),1e-4f)));
+        bool hardBrake=false;
+        for(auto&o:car) if(&o!=&c&&o.way==c.way){ float g=gap(o.s,c.s)*c.way; if(g>0&&g<room+S.len) want=std::min(want,g<S.len+3.5f?0:o.v); }
+        const float lane=c.way*T.def.half*LANE, edge=std::max(T.def.half*LANE,T.def.half-S.wid/2+.30f); float side=lane, rush=.8f;
+        for(size_t j=0;j<b.size();j++){ const Body&o=b[j]; if(o.state!=RIDING) continue; const float g=gap(o.s,c.s), rel=o.speed-c.way*c.v; if(g*rel>=0||fabsf(rel)<4||fabsf(g)>S.len/2+6+fabsf(rel)*2.4f||fabsf(g)<S.len*.3f||fabsf(o.d-c.d)>S.wid/2+1.5f) continue; const float away=c.d>=o.d?1:-1; side=std::clamp(o.d+away*(S.wid/2+1.55f),std::min(c.way*1.5f,c.way*edge),std::max(c.way*1.5f,c.way*edge)); rush=2.8f; if(j==0&&c.way<0){ want=std::min(want,c.want*.35f); hardBrake=true; } }
+        for(size_t j=0;j<b.size();j++){ const Body&o=b[j]; if(o.state==AWAY) continue; float g=gap(o.s,c.s)*c.way; const float band=S.wid*.5f+1.15f;
+            if(g>0&&g<room+8&&fabsf(o.d-c.d)<band&&(o.state!=RIDING||o.speed*c.way<c.v-1.2f)){
+                const float clear=std::max(0.f,g-(S.len*.5f+4.5f));
+                const float capV=(clear<=0.f)?0.f:sqrtf(2.f*8.0f*clear);
+                if(capV<want){ want=capV; hardBrake=true; }
+            }
+            if(o.state!=RIDING&&!doll.empty()){ auto q=T.project(doll[j].p[0].x,doll[j].p[0].z,o.hint); float g2=gap(q.s,c.s)*c.way; if(g2>0&&g2<room+8&&fabsf(q.d-c.d)<band){ const float clear2=std::max(0.f,g2-(S.len*.5f+4.5f)); want=std::min(want,clear2<=0.f?0.f:sqrtf(2.f*8.0f*clear2)); hardBrake=true; } }
+        }
+        float a=std::clamp((want-c.v)*(hardBrake?3.2f:1.6f),hardBrake?-14.f:-8.5f,2.2f); c.v=std::max(0.f,c.v+a*DT); c.brake=mix(c.brake,(a<-.65f||hardBrake||c.stop>0||(want<.5f&&c.v<1.2f))?1.f:0.f,ease(15)); c.s=T.wrapS(c.s+c.way*c.v*DT); const float d0=c.d; if(c.v>.5f) c.d+=std::clamp(side-c.d,-2.0f*DT,2.0f*DT)*std::min(1.f,fabsf(side-c.d)*rush); c.hurt=std::max(0.f,c.hurt-DT);
         int i=T.wrap(int(c.s/T.ds)); c.hint=i; float3 p=T.at(c.s,c.d); c.x=p.x; c.y=p.y; c.z=p.z; { const float to=T.dir(i)+(c.way<0?float(M_PI):0)+atanf((c.d-d0)/DT*c.way/std::max(c.v,4.f)); c.yaw=c.yaw==0?remainderf(to,6.2831853f):remainderf(c.yaw+remainderf(to-c.yaw,6.2831853f)*ease(9),6.2831853f); } float hl=S.len*.30f, yf=T.at(c.s+hl*c.way,c.d).y, yr=T.at(c.s-hl*c.way,c.d).y; c.y=(yf+yr)/2; c.grade=atan2f(yf-yr,2*hl); c.roll=atan2f(T.at(c.s,c.d+.8f*c.way).y-T.at(c.s,c.d-.8f*c.way).y,1.6f); c.wheel=fmodf(c.wheel+c.v*DT/.33f,6.2831853f); }
-    // riders against cars + Near-Miss style bonus
-    if(clock>0) for(int i=0;i<int(b.size());i++){ Body&k=b[i]; if(k.state!=RIDING) continue; for(auto&c:car){ float g=gap(k.s,c.s); const CarSpec&S=carList()[c.model];
-        if(fabsf(g)>7){ float far=-g; if(i==0&&c.way<0&&far>0&&far<34+k.speed*.5f&&fabsf(k.d-c.d)<1.9f&&c.hurt<=0){ c.hurt=3; events.push_back({HORN,i,1}); } continue; }
-        float al=g*c.way, ac=(k.d-c.d), hl=S.len/2+.85f, hw=S.wid/2+(i?.34f:.20f);
-        // Near-Miss check for player (clean high-speed close pass without touching!)
-        if(i==0&&!k.done&&c.hurt<=0&&fabsf(al)<hl+1.2f&&fabsf(ac)>=hw&&fabsf(ac)<hw+1.55f){
-            float rel=fabsf(k.speed-c.way*c.v);
-            if(rel>18.f&&k.speed>22.f){
+}
+
+// Unified solid 2D OBB bike-vs-car collision & Near-Miss resolver (runs AFTER both traffic & bikes move -> zero tunneling!)
+void Race::resolveCarCollisions(){
+    const Track& T=*trk;
+    const bool open=openCity()||openDrag();
+    const bool isCity=(T.def.biome==CITY);
+    if(b.empty()||car.empty()) return;
+
+    for(int i=0;i<int(b.size());i++){
+        Body& k=b[i]; if(k.state!=RIDING) continue;
+        const float kfx=sinf(k.yaw), kfz=cosf(k.yaw);
+        const float kvx=kfx*k.speed, kvz=kfz*k.speed;
+
+        for(auto& c:car){
+            const CarSpec& S=carList()[c.model];
+            const float reach=S.len*.5f+10.f;
+            float dx=k.x-c.x, dz=k.z-c.z;
+            if(fabsf(dx)>reach||fabsf(dz)>reach){
+                // Oncoming horn cue on non-open tracks
+                if(!open&&i==0&&clock>0&&c.way<0&&c.hurt<=0){
+                    const float far=-gap(k.s,c.s);
+                    if(far>7.f&&far<34.f+k.speed*.5f&&fabsf(k.d-c.d)<S.wid*.5f+1.1f){ c.hurt=3.f; events.push_back({HORN,0,1}); }
+                }
+                continue;
+            }
+            const float cs=sinf(c.yaw), cc=cosf(c.yaw);
+            const float hl=S.len*.5f+.92f, hw=S.wid*.5f+(i?.38f:.34f);
+            const float rvx=kvx-cs*c.v, rvz=kvz-cc*c.v;
+            const float relSp=hypotf(rvx,rvz);
+
+            float al=dx*cs+dz*cc;            // along car forward (+front, -rear)
+            float ac=dx*cc-dz*cs;            // right of car
+
+            // Clean high-speed Near-Miss style bonus (player only, when passing close without colliding)
+            if(clock>0&&i==0&&!k.done&&c.hurt<=0&&fabsf(al)<hl+1.2f&&fabsf(ac)>=hw&&fabsf(ac)<hw+1.65f&&relSp>18.f&&k.speed>22.f){
                 c.hurt=2.8f; nearMisses++;
-                const float bonus=(c.way<0?34.f:24.f)*(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.10f);
-                nosCharge+=bonus; styleScore+=c.way<0?250.f:150.f;
-                events.push_back({NEAR_MISS,0,rel});
+                const bool oncoming=(kfx*cs+kfz*cc)<0.f;
+                const float bonus=(oncoming?34.f:24.f)*(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.10f);
+                nosCharge+=bonus; styleScore+=oncoming?250.f:150.f;
+                events.push_back({NEAR_MISS,0,relSp});
                 const int capT=playerTune.maxTanks();
                 if(nosCharge>=100.f){ if(k.tanks<capT){ nosCharge-=100.f; k.tanks++; events.push_back({NOS_REFILL,0,float(k.tanks)}); } else nosCharge=100.f; }
             }
+
+            // Anti-tunneling midpoint check when relative displacement in one tick exceeds 0.30 m
+            bool hit=(fabsf(al)<hl&&fabsf(ac)<hw);
+            if(!hit&&relSp*DT>0.30f){
+                const float mdx=dx-rvx*DT*.5f, mdz=dz-rvz*DT*.5f;
+                const float mal=mdx*cs+mdz*cc, mac=mdx*cc-mdz*cs;
+                if(fabsf(mal)<hl&&fabsf(mac)<hw){ hit=true; al=mal; ac=mac; }
+            }
+            if(!hit) continue;
+
+            // Exact minimum-penetration 2D OBB push-out (never teleports through the car!)
+            const float pa=hl-fabsf(al), pc=hw-fabsf(ac);
+            float nx=0.f, nz=0.f, pen=0.f;
+            bool sideHit=(pc<pa);
+            if(sideHit){
+                const float sg=(ac>=0.f)?1.f:-1.f;
+                nx=cc*sg; nz=-cs*sg; pen=pc+0.04f;
+            } else {
+                const float sg=(al>=0.f)?1.f:-1.f;
+                nx=cs*sg; nz=cc*sg; pen=pa+0.04f;
+            }
+            k.x+=nx*pen; k.z+=nz*pen;
+
+            // Relative impact speed INTO the car surface (positive = closing into car)
+            const float impactIn=std::max(0.f,-(rvx*nx+rvz*nz));
+
+            // Stop or slow the car immediately on collision so it NEVER drives through the motorcycle!
+            if(!sideHit||impactIn>4.f){ c.stop=std::max(c.stop,3.5f); c.v*=.20f; c.brake=1.f; }
+            else { c.v*=.72f; c.brake=1.f; }
+
+            // Hard impact -> realistic crash (unless invulnerable safe window or race already finished)
+            const float crashThresh=sideHit?(i?9.5f:10.5f):(i?9.0f:12.0f);
+            if(clock>0&&impactIn>crashThresh&&k.safe<=0&&!k.done){
+                events.push_back({HIT_CAR,i,std::min(1.f,impactIn/28.f)});
+                c.stop=5.f;
+                fall(i,-1,v3(nx*3.2f,2.8f+std::min(4.f,impactIn*.075f),nz*3.2f),.18f,.36f);
+                break;
+            }
+
+            // Solid velocity deflection: remove inward normal velocity component so the bike slides cleanly outside the bodywork!
+            const float nvx=kvx+nx*(impactIn*1.12f+0.6f), nvz=kvz+nz*(impactIn*1.12f+0.6f);
+            const float newSpd=hypotf(nvx,nvz);
+            if(sideHit){
+                if(newSpd>0.8f) k.yaw=remainderf(atan2f(nvx,nvz),6.2831853f);
+                k.speed=std::min(k.speed*.90f,newSpd);
+                k.wob=std::min(.95f,k.wob+.22f+impactIn*.04f);
+                if(clock>0&&(impactIn>1.8f||tick%20==0)) events.push_back({CLIP,i,std::min(1.f,.35f+impactIn/8.f)});
+            } else {
+                // Front/rear bumper hit below crash threshold: stop forward penetration cleanly
+                const float carFwdProj=cs*c.v*kfx+cc*c.v*kfz;
+                k.speed=std::max(0.f,std::min(k.speed*.30f,std::max(0.f,carFwdProj)));
+                k.wob=std::min(.90f,k.wob+.28f);
+                if(clock>0&&tick%16==0) events.push_back({BUMP,i,std::min(1.f,.4f+impactIn/10.f)});
+            }
+
+            // Keep bike synchronized with street/building boundaries & track projection after car push-out!
+            if(isCity){ float2 bn; float bpen; cityGrid().collide(k.x,k.z,.65f,bn,bpen); }
+            auto np=T.project(k.x,k.z,k.hint);
+            k.d=np.d; k.hint=np.i;
+            if(!open) k.s=np.s;
         }
-        if(fabsf(al)>=hl||fabsf(ac)>=hw) continue;
-        float pa=hl-fabsf(al), pc=hw-fabsf(ac), rel=k.speed-c.way*c.v; float2 rt=simd_make_float2(T.t[k.hint].y,-T.t[k.hint].x);
-        if(pc<pa*.55f||fabsf(rel)<4){ float sg=ac>=0?1:-1, in_=std::max(0.f,-sg*k.lat); k.x+=rt.x*sg*pc; k.z+=rt.y*sg*pc; k.d+=sg*pc; if(in_>8.5f&&k.safe<=0&&!k.done){ events.push_back({HIT_CAR,i,.8f}); fall(i,-1,v3(rt.x*sg*3,2.4f,rt.y*sg*3),.7f,.85f); break; } if(in_>.4f||k.shove*sg<0){ k.shove=sg*std::max(1.2f,in_*.5f); k.wob=std::min(1.1f,k.wob+.20f+in_*.06f); k.speed*=.965f; if(in_>1.6f||tick%24==0) events.push_back({CLIP,i,std::min(1.f,.3f+in_/7)}); } if(pa<.5f&&fabsf(rel)<4) k.speed=std::max(0.f,std::min(k.speed,c.v-.5f)); }
-        else { float hit=fabsf(rel); if(hit>(i?8.f:11.5f)&&k.safe<=0&&!k.done){ events.push_back({HIT_CAR,i,std::min(1.f,hit/30)}); c.stop=5; float3 f=v3(sinf(k.yaw),0,cosf(k.yaw)); float back=(g>0?1:-1); fall(i,-1,v3(0,3.0f+std::min(4.f,hit*.075f),0)+f*(c.way*c.v*.25f),.16f,.36f); k.x+=sinf(T.dir(k.hint))*back*pa; k.z+=cosf(T.dir(k.hint))*back*pa; break; } float back=g>0?1:-1; k.x+=sinf(T.dir(k.hint))*back*pa; k.z+=cosf(T.dir(k.hint))*back*pa; k.speed=std::max(0.f,std::min(k.speed,c.way*c.v)); } } }
+    }
 }
 
 // ================================================================ police patrols (pursuit without combat weapons)

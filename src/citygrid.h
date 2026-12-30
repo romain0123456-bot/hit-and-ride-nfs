@@ -61,14 +61,33 @@ struct CityGrid {
         float len = 0.f;
     };
 
+    struct SolidBox {
+        float cx = 0.f, cz = 0.f;   // world XZ center
+        float hx = 1.f, hz = 1.f;   // half-extents along local right (+X) & forward (+Z)
+        float cs = 1.f, sn = 0.f;   // cos(yaw), sin(yaw): fwd=(sn,cs), right=(cs,-sn)
+        float boundR = 2.f;         // hypot(hx, hz) for O(1) AABB reject
+    };
+    static SolidBox makeSolid(float cx, float cz, float hx, float hz, float yaw = 0.f) {
+        SolidBox b;
+        b.cx = cx; b.cz = cz;
+        b.hx = std::max(0.2f, hx); b.hz = std::max(0.2f, hz);
+        b.cs = cosf(yaw); b.sn = sinf(yaw);
+        b.boundR = hypotf(b.hx, b.hz);
+        return b;
+    }
+
     std::vector<RoadNode> nodes;
     std::vector<RoadEdge> edges;
+    std::vector<SolidBox> staticSolids;
     int niceNodeCount = 0;
     int hwyEdgeIdx = -1;
     int dragEdgeIdx = -1;
     std::vector<int> a8Edges;
 
     CityGrid();
+
+    // Thread-safe runtime building OBB registration populated by city.mm when building the 3D city
+    void setRuntimeSolids(std::vector<SolidBox> solids) const;
 
     // Curved Mediterranean Baie des Anges shoreline Z(x) (water lies South of shoreZ(x))
     float shoreZ(float x) const;
@@ -103,7 +122,7 @@ struct CityGrid {
     // Village block bounds (Map 2 American village)
     void villageBlockBounds(int col, int row, float& x0, float& x1, float& z0, float& z1, float extraInset = 0.f) const;
 
-    // Smooth collision keeping bikes on Nice streets, Place Masséna, Basse Corniche & Bayview Village
+    // Smooth collision keeping bikes outside ALL buildings, landmarks, gas stations, and cliffs
     bool collide(float& x, float& z, float radius, float2& outNormal, float& outPen) const;
 
     // Keep chase/crash camera outside buildings & cliffs

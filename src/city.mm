@@ -274,11 +274,19 @@ void buildCity(const Track&T,CityGeo&O){
         if(z > 485.f) return true;
         return false;
     };
+    std::vector<CityGrid::SolidBox> builtSolids;
+    builtSolids.reserve(600);
+    auto addBuildingSolid=[&](float3 c, float3 n, float w, float dep){
+        float3 mid = c - n*(dep*.5f);
+        float yw = yawOf(along(n));
+        builtSolids.push_back(CityGrid::makeSolid(mid.x, mid.z, w*.5f, dep*.5f, yw));
+    };
+
     auto plotClear=[&](float3 c, float3 t, float3 n, float w, float dep) -> bool {
         for(float u : {-0.48f, 0.f, 0.48f}) for(float v : {0.0f, 0.5f, 1.0f}){
             float3 p = c + t*(u*w) - n*(v*dep);
             if(p.z < G.shoreZ(p.x) + 12.f) return false;
-            if(G.distFromAsphalt(p.x, p.z) < 2.9f) return false;
+            if(G.distFromAsphalt(p.x, p.z) < 4.15f) return false;
             if(G.inMassena(p.x, p.z, 12.f)) return false;
             if(inParkOrLandmark(p.x, p.z)) return false;
             float chx=(p.x-CityGrid::CHATEAU_X)/108.f, chz=(p.z-CityGrid::CHATEAU_Z)/88.f;
@@ -317,6 +325,7 @@ void buildCity(const Track&T,CityGeo&O){
                     int dt = G.districtId(fx, fz);
                     Spec sp = specFor(dt, seed, e.seafront);
                     house(O.bFront[blk(c)], O.bPlain[blk(c)], c, n, w, dep, sp, true);
+                    addBuildingSolid(c, n, w, dep);
                     bldCount++;
                     if(sp.gk==1 && (e.isMain || R(seed,5)<.68f))
                         shopfront(O.bPlain[blk(c)], O.bNeon[blk(c)], O.lamps, c, n, w, sp, dt==1||dt==3, lastL, midS);
@@ -351,6 +360,7 @@ void buildCity(const Track&T,CityGeo&O){
             Spec sp = specFor(dt, seed+88, false);
             sp.gk = 0; sp.shutters = false;
             house(O.bFront[blk(c)], O.bPlain[blk(c)], c, n, w, dep, sp, false, 9.f);
+            addBuildingSolid(c, n, w, dep);
             bldCount++;
         }
     }
@@ -410,6 +420,7 @@ void buildCity(const Track&T,CityGeo&O){
                 }
             }
             O.lamps.push_back({make_float4(c+n*3.5f+v3(0,4.5f,0),26),make_float4(v3(1,.74f,.38f)*260,0),make_float4(0,-1,0,-1)});
+            addBuildingSolid(c, n, w, dep);
             bldCount++;
         };
         // Frame Place Masséna leaving wide clear street portals for Jean-Médecin (N/S), Liberté (W), Félix Faure (E)!
@@ -952,8 +963,10 @@ void buildCity(const Track&T,CityGeo&O){
             float cx=1120.f+(c%4)*26.f, cz=-265.f+(c/4)*18.f;
             if(G.distFromAsphalt(cx,cz)<11.f) continue;
             float cy=G.elevation(cx,cz); int bk=blk(v3(cx,cy,cz));
-            box(O.bPlain[bk],v3(cx,cy+1.4f,cz),v3(11.f,2.8f,2.6f),.15f*float(c%3),contCol[c&3],sMat);
-            if(c%2==0) box(O.bPlain[bk],v3(cx,cy+4.2f,cz),v3(11.f,2.8f,2.6f),.15f*float(c%3),contCol[(c+1)&3],sMat);
+            const float cyw=.15f*float(c%3);
+            box(O.bPlain[bk],v3(cx,cy+1.4f,cz),v3(11.f,2.8f,2.6f),cyw,contCol[c&3],sMat);
+            if(c%2==0) box(O.bPlain[bk],v3(cx,cy+4.2f,cz),v3(11.f,2.8f,2.6f),cyw,contCol[(c+1)&3],sMat);
+            builtSolids.push_back(CityGrid::makeSolid(cx, cz, 5.6f, 1.4f, cyw));
         }
         // 2 Towering Port Gantry Cranes visible across Port de Nice & Baie des Anges
         for(int k=0;k<2;k++){
@@ -1266,6 +1279,7 @@ void buildCity(const Track&T,CityGeo&O){
             } else if(seed%3==0){
                 O.lamps.push_back({make_float4(pc+v3(0,2.5f,0)+fw*1.0f,16),make_float4(v3(1,.76f,.42f)*110,0),make_float4(0,-1,0,-1)});
             }
+            builtSolids.push_back(CityGrid::makeSolid(x, z, w*.5f+.2f, d*.5f+.2f, yw));
             bldCount++;
         };
 
@@ -1318,6 +1332,7 @@ void buildCity(const Track&T,CityGeo&O){
         }
     }
 
+    G.setRuntimeSolids(std::move(builtSolids));
     size_t tv=0; for(auto*v:{&O.plain,&O.front,&O.neon,&O.bPlain,&O.bFront,&O.bNeon}) for(auto&g:*v) tv+=g.i.size()/3;
     printf("Open-world Azuria Bay (Nice) + Drag 1000m + Autoroute Nord A8 + Basse Corniche + Bayview Village: %d buildings, %zu lamps, %zu triangles\n",bldCount,O.lamps.size(),tv);
 }
