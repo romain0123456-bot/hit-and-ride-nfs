@@ -145,6 +145,7 @@ struct Race {
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
+    float rainWet=0.f; // live rain surface wetness outside sheltered tunnels (0..1)
     // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
     float fuel=1.f; bool fuelEnabled=false, lowFuel=false, outOfFuel=false;
     // Drag & manual shifting state

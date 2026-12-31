@@ -72,6 +72,7 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     static const float PWR[4]={1.f,1.08f,1.17f,1.27f};
     static const float DRG[4]={1.f,.965f,.93f,.89f};
     static const float BRK[4]={1.f,1.10f,1.21f,1.33f};
+    static const float TBRK[4]={1.f,1.035f,1.075f,1.12f};
     static const float LNK[4]={1.f,1.045f,1.095f,1.15f};
     static const float AGL[4]={1.f,1.07f,1.14f,1.22f};
     static const float PUL[4]={1.f,1.09f,1.19f,1.30f};
@@ -83,7 +84,7 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     B.finalDrive=1.f+.12f*gr;
     B.power *= PWR[eng] * BM_PWR[bm] * (crew==CREW_APEX ? 1.03f : 1.f);
     B.drag  *= DRG[eng] * BM_DRG[bm];
-    B.brake *= BRK[brk];
+    B.brake *= BRK[brk] * TBRK[tir];
     B.lean   = std::min(1.18f, B.lean * LNK[tir] * (1.f + .04f*su));
     B.agile *= AGL[tir] * (1.f + .07f*su) * (1.f - .03f*float(sw));         // longer swingarm trades slight agility for drag stability
     B.pull  *= PUL[wgt] * BM_PUL[bm] * (crew==CREW_JACKALS ? 1.12f : 1.f) * (1.f - .14f*gr) * (1.f + .05f*float(sw)); // -gearRatio & drag swingarm boost launch pull!

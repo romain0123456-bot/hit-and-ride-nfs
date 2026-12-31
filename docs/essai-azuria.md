@@ -73,6 +73,12 @@ En troisième vers 100 km/h, entre dans une grande courbe avec un bref appui sur
 
 Relâche le stick et les gaz pour redresser la moto ou pousse franchement le stick de l’autre côté pour changer de direction. La barre au-dessus du compteur indique le délai de 1,65 seconde disponible pour enchaîner avant validation des points. Une chute ou une remise en piste annule les points en attente.
 
+## Pneus et freinage (sec et pluie)
+
+Prends le même grand virage et la même zone de freinage à 100 km/h sur la Nineteen 500 puis l’Icepick 1000, en passant les pneus de série aux niveaux 2 puis 3 sans changer les freins. Le rayon de courbe doit se resserrer à chaque niveau et la distance d’arrêt diminuer légèrement sans égaler un kit freins niveau 3.
+
+Passe ensuite en **Nuit Néon Pluvieuse**. Hors tunnel, la moto prend moins d’angle, élargit sa trajectoire et freine plus long ; les pneus 2 et 3 restent clairement perceptibles sous la pluie, et la galerie Mathis retrouve un freinage sec. En mode Drift, les pneus niveau 3 gardent une glisse contrôlable sans offrir de points gratuits par rapport à l’origine.
+
 ## Équilibre sur une roue
 
 En jeu, compare la Nineteen et la Hearse sur une ligne droite. En deuxième, garde les gaz, tire brièvement l’embrayage puis relâche-le. Dose les gaz et utilise le frein arrière pour ramener la roue avant vers le sol. Recommence avec un bras oscillant allongé pour vérifier que la moto lève moins.

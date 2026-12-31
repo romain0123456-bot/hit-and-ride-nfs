@@ -700,7 +700,166 @@ static void stuntTest(){
     CHECK(peaks[1]>peaks[2]+.04f);
 }
 
+static void tireTest(){
+    // Deterministic flat pad derived from road() so cornering stays strictly on
+    // asphalt (off == 0) while keeping rider, gear, speed, steer, tire temp and
+    // all other parts constant across tire levels 0..3 on dry and wet surfaces.
+    constexpr float temp=65.f, entryV=25.f, brakeV=100.f/3.6f;
+    struct Sample { float lean, radius, stop, drift; };
+    Sample res[2][5][4]{};
+    const float wets[2]={0.f, .90f};
+    for(int w=0;w<2;++w){
+        Track pad=road();
+        pad.def=trackList()[1]; pad.def.half=200.f; pad.def.wet=wets[w];
+        Track straight=road();
+        straight.def.wet=wets[w];
+        Track driftPad=road();
+        driftPad.def=trackList()[1]; driftPad.def.half=60.f; driftPad.def.wet=wets[w];
+        for(int id=0;id<BIKES();++id){
+            for(int lv=0;lv<4;++lv){
+                // 1. Steady-state cornering: lean angle and turning radius at 90 km/h
+                Race r; r.mine=id; r.manualGear=true;
+                r.playerTune.level[UP_TIRES]=lv;
+                r.startMode(pad,MODE_ROAM,1,0,0,13);
+                r.place(r.b[0],1600,0,entryV);
+                r.b[0].gear=3;
+                Input turn; turn.manual=true; turn.stick=true; turn.steer=1.f;
+                float yawRate=0;
+                for(int j=0;j<120;++j){
+                    r.b[0].speed=entryV;
+                    r.tireTemp=temp;
+                    const float prevYaw=r.b[0].yaw;
+                    r.step(turn);
+                    CHECK(r.b[0].off==0.f);
+                    yawRate=fabsf(remainderf(r.b[0].yaw-prevYaw,6.2831853f))/DT;
+                }
+                res[w][id][lv].lean=fabsf(r.b[0].lean)*57.29578f;
+                res[w][id][lv].radius=entryV/std::max(yawRate,1e-4f);
+
+                // 2. Straight-line 100 -> 0 km/h braking distance
+                Race br; br.mine=id; br.manualGear=true;
+                br.playerTune.level[UP_TIRES]=lv;
+                br.startMode(straight,MODE_ROAM,1,0,0,13);
+                const float x0=CityGrid::DRAG_X0+170.f;
+                br.placeAt(br.b[0],x0,CityGrid::DRAG_Z,1.5707963f,brakeV);
+                br.b[0].gear=3;
+                Input stopIn; stopIn.manual=true; stopIn.brake=1.f;
+                for(int j=0;j<1200&&br.b[0].speed>.01f;++j){
+                    br.tireTemp=temp;
+                    br.step(stopIn);
+                }
+                CHECK(br.b[0].speed<=.01f);
+                res[w][id][lv].stop=br.b[0].x-x0;
+
+                // 3. Controlled drift check: no free drift score from stickier tires
+                Race dr; dr.mine=id; dr.manualGear=true;
+                dr.playerTune.level[UP_TIRES]=lv;
+                dr.startMode(driftPad,MODE_DRIFT,1,0,0,13,10000,1600);
+                dr.place(dr.b[0],1600,0,28.f);
+                dr.b[0].gear=3;
+                Input entry; entry.stick=entry.manual=true; entry.steer=.96f; entry.rearBrake=1.f;
+                for(int j=0;j<48;++j){ dr.tireTemp=temp; dr.step(entry); }
+                Input hold; hold.stick=hold.manual=true; hold.throttle=.72f; hold.steer=-.36f;
+                for(int j=0;j<120;++j){ dr.tireTemp=temp; dr.step(hold); }
+                CHECK(dr.controlledDrift()&&dr.driftAngle>.08f&&dr.driftChain>500.f);
+                res[w][id][lv].drift=dr.driftChain;
+            }
+            printf("TIRES %-3s %-13s | L0 %4.1fd %4.1fm %4.2fm %4.0fpt | L1 %4.1fd %4.1fm %4.2fm %4.0fpt | L2 %4.1fd %4.1fm %4.2fm %4.0fpt | L3 %4.1fd %4.1fm %4.2fm %4.0fpt\n",
+                   w?"WET":"DRY",bikeList()[id].name.c_str(),
+                   res[w][id][0].lean,res[w][id][0].radius,res[w][id][0].stop,res[w][id][0].drift,
+                   res[w][id][1].lean,res[w][id][1].radius,res[w][id][1].stop,res[w][id][1].drift,
+                   res[w][id][2].lean,res[w][id][2].radius,res[w][id][2].stop,res[w][id][2].drift,
+                   res[w][id][3].lean,res[w][id][3].radius,res[w][id][3].stop,res[w][id][3].drift);
+        }
+    }
+    for(int w=0;w<2;++w){
+        for(int id=0;id<BIKES();++id){
+            for(int lv=1;lv<4;++lv){
+                // Every tire stage must add perceptible cornering grip and braking traction.
+                CHECK(res[w][id][lv].lean>res[w][id][lv-1].lean+1.4f);
+                CHECK(res[w][id][lv].radius<res[w][id][lv-1].radius*.94f);
+                CHECK(res[w][id][lv].stop<res[w][id][lv-1].stop-.45f);
+                // Stickier tires must not award free Drift points.
+                CHECK(res[w][id][lv].drift<=res[w][id][0].drift*1.01f);
+            }
+        }
+        // Preserve per-bike handling & braking hierarchy at every tire stage.
+        for(int lv=0;lv<4;++lv){
+            CHECK(res[w][4][lv].radius<res[w][1][lv].radius&&
+                  res[w][1][lv].radius<res[w][0][lv].radius&&
+                  res[w][0][lv].radius<res[w][3][lv].radius&&
+                  res[w][3][lv].radius<res[w][2][lv].radius);
+            CHECK(res[w][1][lv].stop<res[w][0][lv].stop&&
+                  res[w][0][lv].stop<res[w][2][lv].stop);
+        }
+    }
+    // Wet surface must visibly reduce both cornering grip and braking deceleration.
+    for(int id=0;id<BIKES();++id) for(int lv=0;lv<4;++lv){
+        CHECK(res[1][id][lv].lean<res[0][id][lv].lean-2.5f);
+        CHECK(res[1][id][lv].radius>res[0][id][lv].radius*1.15f);
+        CHECK(res[1][id][lv].stop>res[0][id][lv].stop+3.0f);
+    }
+    // Even on the highest-lean bike (Nineteen 500) with maximum suspension
+    // stiffness, the 1.18 rad cap must not merge tire stages 2 and 3.
+    {
+        Track pad=road(); pad.def=trackList()[1]; pad.def.half=200.f; pad.def.wet=0.f;
+        float r2=0, r3=0;
+        for(int lv:{2,3}){
+            Race r; r.mine=4; r.manualGear=true;
+            r.playerTune.level[UP_TIRES]=lv; r.playerTune.suspStiff=1.f;
+            r.startMode(pad,MODE_ROAM,1,0,0,13);
+            r.place(r.b[0],1600,0,entryV); r.b[0].gear=3;
+            Input turn; turn.manual=true; turn.stick=true; turn.steer=1.f;
+            float yawRate=0;
+            for(int j=0;j<120;++j){
+                r.b[0].speed=entryV; r.tireTemp=temp;
+                const float prevYaw=r.b[0].yaw;
+                r.step(turn);
+                yawRate=fabsf(remainderf(r.b[0].yaw-prevYaw,6.2831853f))/DT;
+            }
+            (lv==2?r2:r3)=entryV/std::max(yawRate,1e-4f);
+        }
+        CHECK(r3<r2*.92f);
+    }
+    // Brakes stage 3 must still out-brake Tires stage 3 alone.
+    {
+        Track straight=road(); straight.def.wet=0.f;
+        Race br; br.mine=0; br.manualGear=true;
+        br.playerTune.level[UP_BRAKES]=3;
+        br.startMode(straight,MODE_ROAM,1,0,0,13);
+        const float x0=CityGrid::DRAG_X0+170.f;
+        br.placeAt(br.b[0],x0,CityGrid::DRAG_Z,1.5707963f,brakeV);
+        br.b[0].gear=3;
+        Input stopIn; stopIn.manual=true; stopIn.brake=1.f;
+        for(int j=0;j<1200&&br.b[0].speed>.01f;++j){ br.tireTemp=temp; br.step(stopIn); }
+        CHECK(br.b[0].x-x0 < res[0][0][3].stop-1.5f);
+    }
+    // Live rain mode (rainWet) must apply wet grip outdoors and stay dry under tunnels.
+    {
+        Track straight=road(); straight.def.wet=0.f;
+        Race openRain; openRain.mine=0; openRain.manualGear=true; openRain.rainWet=.90f;
+        openRain.startMode(straight,MODE_ROAM,1,0,0,13);
+        const float x0=CityGrid::DRAG_X0+170.f;
+        openRain.placeAt(openRain.b[0],x0,CityGrid::DRAG_Z,1.5707963f,brakeV);
+        openRain.b[0].gear=3;
+        Input stopIn; stopIn.manual=true; stopIn.brake=1.f;
+        for(int j=0;j<1200&&openRain.b[0].speed>.01f;++j){ openRain.tireTemp=temp; openRain.step(stopIn); }
+        CHECK(fabsf((openRain.b[0].x-x0)-res[1][0][0].stop)<.05f);
+
+        Race tunRain; tunRain.mine=0; tunRain.manualGear=true; tunRain.rainWet=.90f;
+        tunRain.startMode(straight,MODE_ROAM,1,0,0,13);
+        const float tx0=-140.f, tz0=mathisZ(tx0);
+        CHECK(cityShelter(tx0,tz0));
+        tunRain.placeAt(tunRain.b[0],tx0,tz0,1.5707963f,brakeV);
+        tunRain.b[0].gear=3;
+        for(int j=0;j<1200&&tunRain.b[0].speed>.01f;++j){ tunRain.tireTemp=temp; tunRain.step(stopIn); }
+        const float tunDist=hypotf(tunRain.b[0].x-tx0,tunRain.b[0].z-tz0);
+        CHECK(tunDist<res[1][0][0].stop-2.5f);
+    }
+}
+
 int main(){
+    tireTest();
     stuntTest();
     countersteerTest();
     slipstreamTest();
