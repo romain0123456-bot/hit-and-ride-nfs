@@ -11,4 +11,12 @@ for s in src/*.mm src/*.cpp third_party/*.cpp; do
   fi
 done
 for p in "${pids[@]}"; do wait $p || fail=1; done; [ $fail = 1 ] && { echo "build stopped"; exit 1; }
-clang++ build/*.o -framework Cocoa -framework Metal -framework MetalFX -framework QuartzCore -framework CoreText -framework AVFoundation -framework GameController -framework CoreHaptics -lcompression -o build/rash && mv -f build/rash rash          # swapped in one go: a running game is not disturbed
+clang++ build/*.o -framework Cocoa -framework Metal -framework MetalFX -framework QuartzCore -framework CoreText -framework AVFoundation -framework GameController -framework CoreHaptics -lcompression -o build/rash || exit 1
+# Compile the runtime shaders before replacing the last working binary.
+# A hosted macOS VM can lack a Metal device even with Xcode installed.
+./build/rash --check-metal "$PWD" || {
+  rc=$?
+  if [ "$rc" != 77 ] || [ "${GITHUB_ACTIONS:-}" != true ]; then exit "$rc"; fi
+  echo "::warning::No Metal GPU on runner. Shader check skipped."
+}
+mv -f build/rash rash

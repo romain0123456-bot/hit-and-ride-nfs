@@ -130,6 +130,7 @@ static std::string playerFolder(){
 static NSMenu*menus(){          // Cmd+Q, Cmd+H, Cmd+M
     NSMenu*bar=[NSMenu new], *app=[NSMenu new]; NSMenuItem*i=[bar addItemWithTitle:@"" action:nil keyEquivalent:@""]; i.submenu=app; [app addItemWithTitle:@"Hide UNDERGROUND MOTO" action:@selector(hide:) keyEquivalent:@"h"]; [app addItemWithTitle:@"Minimise" action:@selector(performMiniaturize:) keyEquivalent:@"m"]; [app addItem:[NSMenuItem separatorItem]]; [app addItemWithTitle:@"Quit UNDERGROUND MOTO" action:@selector(terminate:) keyEquivalent:@"q"]; return bar; }
 int main(int argc,char**argv){ @autoreleasepool{
+    if(argc==3&&!strcmp(argv[1],"--check-metal")) return Renderer::checkMetal(argv[2]);
     root=[[[NSProcessInfo processInfo].arguments[0] stringByResolvingSymlinksInPath] stringByDeletingLastPathComponent].UTF8String; if(root.empty())root="."; { const std::string r=NSBundle.mainBundle.resourcePath.UTF8String?:""; if(!access((r+"/assets/.complete").c_str(),R_OK)) root=r; } home=playerFolder();          // in an app everything lies in Contents/Resources
     for(int i=1;i<argc;i++){ std::string a=argv[i]; if(!strncmp(argv[i],"--",2)) return offline(argc,argv); }      // any option means: film or measure, no window
     [NSApplication sharedApplication]; [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]; NSApp.mainMenu=menus(); App*a=[App new]; [NSApp setDelegate:a]; [NSApp run]; } }

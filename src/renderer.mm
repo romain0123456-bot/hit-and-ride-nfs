@@ -17,9 +17,35 @@ static id<MTLTexture> rt(id<MTLDevice> d,MTLPixelFormat f,int w,int h,bool write
 static id<MTLTexture> fromMemory(id<MTLDevice> d,id<MTLCommandQueue> q,MTLPixelFormat f,int w,int h,const void*p,int row,bool mips=true){ MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:f width:w height:h mipmapped:mips]; id<MTLTexture> x=[d newTextureWithDescriptor:t]; [x replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 withBytes:p bytesPerRow:row]; if(mips){ id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b optimizeContentsForGPUAccess:x]; [b endEncoding]; [cb commit]; } return x; }
 
 // ================================================================ once, at the start
+// Shader source lives outside the executable. Check exactly the same files at
+// build and startup, without loading assets, creating a window or touching saves.
+static id<MTLLibrary> compileMetal(id<MTLDevice> device,const std::string& root){
+    std::string source;
+    for(const char* name:{"shared.h","shaders/a_common.metal","shaders/b_world.metal",
+                          "shaders/c_objects.metal","shaders/c_city.metal","shaders/c_flora.metal",
+                          "shaders/d_light.metal","shaders/e_post.metal"}){
+        const std::string path=root+"/src/"+name;
+        const std::string file=slurp(path);
+        if(file.empty()){ fprintf(stderr,"Metal source missing or empty: %s\n",path.c_str()); exit(1); }
+        source+="\n#line 1 \""+std::string(name)+"\"\n"+file;
+    }
+    NSError* error=nil;
+    id<MTLLibrary> library=[device newLibraryWithSource:@(source.c_str()) options:nil error:&error];
+    if(!library) die(error);
+    return library;
+}
+int Renderer::checkMetal(const std::string& root){
+    auto device=MTLCreateSystemDefaultDevice();
+    if(!device){ fprintf(stderr,"Metal check unavailable: no GPU device.\n"); return 77; }
+    compileMetal(device,root);
+    puts("Metal shader library OK");
+    return 0;
+}
 void Renderer::init(const std::string&r){
-    root=r; dev=MTLCreateSystemDefaultDevice(); q=[dev newCommandQueue]; NSError*e=nil; std::string src=slurp(root+"/src/shared.h"); for(auto n:{"a_common","b_world","c_objects","c_city","c_flora","d_light","e_post"}) src+="\n"+slurp(root+"/src/shaders/"+n+".metal");
-    lib=[dev newLibraryWithSource:@(src.c_str()) options:nil error:&e]; if(!lib) die(e); bool leafy=false; auto fn=[&](NSString*n)->id<MTLFunction>{ if(!n) return nil; if(![n isEqualToString:@"mesh_fs"]) return [lib newFunctionWithName:n]; MTLFunctionConstantValues*k=[MTLFunctionConstantValues new]; [k setConstantValue:&leafy type:MTLDataTypeBool atIndex:0]; NSError*er=nil; id<MTLFunction> f=[lib newFunctionWithName:n constantValues:k error:&er]; if(!f) die(er); return f; };
+    root=r; dev=MTLCreateSystemDefaultDevice();
+    if(!dev){ fprintf(stderr,"No Metal device available.\n"); exit(1); }
+    q=[dev newCommandQueue]; lib=compileMetal(dev,root);
+    bool leafy=false; auto fn=[&](NSString*n)->id<MTLFunction>{ if(!n) return nil; if(![n isEqualToString:@"mesh_fs"]) return [lib newFunctionWithName:n]; MTLFunctionConstantValues*k=[MTLFunctionConstantValues new]; [k setConstantValue:&leafy type:MTLDataTypeBool atIndex:0]; NSError*er=nil; id<MTLFunction> f=[lib newFunctionWithName:n constantValues:k error:&er]; if(!f) die(er); return f; };
     auto pipe=[&](NSString*vs,NSString*fs,std::vector<MTLPixelFormat> f,bool dep,bool blend=false){ MTLRenderPipelineDescriptor*d=[MTLRenderPipelineDescriptor new]; d.vertexFunction=fn(vs); d.fragmentFunction=fn(fs); for(size_t i=0;i<f.size();i++) d.colorAttachments[i].pixelFormat=f[i]; if(blend){ auto c=d.colorAttachments[0]; c.blendingEnabled=YES; c.sourceRGBBlendFactor=MTLBlendFactorOne; c.destinationRGBBlendFactor=MTLBlendFactorOneMinusSourceAlpha; c.sourceAlphaBlendFactor=MTLBlendFactorOne; c.destinationAlphaBlendFactor=MTLBlendFactorOneMinusSourceAlpha; } if(f.size()==5&&![fs isEqualToString:@"wall_fs"]&&![fs isEqualToString:@"neon_fs"]) d.colorAttachments[4].writeMask=MTLColorWriteMaskNone; if(dep) d.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float; NSError*er=nil; id<MTLRenderPipelineState> p=[dev newRenderPipelineStateWithDescriptor:d error:&er]; if(!p){ fprintf(stderr,"%s / %s: ",vs.UTF8String,fs?fs.UTF8String:"-"); die(er);} return p; };
     auto comp=[&](NSString*n){ NSError*er=nil; auto p=[dev newComputePipelineStateWithFunction:fn(n) error:&er]; if(!p) die(er); return p; };
     std::vector<MTLPixelFormat> G={MTLPixelFormatRGBA8Unorm,MTLPixelFormatRGBA16Float,MTLPixelFormatRGBA8Unorm,MTLPixelFormatRG16Float,MTLPixelFormatRG11B10Float}; const MTLPixelFormat hf=MTLPixelFormatRGBA16Float,scr=MTLPixelFormatBGRA8Unorm_sRGB;
@@ -43,6 +69,7 @@ void Renderer::init(const std::string&r){
       std::vector<uint8_t> px(S*S*4); par(S,[&](int y){ for(int x=0;x<S;x++){ auto H=[&](int a,int b){ return hh[size_t((b+S)%S)*S+(a+S)%S]; }; float gx=(H(x-1,y)-H(x+1,y))*4.2f, gy=(H(x,y-1)-H(x,y+1))*4.2f, l=sqrtf(gx*gx+gy*gy+1); uint8_t*o=&px[(size_t(y)*S+x)*4]; auto B=[](float v){ return uint8_t(std::clamp(v,0.f,1.f)*255+.5f); }; o[0]=B(gx/l*.5f+.5f); o[1]=B(gy/l*.5f+.5f); o[2]=B(H(x,y)); o[3]=B(rk[size_t(y)*S+x]); } }); canopy=fromMemory(dev,q,MTLPixelFormatRGBA8Unorm,S,S,px.data(),S*4); }
     // sea waves: a few hundred ripples that all fit the same square, so it repeats without a seam
     { const int S=512; struct Wv{ float kx,kz,a,ph; }; std::vector<Wv> ws; for(int i=0;i<150;i++){ float k=2.5f*powf(26.f,h01(i,1)), th=.7f+(h01(i,2)+h01(i,3)-1)*2.3f; int x=int(roundf(cosf(th)*k)),z=int(roundf(sinf(th)*k)); if(!x&&!z) continue; float kk=sqrtf(x*x+z*z); ws.push_back({float(x),float(z),.030f*powf(kk,-.62f),h01(i,4)*6.2831853f}); } std::vector<__fp16> px(S*S*2); par(S,[&](int y){ for(int x=0;x<S;x++){ float gx=0,gz=0; for(auto&w:ws){ float c=cosf(6.2831853f*(w.kx*x+w.kz*y)/S+w.ph)*w.a*2.2f; gx+=c*w.kx/sqrtf(w.kx*w.kx+w.kz*w.kz)*2.2f; gz+=c*w.kz/sqrtf(w.kx*w.kx+w.kz*w.kz)*2.2f; } px[(size_t(y)*S+x)*2]=gx; px[(size_t(y)*S+x)*2+1]=gz; } }); waves=fromMemory(dev,q,MTLPixelFormatRG16Float,S,S,px.data(),S*4); }
+    NSError* e=nil;
     if(getenv("PROFILE")) for(id<MTLCounterSet> s in dev.counterSets) if([s.name isEqualToString:MTLCommonCounterSetTimestamp]){ MTLCounterSampleBufferDescriptor*d=[MTLCounterSampleBufferDescriptor new]; d.counterSet=s; d.storageMode=MTLStorageModeShared; d.sampleCount=128; stamps=[dev newCounterSampleBufferWithDescriptor:d error:&e]; if(!stamps) die(e); }
     ui.init(dev,root); ui.makeLogo(GAME_NAME_1,GAME_NAME_2);
 }
