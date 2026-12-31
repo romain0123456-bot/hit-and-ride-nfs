@@ -11,7 +11,7 @@ Cette fiche propose une recette en jeu. Les tests de simulation couvrent les rè
 
 ## A8 et police
 
-Rejoins l’A8 par le nord, puis roule vers le tunnel de Bayview. Vérifie les deux voies dans chaque sens, les écarts de vitesse et les apparitions à distance. Le mode libre du menu avec moto prêtée permet de regarder le trafic sans déclencher de poursuite.
+Rejoins l’A8 par le nord, puis roule vers le tunnel de Bayview. Vérifie les deux voies dans chaque sens, les écarts de vitesse et les apparitions à distance. Lorsqu’une voiture rapide rattrape un véhicule lent sur la voie de droite, elle allume son clignotant gauche avant de se déporter, dépasse puis se rabat à droite. Si tu arrives vite dans la voie de gauche pendant l’annonce, elle annule son dépassement et reste dans sa voie. Le mode libre du menu avec moto prêtée permet de regarder le trafic sans déclencher de poursuite.
 
 Pour tester la police, utilise la balade en carrière. Maintiens environ 120 km/h en ville ou 175 km/h sur autoroute pendant au moins trois secondes. L’arrivée de la première patrouille demande un emplacement dégagé sur ton trajet récent. Pendant la poursuite, surveille l’indicateur sous le chronomètre.
 

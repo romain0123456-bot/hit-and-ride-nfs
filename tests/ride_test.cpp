@@ -858,7 +858,65 @@ static void tireTest(){
     }
 }
 
+static void overtakeTest(){
+    Track t=road();
+    const auto& grid=cityGrid();
+    const int motorway=grid.a8Edges[0];
+    const auto& edge=grid.edges[motorway];
+    const float rightLane=edge.halfW*.72f, leftLane=edge.halfW*.25f;
+    auto setup=[&](Race& r,float bikePos,float bikeLane,float bikeSpeed){
+        r.startMode(t,MODE_ROAM,1,0,0,31);
+        float x,z,yaw;
+        grid.edgePose(motorway,bikePos,1,bikeLane,x,z,yaw);
+        r.placeAt(r.b[0],x,z,yaw,bikeSpeed);
+        r.b[0].gear=4;
+        r.car.assign(2,{}); r.carNav.assign(2,{});
+        for(int i=0;i<2;++i){
+            r.carNav[i]={motorway,1,i?435.f:400.f,rightLane};
+            grid.edgePose(motorway,r.carNav[i].pos,1,rightLane,r.car[i].x,r.car[i].z,r.car[i].yaw);
+            r.car[i].model=0; r.car[i].hint=0;
+            r.car[i].v=r.car[i].want=i?15.f:29.f;
+        }
+    };
+
+    // 1. Free left lane on A8: car blinks left before moving, overtakes, then signals right and merges back.
+    {
+        Race r; setup(r,550.f,-rightLane,0.f);
+        Input park; park.manual=true;
+        bool blinkedBeforeMove=false, passed=false, signaledRight=false;
+        for(int k=0;k<1200;++k){
+            r.step(park);
+            const auto& g0=r.carNav[0];
+            if(g0.signalDir==-1&&g0.signalT>.3f&&fabsf(g0.lane-rightLane)<.05f) blinkedBeforeMove=true;
+            if(g0.pos>r.carNav[1].pos+10.f&&g0.lane<(rightLane+leftLane)*.5f) passed=true;
+            if(passed&&g0.signalDir==1) signaledRight=true;
+        }
+        CHECK(blinkedBeforeMove&&passed&&signaledRight);
+        CHECK(r.carNav[0].lane>rightLane-.25f&&r.carNav[0].signalDir==0&&r.car[0].v>24.f);
+    }
+
+    // 2. Fast motorcycle approaching in the passing lane during the blinker warning cancels the overtake.
+    {
+        Race r; setup(r,550.f,-rightLane,0.f);
+        Input hold; hold.manual=true;
+        for(int k=0;k<36;++k) r.step(hold);
+        CHECK(r.carNav[0].signalDir==-1&&r.carNav[0].signalT>0.f&&fabsf(r.carNav[0].lane-rightLane)<.05f);
+        // Place a fast bike closing from behind in the passing lane.
+        float bx,bz,byaw;
+        grid.edgePose(motorway,r.carNav[0].pos-55.f,1,leftLane,bx,bz,byaw);
+        r.placeAt(r.b[0],bx,bz,byaw,48.f);
+        r.step(hold);
+        CHECK(r.carNav[0].signalDir==0&&fabsf(r.carNav[0].lane-rightLane)<.05f);
+        for(int k=0;k<180;++k){
+            r.b[0].speed=48.f;
+            r.step(hold);
+            CHECK(r.carNav[0].lane>rightLane-.35f);
+        }
+    }
+}
+
 int main(){
+    overtakeTest();
     tireTest();
     stuntTest();
     countersteerTest();

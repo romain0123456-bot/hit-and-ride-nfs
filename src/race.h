@@ -83,6 +83,8 @@ struct GridNav {
     int segment=0;
     bool committed=false;
     uint32_t alongsideTick=0;
+    float targetLane=0, signalT=0;
+    int signalDir=0; // -1 = left blinker (passing lane), +1 = right blinker, 0 = off
     float2 curve[4]{}, waypoint{};
 };
 
