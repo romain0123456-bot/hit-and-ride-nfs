@@ -1,6 +1,7 @@
 // Spray, dust, smoke, sparks, skidmarks: small clouds & tarmac rubber marks. Plain C++, a few hundred at a time.
 #pragma once
 #include "renderer.h"
+#include "bike_pose.h"
 #include "pickups.h"
 struct Puff { float3 p,v,col; float age,life,s0,s1,a,grav,drag,rot,spin,seed; int kind; };          // kind 0 = cloud, 2 = spark
 struct Skid { float3 p,n; float yaw,hw,hl,age,life,a; };                                              // persistent black rubber tarmac decal (kind 3)
@@ -25,7 +26,29 @@ struct Effects {
             float in=std::min(1.f,u*7), a=q.a*in*(1-u)*(1-u), d=length(q.p-eye); a*=std::clamp((d-.5f)/1.6f,0.f,1.f); if(a>.004f) o.push_back({make_float4(q.p,q.s0+(q.s1-q.s0)*sqrtf(u)),make_float4(q.col,a),simd_make_float4(q.rot,0,1,q.seed)}); }
     }
     // light that reaches a cloud at this place: sky and sun by day, the street lamps by night
-    static float3 lightAt(const World&w,float3 p){ const TrackDef&d=w.trk.def; if(d.night<.5f){ float3 s=d.sun; return s*.055f+v3(.10f,.115f,.14f)*(d.biome==COAST?.9f:1.5f); } float3 c=v3(.012f,.013f,.017f); for(auto&l:w.props.lamps){ float3 q=l.posR.xyz-p; float r2=dot(q,q),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; c+=l.col.xyz*(a*a/(r2+3)*.055f); } } return c; }
+    float hour=-1.f;
+    DayLight daylight{};
+    float3 lightAt(const World&w,float3 p) const {
+        const TrackDef&d=w.trk.def;
+        const float night=hour<0?d.night:daylight.night;
+        const float3 sky=(hour<0?d.sun:daylight.sunCol)*.055f+v3(.10f,.115f,.14f)*(d.biome==COAST?.9f:1.5f);
+        if(night<.01f) return sky;
+        float3 c=v3(.018f,.024f,.043f);
+        if(const auto* local=w.lightsNear(p.x,p.z)){
+            for(uint16_t index:local->ids){
+                if(index==65535) break;
+                const auto& l=w.props.lamps[index];
+                const float3 q=l.posR.xyz-p;
+                const float r2=dot(q,q),R2=l.posR.w*l.posR.w;
+                if(r2>=R2) continue;
+                float a=1-r2/R2;
+                if(l.dir.w>-1.f&&r2>.001f)
+                    a*=sstep(l.dir.w,1.f,dot(-q,l.dir.xyz)/sqrtf(r2));
+                c+=l.col.xyz*(a*a/(r2+3)*.075f);
+            }
+        }
+        return sky*(1-night)+c*night;
+    }
     // what the wheels throw up, for every bike near the camera
     void ride(const Race&g,const World&w,float dt,float3 eye,bool rainOn=false){
         const Track&T=w.trk; owed.resize(g.b.size(),0); if(dt<=0) return;
@@ -35,8 +58,13 @@ struct Effects {
             if(b.state!=RIDING){ slide(g,w,int(i),dt); continue; }
             const float burnNow=(i==0)?g.burnout:0.f;
             if(b.speed<5&&burnNow<.04f) continue;
-            float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x), back=at-f*.78f;
-            float v=b.speed, wet=((rainOn||T.def.wet>.7f)&&!T.roofed(b.s))?1.f:0.f, dirt=b.off;
+            float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x);
+            const float3 forward=f*cosf(b.grade)+v3(0,sinf(b.grade),0);
+            const float3 normal=normalize(cross(forward,r));
+            const float extension=i==0?.14f*std::clamp(g.playerTune.swingarm,0,2):0.f;
+            const float3 back=at-forward*(.78f+extension);
+            const bool covered=T.def.biome==CITY?cityShelter(b.x,b.z):T.roofed(b.s);
+            float v=b.speed, wet=((rainOn||T.def.wet>.7f)&&!covered&&!b.air)?1.f:0.f, dirt=b.off;
             // Knee-down / footpeg sparks on extreme cornering lean!
             if(fabsf(b.lean)>.56f&&v>18.f&&dirt<.25f&&!b.air){
                 const float pegAmt=std::clamp((fabsf(b.lean)-.56f)/.28f,0.f,1.f);
@@ -58,7 +86,7 @@ struct Effects {
                         skidOwed-=floorf(skidOwed);
                         const float3 patchP=back+r*(sinf(b.lean)*.06f)+v3(0,.012f,0);
                         const float segLen=burnNow>.05f?.34f:std::clamp(v*.045f,.32f,.92f);
-                        addSkid({patchP,v3(0,1,0),b.yaw,.125f+.035f*burnNow,segLen,0.f,18.f+6.f*burnNow,std::clamp(markAmt*(1.f-.35f*wet)*.78f,.12f,.82f)});
+                        addSkid({patchP,normal,b.yaw,.125f+.035f*burnNow,segLen,0.f,18.f+6.f*burnNow,std::clamp(markAmt*(1.f-.35f*wet)*.78f,.12f,.82f)});
                     }
                 }
             }
@@ -78,8 +106,24 @@ struct Effects {
                 continue;
             }
             float burn=std::max(std::clamp((b.brake-.75f)*4,0.f,1.f)*(1-wet), slideSmoke*(1-.50f*wet))*(1-dirt)*std::clamp((v-6)/12,0.f,1.f);
-            float rate=wet*std::min(1.f,v/18)*(rainOn?68.f:46.f)+dirt*std::min(1.f,v/12)*42+burn*36; owed[i]+=rate*dt; int k=int(owed[i]); owed[i]-=k; if(!k) continue; float3 L=lightAt(w,back+v3(0,.7f,0)); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):T.def.biome==ALPINE?v3(.40f,.38f,.34f):T.def.biome==CITY?v3(.4f,.4f,.4f):v3(.46f,.36f,.24f); for(int j=0;j<k;j++){ float u=R(); Puff q={}; q.p=back+r*(Q()*.09f)+f*(u*v*dt)+v3(0,.10f,0); q.rot=R()*6.3f; q.spin=Q()*1.5f; q.seed=R()*9;
-                if(wet>0&&burn<.35f&&R()<.85f){ q.v=f*(v*(.46f+.28f*R()))+r*(Q()*(.65f+v*.034f))+v3(0,1.15f+v*.052f*R(),0); q.life=.40f+.32f*R(); q.s0=.11f; q.s1=.62f+v*.024f; q.a=.095f+.085f*std::min(1.f,v/42); q.grav=3.6f; q.drag=2.4f; q.col=L*1.32f+(i==0?plNeon*.18f:v3(0,0,0)); }
+            const float sprayLod=1.f-.82f*sstep(22.f,80.f,length(at-eye));
+            float rate=wet*sprayLod*std::min(1.f,v/18)*(rainOn?64.f:44.f)+dirt*std::min(1.f,v/12)*42+burn*36; owed[i]+=rate*dt; int k=int(owed[i]); owed[i]-=k; if(!k) continue; float3 L=lightAt(w,back+v3(0,.7f,0)); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):T.def.biome==ALPINE?v3(.40f,.38f,.34f):T.def.biome==CITY?v3(.4f,.4f,.4f):v3(.46f,.36f,.24f); for(int j=0;j<k;j++){ float u=R(); Puff q={}; q.p=back+r*(Q()*.09f)+f*(u*v*dt)+v3(0,.10f,0); q.rot=R()*6.3f; q.spin=Q()*1.5f; q.seed=R()*9;
+                if(wet>0&&burn<.35f){
+                    // Two low fans of water and finer, slower mist. Count both
+                    // against the same particle allowance as the old plume.
+                    const float rush=sstep(5.f,48.f,v), side=Q()<0?-1.f:1.f;
+                    const bool fan=R()<.54f;
+                    q.p=back-forward*(v*dt*u)+r*(side*.065f)+normal*.075f;
+                    q.v=forward*(v*(.34f+.28f*R()))+r*(side*(fan?1.4f+3.1f*rush:.5f+1.6f*rush))
+                        +normal*(fan?.6f+1.2f*R():1.3f+2.f*rush*R());
+                    q.life=fan?.19f+.11f*R():.39f+.23f*R();
+                    q.s0=fan?.046f:.095f;
+                    q.s1=fan?.20f+.26f*rush:.54f+.97f*rush;
+                    q.a=(fan?.27f:.105f)*(.54f+.66f*rush);
+                    q.grav=fan?8.7f:3.6f; q.drag=fan?1.15f:2.4f;
+                    q.col=L*(fan?2.45f:1.55f)+(i==0?plNeon*.17f:v3(0,0,0));
+                    q.col+=v3(.18f,.008f,.002f)*b.brake;
+                }
                 else if(dirt>0){ q.v=f*(v*(.35f+.25f*R()))+r*(Q()*1.6f)+v3(0,.7f+1.2f*R(),0); q.life=.9f+.9f*R(); q.s0=.18f; q.s1=1.5f+1.4f*R(); q.a=.20f*dirt; q.grav=.2f; q.drag=1.9f; q.col=L*soil*2.0f; }
                 else if(burn>0){ q.v=f*(v*(.28f+.20f*R()))+r*(Q()*.9f)+v3(0,.65f+.65f*R(),0); q.life=.90f+.70f*R(); q.s0=.16f; q.s1=1.45f+R(); q.a=.20f*burn; q.grav=-.34f; q.drag=2.0f; q.col=L*.95f+v3(.07f,.07f,.07f)+(i==0?plNeon*.28f:v3(0,0,0)); } else continue; add(q); } } }
     // a bike sliding on its side: sparks from the metal, dust or spray; the rider rolling beside it
@@ -92,35 +136,28 @@ struct Effects {
         if(e.kind==HIT_CAR){ sparks(at,f*6.f,40); float3 L=lightAt(w,at); for(int i=0;i<70;i++){ Puff q={}; q.kind=2; q.p=at+v3(Q()*.5f,R()*.7f,Q()*.5f); q.v=f*(R()*9)+v3(Q()*4.5f,1.5f+4*R(),Q()*4.5f); q.life=.5f+.7f*R(); q.s0=.010f+.012f*R(); q.grav=9.8f; q.drag=.5f; q.col=L*(4+10*R()); q.seed=R(); add(q); } for(int i=0;i<10;i++) puff(at+v3(Q()*.6f,Q()*.4f,Q()*.6f),f*(R()*5)+v3(Q()*1.5f,1+R(),Q()*1.5f),L*.9f,.22f,1.6f+R()); } } }
     // Nitro, Perfect Shift & Pops-and-Bangs / Anti-Lag exhaust bursts (pitch & lean tracked to exact muffler exit!)
     float popFlash=0;
-    static void exhaustNozzle(const Body&b, float swExt, float3& outPos, float3& outDir){
-        const float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x), u=v3(0,1,0);
-        // Bike local muffler exit relative to ground center (x = right, y = up, z = forward)
-        float lx=0.16f, ly=0.43f, lz=-0.95f+swExt;
-        // Apply lean roll around Z axis (ground contact line)
-        const float cl=cosf(b.lean), sl=sinf(b.lean);
-        const float rx=lx*cl+ly*sl, ry=-lx*sl+ly*cl;
-        // Apply pitch around rear axle (wheelie, pitch < 0) or front axle (stoppie, pitch > 0)
-        const float pivZ=(b.pitch<0.f)?(-0.68f+swExt):0.68f;
-        const float dz=lz-pivZ;
-        const float cp=cosf(b.pitch), sp=sinf(b.pitch);
-        const float pz=pivZ+dz*cp+ry*sp;
-        const float py=-dz*sp+ry*cp;
-        outPos=v3(b.x,b.y,b.z)+r*rx+u*std::max(0.12f,py)+f*pz;
-        // Exhaust jet aims straight back along bike pitch + slight 6 deg upward muffler angle
-        const float3 exLocal=normalize(v3(0.03f,0.10f*cp+sp,-cp+0.10f*sp));
-        outDir=normalize(r*(exLocal.x*cl+exLocal.y*sl)+u*(-exLocal.x*sl+exLocal.y*cl)+f*exLocal.z);
+    const Models* models=nullptr;
+    float renderTime=0;
+    void exhaustNozzle(const Body& b,int index,float extension,float3& outPos,float3& outDir) const {
+        const int model=bikeList()[b.bike].model;
+        const auto socket=exhaustSocket(model);
+        const auto* m=models&&model<int(models->bike.size())?&models->bike[model]:nullptr;
+        const auto pose=bikePose(b,true,false,(m?m->rw.z:-.72f)+extension,m?m->rr:.31f,
+                                 m?m->fw.z:.72f,m?m->fr:.31f,renderTime,index);
+        outPos=matrix_multiply(pose.body,make_float4(socket.tip,1)).xyz;
+        outDir=normalize(matrix_multiply(pose.body,make_float4(socket.axis,0)).xyz);
     }
-    void collected(const Race&g,float3 eye){ const auto&FL=flameList(); const FlameSpec&pf=FL[std::clamp(g.playerTune.flame,0,int(FL.size())-1)]; const bool als=(g.playerTune.exhaustMode==2); for(auto&e:g.events) if(e.rider>=0&&e.rider<int(g.b.size())&&(e.kind==BOOST||e.kind==PERFECT_SHIFT||e.kind==BACKFIRE)){ const Body&b=g.b[e.rider]; float3 exP,exD; exhaustNozzle(b,(e.rider==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD); if(length(exP-eye)>120) continue; if(e.kind==BACKFIRE&&e.rider==0) popFlash=std::max(popFlash,als?.13f:.09f); const int cnt=(e.kind==BACKFIRE)?(als?14:9):16; const float3 c=(e.rider==0)?(e.kind==BACKFIRE?(pf.core*.55f+pf.outer*.45f):pf.outer):v3(1,.42f,.06f); const float3 bf=v3(sinf(b.yaw),0,cosf(b.yaw)); for(int i=0;i<cnt;i++){ Puff q={}; q.kind=2; q.p=exP+exD*(.04f+.08f*R()); q.v=bf*(b.speed*.55f)+exD*(5.5f+7.5f*R())+v3(Q()*.9f,.15f+.7f*R(),Q()*.9f); q.life=(e.kind==BACKFIRE?.09f:.16f)+.14f*R(); q.s0=.007f+.006f*R(); q.grav=4.2f; q.drag=2.2f; q.col=(c+v3(.14f,.08f,.04f))*(18+18*R()); q.seed=R(); add(q); } } }
+    void collected(const Race&g,float3 eye){ const auto&FL=flameList(); const FlameSpec&pf=FL[std::clamp(g.playerTune.flame,0,int(FL.size())-1)]; const bool als=(g.playerTune.exhaustMode==2); for(auto&e:g.events) if(e.rider>=0&&e.rider<int(g.b.size())&&(e.kind==BOOST||e.kind==PERFECT_SHIFT||e.kind==BACKFIRE)){ const Body&b=g.b[e.rider]; float3 exP,exD; exhaustNozzle(b,e.rider,(e.rider==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD); if(length(exP-eye)>120) continue; if(e.kind==BACKFIRE&&e.rider==0) popFlash=std::max(popFlash,als?.13f:.09f); const int cnt=(e.kind==BACKFIRE)?(als?14:9):16; const float3 c=(e.rider==0)?(e.kind==BACKFIRE?(pf.core*.55f+pf.outer*.45f):pf.outer):v3(1,.42f,.06f); const float3 bf=v3(sinf(b.yaw),0,cosf(b.yaw)); for(int i=0;i<cnt;i++){ Puff q={}; q.kind=2; q.p=exP+exD*(.04f+.08f*R()); q.v=bf*(b.speed*.55f)+exD*(5.5f+7.5f*R())+v3(Q()*.9f,.15f+.7f*R(),Q()*.9f); q.life=(e.kind==BACKFIRE?.09f:.16f)+.14f*R(); q.s0=.007f+.006f*R(); q.grav=4.2f; q.drag=2.2f; q.col=(c+v3(.14f,.08f,.04f))*(18+18*R()); q.seed=R(); add(q); } } }
     void glowing(const Race&g,std::vector<Sprite>&o,const Camera&cam,float t){
         const auto&FL=flameList(); const FlameSpec&pf=FL[std::clamp(g.playerTune.flame,0,int(FL.size())-1)];
-        popFlash=std::max(0.f,popFlash-1.f/60.f);
+
         const float3 eye=cam.eye, cfd=normalize(cam.at-cam.eye), crt=normalize(cross(v3(0,1,0),cfd)), cup=cross(cfd,crt);
         for(size_t idx=0;idx<g.b.size();idx++){ const auto&b=g.b[idx]; if(b.state!=RIDING) continue;
             const float pFlash=(idx==0)?std::max(std::min(1.15f,g.popFlash),std::min(1.f,popFlash*10.f)):0.f;
             const float flameA=std::max(std::min(1.f,b.nitro*2.6f), pFlash);
             if(flameA<=.03f) continue;
             const float swExt=(idx==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f;
-            float3 noz, exD; exhaustNozzle(b,swExt,noz,exD);
+            float3 noz, exD; exhaustNozzle(b,int(idx),swExt,noz,exD);
             if(length(noz-eye)>140.f) continue;
             const float3 c0=(idx==0)?pf.core:v3(.45f,.72f,1.f), c1=(idx==0)?pf.outer:v3(1.f,.40f,.06f);
             // Project 3D exhaust jet axis onto camera screen plane for exact directional tapered flame cone!
@@ -145,4 +182,4 @@ struct Effects {
 };
 // everything loose in the air for one camera: clouds, sparks, skidmarks, rain. Used by the game and by the recorder
 struct Show { Effects fx; std::vector<Sprite> spr; float rain=0; float3 last=v3(0,0,0);
-    void step(const Race&g,const World&w,float dt,const Camera&c,bool cut,bool rainOn=false){ const float3 eye=c.eye, prev=last, move=cut||dt<1e-5f||length(eye-last)>6?v3(0,0,0):(eye-last)/dt; last=eye; if(cut){ fx.all.clear(); if(length(eye-prev)>120.f) fx.skids.clear(); } fx.ride(g,w,dt,eye,rainOn); if(dt>0){ fx.bangs(g,w,eye); fx.collected(g,eye); } fx.step(dt); spr.clear(); fx.draw(spr,c,move,std::min(dt,.02f)*.7f); fx.glowing(g,spr,c,g.t); float in=((rainOn||(w.trk.def.biome==CITY&&w.trk.def.wet>.7f))&&!w.trk.roofed(g.b[0].s))?1.f:0.f; rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };
+    void step(const Race&g,const World&w,float dt,const Camera&c,bool cut,bool rainOn=false){ const float3 eye=c.eye, prev=last, move=cut||dt<1e-5f||length(eye-last)>6?v3(0,0,0):(eye-last)/dt; last=eye; if(cut){ fx.all.clear(); if(length(eye-prev)>120.f) fx.skids.clear(); } if(fx.hour>=0) fx.daylight=evalDayCycle(fx.hour,w.trk.def.biome); fx.popFlash=std::max(0.f,fx.popFlash-dt); fx.ride(g,w,dt,eye,rainOn); if(dt>0){ fx.bangs(g,w,eye); fx.collected(g,eye); } fx.step(dt); spr.clear(); fx.draw(spr,c,move,std::min(dt,.02f)*.7f); fx.glowing(g,spr,c,g.t); float in=((rainOn||(w.trk.def.biome==CITY&&w.trk.def.wet>.7f))&&!w.trk.roofed(g.b[0].s))?1.f:0.f; rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };

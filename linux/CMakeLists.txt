@@ -84,3 +84,24 @@ add_executable(padtest EXCLUDE_FROM_ALL padtest.cpp pad.cpp system.cpp ${ROOT}/s
 target_link_libraries(padtest PRIVATE options)
 add_custom_target(tests DEPENDS padtest)
 add_test(NAME padtest COMMAND padtest)
+
+# Headless race regressions use the production C++ simulation and city grid.
+set(SIMULATION career.cpp citygrid.cpp track.cpp riders.cpp race.cpp rivals.cpp items.cpp crash.cpp engine.cpp)
+list(TRANSFORM SIMULATION PREPEND ${ROOT}/src/)
+add_library(ride_sim STATIC EXCLUDE_FROM_ALL ${SIMULATION} system.cpp)
+target_link_libraries(ride_sim PUBLIC options)
+add_executable(ride_test EXCLUDE_FROM_ALL ${ROOT}/tests/ride_test.cpp)
+target_link_libraries(ride_test PRIVATE ride_sim)
+add_executable(nfstest EXCLUDE_FROM_ALL ${ROOT}/tools/nfstest.cpp ${ROOT}/src/music.cpp ${ROOT}/src/sound.mm)
+target_link_libraries(nfstest PRIVATE ride_sim)
+add_dependencies(tests ride_test nfstest)
+add_test(NAME ride_test COMMAND ride_test)
+add_test(NAME nfstest COMMAND nfstest)
+
+# Keep only the game logic used by this test, leaving out hardware backends.
+add_executable(career_test EXCLUDE_FROM_ALL ${ROOT}/tests/career_test.cpp ${ROOT}/src/game.mm)
+target_compile_options(career_test PRIVATE -ffunction-sections -fdata-sections)
+target_link_options(career_test PRIVATE -Wl,--gc-sections)
+target_link_libraries(career_test PRIVATE ride_sim)
+add_dependencies(tests career_test)
+add_test(NAME career_test COMMAND career_test)

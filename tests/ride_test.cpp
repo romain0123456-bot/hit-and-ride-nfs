@@ -1,0 +1,173 @@
+#include "race.h"
+#include "bike_pose.h"
+#include "citygrid.h"
+#include "save.h"
+#include "gps_routes.h"
+#include "ride_weather.h"
+#include "sound.h"
+#include <cstdlib>
+#include <unistd.h>
+#define CHECK(x) do { if(!(x)){ std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while(0)
+
+static Track road(){
+    // Flat straight for repeatable throttle/brake tests. City runs still use
+    // the real road network, elevations, contacts and asphalt boundaries.
+    Track t;
+    t.def=trackList()[0]; t.n=4096; t.len=float(t.n);
+    for(int i=0;i<t.n;++i) t.p.push_back(simd_make_float2(i-2048.f,CityGrid::DRAG_Z));
+    t.t.assign(t.n,simd_make_float2(1,0));
+    t.y.assign(t.n,10); t.bank.assign(t.n,0); t.curv.assign(t.n,0);
+    t.line.assign(t.n,0); t.vmax.assign(t.n,75); t.brk.assign(t.n,0); t.rail.assign(t.n,0);
+    return t;
+}
+static void saveTest(){
+    namespace fs=std::filesystem;
+    auto dir=fs::temp_directory_path()/("ride-test-"+std::to_string(getpid()));
+    CHECK(fs::create_directory(dir));
+    auto path=(dir/"save.txt").string();
+    std::ofstream(path)<<"cash 1400\n$name TEST PILOTE\nfuel 0\n";
+    Save s; s.load(path);
+    CHECK(s.get("cash")==1400&&s.s["name"]=="TEST PILOTE");
+    s.n["cash"]=1600; CHECK(s.store());
+    s.n["cash"]=2100; CHECK(s.store());
+    std::ofstream(path)<<"#underground 1\ncash 3\n";
+    s.load(path); CHECK(s.get("cash")==1600&&s.get("fuel",1)==0);
+    CHECK(s.store());
+    fs::create_directory(path+".tmp");
+    s.n["cash"]=0; CHECK(!s.store());
+    s.load(path); CHECK(s.get("cash")==1600);
+    std::ofstream(path)<<"#underground 2\nextra 5\n";
+    s.load(path); CHECK(!s.store());
+    fs::remove_all(dir);
+}
+static void weatherTest(){
+    RideWeather state;
+    for(int i=0;i<120;++i) state.advance(1.f/60,52,.88f,true,1,false);
+    CHECK(state.glass>.85f&&state.wind>.98f&&state.detail>.99f);
+    const float phase=state.travel;
+    state.advance(1.f/60,0,0,true,.60f,false);
+    CHECK(state.travel>phase&&state.travel-phase<.024f&&state.glass>.75f);
+    for(int i=0;i<180;++i) state.advance(1.f/60,45,0,true,.60f,false);
+    CHECK(state.glass<.01f&&state.detail<.05f);
+    state.advance(.05f,45,1,false,1,true);
+    CHECK(state.glass==0&&state.detail<.10f);
+    for(int i=0;i<1440;++i){
+        const auto weights=reliefWeights(float(i)/60.f);
+        CHECK(weights.x>=0&&weights.y>=0&&weights.z>=0&&weights.w==0);
+        CHECK(fabsf(weights.x+weights.y+weights.z-1)<.00001f);
+    }
+    CHECK(reliefWeights(-1).w==1&&reliefWeights(13).y==1);
+    CHECK(cityShelter(1550,-482)&&cityShelter(0,200)&&!cityShelter(350,200));
+    float high=0;
+    for(int z=1050;z<3700;z+=40) for(int x=-3600;x<3600;x+=40){
+        float y=cityGrid().elevation(float(x),float(z));
+        CHECK(std::isfinite(y)&&y>0&&y<490);
+        high=std::max(high,y);
+    }
+    CHECK(high>350);
+}
+
+int main(){
+    saveTest();
+    weatherTest();
+    const auto& grid=cityGrid();
+    GpsRoutes gps;
+    const auto& p=cityPoiList().front();
+    const auto& arrival=gps.to(0,p.wx,p.wz,0);
+    CHECK(arrival.turnDir==3&&arrival.distance==0);
+    CHECK(&gps.to(0,p.wx,p.wz,0)==&arrival);
+    CHECK(&gps.to(1,p.wx,p.wz,0)!=&arrival);
+    for(float yaw:{0.f,3.14f}){
+        const auto& route=gps.to(0,p.wx+110.f,p.wz,yaw);
+        const auto direct=grid.route(p.wx+110.f,p.wz,yaw,p.wx,p.wz);
+        CHECK(route.distance==direct.distance&&route.turnDir==direct.turnDir&&route.nextCue==direct.nextCue);
+    }
+    CHECK(gps.to(0,p.wx+45.f,p.wz,0).turnDir==3);
+    for(int tile=0;tile<120;++tile){
+        float buf[16*20]={};
+        const float x0=float((tile*811)%7700-3850), z0=float((tile*73)%1800-900);
+        grid.streetDistances(x0,z0,2,16,buf,20);
+        for(int z=0;z<16;++z) for(int x=0;x<16;++x)
+            CHECK(fabsf(buf[z*20+x]-grid.distToStreet(x0+2*x,z0+2*z))<.001f);
+    }
+    Body body; body.speed=25; body.grade=.12f; body.lean=.45f;
+    auto tip=make_float4(exhaustSocket(1).tip,1);
+    auto nozzle=[&](float rear){
+        return matrix_multiply(bikePose(body,true,false,rear,.31f,.70f,.3f,1,0).body,tip);
+    };
+    CHECK(simd_distance(nozzle(-.7f),nozzle(-.98f))<.0001f);
+    body.pitch=-.4f;
+    CHECK(simd_distance(nozzle(-.7f),nozzle(-.98f))>.05f);
+    Track t=road();
+    Input gas; gas.manual=true; gas.throttle=1;
+    Race r;
+    for(int bike=0;bike<BIKES();++bike){
+        CHECK(bikeRedline(bike)==engineSpec(bikeList()[bike].engine).redline);
+        r.mine=bike;
+        r.startMode(t,MODE_DRAG,1,0,0,13);
+        float lift=0;
+        for(int i=0;i<240;i++){ r.step(gas); lift=std::max(lift,r.wheelie); }
+        CHECK(lift>.035f);
+        CHECK(r.b[0].speed>10);
+    }
+    r.mine=STARTER_BIKE;
+    r.startMode(t,MODE_DRAG,2,0,0,2);
+    CHECK(!r.manualGear&&r.usesManualGears());
+    CHECK(riderList()[r.b[1].who].name=="DIESEL"&&r.b[1].tanks==1);
+    auto& me=r.b[0];
+    const auto& spec=bikeList()[me.bike];
+    me.speed=spec.top()*transmission(spec.engine).gear[1]*.88f;
+    Input up=gas,down=gas; up.shiftUp=true; down.shiftDown=true;
+    r.step(up); CHECK(r.perfectShifts==1&&me.gear==2);
+    r.step(down); CHECK(me.gear==2);
+    for(int i=0;i<10;i++){
+        for(int j=0;j<16;j++) r.step(gas);
+        me.speed=spec.top()*transmission(spec.engine).gear[1]*.88f;
+        r.step(down);
+        for(int j=0;j<16;j++) r.step(gas);
+        me.speed=spec.top()*transmission(spec.engine).gear[1]*.88f;
+        r.step(up);
+    }
+    CHECK(r.perfectShifts==1&&r.shiftBoost==0);
+    me.prog=310; r.resetDrag(0,20);
+    r.fall(0,-1,v3(1,2,0));
+    for(int i=0;i<170;i++) r.step(gas);
+    CHECK(me.state==RIDING&&fabsf(me.z-CityGrid::DRAG_Z)<3&&fabsf(me.prog-310)<12);
+    me.prog=969; r.resetDrag(0,56);
+    for(int i=0;i<360;i++) r.step(gas);
+    CHECK(me.done>0&&me.speed==0&&me.x<CityGrid::DRAG_X1&&fabsf(me.z-CityGrid::DRAG_Z)<3);
+    r.fuelEnabled=true; r.fuel=0;
+    r.startMode(t,MODE_DRAG,1,0,0,71);
+    r.b[0].speed=15;
+    for(int i=0;i<120;i++){ Input p=gas; p.clutch=(i/12)%2; p.nitro=true; r.step(p); }
+    CHECK(r.b[0].speed<=15&&r.b[0].nitro==0&&r.wheelie==0);
+    r.fuelEnabled=false;
+    t.def=trackList()[1];
+    r.startMode(t,MODE_DRIFT,1,0,0,1,10000,1000);
+    Input lock=gas; lock.throttle=0; lock.rearBrake=1;
+    r.b[0].speed=29;
+    for(int i=0;i<120;i++) r.step(lock);
+    CHECK(r.driftChain==0&&r.driftScore==0&&r.fuel==0);
+    r.driftChain=800; r.driftMul=2; r.driftHoldT=1.65f;
+    r.b[0].speed=0;
+    Input coast; coast.manual=true;
+    for(int i=0;i<220;i++) r.step(coast);
+    CHECK(r.driftChain==0&&r.driftScore==1600);
+    CHECK(!r.usesManualGears()&&r.b[0].place==2);
+    r.driftChain=4200; r.driftMul=2; r.driftHoldT=1;
+    r.b[0].speed=15; r.b[0].prog=r.targetDist-.05f;
+    const float priorStyle=r.styleScore;
+    r.step(coast);
+    CHECK(r.b[0].done>0&&r.b[0].place==1&&r.driftScore==10000&&r.driftChain==0);
+    CHECK(fabsf(r.styleScore-priorStyle-1050.f)<.01f);
+    r.step(coast);
+    CHECK(r.driftScore==10000&&r.b[0].place==1);
+    r.startMode(t,MODE_SPRINT,4,0,0,4,2400,1000);
+    r.enablePatrol();
+    CHECK(r.fieldSize()==4&&r.b[COP()].state==AWAY);
+    r.copAt=0; r.b[0].speed=25;
+    r.step(gas);
+    CHECK(r.b[COP()].state==RIDING&&r.b[0].place==4);
+    CHECK(r.b[4].state==AWAY);
+    std::puts("OK: persistence, drivetrain, stunts, drag, drift, fuel and patrol");
+}

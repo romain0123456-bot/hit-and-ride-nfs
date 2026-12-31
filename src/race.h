@@ -20,11 +20,18 @@ struct BikeSpec {                // what makes one bike ride differently from an
     std::string id, name, kind, line; int model, engine;
     float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), grip in bends (the angle a real bike would need, radians)
     float agile, tough, dirt; float3 head, tail; Seat seat; float4 plate={.70f,-.95f,.80f,-.80f};
-    float top() const { return cbrtf(power/drag); }
+    float finalDrive=1.f;
+    float speedScale() const { return cbrtf(power/drag)*finalDrive; }
+    float top() const;
 };
 void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
 const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
-inline int bikeRedline(int idx){ static const int R[6]={12000,14000,7000,10000,9000,8000}; return R[std::clamp(idx,0,5)]; }
+int bikeRedline(int idx);
+struct Transmission {
+    float gear[7]; // fraction of theoretical road speed at redline
+    float lowTorque, engineBrake, consumption, shiftTime;
+};
+const Transmission& transmission(int engine);
 BikeSpec tunedBike(int idx, const Tuning& t, int crew=-1);
 struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; std::string back, number; int crew=0; };      // the people in the race: 0 is the player, the last one is the police
 const std::vector<Who>& riderList(); void setMe(const std::string&name,const std::string&number); inline int COP(){ return int(riderList().size())-1; }
@@ -77,13 +84,29 @@ struct Race {
     // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
     float fuel=1.f; bool fuelEnabled=false, lowFuel=false, outOfFuel=false;
     // Drag & manual shifting state
+    float shiftLock=0, clutchLock=0;
+    int highestGear=1;
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
+    bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
     bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
+    void enablePatrol();
+    int fieldSize() const {
+        int n=std::min(int(b.size()),COP());
+        while(n>0&&b[n-1].state==AWAY) --n;
+        return n;
+    }
+    template<class Vehicle> float2 relativeToPlayer(const Vehicle& other) const {
+        const Body& me=b[0];
+        if(!openCity()&&!openDrag()) return simd_make_float2(gap(other.s,me.s),other.d-me.d);
+        const float dx=other.x-me.x, dz=other.z-me.z, sn=sinf(me.yaw), cs=cosf(me.yaw);
+        return simd_make_float2(dx*sn+dz*cs,dx*cs-dz*sn);
+    }
+    void resetDrag(int i,float speed);
     bool challengeOutrun(int rivalIdx, float targetGap=200.f);
     void step(const Input&player);
     Input autopilot(int i,float lane,float vmax,float keen=.97f) const;
@@ -98,6 +121,7 @@ struct Race {
 private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void fights(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
+    void bankDrift();
     void updateOutrun();
     void spawnGridCar(size_t idx, float minDist, float maxDist);
     void spawnGridRival(int idx);

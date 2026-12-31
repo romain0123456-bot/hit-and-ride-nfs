@@ -163,3 +163,5 @@ struct CityPoi {
 };
 const std::vector<CityPoi>& cityPoiList();
 const char* cycleModeName(int mode);          // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE
+
+inline int coverRequirement(int index){ constexpr int count[]={2,5,10,16}; return count[std::clamp(index,0,3)]; }

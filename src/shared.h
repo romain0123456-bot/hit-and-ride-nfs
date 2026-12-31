@@ -64,7 +64,7 @@ struct Frame {
     float4 right, up, fwd;
     float4 res;                    // output width, height, 1/width, 1/height
     float4 inres;                  // the same for the smaller picture we light, before upscaling
-    float4 jitter;                 // xy jitter in pixels, z frame number, w speed
+    float4 jitter;                 // xy jitter in pixels, z frame number, w rain intensity
     float4 map;                    // world x,z of the map corner, 1/size, metres per texel
     float4 look;                   // wetness, haze, exposure, menu blur
     float4 sunSky;                 // where the sun is in the sky photo (the light itself comes from a little higher), amount of valley mist
@@ -74,6 +74,8 @@ struct Frame {
     float4 roof;                   // the covered stretch of the road: from, to (metres), brightness of the sky under it
     float4 roadc;                  // half width, length of the lap, biome, texture lod bias
     float4 art;                    // for films about how it works: x = 1: only the triangles, as a drawing; x = 2: every flat tree in orange
+    float4 weather;                // effects budget, integrated visor motion, airflow, outdoor rainfall
+    float4 relief;                 // terrain visibility weights for the baked sun directions
     float4 skyZ;                   // live 24h cycle procedural zenith sky RGB, w = dynamic sky mix (0..1)
     float4 skyH;                   // live 24h cycle procedural horizon sky RGB, w = night starfield amount (0..1)
 };
@@ -85,4 +87,85 @@ struct Inst { float4 posScale; float4 rot; };                 // yaw in rot.x, t
 struct ImpInfo { float halfW, y0, height; int32_t layer; float4 tint; };                 // a plant's size, its first picture, its colour
 struct FloraU { float2 centre; float cell; int32_t side; int32_t first, kinds; float reach, nearRoad; float lo, hi, lod0, lod1; float slope, zoom; int32_t family, pad; };      // one family of plants on one grid
 struct FloraDraw { uint32_t list, count, cap, mesh; };
+
+FN bool cityShelter(float x,float z) {
+    const bool cornicheTun = (x >= 1420.f && x <= 1830.f && fabs(z - (-482.f)) < 42.f);
+    const bool mathisTun   = (x >= -190.f && x <= 140.f && z >= 155.f && z <= 225.f);
+    const float a8Z    = 520.f + (260.f - 520.f) * ((x - 1460.f) / 560.f);
+    const bool a8Tun       = (x >= 1610.f && x <= 1940.f && fabs(z - a8Z) < 36.f);
+    return cornicheTun || mathisTun || a8Tun;
+}
+
+// Same rain, rock and lighting functions in Metal and Vulkan. These use the
+// existing G-buffer and noise channels, without allocating a wetness texture.
+#if defined(__METAL_VERSION__) || defined(GAME_GLSL)
+FN float reliefLight(float4 heights,float4 weights,float y,float softness){
+    float4 v=clamp((float4(y)-heights)*(.5f/softness)+.5f,0.f,1.f);
+    return dot(weights,v*v*(3.f-2.f*v));
+}
+
+// Projected cloud deck evaluated in the existing half-resolution air pass.
+// Return scattered radiance and transmission so the disc can slip behind it.
+FN float4 cloudLayer(float3 n,float lee,float3 horizon,float3 zenith,float3 key,
+                     float alignment,float elevation,float night,float rain){
+    float density=n.x*.65f+n.y*.25f+n.z*.10f+rain*.17f;
+    float cover=sstep(.49f,.65f,density)*sstep(.008f,.16f,elevation);
+    float rim=clamp(.45f+3.1f*(n.x-lee),0.f,1.f);
+    float light=sstep(.68f,.998f,alignment);
+    float3 base=mix(horizon,zenith,.45f)*(.66f-.32f*rain);
+    float3 edge=key*(.052f+.095f*light)*(.18f+.82f*rim)*(1.f-.8f*night);
+    float3 cloud=base+edge*(1.f-.55f*sstep(.62f,.85f,density));
+    return float4(cloud*cover,1.f-cover*.94f);
+}
+
+// Rounded beads have a bright rim, a refracted core and a thinning wake.
+// Moving the rows in integrated time keeps the pattern continuous at speed.
+FN float4 glassDrops(float2 uv,float aspect,float travel,float wind,float rain,float quality){
+    float2 center=uv-.5f;
+    float edge=sstep(.08f,.50f,length(center*float2(1.25f,1.f)));
+    float coverage=rain*mix(.17f,1.f,edge);
+    float4 result=float4(0.f);
+    if(coverage<.012f) return result;
+    for(int layer=0;layer<2;layer++){
+        float sc=layer==0?13.f:28.f;
+        float2 p=center*float2(aspect,1.f)*sc;
+        // The curved visor channels the water towards the sides.
+        p.y+=fabs(center.x)*wind*1.35f;
+        int col=int(floor(p.x))+layer*171;
+        p.y-=travel*(.43f+.74f*h01(col,9)) + 6.f*h01(col,37);
+        int row=int(floor(p.y));
+        float seed=h01(col,row);
+        if(seed<.53f) continue;
+        float2 q=fract(p)-.5f;
+        q.x-=(h01(col+31,row)-.5f)*.48f;
+        q.y-=.13f;
+        q.x+=q.y*wind*center.x*.36f;
+        float rad=.074f+.098f*h01(row,col+19);
+        float2 d=q*float2(1.1f,1.f-.37f*wind)/rad;
+        float r2=dot(d,d);
+        float bead=1.f-sstep(.63f,1.12f,r2);
+        float tail=(1.f-sstep(.04f,.32f,fabs(d.x)))*sstep(-.58f,-.09f,q.y)*sstep(.02f,.13f,-q.y);
+        float opacity=coverage*(layer==0?1.f:.42f+.32f*quality);
+        float rim=bead*sstep(.24f,.86f,r2);
+        float glint=rim*clamp(.38f-.65f*d.y-.28f*d.x,0.f,1.f);
+        result.xy-=d*opacity*(bead+.21f*tail)*float2(1.f/aspect,1.f)*(.68f*rad/sc);
+        result.z+=opacity*(glint*.60f+tail*.045f);
+        result.w+=opacity*(bead*.15f+tail*.08f);
+    }
+    return result;
+}
+
+// xyz = damp asphalt, pooled water, polished film. Gutter drainage, wheel
+// paths, patched asphalt and aggregate break up long specular streaks.
+FN float3 roadWater(float wet,float3 large,float3 small,float run,float tracks,
+                    float gutter,float repairs,float slope){
+    float damp=clamp(wet*(.92f+.32f*large.y+.13f*small.x),0.f,1.f);
+    float basin=.49f+.54f*large.y+.32f*large.x+.19f*small.z+.14f*run;
+    basin+=.15f*gutter-.20f*tracks-.13f*repairs;
+    float pool=sstep(.49f,.72f,basin+.7f*(wet-.8f))*sstep(.36f,.81f,wet);
+    pool*=1.f-sstep(.0012f,.013f,slope);
+    float film=clamp(damp*(.76f+.17f*tracks+.11f*run)+pool*.25f,0.f,1.f);
+    return float3(damp,pool,film);
+}
+#endif
 #endif

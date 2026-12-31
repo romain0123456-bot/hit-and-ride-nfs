@@ -466,7 +466,19 @@ float CityGrid::elevation(float x, float z) const {
     const float vilNorth = sstep(2050.f, 2320.f, x) * sstep(95.f, 560.f, z)
                          * (32.f + 110.f * ridge(x * .0015f, z * .0015f, 5));
 
-    const float natY = 5.8f + plainSlope + chateau + montBoron + cimiez + westHills + northBackdrop + eastBackdrop + vHill + vilNorth;
+    float natY = 5.8f + plainSlope + chateau + montBoron + cimiez + westHills + northBackdrop + eastBackdrop + vHill + vilNorth;
+
+    // A second, higher spine beyond the entire road grid. Cut a valley
+    // between the two ranges and warp the crest so it breaks up in silhouette.
+    if(z>GRID_Z1+50.f){
+        const float warp=vnoise(x*.0014f+51.f,z*.0017f)*250.f;
+        const float spine=1.f-sstep(140.f,1090.f,fabsf(z-2160.f-warp));
+        const float high=ridge((x+warp)*.00165f,(z-x*.25f)*.0023f,5);
+        const float fold=ridge(x*.004f,(z+warp)*.0012f,3);
+        const float peaks=82.f+spine*(110.f+232.f*high+55.f*fold)+30.f*fold;
+        natY=lerpf(natY,std::min(peaks,485.f),sstep(1000.f,1610.f,z));
+        return natY;
+    }
 
     // 3. Exact Road-Carved Elevation Blending via O(1) 128x64 Spatial Cell Grid!
     //    GUARANTEES 0.0 deg lateral tilt and <=9% longitudinal slope on EVERY single street, plaza & gas forecourt,
@@ -533,6 +545,36 @@ float CityGrid::elevation(float x, float z) const {
     const float blendW = std::clamp(10.f + 0.16f * fabsf(natY - roadY), 10.f, 20.f);
     const float k = sstep(flatPad, flatPad + blendW, minD);
     return lerpf(roadY, natY, k);
+}
+
+// Exact nearest-segment distances for one square of the height map.
+// A segment farther than best + 2 * radius at the centre cannot win
+// anywhere inside: both distances can change by at most radius.
+void CityGrid::streetDistances(float x0,float z0,float step,int size,float* out,int stride) const {
+    const float half=(size-1)*step*.5f;
+    const float2 centre=f2(x0+half,z0+half);
+    const float margin=2.f*sqrtf(2.f)*half+.01f;
+    struct Segment { float2 a,b; float distance; };
+    std::vector<Segment> nearby;
+    float best=1e9f;
+    float2 cl;
+    for(const auto& e:edges){
+        for(size_t k=1;k<e.pts.size();++k){
+            const auto a=e.pts[k-1], b=e.pts[k];
+            const float d=segDist(centre,a,b,cl);
+            best=std::min(best,d);
+            if(d<=best+margin) nearby.push_back({a,b,d});
+        }
+    }
+    nearby.erase(std::remove_if(nearby.begin(),nearby.end(),[&](const Segment& s){
+        return s.distance>best+margin;
+    }),nearby.end());
+    for(int z=0;z<size;++z) for(int x=0;x<size;++x){
+        const auto point=f2(x0+step*x,z0+step*z);
+        float d=1e9f;
+        for(const auto& s:nearby) d=std::min(d,segDist(point,s.a,s.b,cl));
+        out[z*stride+x]=d;
+    }
 }
 
 float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int* outZone, float2* outClosest) const {
@@ -1111,7 +1153,7 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
             Vtx v{};
             v.p = {nd.x, elev(nd.x, nd.z) + 0.049f, nd.z};
             v.n = {nn.x, nn.y, nn.z};
-            v.uv = {nd.x + 1200.f, 2.0f};
+            v.uv = {nd.x + 3200.f, 2.0f};
             v.col = {0, 128, 0, 0};
             v.jn = {255, 128, 0, 0};
             verts.push_back(v);
@@ -1127,7 +1169,7 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
                 Vtx v{};
                 v.p = {x, elev(x, z) + rLift[r - 1], z};
                 v.n = {nn.x, nn.y, nn.z};
-                v.uv = {x + 1200.f, 2.0f};
+                v.uv = {x + 3200.f, 2.0f};
                 v.col = {0, 128, 0, 0};
                 v.jn = {255, 128, 0, 0};
                 verts.push_back(v);
@@ -1165,7 +1207,7 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
                 Vtx v{};
                 v.p = {wx, wy, wz};
                 v.n = {nn.x, nn.y, nn.z};
-                v.uv = {wx + 1200.f, 2.0f};
+                v.uv = {wx + 3200.f, 2.0f};
                 v.col = {0, 128, 0, 0};
                 v.jn = {255, 128, 0, 0};
                 verts.push_back(v);

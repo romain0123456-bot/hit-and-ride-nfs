@@ -7,7 +7,7 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     const Track&T=*r.trk; const Body&b=r.b[who]; float3 pos=v3(b.x,b.y,b.z), f=v3(sinf(b.yaw),0,cosf(b.yaw)), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)); Camera c; float v=b.speed; auto k=[&](float rate){ return m.fresh||dt<=0?1.f:1-expf(-dt*rate); };
     if(mode!=CRASH&&m.crash){ m.crash=false; m.back=1; m.off=m.eye-pos; m.yaw=atan2f(m.look.x-m.eye.x,m.look.z-m.eye.z); }
     if(mode==CHASE){
-        float ahead=r.openCity()?0.f:remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
+        float ahead=(r.openCity()||r.openDrag())?0.f:remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
         m.yaw=m.fresh?b.yaw:remainderf(m.yaw+remainderf(b.yaw+ahead*.10f-m.yaw,6.2831853f)*k(9),6.2831853f); float3 g=v3(sinf(m.yaw),0,cosf(m.yaw)), gr=v3(cosf(m.yaw),0,-sinf(m.yaw)); m.fov+=(56+v*.30f+b.throttle*2+(b.nitro>0?11:0)-m.fov)*k(b.nitro>0?5:3); m.roll+=(-b.lean*.07f-m.roll)*k(6); m.h+=(b.grade-m.h)*k(4);
         const float wh=std::max(0.f,-b.pitch-.04f), stp=std::max(0.f,b.pitch-.05f);
         // During a wheelie the bike & rider pivot back around the rear axle (~1.0 m back, +0.6 m up), so pull back & raise the chase camera cleanly!
