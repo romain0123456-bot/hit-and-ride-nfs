@@ -54,3 +54,9 @@ Sous la pluie, traverse la galerie Mathis dans les deux sens et tourne au croise
 ## Barrages en balade
 
 En poursuite de niveau 3 depuis au moins 33 secondes au total, prends une longue ligne droite de l’A8 au-dessus de 108 km/h avec une patrouille à proximité. Un barrage de deux motos peut fermer la voie droite. L’alerte indique la distance et la file de gauche reste ouverte côté police. Surveille aussi le trafic civil. Un contact fait perdre de la vitesse une seule fois. Les motos du barrage ne peuvent pas déclencher une interpellation à elles seules.
+
+## Sortie de virage et précision
+
+En boîte automatique, stabilise la deuxième à mi-régime, coupe les gaz puis ouvre franchement. La moto doit reprendre sans passer brièvement en troisième. En manuel, vérifie que le choix du rapport reste le tien.
+
+À 80 km/h, enchaîne deux virages opposés avec la Nineteen puis la Hearse. Compare la mise sur l’angle, le retour au centre et le changement de côté. À vitesse élevée sur l’A8, corrige ta ligne par petites touches du stick. En glisse au frein arrière, la caméra de poursuite doit garder la sortie du virage visible. Compare la fin du NOS en vue extérieure et au casque. Appuyer sur le NOS pendant un gros freinage avant doit conserver la bouteille.

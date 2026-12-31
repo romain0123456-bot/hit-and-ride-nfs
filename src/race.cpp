@@ -269,7 +269,11 @@ void Race::move(int i,Input in){
         else if(shiftLock<=0&&k.gear>1&&av<top*gear[k.gear-1]*.40f){ k.gear--; }
     } else if((i!=0||shiftLock<=0)&&in.clutch<=.5f){
         // Compare both thresholds in the lower gear to avoid hunting.
-        const float up=lerpf(motor.cruiseShift,motor.fullShift,sstep(.24f,.94f,k.throttle));
+        // Respond to the rider's request before engine inertia catches up.
+        // Otherwise opening the throttle at corner exit can cause a short
+        // upshift followed immediately by a downshift and two cuts in drive.
+        const float demand=i==0&&in.manual?std::max(k.throttle,in.throttle):k.throttle;
+        const float up=lerpf(motor.cruiseShift,motor.fullShift,sstep(.24f,.94f,demand));
         if(r>up&&k.gear<6&&in.throttle>.12f) k.gear++;
         else if(k.gear>1&&av<top*gear[k.gear-1]*(up-.19f)) k.gear--;
     }
@@ -356,7 +360,7 @@ void Race::move(int i,Input in){
     } else if(i==0&&!fuelEnabled){
         lowFuel=false; outOfFuel=false;
     }
-    if(in.nitro&&k.tanks>0&&k.nitro<=.15f&&!k.done&&!(i==0&&outOfFuel)){ k.tanks--; k.nitro=nosDur;
+    if(in.nitro&&fb<=.5f&&k.tanks>0&&k.nitro<=.15f&&!k.done&&!(i==0&&outOfFuel)){ k.tanks--; k.nitro=nosDur;
         if(i>0) mind[i].boostReady=clock+nosDur+1.6f;
         events.push_back({BOOST,i,.75f}); }
     if(fb>.5f) k.nitro=0;
@@ -545,13 +549,35 @@ void Race::move(int i,Input in){
     float hold=1-.55f*std::min(1.f,k.wob);
     float moveYaw=k.yaw;
     if(in.manual){
-        const Feel&f=FEEL; float want=in.steer*hold, rate=(fabsf(want)<.05f?f.back:want*k.steer<0?f.flip:f.up)*B.agile*(in.stick?1.7f:1.f); k.steer+=std::clamp(want-k.steer,-rate*DT,rate*DT); float c=k.steer*(1-f.curve+f.curve*fabsf(k.steer));
+        const Feel& f=FEEL;
+        const float want=in.steer*hold;
+        const bool reversing=want*k.steer<0;
+        const bool releasing=fabsf(want)<fabsf(k.steer);
+        const float fast=sstep(25.f,55.f,av);
+        // Keep small corrections precise on the motorway. A committed turn
+        // still reaches the same steering lock and lean on each bike.
+        const float curve=f.curve+(in.stick?.23f*fast:0.f);
+        const float attack=f.up*(1.f+.24f*sstep(.25f,.9f,fabsf(want))*(1.f-.5f*fast));
+        const float rate=(reversing?f.flip:releasing?f.back:attack)*B.agile*(in.stick?1.7f:1.f);
+        k.steer+=std::clamp(want-k.steer,-rate*DT,rate*DT);
+        const float c=k.steer*(1-curve+curve*fabsf(k.steer));
         // Rear brake slide tightens corner turn-in cleanly; early hard power-slide slightly widens line; heavy front brake resists turn-in
         const float slideTurn=1.f+.17f*rearSlide-.07f*powerSlide-.12f*frontBrakeNow*sstep(.15f,.45f,fabsf(k.lean));
         const float wheelieTurn=1.f-.48f*sstep(.12f,.45f,wheelie);
-        float grip=G*tanf(B.lean)*(1-.40f*soft)*slideTurn, a_=std::min(av*av/f.tight,grip)*c*wheelieTurn, lean=atanf(a_/(G*SHARP))+(sinf(t*9.5f+i)*.085f+sinf(t*13)*.055f)*k.wob*std::min(1.f,av/12); k.lean=mix(k.lean,lean,ease(lerpf(f.roll0,f.roll1,sstep(12,60,av))*motor.roll*(.35f+.65f*B.agile)));
+        const float grip=G*tanf(B.lean)*(1-.40f*soft)*slideTurn;
+        const float lateral=std::min(av*av/f.tight,grip)*c*wheelieTurn;
+        const float lean=atanf(lateral/(G*SHARP))+(sinf(t*9.5f+i)*.085f+sinf(t*13)*.055f)*k.wob*std::min(1.f,av/12);
+        // Unload the old lean promptly through a chicane. Fade this help
+        // to zero near upright, before rolling onto the opposite shoulder.
+        const float unload=sstep(.01f,.14f,fabsf(k.lean))*
+            (want*k.lean<0.f?1.f:1.f-sstep(.01f,.35f,fabsf(want)));
+        const float roll=lerpf(f.roll0,f.roll1,sstep(12,60,av))*motor.roll*(.35f+.65f*B.agile);
+        k.lean=mix(k.lean,lean,ease(roll*(1.f+unload)));
         float rate_=v>=0?std::clamp(G*SHARP*bite(k.steer)*tanf(k.lean)/std::max(av,.6f),-av/2.4f,av/2.4f):-k.steer*av/2.6f;
-        if(av<13.f&&v>0.2f&&fabsf(in.steer)>.15f) rate_=std::clamp(rate_+in.steer*(open?.52f:.45f)*(1.f-av/13.f),-2.0f,2.0f);          // crisp low-speed 90-deg city turns & U-turns
+        if(av<13.f&&v>.2f){
+            const float lock=in.steer*sstep(0.f,.2f,fabsf(in.steer));
+            rate_=std::clamp(rate_+lock*(open?.52f:.45f)*(1.f-av/13.f),-2.f,2.f);
+        }
         // Smooth, self-centering drift slip angle (visual tail steps out while travel direction stays smooth & predictable!)
         float dDrift=0.f;
         if(i==0){

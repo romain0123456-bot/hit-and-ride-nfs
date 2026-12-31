@@ -37,6 +37,7 @@ struct Tape { char*p=nullptr; size_t n=0; RideWriter w;
 // The race moves in steps, the screen shows moments between two steps: without this, slow motion stutters. u = 0: a, 1: b
 inline void between(const Race&a,const Race&b,float u,Race&o){
     o=b; if(a.b.size()!=b.b.size()||a.car.size()!=b.car.size()||u>=1) return; o.t=a.t+(b.t-a.t)*u; o.clock=a.clock+(b.clock-a.clock)*u; const float C=6.2831853f; auto turn=[&](float p,float q){ return p+remainderf(q-p,C)*u; };
+    o.driftAngle=a.driftAngle+(b.driftAngle-a.driftAngle)*u;
     for(size_t i=0;i<b.b.size();i++){ const Body&x=a.b[i],&y=b.b[i]; Body&z=o.b[i]; if(x.state!=y.state||hypotf(x.x-y.x,x.z-y.z)>4) continue; const float*p=(const float*)&x,*q=(const float*)&y; float*r=(float*)&z; for(size_t k=0;k<offsetof(Body,hint)/4;k++) r[k]=p[k]+(q[k]-p[k])*u;
         z.yaw=turn(x.yaw,y.yaw); z.fyaw=turn(x.fyaw,y.fyaw); z.wheel=turn(x.wheel,y.wheel); z.fph=fabsf(y.fph-x.fph)>.5f?y.fph:z.fph; if(fabsf(y.s-x.s)>50) z.s=y.s; if(y.actT<x.actT) z.actT=y.actT; if(y.stateT<x.stateT) z.stateT=y.stateT;
         if(y.state!=RIDING&&y.state!=AWAY&&i<a.doll.size()) for(int k=0;k<15;k++) o.doll[i].p[k]=a.doll[i].p[k]+(b.doll[i].p[k]-a.doll[i].p[k])*u; }

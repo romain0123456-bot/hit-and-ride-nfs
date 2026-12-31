@@ -1,6 +1,7 @@
 // Where the camera is: behind the rider, beside, in front, in the rider's eyes, or standing still at the roadside.
 #pragma once
 #include "renderer.h"
+#include "ride_view.h"
 enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH, GRID, POSTER, BACKVIEW };
 struct CamRig { float yaw=0, fov=60, roll=0, h=0; float3 off=v3(0,0,0); bool fresh=true; float3 post=v3(0,0,0), eye=v3(0,0,0), look=v3(0,0,0), aim=v3(0,0,0); float postS=-1e9f, back=0; bool crash=false; };
 inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t){
@@ -8,10 +9,15 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(mode!=CRASH&&m.crash){ m.crash=false; m.back=1; m.off=m.eye-pos; m.yaw=atan2f(m.look.x-m.eye.x,m.look.z-m.eye.z); }
     if(mode==CHASE){
         float ahead=(r.openCity()||r.openDrag())?0.f:remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
-        m.yaw=m.fresh?b.yaw:remainderf(m.yaw+remainderf(b.yaw+ahead*.10f-m.yaw,6.2831853f)*k(9),6.2831853f); float3 g=v3(sinf(m.yaw),0,cosf(m.yaw)), gr=v3(cosf(m.yaw),0,-sinf(m.yaw)); m.fov+=(56+v*.30f+b.throttle*2+(b.nitro>0?11:0)-m.fov)*k(b.nitro>0?5:3); m.roll+=(-b.lean*.07f-m.roll)*k(6); m.h+=(b.grade-m.h)*k(4);
+        const float heading=chaseHeading(b,who==0?r.driftAngle:0.f,ahead);
+        m.yaw=m.fresh?heading:remainderf(m.yaw+remainderf(heading-m.yaw,6.2831853f)*k(10),6.2831853f);
+        const float3 g=v3(sinf(m.yaw),0,cosf(m.yaw)), gr=v3(cosf(m.yaw),0,-sinf(m.yaw));
+        m.fov+=(rideFov(b,false)-m.fov)*k(b.nitro>0?6:3);
+        m.roll+=(-b.lean*.07f-m.roll)*k(6);
+        m.h+=(b.grade-m.h)*k(4);
         const float wh=std::max(0.f,-b.pitch-.04f), stp=std::max(0.f,b.pitch-.05f);
         // During a wheelie the bike & rider pivot back around the rear axle (~1.0 m back, +0.6 m up), so pull back & raise the chase camera cleanly!
-        float back=3.85f+std::max(v,0.f)*.010f+(b.nitro>0?.45f:0)+wh*1.45f+stp*.35f;
+        float back=3.85f+std::max(v,0.f)*.010f+(.45f*sstep(0.f,.35f,b.nitro))+wh*1.45f+stp*.35f;
         float liftY=1.64f+v*.002f-sinf(m.h)*back*.8f+wh*.82f-stp*.14f;
         float3 want=-g*back+v3(0,liftY,0)-gr*(b.lean*.20f);
         m.off+=(want-m.off)*k(wh>.05f?16.f:12.f);
@@ -45,7 +51,7 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         const float cl=cosf(b.lean),sl=sinf(b.lean),cg=cosf(b.grade),sg=sinf(b.grade), x=px*cl+py*sl, y=py*cl-px*sl, z=pz, sh=b.shake*.012f+(b.nitro>0?.004f:0);
         const float lookPitch=b.grade-b.pitch*.45f;
         c.eye=pos+rt*x+v3(0,y*cg+z*sg,0)+f*(z*cg-y*sg)+v3(vnoise(t*13,1)-.5f,vnoise(t*15,2)-.5f,vnoise(t*14,3)-.5f)*sh;
-        c.at=c.eye+f*10+rt*(b.lean*1.6f)-v3(0,1.95f-sinf(lookPitch)*10,0); m.fov+=(80+v*.12f+(b.nitro>0?9:0)-m.fov)*k(5); c.fov=m.fov; c.roll=m.roll; }
+        c.at=c.eye+f*10+rt*(b.lean*1.6f)-v3(0,1.95f-sinf(lookPitch)*10,0); m.fov+=(rideFov(b,true)-m.fov)*k(5); c.fov=m.fov; c.roll=m.roll; }
     if(mode==ROADSIDE){ if(b.s>m.postS+34||b.s<m.postS-160||m.fresh){ m.postS=T.wrapS(b.s+95); int i=int(m.postS/40); float sd=h01(i,5)<.5f?-1:1; m.post=T.at(m.postS,sd*(T.def.half+2.6f)); m.post.y=std::max(m.post.y,T.ground(m.post.x,m.post.z))+.55f+1.5f*h01(i,6); } c.eye=m.post; c.at=pos+v3(0,.85f,0); float d=length(c.at-c.eye); c.fov=std::clamp(2*atanf(3.4f/std::max(d,3.f))*57.3f,8.f,58.f); }
     if(mode==ORBIT){ float a=t*.16f+.6f; c.eye=pos+v3(sinf(a)*4.6f,1.15f+.35f*sinf(t*.11f),cosf(a)*4.6f); c.at=pos+v3(0,.72f,0); c.fov=44; }
     if(mode==DRONE){ float a=b.yaw+2.65f+sinf(t*.17f)*.75f, r=9.5f+1.5f*sinf(t*.23f); m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(1.6f),6.2831853f); float3 want=v3(sinf(m.yaw)*r,2.0f+.9f*sinf(t*.19f+1),cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(3); c.eye=pos+m.off; c.at=pos+f*3.5f+v3(0,.9f,0); c.fov=50; }

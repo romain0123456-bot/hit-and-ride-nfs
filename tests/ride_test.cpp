@@ -4,6 +4,7 @@
 #include "save.h"
 #include "gps_routes.h"
 #include "ride_weather.h"
+#include "ride_view.h"
 #include "sound.h"
 #include <cstdlib>
 #include <unistd.h>
@@ -404,7 +405,78 @@ static void motorTest(){
     CHECK(motorFeel(1).pullAt(.9f)>motorFeel(2).pullAt(.9f));
 }
 
+static void handlingTest(){
+    Track t=road();
+    for(int id=0;id<BIKES();id++){
+        Race r; r.mine=id;
+        const auto& spec=bikeList()[id];
+        const auto& motor=motorFeel(spec.engine);
+        auto reset=[&](float v,int gear){
+            r.startMode(t,MODE_ROAM,1,0,0,13);
+            r.placeAt(r.b[0],CityGrid::DRAG_X0+170.f,CityGrid::DRAG_Z,1.5707963f,v);
+            r.b[0].gear=gear;
+        };
+        Input stick; stick.stick=stick.manual=true; stick.steer=1;
+        Input neutral; neutral.manual=true;
+        r.manualGear=true; reset(80.f/3.6f,3);
+        for(int j=0;j<24;++j) r.step(stick);
+        float entry=r.b[0].lean;
+        Race counter=r;
+        for(int j=0;j<18;++j) r.step(neutral);
+        float exit=r.b[0].lean;
+        stick.steer=-1;
+        int n=0;
+        while(counter.b[0].lean>0&&n<60){counter.step(stick);++n;}
+        reset(50,5); stick.steer=.22f;
+        for(int j=0;j<30;++j) r.step(stick);
+        float fine=r.b[0].lean;
+        r.manualGear=false;
+        float start=spec.speedScale()*transmission(spec.engine).gear[2]*(motor.cruiseShift+.06f);
+        reset(start,2);
+        Input gas=neutral; gas.throttle=1;
+        int shifts=0;
+        for(int j=0;j<48;++j){
+            int gear=r.b[0].gear;
+            r.step(gas);
+            if(r.b[0].gear!=gear) ++shifts;
+        }
+        // A 200 ms turn at 80 km/h, neutral for 150 ms or immediate
+        // reversal, then fine lane correction at 180 km/h.
+        CHECK(entry>.13f&&exit>=0&&exit<entry*.47f);
+        CHECK(n<=19&&fine>.025f&&fine<.077f);
+        CHECK(!shifts&&r.b[0].gear==2&&r.b[0].speed>start+1.6f);
+        const float gain=(r.b[0].speed-start)*3.6f;
+        const int tanks=r.b[0].tanks;
+        Input stop=neutral; stop.frontBrake=1; stop.nitro=true;
+        r.step(stop);
+        CHECK(tanks>0&&r.b[0].tanks==tanks&&r.b[0].nitro==0);
+        printf("%s | lean %.2f exit %.2f reverse %.0fms fine %.2f roll +%.2f km/h shifts %d\n",spec.name.c_str(),entry*57.3,exit*57.3,n*1000*DT,fine*57.3,gain,shifts);
+    }
+}
+
+static void viewTest(){
+    Body b{}; b.speed=35; b.lean=.35f; b.yaw=.20f;
+    const float forward=chaseHeading(b,.20f,0.f);
+    CHECK(forward>0&&forward<.10f);
+    b.lean=-b.lean; b.yaw=-b.yaw;
+    CHECK(fabsf(chaseHeading(b,-.20f,0.f)+forward)<.0001f);
+    for(bool helmet:{false,true}){
+        b.speed=0; b.nitro=0;
+        const float slow=rideFov(b,helmet);
+        b.speed=55;
+        const float fast=rideFov(b,helmet);
+        b.nitro=.1f;
+        const float fade=rideFov(b,helmet);
+        b.nitro=2;
+        CHECK(slow<fast&&fast<fade&&fade<rideFov(b,helmet));
+        b.speed=150;
+        CHECK(rideFov(b,helmet)<100.f);
+    }
+}
+
 int main(){
+    handlingTest();
+    viewTest();
     motorTest();
     signalTest();
     rivalTest();
