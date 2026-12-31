@@ -37,50 +37,120 @@ static void gridPose(const GridNav& g, float& x, float& z, float& yaw) {
     G.edgePose(g.edge, g.pos, g.dir, g.lane + g.laneShift, x, z, yaw);
 }
 
+static bool divided(const CityGrid::RoadEdge& e){ return e.zone==3 && e.halfW>=9.5f; }
+
+static float laneFor(const CityGrid::RoadEdge& e,bool passing){
+    return divided(e) ? e.halfW*(passing?.25f:.72f) : std::min(3.1f,e.halfW*.42f);
+}
+
+// A central tangent prevents the lane offset jumping across polyline seams.
+static float2 trafficPose(const CityGrid& G,const GridNav& g,float& yaw){
+    float x,z,ax,az,bx,bz;
+    G.edgePose(g.edge,g.pos,g.dir,0,x,z,yaw);
+    G.edgePose(g.edge,g.pos-5*g.dir,g.dir,0,ax,az,yaw);
+    G.edgePose(g.edge,g.pos+5*g.dir,g.dir,0,bx,bz,yaw);
+    yaw=atan2f(bx-ax,bz-az);
+    return simd_make_float2(x,z)+simd_make_float2(cosf(yaw),-sinf(yaw))*(g.lane+g.laneShift);
+}
+
+static float2 waypoint(const GridNav& g){
+    const float t=g.segment/16.f, u=1.f-t;
+    return g.curve[0]*(u*u*u)+g.curve[1]*(3*u*u*t)+g.curve[2]*(3*t*t*u)+g.curve[3]*(t*t*t);
+}
+
+// Bridge the actual lane endpoints. Consume metres, not a fixed parameter
+// step, so braking in the middle of a bend also stops progress on the curve.
+static void joinRoad(const CityGrid& G,GridNav& g,const Car& c,int node,bool straight,float pick){
+    const bool passing=divided(G.edges[g.edge])&&g.lane<4.f;
+    advanceNavEdge(G,g,node,c.yaw,straight,pick);
+    const auto& exit=G.edges[g.edge];
+    g.lane=laneFor(exit,passing);
+    g.laneShift=0;
+    const float trim=std::min(13.f,exit.len*.31f);
+    g.pos+=g.dir*trim;
+    float yaw;
+    g.curve[0]=simd_make_float2(c.x,c.z);
+    g.curve[3]=trafficPose(G,g,yaw);
+    const float alignment=cosf(yaw-c.yaw);
+    const float arm=alignment<-.65f?trim*.84f:std::min(trim*.78f,simd_distance(g.curve[0],g.curve[3])*.39f);
+    g.curve[1]=g.curve[0]+simd_make_float2(sinf(c.yaw),cosf(c.yaw))*arm;
+    g.curve[2]=g.curve[3]-simd_make_float2(sinf(yaw),cosf(yaw))*arm;
+    g.turnLimit=alignment>.92f?40.f:(alignment<-.65f?5.f:8.f);
+    g.segment=1;
+    g.waypoint=waypoint(g);
+}
+
+static void driveCar(const CityGrid& G,GridNav& g,Car& c,float metres){
+    float yaw=c.yaw;
+    float2 pos=simd_make_float2(c.x,c.z);
+    while(g.segment){
+        const float2 delta=g.waypoint-pos;
+        const float len=simd_length(delta);
+        if(len>.0001f) yaw=atan2f(delta.x,delta.y);
+        if(len>metres && len>.0001f){
+            pos+=delta*(metres/len);
+            break;
+        }
+        pos=g.waypoint;
+        metres=std::max(0.f,metres-len);
+        if(++g.segment>16){ g.segment=0; break; }
+        g.waypoint=waypoint(g);
+    }
+    if(!g.segment){
+        g.pos+=g.dir*metres;
+        pos=trafficPose(G,g,yaw);
+    }
+    c.x=pos.x; c.z=pos.y; c.way=g.dir;
+    c.yaw=remainderf(c.yaw+remainderf(yaw-c.yaw,6.2831853f)*ease(15),6.2831853f);
+}
+
 void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
-    if (idx >= car.size()) return;
-    if (carNav.size() != car.size()) carNav.resize(car.size());
-    const CityGrid& G = cityGrid();
-    Car& c = car[idx];
-    GridNav& g = carNav[idx];
-    const float px = b.empty() ? 80.f : b[0].x;
-    const float pz = b.empty() ? -425.f : b[0].z;
-    const int pZone = G.inVillage(px, pz) ? 2 : (G.onHighway(px, pz) ? 1 : 0);
-    const int nEdges = int(G.edges.size());
-
-    for (int tries = 0; tries < 36; tries++) {
-        int ei = std::clamp(int(rnd() * nEdges), 0, nEdges - 1);
-        if (tries < 24) {
-            if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .68f) ei = pz>475.f&&!G.a8Edges.empty()
-                ? G.a8Edges[std::min(size_t(rnd()*G.a8Edges.size()),G.a8Edges.size()-1)] : G.hwyEdgeIdx;
-            else if (pZone == 2 && G.edges[size_t(ei)].zone == 0) continue;
-            else if (pZone == 0 && G.edges[size_t(ei)].zone == 2) continue;
+    if(idx>=car.size()) return;
+    if(carNav.size()!=car.size()) carNav.resize(car.size());
+    const CityGrid& G=cityGrid();
+    const float px=b[0].x,pz=b[0].z;
+    int nearEdge;
+    G.distToStreet(px,pz,nullptr,&nearEdge);
+    const auto& local=G.edges[nearEdge];
+    float closest=0,best=1e20f;
+    const auto player=simd_make_float2(px,pz);
+    for(size_t k=1;k<local.pts.size();++k){
+        const float2 d=local.pts[k]-local.pts[k-1],v=player-local.pts[k-1];
+        const float u=std::clamp(simd_dot(v,d)/std::max(.0001f,simd_dot(d,d)),0.f,1.f);
+        const float err=simd_dot(v-d*u,v-d*u);
+        if(err<best){ best=err; closest=mix(local.cumLen[k-1],local.cumLen[k],u); }
+    }
+    // Sample the street under the player first, including the eastern A8
+    // tunnel below z=475. Do not mutate a live car until a safe slot exists.
+    for(int tries=0;tries<64;++tries){
+        GridNav g{};
+        const bool nearby=tries<(local.zone==3||local.zone==1?24:5);
+        g.edge=nearby?nearEdge:std::min(int(rnd()*G.edges.size()),int(G.edges.size())-1);
+        const auto& e=G.edges[g.edge];
+        if(e.len<30.f) continue;
+        g.pos=nearby?closest+((tries&1)?1.f:-1.f)*mix(minDist,maxDist,rnd()):14.f+rnd()*(e.len-28.f);
+        if(g.pos<14.f||g.pos>e.len-14.f) continue;
+        g.dir=rnd()<.5f?1:-1;
+        const bool passing=divided(e)&&rnd()<.4f;
+        g.lane=laneFor(e,passing);
+        float yaw;
+        const auto pos=trafficPose(G,g,yaw);
+        const float d=simd_distance(pos,player);
+        if(d<minDist||d>(tries<48?maxDist:440.f)) continue;
+        bool overlap=false;
+        for(size_t j=0;j<car.size();++j){
+            if(j==idx||car[j].hint<0) continue;
+            const float dx=car[j].x-pos.x,dz=car[j].z-pos.y;
+            if(dx*dx+dz*dz<14*14 && fabsf(dx*cosf(yaw)-dz*sinf(yaw))<3.2f){ overlap=true; break; }
         }
-        const auto& e = G.edges[size_t(ei)];
-        if (e.len < 30.f) continue;
-        g.edge = ei;
-        g.dir  = (rnd() < .5f) ? 1 : -1;
-        g.lane = std::min(3.1f, e.halfW * .42f);
-        g.laneShift = 0.f;
-        g.hornCd = 0.f;
-        g.pos  = 14.f + rnd() * std::max(1.f, e.len - 28.f);
-
-        float x, z, yaw;
-        gridPose(g, x, z, yaw);
-        float d = hypotf(x - px, z - pz);
-        if ((d < minDist || d > maxDist) && tries < 28) continue;
-        bool overlap = false;
-        for (size_t j = 0; j < car.size(); j++) {
-            if (j == idx) continue;
-            if (hypotf(car[j].x - x, car[j].z - z) < 16.f) { overlap = true; break; }
-        }
-        if (overlap && tries < 32) continue;
-        c.x = x; c.z = z; c.yaw = yaw;
-        c.y = G.elevation(x, z) + 0.036f;
-        c.v = c.want = (e.zone == 1 || e.zone == 3 ? 19.f : 11.f) + 6.5f * rnd();
-        c.brake = c.stop = c.hurt = c.grade = c.roll = 0.f;
-        c.way = g.dir;
-        c.s = 0.f; c.d = 0.f; c.hint = 0;
+        for(const auto& rider:b) if(rider.state!=AWAY&&hypotf(rider.x-pos.x,rider.z-pos.y)<12.f) overlap=true;
+        if(overlap) continue;
+        carNav[idx]=g;
+        Car& c=car[idx];
+        c.x=pos.x; c.z=pos.y; c.yaw=yaw; c.y=G.elevation(c.x,c.z)+.036f;
+        c.v=c.want=(divided(e)?(passing?29.f:22.f):e.zone==1?19.f:11.f)+6.5f*rnd();
+        c.brake=c.stop=c.hurt=c.grade=c.roll=0;
+        c.way=g.dir; c.s=0; c.d=0; c.hint=0;
         return;
     }
 }
@@ -278,9 +348,19 @@ void Race::traffic(){
             }
             GridNav& g=carNav[ci];
             g.hornCd=std::max(0.f,g.hornCd-DT);
-            if(hypotf(c.x-px,c.z-pz)>460.f){ spawnGridCar(ci,100.f,340.f); continue; }
+            if(c.hint<0||hypotf(c.x-px,c.z-pz)>460.f){
+                spawnGridCar(ci,100.f,340.f);
+                continue;
+            }
+            const auto& road=G.edges[g.edge];
+            if(!g.segment && (g.dir>0?road.len-g.pos:g.pos)<=std::min(13.f,road.len*.31f)){
+                const bool straight=rnd()<(divided(road)?.94f:.58f);
+                joinRoad(G,g,c,g.dir>0?road.b:road.a,straight,rnd());
+            }
 
             float want=c.stop>0?0.f:c.want;
+            if(g.segment) want=std::min(want,g.turnLimit);
+            float travelCap=1e6f;
             bool hardBrake=false, hornPlayer=false;
             float wantShift=0.f;
             const float cs=sinf(c.yaw), cc=cosf(c.yaw);
@@ -295,6 +375,13 @@ void Race::traffic(){
                 const CarSpec& OS=carList()[car[j].model];
                 const float ocs=sinf(car[j].yaw), occ=cosf(car[j].yaw);
                 const float align=cs*ocs+cc*occ;
+                // Soft bumper contact in the existing neighbour pass. Only
+                // the trailing car yields, preserving the lead car's exit.
+                if(align>.72f && fwd>0 && fabsf(side)<halfW+OS.wid*.5f){
+                    const float space=fwd-halfL-OS.len*.5f;
+                    travelCap=std::min(travelCap,std::max(0.f,space-.12f));
+                    if(space<1.f&&c.v>car[j].v){ hardBrake=true; want=0; }
+                }
                 if(fwd>0.f&&fwd<stopDist+OS.len*.5f+6.f&&fabsf(side)<halfW+OS.wid*.5f+.55f&&align>.25f){
                     const float gap_=fwd-(halfL+OS.len*.5f+3.2f);
                     const float tgt=(gap_<=0.f)?0.f:std::min(car[j].v*.95f,sqrtf(2.f*6.5f*gap_));
@@ -304,7 +391,7 @@ void Race::traffic(){
                     const float ovSide=(ocs*cc-occ*cs)*car[j].v;
                     if(side*ovSide<-0.6f){
                         const float tc=fabsf(side)/std::max(1.f,fabsf(ovSide));
-                        if(tc<1.8f){ want=std::min(want,fwd<11.f?0.f:3.5f); hardBrake=true; }
+                        if(tc<1.8f && (tc<fwd/std::max(1.f,c.v)-.18f || (fabsf(tc-fwd/std::max(1.f,c.v))<=.18f && j<ci))){ want=std::min(want,fwd<11.f?0.f:3.5f); hardBrake=true; }
                     }
                 }
             }
@@ -367,29 +454,13 @@ void Race::traffic(){
             c.v=std::max(0.f,c.v+a*DT);
             c.brake=mix(c.brake,(a<-.65f||hardBrake||c.stop>0||(want<.5f&&c.v<1.2f))?1.f:0.f,ease(16));
 
-            if(g.edge<0||g.edge>=int(G.edges.size())) g.edge=0;
-            const auto& ceNow=G.edges[size_t(g.edge)];
-            const float maxRight=std::max(0.f,ceNow.halfW-halfW-.55f-g.lane);
-            const float clampedShift=std::clamp(wantShift,-1.20f,std::min(1.20f,maxRight));
-            if(c.v>.4f) g.laneShift=mix(g.laneShift,clampedShift,ease(fabsf(wantShift)>.05f?5.5f:2.0f));
-            else g.laneShift=mix(g.laneShift,0.f,ease(1.5f));
-
-            g.pos+=g.dir*c.v*DT;
-            const auto& ce=G.edges[size_t(g.edge)];
-            if(g.dir>0 && g.pos>=ce.len){
-                advanceNavEdge(G, g, ce.b, c.yaw, rnd()<.58f, rnd());
-                g.lane=std::min(3.1f, G.edges[size_t(g.edge)].halfW*.42f);
-                g.laneShift*=.4f;
-            } else if(g.dir<0 && g.pos<=0.f){
-                advanceNavEdge(G, g, ce.a, c.yaw, rnd()<.58f, rnd());
-                g.lane=std::min(3.1f, G.edges[size_t(g.edge)].halfW*.42f);
-                g.laneShift*=.4f;
+            if(!g.segment){
+                const float maxRight=std::max(0.f,road.halfW-halfW-.55f-g.lane);
+                const float shifted=std::clamp(wantShift,-1.20f,std::min(1.20f,maxRight));
+                g.laneShift=mix(g.laneShift,c.v>.4f?shifted:0.f,ease(fabsf(wantShift)>.05f?5.5f:2.f));
             }
-
-            float tx, tz, tyaw;
-            gridPose(g, tx, tz, tyaw);
-            c.x=tx; c.z=tz;
-            c.yaw=remainderf(c.yaw+remainderf(tyaw-c.yaw,6.2831853f)*ease(10),6.2831853f);
+            if(c.v*DT>travelCap){ c.v=travelCap/DT; c.brake=1.f; }
+            driveCar(G,g,c,c.v*DT);
             float hl=S.len*.30f, fx=sinf(c.yaw)*hl, fz=cosf(c.yaw)*hl;
             float yf=G.elevation(c.x+fx,c.z+fz)+.046f, yr=G.elevation(c.x-fx,c.z-fz)+.046f;
             c.y=(yf+yr)*.5f; c.grade=atan2f(yf-yr,2.f*hl); c.roll=0.f;

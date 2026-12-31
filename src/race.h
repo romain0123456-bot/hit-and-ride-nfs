@@ -64,7 +64,13 @@ struct Mind { float lane=0,habit=0,rest=2,mood=0,late=0,gap=0; int grudge=-1; };
 struct Event { int kind, rider; float power; int by=-1; };
 enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND, TAKE, BOOST, NEAR_MISS, PERFECT_SHIFT, BAD_SHIFT, NOS_REFILL, OUTRUN_WIN, OUTRUN_LOSE, BACKFIRE };
 
-struct GridNav { int edge=0, dir=1; float pos=0, lane=2.8f, nextTurn=0, laneShift=0, hornCd=0; };
+struct GridNav {
+    int edge=0, dir=1;
+    float pos=0, lane=2.8f, turnLimit=0, laneShift=0, hornCd=0;
+    // Outside Car so recordings keep their original binary layout.
+    int segment=0;
+    float2 curve[4]{}, waypoint{};
+};
 
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
