@@ -750,15 +750,17 @@ Input Race::pursueCity(int i){
     // Brake for civilian traffic and stagger the units. Let the player
     // change direction rather than ramming a slow or fallen motorcycle.
     const float sn=sinf(c.yaw),cs=cosf(c.yaw);
-    auto avoid=[&](float x,float z,float radius,float speed){
-        const float dx=x-c.x,dz=z-c.z;
+    auto avoid=[&](const auto& other,float radius,float speed){
+        const float dx=other.x-c.x,dz=other.z-c.z;
         const float ahead=dx*sn+dz*cs,side=dx*cs-dz*sn;
         if(ahead<0||ahead>35||fabsf(side)>radius) return;
         in.steer=std::clamp(in.steer+(side>0?-.44f:.44f),-1.f,1.f);
-        cap=std::min(cap,speed+std::max(0.f,(ahead-5.f)*.8f));
+        // Only motion away from the patrol gives it room to accelerate.
+        const float forward=std::max(0.f,speed*cosf(other.yaw-c.yaw));
+        cap=std::min(cap,forward+std::max(0.f,(ahead-5.f)*.8f));
     };
-    for(const Car& a:car) avoid(a.x,a.z,2.1f,std::max(0.f,a.v*cosf(a.yaw-c.yaw)));
-    for(int j=1;j<int(b.size());j++) if(j!=i&&b[j].state==RIDING) avoid(b[j].x,b[j].z,1.3f,b[j].speed);
+    for(const Car& a:car) avoid(a,2.1f,a.v);
+    for(int j=1;j<int(b.size());j++) if(j!=i&&b[j].state==RIDING) avoid(b[j],1.3f,b[j].speed);
     in.throttle=std::clamp((cap-c.speed)*.26f,0.f,1.f);
     in.brake=std::clamp((c.speed-cap)*.16f,0.f,1.f);
     return in;

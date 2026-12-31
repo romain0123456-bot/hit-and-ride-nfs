@@ -256,6 +256,17 @@ static void pursuitTest(){
         CHECK(r.busted==(mode==MODE_SPRINT));
         CHECK(std::count_if(r.events.begin(),r.events.end(),[](auto e){return e.kind==BUSTED;})==1);
     }
+    // A bike 20 m ahead only requires braking here if it is coming towards us.
+    r.startMode(t,MODE_ROAM,2,0,0,77);
+    r.enablePatrol();
+    r.placeAt(r.b[0],0,70,0,35);
+    r.placeAt(r.b[COP()],0,0,0,30);
+    r.placeAt(r.b[1],0,20,0,30);
+    CHECK(r.rival(COP()).throttle>.9f);
+    r.b[1].yaw=3.14159265f;
+    CHECK(r.rival(COP()).brake>.9f);
+    r.b[1].x=4;
+    CHECK(r.rival(COP()).throttle>.9f);
     for(int mode:{MODE_DRAG,MODE_DRIFT}){
         r.startMode(t,mode,1,0,0,9); r.enablePatrol();
         CHECK(r.b.size()==1&&r.pursuit.heat==0);
