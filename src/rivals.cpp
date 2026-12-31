@@ -105,6 +105,17 @@ static void driveCar(const CityGrid& G,GridNav& g,Car& c,float metres){
     c.yaw=remainderf(c.yaw+remainderf(yaw-c.yaw,6.2831853f)*ease(15),6.2831853f);
 }
 
+static float alongRoad(const CityGrid::RoadEdge& local,float2 player){
+    float closest=0,best=1e20f;
+    for(size_t k=1;k<local.pts.size();++k){
+        const float2 d=local.pts[k]-local.pts[k-1],v=player-local.pts[k-1];
+        const float u=std::clamp(simd_dot(v,d)/std::max(.0001f,simd_dot(d,d)),0.f,1.f);
+        const float err=simd_dot(v-d*u,v-d*u);
+        if(err<best){ best=err; closest=mix(local.cumLen[k-1],local.cumLen[k],u); }
+    }
+    return closest;
+}
+
 void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
     if(idx>=car.size()) return;
     if(carNav.size()!=car.size()) carNav.resize(car.size());
@@ -113,14 +124,8 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
     int nearEdge;
     G.distToStreet(px,pz,nullptr,&nearEdge);
     const auto& local=G.edges[nearEdge];
-    float closest=0,best=1e20f;
     const auto player=simd_make_float2(px,pz);
-    for(size_t k=1;k<local.pts.size();++k){
-        const float2 d=local.pts[k]-local.pts[k-1],v=player-local.pts[k-1];
-        const float u=std::clamp(simd_dot(v,d)/std::max(.0001f,simd_dot(d,d)),0.f,1.f);
-        const float err=simd_dot(v-d*u,v-d*u);
-        if(err<best){ best=err; closest=mix(local.cumLen[k-1],local.cumLen[k],u); }
-    }
+    const float closest=alongRoad(local,player);
     // Sample the street under the player first, including the eastern A8
     // tunnel below z=475. Do not mutate a live car until a safe slot exists.
     for(int tries=0;tries<64;++tries){
@@ -574,7 +579,7 @@ void Race::resolveCarCollisions(){
         for(auto& nav:carNav) nav.hornCd=std::max(0.f,nav.hornCd-DT);
     }
     for(int i=0;i<int(b.size());i++){
-        Body& k=b[i]; if(k.state!=RIDING||k.done) continue;
+        Body& k=b[i]; if(k.state!=RIDING||k.done||isBlocker(i)) continue;
         const float kfx=sinf(k.yaw), kfz=cosf(k.yaw);
         const float kvx=kfx*k.speed, kvz=kfz*k.speed;
 
@@ -676,7 +681,7 @@ void Race::resolveCarCollisions(){
 int Race::closestPatrol() const {
     int nearest=-1;
     float best=1e20f;
-    for(int i=COP();i<int(b.size());++i){
+    for(int i=COP();i<int(b.size())&&!isBlocker(i);++i){
         if(b[i].state!=RIDING) continue;
         const float dx=b[i].x-b[0].x, dz=b[i].z-b[0].z;
         const float d=dx*dx+dz*dz;
@@ -763,6 +768,61 @@ bool Race::sendPatrol(int slot){
     return false;
 }
 
+// Do not count stationary units for pursuit proximity or arrest. The
+// passing lane stays available and the three pursuing riders keep moving.
+void Race::roadblock(bool contact){
+    auto& p=pursuit;
+    const auto& me=b[0];
+    const int first=COP()+Pursuit::units;
+    if(!openCity()||first+Pursuit::blockers>int(b.size())) return;
+    if(p.blockUntil>0){
+        const float dx=p.blockX-me.x,dz=p.blockZ-me.z;
+        const float along=dx*sinf(p.blockYaw)+dz*cosf(p.blockYaw);
+        p.blockGap=std::max(0.f,along);
+        if(along< -45.f||hypotf(dx,dz)>390.f||clock>=p.blockUntil){
+            for(int j=0;j<Pursuit::blockers;++j) b[first+j].state=AWAY;
+            p.blockGap=p.blockUntil=0;
+            p.nextBlock=clock+24.f;
+        }
+        return;
+    }
+    if(!contact||p.heat<3||copT<33.f||me.state!=RIDING||me.speed<30.f||
+       clock<p.nextBlock||outrunRival>=0) return;
+    p.nextBlock=clock+1.f;
+    const auto& grid=cityGrid();
+    int edge=-1;
+    const float offset=grid.distToStreet(me.x,me.z,nullptr,&edge);
+    if(edge<0) return;
+    const auto& road=grid.edges[edge];
+    if(!divided(road)||offset>road.halfW||cityShelter(me.x,me.z)) return;
+    const float here=alongRoad(road,simd_make_float2(me.x,me.z));
+    float x,z,yaw;
+    grid.edgePose(edge,here,1,0,x,z,yaw);
+    const float facing=cosf(me.yaw-yaw);
+    if(fabsf(facing)<.97f) return;
+    const int dir=facing>0?1:-1;
+    const float lead=std::max(155.f,me.speed*3.6f);
+    const float at=here+lead*dir;
+    if(at<55.f||at>road.len-55.f) return;
+    // No tunnel, junction or blind curve on approach.
+    for(int k=1;k<=8;++k){
+        grid.edgePose(edge,here+lead*dir*(k/8.f),dir,0,x,z,yaw);
+        if(cityShelter(x,z)||cosf(me.yaw-yaw)<.96f) return;
+    }
+    grid.edgePose(edge,at,dir,laneFor(road,false),x,z,yaw);
+    for(const Car& a:car) if(hypotf(a.x-x,a.z-z)<55.f) return;
+    for(const Body& a:b) if(a.state!=AWAY&&hypotf(a.x-x,a.z-z)<40.f) return;
+    p.blockX=x; p.blockZ=z; p.blockYaw=yaw;
+    p.blockUntil=clock+12.f; p.blockGap=lead; p.struck=false;
+    for(int j=0;j<Pursuit::blockers;++j){
+        Body& bike=b[first+j];
+        const float side=j?1.12f:-1.12f;
+        placeAt(bike,x+side*cosf(yaw),z-side*sinf(yaw),yaw+1.5707963f,0);
+        bike.brake=1;
+    }
+    events.push_back({SIREN,first,3.f});
+}
+
 void Race::police(){
     Body& me=b[0];
     if(busted||clock<0) return;
@@ -809,6 +869,7 @@ void Race::police(){
             break;
         }
     }
+    roadblock(!lost&&pursuit.escape<=0);
     const bool down=me.state!=RIDING&&me.state!=AWAY;
     const bool stopped=me.state==RIDING&&fabsf(me.speed)<3.f&&me.safe<=0;
     const bool held=nearest>=0&&b[nearest].speed<9.f&&((down&&d<13.f)||(stopped&&d<8.f));
