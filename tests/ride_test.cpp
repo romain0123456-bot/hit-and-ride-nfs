@@ -290,6 +290,14 @@ static void rivalTest(){
     van.x=diesel.x+25; van.z=diesel.z;
     r.car.push_back(van);
     CHECK(!r.rival(1).nitro);
+    // A car 90 m ahead is outside the old NOS check but closes in 1.3 s.
+    auto& traffic=r.car.front();
+    traffic.x=diesel.x+90; traffic.v=28; traffic.yaw=-diesel.yaw;
+    CHECK(!r.rival(1).nitro);
+    traffic.z+=5;
+    CHECK(r.rival(1).nitro);
+    traffic.z=diesel.z; traffic.yaw=diesel.yaw;
+    CHECK(r.rival(1).nitro);
     r.car.clear();
     r.step({});
     CHECK(diesel.tanks==1&&diesel.nitro>NITRO_T);
