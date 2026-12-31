@@ -750,7 +750,7 @@ Hands Game::feel(float dt){
     f.light=(tu.neon>0)?neonList()[size_t(tu.neon)].hex:pack(paintList()[size_t(paintNow(bike))].paint);
     if(page!=RIDE||race.b.empty()){ carWas.clear(); return f; }
     const Body&b=race.b[0];
-    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=bikeRpm(b.bike,b.rpm); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!R.w->trk.roofed(b.s))?1:0;
+    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=bikeRpm(b.bike,b.rpm); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!(R.w->trk.def.biome==CITY?cityShelter(b.x,b.z):R.w->trk.roofed(b.s)))?1:0;
     if(f.on) f.slide=std::max(race.rearSlide,race.powerSlide)*.45f;
     if(b.state==FALL&&race.doll.size()){ const float3 v=(race.doll[0].p[0]-race.doll[0].q[0])/DT; f.slide=std::min(1.f,length(v)/16); }
     if(b.gear!=gearWas){ if(f.on&&f.speed>4){ thumps.push_back({.42f,.42f,88,.07f}); shifted=0; } gearWas=b.gear; }

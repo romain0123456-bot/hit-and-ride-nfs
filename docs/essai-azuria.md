@@ -44,3 +44,9 @@ En balade, compare les motos sans préparation ni NOS sur la même ligne droite.
 | NINETEEN 500 | Coup de gaz bref et changement d’angle rapide dans un enchaînement |
 
 En boîte automatique, compare le passage de première en deuxième à faible ouverture puis à fond. En manuel, compare une reprise en troisième et en deuxième. En Drag, vérifie les fenêtres de passage au compteur et le décrochage du régime au changement de rapport.
+
+## Azuria en mouvement
+
+De nuit, longe les vitrines du centre puis arrête-toi face à la Grande Roue du jardin Albert 1er. Vérifie que le socle reste fixe et que les seize nacelles restent droites pendant un tour de 100 secondes. Au port, passe sous l’arche lumineuse et vérifie que les motos font face au rassemblement.
+
+Sous la pluie, traverse la galerie Mathis dans les deux sens et tourne au croisement central. Compare la pluie, la visière, les vibrations et l’écho de chaque côté des entrées. Les rues parallèles doivent rester à découvert.

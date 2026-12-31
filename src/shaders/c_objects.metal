@@ -3,6 +3,11 @@ struct Xf { float3 p,q,n; };
 static Xf posed(Vtx v,constant Obj&o,constant float4x4*J,constant float4x4*K){
     float3 p=float3(v.p), n=float3(v.n), q=p;
     if(o.skinned){ float4 w=float4(v.wt)/255, a=0,b=0; float3 c=0; for(int i=0;i<4;i++) if(w[i]>0){ a+=J[v.jn[i]]*float4(p,1)*w[i]; b+=K[v.jn[i]]*float4(p,1)*w[i]; c+=(J[v.jn[i]]*float4(n,0)).xyz*w[i]; } p=a.xyz/max(a.w,.001f); q=b.xyz/max(b.w,.001f); n=c; }
+    if(o.kind==6&&o.pad==WHEEL_RIG&&v.jn.x==1u){
+        float3 pivot=float3(v.uv.x,v.uv.y,0.f);
+        float3 delta=p-pivot;
+        return {(o.model*float4(pivot,1)).xyz+delta,(o.prev*float4(pivot,1)).xyz+delta,n};
+    }
     return {(o.model*float4(p,1)).xyz,(o.prev*float4(q,1)).xyz,normalize((o.model*float4(n,0)).xyz)};
 }
 static float4 vcol(Vtx v,constant Obj&o){ float4 c=float4(v.col)/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:float3(1); return c; }
@@ -128,6 +133,10 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
             coat=lit?mix(.80f,.26f,f.sunCol.w):.08f;
             if(!lit) c*=.028f;
         }
+    }
+    if(ob.kind==6&&int(v.mr.w*255.f+.5f)==MEET_LED){
+        type=1.f;
+        coat=.12f+.78f*smoothstep(-.25f,1.f,cos(v.w.x*1.15f-f.eye.w*3.f));
     }
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));

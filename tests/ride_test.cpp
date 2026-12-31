@@ -57,6 +57,11 @@ static void weatherTest(){
         CHECK(fabsf(weights.x+weights.y+weights.z-1)<.00001f);
     }
     CHECK(reliefWeights(-1).w==1&&reliefWeights(13).y==1);
+    CHECK(!cityShelter(-191,mathisZ(-191))&&!cityShelter(141,mathisZ(141)));
+    for(float x:{-190.f,-120.f,0.f,75.f,140.f}){
+        CHECK(cityShelter(x,mathisZ(x)+8.6f)&&cityShelter(x,mathisZ(x)-8.6f));
+        CHECK(!cityShelter(x,mathisZ(x)+19.f)&&!cityShelter(x,mathisZ(x)-19.f));
+    }
     CHECK(cityShelter(1550,-482)&&cityShelter(0,200)&&!cityShelter(350,200));
     float high=0;
     for(int z=1050;z<3700;z+=40) for(int x=-3600;x<3600;x+=40){

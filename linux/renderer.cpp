@@ -251,7 +251,9 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
         for(int k=0;k<3;k++) e->setFragmentTexture(white,k); { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; use(pMeshL); obj(x); e->setFragmentTexture(props.signs,0); for(auto s:seen_) mesh(e,s->signs); }
-        if(props.neon){ for(auto&m:props.movers){ Obj x=plain; float a=now*m.speed, ap=hold?a:prev.eye.w*m.speed; auto M=[&](float g){ return MUL(translate(m.at),MUL(rot(m.axis.y,v3(0,1,0)),rot(g,v3(0,0,1)))); }; x.model=M(a); x.prev=M(ap); use(pMesh); obj(x); mesh(e,m.plain); }
+        if(props.neon){ for(auto&m:props.movers){
+            if(dist(m.at)>1250.f||!inView(m.at,26.f)) continue;
+            Obj x=plain; x.kind=6; x.pad=WHEEL_RIG; float a=now*m.speed, ap=hold?a:prev.eye.w*m.speed; auto M=[&](float g){ return MUL(translate(m.at),MUL(rot(m.axis.y,v3(0,1,0)),rot(g,v3(0,0,1)))); }; x.model=M(a); x.prev=M(ap); use(pMesh); obj(x); mesh(e,m.plain); }
             use(pNeon); { Obj x=plain; x.kind=5; obj(x); } e->setFragmentTexture(props.neon,0); for(auto s:seen_) mesh(e,s->neon); obj(plain); use(pWall); for(int i=0;i<8;i++) e->setFragmentTexture(props.wall[i],i); e->setFragmentTexture(noise,10); for(auto s:seen_) mesh(e,s->front); }
         if(!(skip()&4)) for(auto&b:bt) for(auto&p:b.k->lod[b.lod]){ use(p.kind==2?pInstL:pInst); Obj x=plain; x.kind=p.kind; x.tint=p.tint; x.tex=(p.m.base?1:0)|(p.m.nor?2:0)|(p.m.arm?4:0); obj(x); tex(p.m); e->setVertexBuffer(instB[ring],b.off*sizeof(Inst),3); mesh(e,p.m,b.n); }
         if(flora){ use(pFlora); plants(e,{0,1,2,3},false); }
