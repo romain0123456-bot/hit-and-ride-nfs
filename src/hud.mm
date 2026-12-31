@@ -1101,7 +1101,8 @@ void Game::drawModeHud(UI&u,float a){
         }
     }
     // Persistent compact FM Radio indicator bottom-left above minimap, or full Radio Tuner when switching stations
-    if(radioToastT>0) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
+    const bool navigating=race.mode==MODE_ROAM&&R.w->trk.def.biome==CITY&&gpsPoi>=0;
+    if(radioToastT>0&&!navigating) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
     else drawRadio(u,178,u.H-330,a*.85f,true);
 }
 
@@ -1141,16 +1142,31 @@ void Game::drawKeys(UI&u,float a){
     const bool man=race.usesManualGears();
     const Kk row[2][6]={
         {{"UP","ACCÉLÉRER"},{"DOWN","FREIN AVANT"},{"SPACE","FREIN ARRIÈRE"},{"SHIFT","EMBRAYAGE / WHEELING"},{nullptr,nullptr}},
-        {{man?"X":"N",man?"RAPPORTS X/Z":"NITRO (NOS)"},{"TAB","CARTE GPS"},{"T","HEURE 24H"},{"J/K","RADIO FM"},{nullptr,nullptr}}
+        {{"N","NOS"},{"TAB","CARTE GPS"}, {man?"X":"C",man?"MONTER":"CAMÉRA"}, {man?"Z":"J/K",man?"DESCENDRE":"RADIO FM"},{nullptr,nullptr}}
     };
     float y=u.H-310; u.fade(0,y-74,u.W,82,K(0),K(.62f*a),true); u.fade(0,y+8,u.W,62,K(.62f*a),K(.62f*a)); u.fade(0,y+70,u.W,60,K(.62f*a),K(0),true);
-    for(auto&r:row){ float w=-24*1.3f; for(auto&q:r){ if(!q.k) break; w+=keyWidth(u,q.k,q.n,24)+24*1.3f; } float x=u.W/2-w/2; for(auto&q:r){ if(!q.k) break; x+=keyCap(u,q.k,q.n,x,y,a,24); } y+=58; }
+    for(const auto& r:row){
+        auto width=[&](float size){
+            float w=-size*1.3f;
+            for(const auto& q:r){ if(!q.k) break; w+=keyWidth(u,q.k,q.n,size)+size*1.3f; }
+            return w;
+        };
+        // Leave the map and instruments visible on both sides.
+        const float space=std::max(480.f,u.W-1000.f);
+        const float size=std::clamp(24.f*space/width(24),16.f,24.f);
+        float x=(u.W-width(size))*.5f;
+        for(const auto& q:r){ if(!q.k) break; x+=keyCap(u,q.k,q.n,x,y,a,size); }
+        y+=58;
+    }
 }
 
 void Game::drawHud(UI&u){
     const Body&me=race.b[0]; const float hud=smooth01((race.clock+3.0f)*2);
     if(race.clock<0) drawKeys(u,smooth01((race.clock+5.2f)*2)*smooth01(-race.clock*2));
-    else if(race.roam&&pageT<6.5f) drawKeys(u,smooth01(pageT*2)*smooth01((6.5f-pageT)*2));
+    else if(race.roam&&pageT<6.5f){
+        const float visible=1.f-sstep(5.f,15.f,me.speed);
+        drawKeys(u,visible*smooth01(pageT*2)*smooth01((6.5f-pageT)*2));
+    }
     if(hud<=0){
         shade(u,R.w->trk.def.name,96,150,88,W(smooth01((race.clock+5.4f)*3)));
         u.text(std::string(modeName(race.mode))+"  ·  "+dayClockText(),100,200,36,CYAN(smooth01((race.clock+5.2f)*3)),BOLD_I,0,2);
