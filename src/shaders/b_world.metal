@@ -106,6 +106,7 @@ struct RO { float4 pos [[position]]; float3 w, n, t; float2 uv; float4 col; floa
 vertex RO road_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], const device Vtx*V [[buffer(2)]]) { Vtx v=V[id]; float3 w=v.p; return {f.viewProj*float4(w,1),w,float3(v.n),float3(float(v.jn.x)/127.5f-1,0,float(v.jn.y)/127.5f-1),v.uv,float4(v.col)/255,float2(v.jn.zw)*.25f}; }
 fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<texture2d<float>,8> T [[texture(0)]], texture2d<float> Nm [[texture(8)]], texture2d<float> I [[texture(9)]], texture2d<float> Nz [[texture(10)]], texture2d<float> Cn [[texture(11)]]) {
     float3 w=v.w, N=normalize(v.n), tn=normalize(v.t), rt=normalize(cross(N,tn)); float s=v.uv.x, d=v.uv.y, a=fabs(d), H=f.roadc.x, dist=distance(w,f.eye.xyz), lb=f.roadc.w; int biome=int(f.roadc.z); float2 dx=dfdx(w.xz),dy=dfdy(w.xz); float coat=0;
+    const float alongAA=clamp(fwidth(s),.035f,.55f);
     float3 e1=Nz.sample(smpR,w.xz/2.3f).rgb*2-1, e2=Nz.sample(smpR,w.xz/23).rgb*2-1, e3=Nz.sample(smpR,float2(s/31,d/19)).rgb*2-1;
     float edge=biome==CITY?H+.60f:H+e2.g*.30f+e1.r*.20f-.12f, tar=smoothstep(edge+.05f+dist*.0006f,edge-.05f-dist*.0006f,a); Mat m;
     if(tar<.999f){ float2 uv=mapUV(w.xz,f); float4 inf=I.sample(smpT,uv); inf.r=min(inf.r,a/RD_MAX); inf.g=.5f; inf.b=.5f; m=groundMat(w,N,inf,dist,f,T,Nz,Cn); if(biome==CITY&&a<H+.92f){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.38,.36,.32)*(.80f+.3f*e1.g)*mix(.5f,1.f,j); m.r=.62f; m.dn*=.4f; } }
@@ -128,7 +129,6 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
         // Paint participates in the same wetness and wear as lane markings.
         float approach=min(v.crossing.x,v.crossing.y);
         if(biome==CITY&&approach>12.f&&approach<21.f&&a<H-.64f){
-            float alongAA=clamp(fabs(gx.x)+fabs(gy.x),.035f,.55f);
             float acrossAA=clamp(aa,.025f,.24f);
             float stripes=1.f-sstep(.24f-acrossAA,.24f+acrossAA,fabs(fract(d*.92f)-.5f));
             float bars=stripes*(1.f-sstep(1.7f-alongAA,1.7f+alongAA,fabs(approach-16.f)));
