@@ -76,6 +76,7 @@ static void joinRoad(const CityGrid& G,GridNav& g,const Car& c,int node,bool str
     g.curve[1]=g.curve[0]+simd_make_float2(sinf(c.yaw),cosf(c.yaw))*arm;
     g.curve[2]=g.curve[3]-simd_make_float2(sinf(yaw),cosf(yaw))*arm;
     g.turnLimit=alignment>.92f?40.f:(alignment<-.65f?5.f:8.f);
+    g.committed=false;
     g.segment=1;
     g.waypoint=waypoint(g);
 }
@@ -423,6 +424,21 @@ void Race::traffic(){
             const float cs=sinf(c.yaw), cc=cosf(c.yaw);
             const float halfL=S.len*.5f, halfW=S.wid*.5f;
             const float stopDist=7.5f+c.v*c.v/13.f+halfL;
+
+            // Stop the front bumper short of the painted line. Once inside
+            // the junction, clear it even if the opposing phase begins.
+            const int group=road.signalFor(g.dir);
+            if(!g.segment && group>=0){
+                const float left=(g.dir>0?road.len-g.pos:g.pos)-SIGNAL_STOP-halfL;
+                const int lens=trafficLens(t,group);
+                if(left<0 || (lens==1 && left<c.v*c.v/14.f+.18f*c.v)) g.committed=true;
+                if(lens!=2 && !g.committed && left<stopDist+12.f){
+                    const float space=std::max(0.f,left-.65f);
+                    want=std::min(want,std::min(sqrtf(10.f*space),1.6f*space));
+                    travelCap=std::min(travelCap,space);
+                    if(c.v*c.v>12.f*space) hardBrake=true;
+                }
+            }
 
             // 1. Follow distance & intersection yield for other cars
             for(size_t j=0;j<car.size();j++) if(j!=ci){

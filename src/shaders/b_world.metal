@@ -102,8 +102,8 @@ fragment GB terrain_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], array<
 }
 
 // ================= the road: its own strip of mesh; uv = metres round the lap, metres right of the centre
-struct RO { float4 pos [[position]]; float3 w, n, t; float2 uv; float4 col; };
-vertex RO road_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], const device Vtx*V [[buffer(2)]]) { Vtx v=V[id]; float3 w=v.p; return {f.viewProj*float4(w,1),w,float3(v.n),float3(float(v.jn.x)/127.5f-1,0,float(v.jn.y)/127.5f-1),v.uv,float4(v.col)/255}; }
+struct RO { float4 pos [[position]]; float3 w, n, t; float2 uv; float4 col; float2 crossing; };
+vertex RO road_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], const device Vtx*V [[buffer(2)]]) { Vtx v=V[id]; float3 w=v.p; return {f.viewProj*float4(w,1),w,float3(v.n),float3(float(v.jn.x)/127.5f-1,0,float(v.jn.y)/127.5f-1),v.uv,float4(v.col)/255,float2(v.jn.zw)*.25f}; }
 fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<texture2d<float>,8> T [[texture(0)]], texture2d<float> Nm [[texture(8)]], texture2d<float> I [[texture(9)]], texture2d<float> Nz [[texture(10)]], texture2d<float> Cn [[texture(11)]]) {
     float3 w=v.w, N=normalize(v.n), tn=normalize(v.t), rt=normalize(cross(N,tn)); float s=v.uv.x, d=v.uv.y, a=fabs(d), H=f.roadc.x, dist=distance(w,f.eye.xyz), lb=f.roadc.w; int biome=int(f.roadc.z); float2 dx=dfdx(w.xz),dy=dfdy(w.xz); float coat=0;
     float3 e1=Nz.sample(smpR,w.xz/2.3f).rgb*2-1, e2=Nz.sample(smpR,w.xz/23).rgb*2-1, e3=Nz.sample(smpR,float2(s/31,d/19)).rgb*2-1;
@@ -124,6 +124,18 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
         float aa=max(fwidth(d),.004f), wear=saturate(.86f+.55f*e1.b+.30f*e2.r), yel=0, whi=smoothstep(.065f+aa,.065f-aa,fabs(a-(H-.38f)));
         float dash=smoothstep(.0f,.12f,fract(s/12))*smoothstep(.37f,.25f,fract(s/12)); bool twin=v.col.b>.5f;                                            // solid double line in bends, broken line on straights
         if(biome==ALPINE||biome==CITY) whi=max(whi,smoothstep(.06f+aa,.06f-aa,a)*(twin?1.f:dash)); else yel=twin?smoothstep(.055f+aa,.055f-aa,fabs(a-.13f)):smoothstep(.065f+aa,.065f-aa,a)*dash;
+        // White zebra bars and a stop line on the approaching half only.
+        // Paint participates in the same wetness and wear as lane markings.
+        float approach=min(v.crossing.x,v.crossing.y);
+        if(biome==CITY&&approach>12.f&&approach<21.f&&a<H-.64f){
+            float alongAA=clamp(fabs(gx.x)+fabs(gy.x),.035f,.55f);
+            float acrossAA=clamp(aa,.025f,.24f);
+            float stripes=1.f-sstep(.24f-acrossAA,.24f+acrossAA,fabs(fract(d*.92f)-.5f));
+            float bars=stripes*(1.f-sstep(1.7f-alongAA,1.7f+alongAA,fabs(approach-16.f)));
+            bool incoming=v.crossing.x<v.crossing.y?d<0.f:d>0.f;
+            float stop=incoming?1.f-sstep(.19f-alongAA,.19f+alongAA,fabs(approach-SIGNAL_STOP)):0.f;
+            whi=max(whi,max(bars,stop)*(1.f-sstep(56.f,120.f,dist)));
+        }
         float paint=max(yel,whi)*wear; r.a=mix(r.a,yel>whi?float3(.66,.36,.035):float3(.66,.645,.60),paint*.93f); r.r=mix(r.r,.50f,paint); r.dn*=1-.4f*paint;
         float sl=s<f.roadc.y*.5f?s:s-f.roadc.y; if(fabs(sl)<1.6f&&a<H-.4f){ float2 q=floor(float2(sl+1.6f,d+H)/.4f); float ck=fmod(q.x+q.y,2.f); r.a=mix(r.a,ck>.5f?float3(.70):float3(.018),smoothstep(1.6f,1.57f,fabs(sl))*saturate(wear+.2f)); r.r=.5f; }
         float dirt=smoothstep(H-1.1f,H+.1f,a+e2.r*.8f+e1.g*.25f); r.a=mix(r.a,r.a*.5f+(biome==DESERT?float3(.27,.140,.066):biome==ALPINE?float3(.075,.070,.060):biome==CITY?float3(.075,.072,.068):float3(.105,.078,.050)),dirt*(biome==DESERT?.88f:.7f)); r.r=mix(r.r,.95f,dirt);

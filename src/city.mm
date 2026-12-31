@@ -1017,6 +1017,33 @@ void buildCity(const Track&T,CityGeo&O){
             lamp(O.bPlain[blk(p)], O.lamps, p, inDir, 2.2f, SOD, 500);
         }
     }
+    // Signal heads are part of the existing culled street blocks. A material
+    // tag selects the lens, so no extra dynamic light or draw per junction.
+    for(int ei=0;ei<int(G.edges.size());++ei){
+        const auto& road=G.edges[ei];
+        for(int dir:{-1,1}){
+            const int group=road.signalFor(dir);
+            if(group<0) continue;
+            float x,z,yaw;
+            G.edgePose(ei,dir>0?road.len-SIGNAL_STOP:SIGNAL_STOP,dir,road.halfW+.72f,x,z,yaw);
+            const float3 p=v3(x,G.elevation(x,z)+.1f,z), up=v3(0,1,0);
+            const float3 forward=v3(sinf(yaw),0,cosf(yaw));
+            const float3 right=v3(forward.z,0,-forward.x);
+            Geo& mesh=O.bPlain[blk(p)];
+            const u8x4 body={34,40,47,255},mat={75,137,0,0};
+            tube(mesh,{p-up*.22f,p+up*4.4f},.10f,.072f,8,body,mat);
+            tube(mesh,{p+up*4.35f,p+up*4.35f-right*1.6f},.07f,.06f,8,body,mat);
+            const float3 head=p+up*3.79f-right*1.55f;
+            box(mesh,head,v3(.47f,1.30f,.29f),yaw,body,mat);
+            const u8x4 colors[]={{255,24,12,255},{255,161,9,255},{8,255,124,255}};
+            for(int i=0;i<3;++i){
+                const float3 face=head+up*((1-i)*.40f)-forward*.15f;
+                box(mesh,face+up*.17f-forward*.06f,v3(.39f,.035f,.18f),yaw,body,mat);
+                tube(mesh,{face,face-forward*.045f},.155f,.001f,12,colors[i],
+                     {0,70,0,uint8_t(SIGNAL_TAG+3*group+i)});
+            }
+        }
+    }
     // Overhead French blue direction gantries on Promenade, Avenue Jean-Médecin, Voie Mathis & Basse Corniche
     struct NiceGantry { int edgeIdx; float frac; int way; };
     const NiceGantry gList[6]={{1,.55f,0}, {3,.50f,1}, {8,.55f,1}, {44,.50f,2}, {6,.60f,3}, {G.hwyEdgeIdx,.48f,3}};

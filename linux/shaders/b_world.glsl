@@ -113,11 +113,11 @@ void main(){ TO v; v.pos=gl_FragCoord; v.w=i_w; GB r=terrain_fs(v); c0=r.albedo;
 #endif
 
 // ================= the road: its own strip of mesh; uv = metres round the lap, metres right of the centre
-struct RO { float4 pos; float3 w; float3 n; float3 t; float2 uv; float4 col; };
+struct RO { float4 pos; float3 w; float3 n; float3 t; float2 uv; float4 col; float2 crossing; };
 #ifdef E_road_vs
-RO road_vs(uint id){   VtxU v=vtx(VtxR(SB(2)).v[id]); float3 w=v.p; return RO(mul(FRAME.viewProj,float4(w,1)),w,(float3(v.n)),float3(float(v.jn.x)/127.5f-1,0,float(v.jn.y)/127.5f-1),v.uv,(float4(v.col))/255); }
-layout(location=0) out float3 o_w; layout(location=1) out float3 o_n; layout(location=2) out float3 o_t; layout(location=3) out float2 o_uv; layout(location=4) out float4 o_col;
-void main(){ RO o=road_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_w=o.w; o_n=o.n; o_t=o.t; o_uv=o.uv; o_col=o.col; }
+RO road_vs(uint id){   VtxU v=vtx(VtxR(SB(2)).v[id]); float3 w=v.p; return RO(mul(FRAME.viewProj,float4(w,1)),w,(float3(v.n)),float3(float(v.jn.x)/127.5f-1,0,float(v.jn.y)/127.5f-1),v.uv,(float4(v.col))/255,float2(v.jn.zw)*.25f); }
+layout(location=0) out float3 o_w; layout(location=1) out float3 o_n; layout(location=2) out float3 o_t; layout(location=3) out float2 o_uv; layout(location=4) out float4 o_col; layout(location=5) out float2 o_crossing;
+void main(){ RO o=road_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_w=o.w; o_n=o.n; o_t=o.t; o_uv=o.uv; o_col=o.col; o_crossing=o.crossing; }
 #endif
 #ifdef E_road_fs
 GB road_fs(RO v){
@@ -140,6 +140,18 @@ GB road_fs(RO v){
         float wear=saturate(.86f+.55f*e1.b+.30f*e2.r), yel=0, whi=smoothstep(.065f+aa,.065f-aa,fabs(a-(H-.38f)));
         float dash=smoothstep(.0f,.12f,fract(s/12))*smoothstep(.37f,.25f,fract(s/12)); bool twin=v.col.b>.5f;                                            // solid double line in bends, broken line on straights
         if(biome==ALPINE||biome==CITY) whi=max(whi,smoothstep(.06f+aa,.06f-aa,a)*(twin?1.f:dash)); else yel=twin?smoothstep(.055f+aa,.055f-aa,fabs(a-.13f)):smoothstep(.065f+aa,.065f-aa,a)*dash;
+        // White zebra bars and a stop line on the approaching half only.
+        // Paint participates in the same wetness and wear as lane markings.
+        float approach=min(v.crossing.x,v.crossing.y);
+        if(biome==CITY&&approach>12.f&&approach<21.f&&a<H-.64f){
+            float alongAA=clamp(fabs(gx.x)+fabs(gy.x),.035f,.55f);
+            float acrossAA=clamp(aa,.025f,.24f);
+            float stripes=1.f-sstep(.24f-acrossAA,.24f+acrossAA,fabs(fract(d*.92f)-.5f));
+            float bars=stripes*(1.f-sstep(1.7f-alongAA,1.7f+alongAA,fabs(approach-16.f)));
+            bool incoming=v.crossing.x<v.crossing.y?d<0.f:d>0.f;
+            float stop=incoming?1.f-sstep(.19f-alongAA,.19f+alongAA,fabs(approach-SIGNAL_STOP)):0.f;
+            whi=max(whi,max(bars,stop)*(1.f-sstep(56.f,120.f,dist)));
+        }
         float paint=max(yel,whi)*wear; r.a=mix(r.a,yel>whi?float3(.66,.36,.035):float3(.66,.645,.60),paint*.93f); r.r=mix(r.r,.50f,paint); r.dn*=1-.4f*paint;
         float sl=s<FRAME.roadc.y*.5f?s:s-FRAME.roadc.y; if(fabs(sl)<1.6f&&a<H-.4f){ float2 q=floor(float2(sl+1.6f,d+H)/.4f); float ck=fmod(q.x+q.y,2.f); r.a=mix(r.a,ck>.5f?(float3(.70)):(float3(.018)),smoothstep(1.6f,1.57f,fabs(sl))*saturate(wear+.2f)); r.r=.5f; }
         float dirt=smoothstep(H-1.1f,H+.1f,a+e2.r*.8f+e1.g*.25f); r.a=mix(r.a,r.a*.5f+(biome==DESERT?float3(.27,.140,.066):biome==ALPINE?float3(.075,.070,.060):biome==CITY?float3(.075,.072,.068):float3(.105,.078,.050)),dirt*(biome==DESERT?.88f:.7f)); r.r=mix(r.r,.95f,dirt);
@@ -165,8 +177,8 @@ GB road_fs(RO v){
         r.r=clamp(r.r,.018f,1.f); if(tar>.999f) m=r; else m=mixm(m,r,tar); }
     N=normalize(N+(tar>.5f?.8f:1.f)*m.dn*smoothstep(420.f,60.f,dist)); return GB(float4(sqrt(saturate(m.a)),m.ao),float4(N,clamp(m.r,.018f,1.f)),float4(0,coat,0,0),motion(w,w));
 }
-layout(location=0) in float3 i_w; layout(location=1) in float3 i_n; layout(location=2) in float3 i_t; layout(location=3) in float2 i_uv; layout(location=4) in float4 i_col; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ RO v; v.pos=gl_FragCoord; v.w=i_w; v.n=i_n; v.t=i_t; v.uv=i_uv; v.col=i_col; GB r=road_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float3 i_w; layout(location=1) in float3 i_n; layout(location=2) in float3 i_t; layout(location=3) in float2 i_uv; layout(location=4) in float4 i_col; layout(location=5) in float2 i_crossing; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
+void main(){ RO v; v.pos=gl_FragCoord; v.w=i_w; v.n=i_n; v.t=i_t; v.uv=i_uv; v.col=i_col; v.crossing=i_crossing; GB r=road_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
 #endif
 
 // ================= sea

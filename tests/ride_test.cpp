@@ -243,7 +243,58 @@ static void rivalTest(){
     CHECK(r.rival(1).nitro);
 }
 
+static void signalTest(){
+    const auto& grid=cityGrid();
+    int junctions=0;
+    for(size_t n=0;n<grid.nodes.size();++n){
+        int axis[2]={-1,-1};
+        for(int edge:grid.nodes[n].adj){
+            const auto& e=grid.edges[edge];
+            const int group=e.signalFor(e.b==int(n)?1:-1);
+            if(group<0) continue;
+            CHECK(e.zone==0&&group<8);
+            axis[group%2]=group;
+        }
+        if(axis[0]<0&&axis[1]<0) continue;
+        ++junctions;
+        CHECK(axis[0]>=0&&axis[1]==axis[0]+1);
+        int green=0,amber=0,clearance=0;
+        for(int sec=0;sec<28;++sec){
+            const int a=trafficLens(sec,axis[0]),b=trafficLens(sec,axis[1]);
+            CHECK(a==0||b==0);
+            green+=a==2; amber+=a==1; clearance+=a==0&&b==0;
+        }
+        CHECK(green==10&&amber==3&&clearance==2);
+    }
+    CHECK(junctions==9);
+    CHECK(trafficLens(-1.f,0)==1&&trafficLens(-1.5f,0)==-1);
+    Track t=road();
+    Race r; r.startMode(t,MODE_ROAM,1,0,1,73);
+    const auto& edge=grid.edges[2];
+    auto& c=r.car[0];
+    auto& nav=r.carNav[0];
+    nav={2,1,edge.len-54.f,3.f};
+    grid.edgePose(2,nav.pos,1,3,c.x,c.z,c.yaw);
+    c.v=c.want=12; c.model=0;
+    float x,z,yaw;
+    grid.edgePose(2,20,1,3,x,z,yaw);
+    r.placeAt(r.b[0],x,z,yaw,0);
+    Input park; park.manual=true;
+    const int group=edge.signalFor(1);
+    CHECK(group>=0);
+    r.t=float((42-7*(group/2)-14*(group%2))%28);
+    CHECK(trafficLens(r.t,group)==0);
+    for(int k=0;k<960;k++) r.step(park);
+    const float gap=edge.len-nav.pos-carList()[0].len*.5f-SIGNAL_STOP;
+    CHECK(gap>=0.f&&gap<1.6f&&c.v<.1f&&c.brake>.8f);
+    r.t+=6.1f;
+    CHECK(trafficLens(r.t,group)==2);
+    for(int k=0;k<240;k++) r.step(park);
+    CHECK(c.v>2.f&&nav.pos>edge.len-SIGNAL_STOP);
+}
+
 int main(){
+    signalTest();
     rivalTest();
     pursuitTest();
     trafficTest();
