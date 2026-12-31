@@ -537,7 +537,49 @@ static void passTest(){
     CHECK(!r.nearMisses&&!r.passChain&&!r.passTime);
 }
 
+static void countersteerTest(){
+    Track t=road();
+    t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
+    for(int id=0;id<BIKES();++id) for(float side:{1.f,-1.f}){
+        Race r; r.mine=id; r.manualGear=true;
+        r.startMode(t,MODE_DRIFT,1,0,0,13,10000,1600);
+        r.place(r.b[0],1600,0,28);
+        r.b[0].gear=3;
+        Input turn; turn.stick=turn.manual=true; turn.steer=.96f*side; turn.rearBrake=1;
+        auto ride=[](Race& x,Input input,int frames){
+            for(int j=0;j<frames;++j) x.step(input);
+        };
+        ride(r,turn,48);
+        CHECK(side*r.driftAngle>.15f&&!r.controlledDrift());
+        Race full=r, keys=r, neutral=r;
+        Input exit; exit.stick=exit.manual=true; exit.throttle=.72f;
+        ride(neutral,exit,36);
+        exit.steer=-side;
+        ride(full,exit,36);
+        CHECK(side*full.b[0].lean<0&&!full.controlledDrift());
+        turn.stick=false; turn.steer=-side;
+        ride(keys,turn,30);
+        CHECK(keys.controlledDrift()&&side*keys.driftAngle>.1f);
+        exit.steer=-.36f*side;
+        ride(r,exit,36);
+        CHECK(side*r.driftAngle>.08f&&r.controlledDrift());
+        CHECK(r.driftChain>neutral.driftChain&&r.driftChain>full.driftChain);
+        ride(r,exit,84);
+        CHECK(r.controlledDrift()&&side*r.b[0].lean>.15f);
+        CHECK(r.driftAngle*side>.08f&&fabsf(r.driftAngle)<.30f);
+        printf("DRIFT %s side %.0f: %.1f deg slip, %.1f deg lean, %.0f points\n",
+               bikeList()[id].name.c_str(),side,r.driftAngle*57.3f,r.b[0].lean*57.3f,r.driftChain);
+        Race reset=r;
+        exit.reset=true; reset.step(exit);
+        CHECK(!reset.controlledDrift()&&reset.driftChain==0&&reset.driftAngle==0);
+        exit.reset=false; exit.steer=exit.throttle=0;
+        ride(r,exit,220);
+        CHECK(!r.controlledDrift()&&r.driftChain==0&&r.driftScore>0);
+    }
+}
+
 int main(){
+    countersteerTest();
     passTest();
     handlingTest();
     viewTest();
@@ -626,7 +668,7 @@ int main(){
     Input lock=gas; lock.throttle=0; lock.rearBrake=1;
     r.b[0].speed=29;
     for(int i=0;i<120;i++) r.step(lock);
-    CHECK(r.driftChain==0&&r.driftScore==0&&r.fuel==0);
+    CHECK(r.driftChain==0&&r.driftScore==0&&r.fuel==0&&r.styleScore==0);
     r.driftChain=800; r.driftMul=2; r.driftHoldT=1.65f;
     r.b[0].speed=0;
     Input coast; coast.manual=true;

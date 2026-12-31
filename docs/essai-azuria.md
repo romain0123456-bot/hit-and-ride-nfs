@@ -66,3 +66,9 @@ En boîte automatique, stabilise la deuxième à mi-régime, coupe les gaz puis 
 Sur une ligne droite dégagée, passe près d’une voiture à plus de 80 km/h avec au moins 65 km/h d’écart. Le compteur de série apparaît après avoir dépassé le pare-chocs, sans ralenti. Un second passage propre dans les trois secondes recharge le NOS à ×1,25. Chaque passage supplémentaire ajoute 0,25 jusqu’à ×2. Laisse la barre se vider puis recommence. Un contact avec une voiture ou une chute doit couper la série.
 
 Vérifie le rappel de la touche de NOS près des bouteilles au clavier puis à la manette. Sur une manette compatible, compare une montée de rapport à pleine charge avec un rétrogradage. Les vibrations doivent disparaître quand leur intensité est réglée à zéro.
+
+## Contre-braquage en drift
+
+En troisième vers 100 km/h, entre dans une grande courbe avec un bref appui sur le frein arrière. À la manette, relâche le frein, garde environ deux tiers de gaz et ramène le stick d’un tiers du côté opposé. Au clavier, maintiens le frein arrière avec la flèche opposée pendant la correction. Le bonus **MAÎTRISE ×1,25** apparaît après 0,15 seconde de glisse contrôlée. Il augmente les points de la glisse pendant la correction.
+
+Relâche le stick et les gaz pour redresser la moto ou pousse franchement le stick de l’autre côté pour changer de direction. La barre au-dessus du compteur indique le délai de 1,65 seconde disponible pour enchaîner avant validation des points. Une chute ou une remise en piste annule les points en attente.
