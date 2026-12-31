@@ -753,7 +753,17 @@ Hands Game::feel(float dt){
     f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=bikeRpm(b.bike,b.rpm); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!(R.w->trk.def.biome==CITY?cityShelter(b.x,b.z):R.w->trk.roofed(b.s)))?1:0;
     if(f.on) f.slide=std::max(race.rearSlide,race.powerSlide)*.45f;
     if(b.state==FALL&&race.doll.size()){ const float3 v=(race.doll[0].p[0]-race.doll[0].q[0])/DT; f.slide=std::min(1.f,length(v)/16); }
-    if(b.gear!=gearWas){ if(f.on&&f.speed>4){ thumps.push_back({.42f,.42f,88,.07f}); shifted=0; } gearWas=b.gear; }
+    if(b.gear!=gearWas){
+        if(f.on&&f.speed>4&&gearWas>0){
+            const bool up=b.gear>gearWas;
+            const float kick=up?.16f+.20f*f.gas:.23f;
+            shake[0]=std::max(shake[0],up?kick*.55f:kick);
+            shake[1]=std::max(shake[1],up?kick:kick*.35f);
+            thumps.push_back({kick,kick,up?100.f:65.f,.07f});
+            shifted=0;
+        }
+        gearWas=b.gear;
+    }
     if(carWas.size()!=race.car.size()) carWas.assign(race.car.size(),0); for(size_t i=0;i<race.car.size();i++){ const Car&c=race.car[i]; const auto delta=race.relativeToPlayer(c); const float g=delta.x, side=delta.y; if(carWas[i]*g<0&&fabsf(g)<9&&fabsf(side)<4.2f&&f.on&&f.speed>8){ const float big=carList()[c.model].len>6?.60f:.36f, k=big*std::clamp((4.6f-fabsf(side))/2.4f,.2f,1.f); thumps.push_back({side<0?k:k*.2f,side<0?k*.2f:k,34,.24f}); } carWas[i]=g; }
     if(cop&&fabsf(copGap)<160) f.light=sinf(t*14)>0?0xFF0A00:0x0A20FF; else if(b.nitro>0) f.light=flameList()[size_t(tu.flame)].hex; return f;
 }
@@ -768,7 +778,7 @@ void Game::happened(const Event&e){
         return;
     }
     if(e.rider!=0) return; auto&id=R.w->trk.def.id;
-    if(e.kind==NEAR_MISS){ say("FRÔLAGE !  +NOS",1.1f); if(page==RIDE&&race.mode!=MODE_DRAG) slowT=std::max(slowT,.19f); }
+    // Close passes keep full speed. Their timer and reward live next to the clock.
     if(e.kind==NOS_REFILL) say("BOUTEILLE DE NOS RECHARGÉE !",1.8f,true);
     if(e.kind==OUTRUN_WIN){
         if(freeBike) say("DUEL GAGNÉ !",2.6f,true);

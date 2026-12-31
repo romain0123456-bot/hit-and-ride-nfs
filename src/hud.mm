@@ -1101,7 +1101,8 @@ void Game::drawModeHud(UI&u,float a){
         }
     }
     // Persistent compact FM Radio indicator bottom-left above minimap, or full Radio Tuner when switching stations
-    if(radioToastT>0) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
+    const bool navigating=race.mode==MODE_ROAM&&R.w->trk.def.biome==CITY&&gpsPoi>=0;
+    if(radioToastT>0&&!navigating) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
     else drawRadio(u,178,u.H-330,a*.85f,true);
 }
 
@@ -1141,16 +1142,31 @@ void Game::drawKeys(UI&u,float a){
     const bool man=race.usesManualGears();
     const Kk row[2][6]={
         {{"UP","ACCÉLÉRER"},{"DOWN","FREIN AVANT"},{"SPACE","FREIN ARRIÈRE"},{"SHIFT","EMBRAYAGE / WHEELING"},{nullptr,nullptr}},
-        {{man?"X":"N",man?"RAPPORTS X/Z":"NITRO (NOS)"},{"TAB","CARTE GPS"},{"T","HEURE 24H"},{"J/K","RADIO FM"},{nullptr,nullptr}}
+        {{"N","NOS"},{"TAB","CARTE GPS"}, {man?"X":"C",man?"MONTER":"CAMÉRA"}, {man?"Z":"J/K",man?"DESCENDRE":"RADIO FM"},{nullptr,nullptr}}
     };
     float y=u.H-310; u.fade(0,y-74,u.W,82,K(0),K(.62f*a),true); u.fade(0,y+8,u.W,62,K(.62f*a),K(.62f*a)); u.fade(0,y+70,u.W,60,K(.62f*a),K(0),true);
-    for(auto&r:row){ float w=-24*1.3f; for(auto&q:r){ if(!q.k) break; w+=keyWidth(u,q.k,q.n,24)+24*1.3f; } float x=u.W/2-w/2; for(auto&q:r){ if(!q.k) break; x+=keyCap(u,q.k,q.n,x,y,a,24); } y+=58; }
+    for(const auto& r:row){
+        auto width=[&](float size){
+            float w=-size*1.3f;
+            for(const auto& q:r){ if(!q.k) break; w+=keyWidth(u,q.k,q.n,size)+size*1.3f; }
+            return w;
+        };
+        // Leave the map and instruments visible on both sides.
+        const float space=std::max(480.f,u.W-1000.f);
+        const float size=std::clamp(24.f*space/width(24),16.f,24.f);
+        float x=(u.W-width(size))*.5f;
+        for(const auto& q:r){ if(!q.k) break; x+=keyCap(u,q.k,q.n,x,y,a,size); }
+        y+=58;
+    }
 }
 
 void Game::drawHud(UI&u){
     const Body&me=race.b[0]; const float hud=smooth01((race.clock+3.0f)*2);
     if(race.clock<0) drawKeys(u,smooth01((race.clock+5.2f)*2)*smooth01(-race.clock*2));
-    else if(race.roam&&pageT<6.5f) drawKeys(u,smooth01(pageT*2)*smooth01((6.5f-pageT)*2));
+    else if(race.roam&&pageT<6.5f){
+        const float visible=1.f-sstep(5.f,15.f,me.speed);
+        drawKeys(u,visible*smooth01(pageT*2)*smooth01((6.5f-pageT)*2));
+    }
     if(hud<=0){
         shade(u,R.w->trk.def.name,96,150,88,W(smooth01((race.clock+5.4f)*3)));
         u.text(std::string(modeName(race.mode))+"  ·  "+dayClockText(),100,200,36,CYAN(smooth01((race.clock+5.2f)*3)),BOLD_I,0,2);
@@ -1180,7 +1196,13 @@ void Game::drawHud(UI&u){
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
       std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
-      if(race.nearMisses>0) u.text("NEAR MISSES  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
+      if(race.passChain>0){
+          char label[80];
+          snprintf(label,sizeof label,"SÉRIE %d   ·   NOS ×%.2f",race.passChain,race.nosMultiplier());
+          shade(u,label,rx,184,26,GOLD(hud),BLACK_I,2);
+          u.box(rx-260,193,260,5,K(.75f*hud),2);
+          u.box(rx-260,193,260*std::clamp(race.passTime/Race::passWindow,0.f,1.f),5,CYAN(hud),2);
+      } else if(race.nearMisses>0) u.text("FRÔLEMENTS  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
       else u.text("BEST  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
       if(!cop&&deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); float a=std::min(1.f,deltaT*2), w=u.width(d,42,BLACK_I)+40; bool good=delta<=0; u.box(rx-w,206,w,58,good?CYAN(a):K(.75f*a),6,0,0,-.14f); u.text(d,rx-w/2,248,42,good?K(a):W(a),BLACK_I,1); } }
     // Countdown 3-2-1-GO
@@ -1326,8 +1348,8 @@ void Game::drawHud(UI&u){
         const int capT=race.playerTune.maxTanks();
         const float ty=cy-132;
         for(int i=0;i<capT;i++){ const bool full=i<b.tanks; tank(u,gx+gw-14-i*28,ty,34,full?CYAN():W(.22f)); }
-        if(b.nitro>0) shade(u,"NOS!",gx,ty+10,24,CYAN(.85f+.15f*sinf(t*28)),BLACK_I);
-        else if(b.tanks>0) u.text("N: NOS",gx,ty+8,17,W(.75f),BOLD_I);
+        if(b.nitro>0) shade(u,"NOS!",gx-72,ty+10,24,CYAN(.85f+.15f*sinf(t*28)),BLACK_I);
+        else if(b.tanks>0) keyCap(u,"N","NOS",gx-84,ty+8,.85f*hud,16);
     }
     // Gear Indicator + Transmission Mode Pill
     {

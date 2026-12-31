@@ -574,8 +574,8 @@ void Race::resolveCarCollisions(){
     const bool isCity=(T.def.biome==CITY);
     if(b.empty()||car.empty()) return;
 
+    carNav.resize(car.size());
     if(!open){
-        carNav.resize(car.size());
         for(auto& nav:carNav) nav.hornCd=std::max(0.f,nav.hornCd-DT);
     }
     for(int i=0;i<int(b.size());i++){
@@ -603,23 +603,43 @@ void Race::resolveCarCollisions(){
             float al=dx*cs+dz*cc;            // along car forward (+front, -rear)
             float ac=dx*cc-dz*cs;            // right of car
 
-            // Clean high-speed Near-Miss style bonus (player only, when passing close without colliding)
-            if(clock>0&&i==0&&!k.done&&c.hurt<=0&&fabsf(al)<hl+1.2f&&fabsf(ac)>=hw&&fabsf(ac)<hw+1.65f&&relSp>18.f&&k.speed>22.f){
-                c.hurt=2.8f; nearMisses++;
-                const bool oncoming=(kfx*cs+kfz*cc)<0.f;
-                const float bonus=(oncoming?34.f:24.f)*(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.10f);
-                nosCharge+=bonus; styleScore+=oncoming?250.f:150.f;
-                events.push_back({NEAR_MISS,0,relSp});
-                const int capT=playerTune.maxTanks();
-                if(nosCharge>=100.f){ if(k.tanks<capT){ nosCharge-=100.f; k.tanks++; events.push_back({NOS_REFILL,0,float(k.tanks)}); } else nosCharge=100.f; }
-            }
-
             // Anti-tunneling midpoint check when relative displacement in one tick exceeds 0.30 m
             bool hit=(fabsf(al)<hl&&fabsf(ac)<hw);
             if(!hit&&relSp*DT>0.30f){
                 const float mdx=dx-rvx*DT*.5f, mdz=dz-rvz*DT*.5f;
                 const float mal=mdx*cs+mdz*cc, mac=mdx*cc-mdz*cs;
                 if(fabsf(mal)<hl&&fabsf(mac)<hw){ hit=true; al=mal; ac=mac; }
+            }
+            if(i==0&&hit){
+                // Even a gentle scrape disqualifies this car and ends the run.
+                c.hurt=2.8f;
+                breakPassChain();
+            }
+            if(!hit&&i==0&&clock>0&&!busted&&c.hurt<=0&&relSp>18.f&&k.speed>22.f){
+                // Award on clearing the far bumper, never on approach. Require
+                // actual overlap along the car in the previous physics step.
+                auto& nav=carNav[&c-car.data()];
+                const float alongSpeed=rvx*cs+rvz*cc;
+                const bool close=fabsf(ac)>=hw&&fabsf(ac)<hw+1.65f;
+                if(close&&fabsf(al)<hl) nav.alongsideTick=tick;
+                else if(close&&nav.alongsideTick&&tick-nav.alongsideTick==1&&al*alongSpeed>0){
+                    c.hurt=2.8f;
+                    ++nearMisses;
+                    ++passChain;
+                    passTime=passWindow;
+                    const bool oncoming=(kfx*cs+kfz*cc)<0.f;
+                    const float bonus=(oncoming?34.f:24.f)*(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.10f);
+                    nosCharge+=bonus*nosMultiplier();
+                    styleScore+=oncoming?250.f:150.f;
+                    events.push_back({NEAR_MISS,0,relSp});
+                    if(nosCharge>=100.f){
+                        if(k.tanks<playerTune.maxTanks()){
+                            nosCharge=std::min(100.f,nosCharge-100.f);
+                            ++k.tanks;
+                            events.push_back({NOS_REFILL,0,float(k.tanks)});
+                        } else nosCharge=100.f;
+                    }
+                }
             }
             if(!hit) continue;
 

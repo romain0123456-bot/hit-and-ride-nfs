@@ -26,6 +26,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     pursuit={};
     preparation.reset();
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
+    breakPassChain();
     nosCharge=0; styleScore=0; slipT=0; nearMisses=0; perfectShifts=0;
     wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; forkLoad=0; clutchSlip=0; clutchRev=0;
     frontBrakeNow=0; rearBrakeNow=0; rearSlide=0; powerSlide=0; driftAngle=0; prevThrottle=0; popTimer=0; popFlash=0; wallScrapeT=0; prevGear=1; wasClutch=false;
@@ -792,6 +793,8 @@ void Race::updateOutrun(){
 }
 
 void Race::step(const Input&p){
+    const size_t firstEvent=events.size();
+    if(passTime>0&&(passTime-=DT)<=0) breakPassChain();
     float was=clock; t+=DT; clock+=DT; tick++;
     for(int k=1;k<=3;k++) if(was<-k&&clock>=-k) events.push_back({COUNT,-1,float(k)});
     if(was<0&&clock>=0){ clock=0; events.push_back({GO,-1,1}); }
@@ -814,6 +817,14 @@ void Race::step(const Input&p){
     resolveCarCollisions();
     if(clock>0){ contact(); updateOutrun(); }
     if(int(b.size())>cop&&(openCity()||mode==MODE_CIRCUIT||mode==MODE_SPRINT)) police();
+    if(passChain){
+        if(busted||p.reset||b[0].state!=RIDING) breakPassChain();
+        for(size_t j=firstEvent;j<events.size();++j){
+            const auto& e=events[j];
+            if(e.rider==0&&(e.kind==HIT_RAIL||e.kind==RESET||e.kind==HIT_CAR||e.kind==CLIP||e.kind==BUMP))
+                breakPassChain();
+        }
+    }
     rank();
 }
 void Race::rank(){
