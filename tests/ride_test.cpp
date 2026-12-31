@@ -293,7 +293,63 @@ static void signalTest(){
     CHECK(c.v>2.f&&nav.pos>edge.len-SIGNAL_STOP);
 }
 
+static void motorTest(){
+    Track t=road();
+    struct Sample { float blip, roll, coast, lean, first, sprint; };
+    std::vector<Sample> samples(BIKES());
+    for(int i=0;i<BIKES();++i){
+        auto& m=samples[i];
+        const auto& spec=bikeList()[i];
+        const auto& e=engineSpec(spec.engine);
+        CHECK(bikeRpm(i,0)==e.idle&&bikeRpm(i,1)==e.redline);
+        Race r;
+        auto reset=[&](float speed,int gear){
+            r.mine=i;
+            r.manualGear=gear!=1;
+            r.startMode(t,MODE_ROAM,1,0,0,13);
+            r.placeAt(r.b[0],CityGrid::DRAG_X0+100.f,CityGrid::DRAG_Z,1.5707963f,speed);
+            r.b[0].gear=gear;
+        };
+        Input gas; gas.manual=true; gas.throttle=1;
+        Input coast; coast.manual=true;
+        Input clutch=gas; clutch.clutch=1;
+        reset(0,1);
+        for(int j=0;j<12;++j) r.step(clutch);
+        m.blip=bikeRpm(i,r.b[0].rpm);
+        CHECK(m.blip>e.idle&&m.blip<e.redline&&fabsf(r.b[0].speed)<.1f);
+        reset(0,1);
+        for(int j=1;j<=720;++j){
+            r.step(gas);
+            const float kmh=r.b[0].speed*3.6f;
+            if(r.b[0].gear>1&&!m.first) m.first=kmh;
+            if(kmh>=100&&!m.sprint) m.sprint=j*DT;
+            if(m.sprint&&m.first) break;
+        }
+        CHECK(m.sprint>0&&m.first>0);
+        const float v=80.f/3.6f;
+        reset(v,3);
+        for(int j=0;j<120;++j) r.step(gas);
+        CHECK(r.b[0].gear==3);
+        m.roll=(r.b[0].speed-v)*3.6f;
+        reset(v,3);
+        for(int j=0;j<120;++j) r.step(coast);
+        m.coast=(v-r.b[0].speed)*3.6f;
+        reset(v,3);
+        Input turn=coast; turn.steer=1; turn.stick=true;
+        for(int j=0;j<24;++j) r.step(turn);
+        m.lean=fabsf(r.b[0].lean)*57.29578f;
+        printf("MOTO %s | blip100ms %.0f rpm | auto 1-2 %.1f km/h | 0-100 %.2f s | 80 G3 +%.1f / -%.1f km/h in 1s | lean200ms %.1f deg\n",
+               spec.name.c_str(),m.blip,m.first,m.sprint,m.roll,m.coast,m.lean);
+    }
+    const auto& sport=samples[1]; const auto& cruiser=samples[2];
+    CHECK(sport.blip>2*cruiser.blip&&sport.first>1.5f*cruiser.first);
+    CHECK(cruiser.roll>sport.roll&&cruiser.coast>sport.coast);
+    CHECK(samples[4].lean>1.3f*cruiser.lean);
+    CHECK(motorFeel(1).pullAt(.9f)>motorFeel(2).pullAt(.9f));
+}
+
 int main(){
+    motorTest();
     signalTest();
     rivalTest();
     pursuitTest();

@@ -28,9 +28,20 @@ struct BikeSpec {                // what makes one bike ride differently from an
 void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
 const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
 int bikeRedline(int idx);
+// Body::rpm is crank speed / redline, including at idle. Keep the replay layout.
+float bikeRpm(int bike,float ratio);
+float idleRatio(int engine);
+struct MotorFeel {
+    float torque[6]; // relative pull at 0, 20, ... 100% of redline
+    float open, close, revUp, revDown; // exponential response rates (1/s)
+    float launch, cruiseShift, fullShift, roll, lift;
+    float pullAt(float ratio) const;
+};
+const MotorFeel& motorFeel(int engine);
+float freeRev(int engine,float rpm,float throttle,float dt);
 struct Transmission {
     float gear[7]; // fraction of theoretical road speed at redline
-    float lowTorque, engineBrake, consumption, shiftTime;
+    float engineBrake, consumption, shiftTime;
 };
 const Transmission& transmission(int engine);
 BikeSpec tunedBike(int idx, const Tuning& t, int crew=-1);

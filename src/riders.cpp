@@ -5,14 +5,45 @@
 int bikeRedline(int idx){
     return int(engineSpec(bikeList()[std::clamp(idx,0,BIKES())].engine).redline);
 }
+float idleRatio(int engine){
+    const auto& e=engineSpec(engine);
+    return e.idle/e.redline;
+}
+float bikeRpm(int bike,float ratio){
+    const auto& e=engineSpec(bikeList()[std::clamp(bike,0,BIKES())].engine);
+    return std::max(e.idle,std::min(ratio,1.03f)*e.redline);
+}
+const MotorFeel& motorFeel(int engine){
+    // Triple, high-rev four, heavy V-twin, 270 degree twin, light single.
+    static constexpr MotorFeel feel[]={
+        {{.61f,.80f,.94f,1.02f,1.04f,.95f}, 13,16, 9,5, .32f,.59f,.94f,1.00f,1.00f},
+        {{.39f,.53f,.68f, .89f,1.09f,1.06f},18,19,13,6, .46f,.68f,.985f,.91f,1.03f},
+        {{.84f,1.08f,1.14f,1.05f,.92f,.77f}, 7,10, 5,3, .24f,.46f,.85f,.72f, .95f},
+        {{.70f,.92f,1.05f,1.06f,.99f,.87f}, 11,15, 8,6, .30f,.53f,.90f,1.12f,1.04f},
+        {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,16,9, .36f,.55f,.87f,1.28f,1.09f}
+    };
+    return feel[std::clamp(engine,0,4)];
+}
+float MotorFeel::pullAt(float ratio) const {
+    const float x=5.f*std::clamp(ratio,0.f,1.f);
+    const int i=std::min(int(x),4);
+    return torque[i]+(torque[i+1]-torque[i])*(x-i);
+}
+float freeRev(int engine,float rpm,float throttle,float dt){
+    const auto& m=motorFeel(engine);
+    const float idle=idleRatio(engine);
+    rpm=std::max(rpm,idle);
+    const float target=idle+(1.015f-idle)*std::clamp(throttle,0.f,1.f);
+    return target+(rpm-target)*expf(-dt*(target>rpm?m.revUp:m.revDown));
+}
 const Transmission& transmission(int engine){
     // Triple, inline four, large twin, parallel twin, single.
     static constexpr Transmission boxes[]={
-        {{0,.35f,.51f,.65f,.78f,.91f,1.06f}, .86f,1.00f,1.00f,.075f},
-        {{0,.40f,.55f,.68f,.80f,.92f,1.05f}, .74f, .90f,1.13f,.055f},
-        {{0,.31f,.47f,.63f,.78f,.95f,1.12f}, .98f,1.28f,1.22f,.110f},
-        {{0,.32f,.48f,.63f,.77f,.91f,1.07f}, .91f,1.12f, .92f,.085f},
-        {{0,.30f,.45f,.60f,.75f,.90f,1.05f}, .88f,1.20f, .80f,.090f}
+        {{0,.35f,.51f,.65f,.78f,.91f,1.06f},1.00f,1.00f,.075f},
+        {{0,.40f,.55f,.68f,.80f,.92f,1.05f}, .90f,1.13f,.055f},
+        {{0,.31f,.47f,.63f,.78f,.95f,1.12f},1.28f,1.22f,.110f},
+        {{0,.32f,.48f,.63f,.77f,.91f,1.07f},1.12f, .92f,.085f},
+        {{0,.30f,.45f,.60f,.75f,.90f,1.05f},1.20f, .80f,.090f}
     };
     return boxes[std::clamp(engine,0,4)];
 }
