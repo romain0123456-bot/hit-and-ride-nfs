@@ -66,6 +66,7 @@ static void joinRoad(const CityGrid& G,GridNav& g,const Car& c,int node,bool str
     const auto& exit=G.edges[g.edge];
     g.lane=laneFor(exit,passing);
     g.laneShift=0;
+    g.signalDir=0; g.signalT=0; g.targetLane=0;
     const float trim=std::min(13.f,exit.len*.31f);
     g.pos+=g.dir*trim;
     float yaw;
@@ -81,7 +82,7 @@ static void joinRoad(const CityGrid& G,GridNav& g,const Car& c,int node,bool str
     g.waypoint=waypoint(g);
 }
 
-static void driveCar(const CityGrid& G,GridNav& g,Car& c,float metres){
+static void driveCar(const CityGrid& G,GridNav& g,Car& c,float metres,float latVel=0.f){
     float yaw=c.yaw;
     float2 pos=simd_make_float2(c.x,c.z);
     while(g.segment){
@@ -100,6 +101,7 @@ static void driveCar(const CityGrid& G,GridNav& g,Car& c,float metres){
     if(!g.segment){
         g.pos+=g.dir*metres;
         pos=trafficPose(G,g,yaw);
+        if(fabsf(latVel)>.05f&&c.v>2.f) yaw=remainderf(yaw+atan2f(latVel,std::max(c.v,6.f)),6.2831853f);
     }
     c.x=pos.x; c.z=pos.y; c.way=g.dir;
     c.yaw=remainderf(c.yaw+remainderf(yaw-c.yaw,6.2831853f)*ease(15),6.2831853f);
@@ -452,6 +454,7 @@ void Race::traffic(){
             }
 
             // 1. Follow distance & intersection yield for other cars
+            bool slowAhead=false;
             for(size_t j=0;j<car.size();j++) if(j!=ci){
                 const float dx=car[j].x-c.x, dz=car[j].z-c.z;
                 if(fabsf(dx)>stopDist+18.f||fabsf(dz)>stopDist+18.f) continue;
@@ -473,6 +476,7 @@ void Race::traffic(){
                     const float lead=car[j].v*align;
                     const float tgt=std::min(gap_/1.15f,sqrtf(lead*lead+2.f*6.5f*gap_));
                     if(tgt<want){ want=tgt; if(gap_<6.f) hardBrake=true; }
+                    if(align>.75f&&fwd<52.f&&lead>=4.f&&lead<c.want-2.5f) slowAhead=true;
                 } else if(fwd>1.f&&fwd<16.f+c.v*.85f&&fabsf(side)<9.5f&&fabsf(align)<.55f){
                     // Cross-traffic car at intersection: check if it crosses our path soon
                     const float ovSide=(ocs*cc-occ*cs)*car[j].v;
@@ -541,13 +545,76 @@ void Race::traffic(){
             c.v=std::max(0.f,c.v+a*DT);
             c.brake=mix(c.brake,(a<-.65f||hardBrake||c.stop>0||(want<.5f&&c.v<1.2f))?1.f:0.f,ease(16));
 
+            float latVel=0.f;
+            if(!g.segment&&divided(road)){
+                const float leftToEnd=(g.dir>0?road.len-g.pos:g.pos);
+                const float fromStart=(g.dir>0?g.pos:road.len-g.pos);
+                const float rightLane=laneFor(road,false), leftLane=laneFor(road,true);
+                const float midLane=(rightLane+leftLane)*.5f;
+                auto slotFree=[&](float candLane,float extraAhead){
+                    const float latDelta=candLane-g.lane;
+                    for(size_t j=0;j<car.size();++j){
+                        if(j==ci||car[j].hint<0) continue;
+                        const CarSpec& OS=carList()[car[j].model];
+                        const float dx=car[j].x-c.x, dz=car[j].z-c.z;
+                        const float fwd=dx*cs+dz*cc, side=dx*cc-dz*cs;
+                        if(fabsf(side-latDelta)>=halfW+OS.wid*.5f+1.1f) continue;
+                        const float align=cs*sinf(car[j].yaw)+cc*cosf(car[j].yaw);
+                        if(align<0.f&&fwd>-20.f&&fwd<80.f) return false;
+                        if(fwd>-(halfL+OS.len*.5f+18.f)&&fwd<halfL+OS.len*.5f+24.f+extraAhead) return false;
+                        const float relBehind=car[j].v*align-c.v;
+                        if(fwd<=0.f&&relBehind>2.f&&(-fwd-halfL-OS.len*.5f)/relBehind<2.6f) return false;
+                    }
+                    for(size_t j=0;j<b.size();++j){
+                        const Body& o=b[j]; if(o.state==AWAY) continue;
+                        const float dx=o.x-c.x, dz=o.z-c.z;
+                        const float fwdD=dx*cs+dz*cc, sideD=dx*cc-dz*cs;
+                        if(fabsf(sideD-latDelta)>=halfW+2.0f) continue;
+                        const float bFwd=(o.state==RIDING)?(sinf(o.yaw)*cs+cosf(o.yaw)*cc)*o.speed:0.f;
+                        if(fwdD>-20.f&&fwdD<26.f) return false;
+                        if(fwdD<=-20.f&&fwdD>-110.f&&bFwd>c.v+2.5f&&(-fwdD-halfL)/(bFwd-c.v)<3.0f) return false;
+                        if(fwdD>0.f&&fwdD<90.f&&bFwd<-3.f) return false;
+                    }
+                    return true;
+                };
+                if(g.signalDir!=0){
+                    const float extra=g.signalDir>0?18.f:0.f;
+                    if(leftToEnd<35.f||c.stop>0.f||c.v<4.f){
+                        if(g.signalT>0.f||fabsf(g.lane-g.targetLane)>1.8f){ g.signalDir=0; g.signalT=0.f; g.targetLane=0.f; }
+                    } else if(g.signalT>0.f){
+                        if(!slotFree(g.targetLane,extra)){ g.signalDir=0; g.signalT=0.f; g.targetLane=0.f; }
+                        else g.signalT=std::max(0.f,g.signalT-DT);
+                    } else if(fabsf(g.lane-g.targetLane)>2.0f&&!slotFree(g.targetLane,0.f)){
+                        g.signalDir=0; g.signalT=0.f; g.targetLane=0.f;
+                    } else {
+                        const float stepMax=2.2f*std::min(1.f,c.v/8.f)*DT;
+                        const float diff=g.targetLane-g.lane;
+                        const float move=std::clamp(diff,-stepMax,stepMax);
+                        g.lane+=move; latVel=move/DT;
+                        if(fabsf(g.targetLane-g.lane)<.05f){ g.lane=g.targetLane; g.signalDir=0; g.targetLane=0.f; }
+                    }
+                } else {
+                    const float home=(g.lane>midLane)?rightLane:leftLane;
+                    if(fabsf(g.lane-home)>.06f&&c.v>4.f){
+                        const float stepMax=2.2f*std::min(1.f,c.v/8.f)*DT;
+                        const float move=std::clamp(home-g.lane,-stepMax,stepMax);
+                        g.lane+=move; latVel=move/DT;
+                    } else if(leftToEnd>60.f&&fromStart>25.f&&c.v>=8.f){
+                        if(g.lane>midLane&&slowAhead&&slotFree(leftLane,0.f)){
+                            g.signalDir=-1; g.targetLane=leftLane; g.signalT=.85f;
+                        } else if(g.lane<midLane&&!slowAhead&&slotFree(rightLane,28.f)){
+                            g.signalDir=1; g.targetLane=rightLane; g.signalT=.85f;
+                        }
+                    }
+                }
+            }
             if(!g.segment){
                 const float maxRight=std::max(0.f,road.halfW-halfW-.55f-g.lane);
                 const float shifted=std::clamp(wantShift,-1.20f,std::min(1.20f,maxRight));
                 g.laneShift=mix(g.laneShift,c.v>.4f?shifted:0.f,ease(fabsf(wantShift)>.05f?5.5f:2.f));
             }
             if(c.v*DT>travelCap){ c.v=travelCap/DT; c.brake=1.f; }
-            driveCar(G,g,c,c.v*DT);
+            driveCar(G,g,c,c.v*DT,latVel);
             float hl=S.len*.30f, fx=sinf(c.yaw)*hl, fz=cosf(c.yaw)*hl;
             float yf=G.elevation(c.x+fx,c.z+fz)+.046f, yr=G.elevation(c.x-fx,c.z-fz)+.046f;
             c.y=(yf+yr)*.5f; c.grade=atan2f(yf-yr,2.f*hl); c.roll=0.f;
