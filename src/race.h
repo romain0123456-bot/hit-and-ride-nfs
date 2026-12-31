@@ -127,6 +127,9 @@ struct Race {
     // Rider wheelie, stoppie, clutch, dual-brake, backfire & controllable drift/slide telemetry (player 0)
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
+    static constexpr float driftWindow=1.65f;
+    float counterTime=0;
+    bool controlledDrift() const { return counterTime>=.15f; }
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
@@ -187,6 +190,7 @@ private:
     Input pursueCity(int i);
     bool sendPatrol(int slot);
     void roadblock(bool contact);
+    void clearDrift();
     void bankDrift();
     void updateOutrun();
     void spawnGridCar(size_t idx, float minDist, float maxDist);

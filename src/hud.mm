@@ -1045,22 +1045,25 @@ void Game::drawModeHud(UI&u,float a){
         shade(u,rem,u.W/2,by+36,23,W(.94f*a),BOLD_I,1);
     }
 
-    // Street X / Drift live score + unbanked chain + multiplier + wall-proximity bonus!
-    if(race.mode==MODE_DRIFT || race.driftChain>40.f){
-        const float bx=u.W/2, by=race.mode==MODE_DRIFT?138.f:124.f;
-        if(race.mode==MODE_DRIFT){
-            char sb[72]; snprintf(sb,sizeof sb,"DRIFT  %.0f  /  %.0f PTS",race.driftScore,race.driftTarget);
-            const bool met=(race.driftScore>=race.driftTarget);
-            const float pw=u.width(sb,30,BLACK_I)+44;
-            u.box(bx-pw/2,by-8,pw,44,K(.74f*a),7,0,0,-.12f);
-            u.box(bx-pw/2,by-8,pw,44,met?GREEN(.9f*a):rgb(0xFF4FBF,.9f*a),7,0,2.f,-.12f);
-            u.text(sb,bx,by+24,30,met?GREEN(a):W(a),BLACK_I,1);
-        }
-        if(race.driftChain>40.f){
-            char cb[72]; snprintf(cb,sizeof cb,"+%.0f   ×%.1f%s",race.driftChain,race.driftMul,race.driftWallBonus?"   MUR ×1.5!":"");
-            const float cy=race.mode==MODE_DRIFT?(by+76.f):(by+22.f);
-            shade(u,cb,bx,cy,36,race.driftWallBonus?GOLD(a):CYAN(a),BLACK_I,1);
-        }
+    // Keep the combo by the instruments in roam so it never covers the GPS.
+    if(race.mode==MODE_DRIFT){
+        char sb[72]; snprintf(sb,sizeof sb,"DRIFT  %.0f  /  %.0f PTS",race.driftScore,race.driftTarget);
+        const bool met=race.driftScore>=race.driftTarget;
+        const float pw=u.width(sb,30,BLACK_I)+44;
+        u.box(u.W/2-pw/2,130,pw,44,K(.74f*a),7,0,0,-.12f);
+        u.box(u.W/2-pw/2,130,pw,44,met?GREEN(.9f*a):rgb(0xFF4FBF,.9f*a),7,0,2.f,-.12f);
+        u.text(sb,u.W/2,162,30,met?GREEN(a):W(a),BLACK_I,1);
+    }
+    if(race.driftChain>40.f){
+        char cb[96];
+        snprintf(cb,sizeof cb,"+%.0f PTS   ×%.1f%s%s",race.driftChain,race.driftMul,
+                 race.controlledDrift()?"   MAÎTRISE ×1,25":"",race.driftWallBonus?"   BORD ×1,5":"");
+        const float y=u.H-458, right=u.W-46;
+        const float w=u.width(cb,21,BLACK_I)+28;
+        const auto color=race.controlledDrift()?GREEN(a):race.driftWallBonus?GOLD(a):CYAN(a);
+        u.box(right-w,y,w,42,K(.8f*a),6);
+        u.text(cb,right-14,y+26,21,color,BLACK_I,2);
+        u.box(right-w+10,y+33,(w-20)*std::clamp(race.driftHoldT/Race::driftWindow,0.f,1.f),4,color,2);
     }
 
     // Outrun Duel tug-of-war gap meter (dedicated Outrun OR seamless Free Roam duel!)
@@ -1102,7 +1105,7 @@ void Game::drawModeHud(UI&u,float a){
     }
     // Persistent compact FM Radio indicator bottom-left above minimap, or full Radio Tuner when switching stations
     const bool navigating=race.mode==MODE_ROAM&&R.w->trk.def.biome==CITY&&gpsPoi>=0;
-    if(radioToastT>0&&!navigating) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
+    if(radioToastT>0&&!navigating&&race.mode!=MODE_DRIFT) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
     else drawRadio(u,178,u.H-330,a*.85f,true);
 }
 
