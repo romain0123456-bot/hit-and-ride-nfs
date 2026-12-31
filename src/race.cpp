@@ -702,13 +702,15 @@ void Race::move(int i,Input in){
         float gain=0;
         if(fabsf(k.lean)>.24f&&av>25.f) gain+=6.5f*DT;
         if(av>48.f) gain+=3.2f*DT;
+        // Queues and stationary police roadblocks cannot supply a slipstream.
+        constexpr float minWakeSpeed=5.f; // 18 km/h
         bool drafting=false;
         auto inWake=[&](const auto& vehicle,float start,float end,float width){
             const auto delta=relativeToPlayer(vehicle);
             return delta.x>start&&delta.x<end&&fabsf(delta.y)<width&&cosf(vehicle.yaw-k.yaw)>.8f;
         };
-        for(size_t j=1;j<b.size();j++) if(b[j].state==RIDING&&inWake(b[j],3.5f,28.f,1.9f)){ drafting=true; break; }
-        if(!drafting) for(const auto& c:car) if(inWake(c,5.f,26.f,2.1f)){ drafting=true; break; }
+        for(size_t j=1;j<b.size();j++) if(b[j].state==RIDING&&b[j].speed>=minWakeSpeed&&inWake(b[j],3.5f,28.f,1.9f)){ drafting=true; break; }
+        if(!drafting) for(const auto& c:car) if(c.v>=minWakeSpeed&&inWake(c,5.f,26.f,2.1f)){ drafting=true; break; }
         if(drafting){ slipT=std::min(1.f,slipT+DT*2); gain+=11.f*DT; } else slipT=std::max(0.f,slipT-DT*2);
         if(gain>0){ nosCharge+=gain*crewMul; styleScore+=gain*8.f; }
     } else if(i==0) slipT=std::max(0.f,slipT-DT*2);
