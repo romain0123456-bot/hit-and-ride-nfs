@@ -230,17 +230,23 @@ Input Race::rival(int i){
     auto boostClear=[&](const Input& in){
         if(cop||k.tanks<=0||k.nitro>0||clock<m.boostReady||k.done||k.air||
            k.off>.25f||in.throttle<.75f||in.brake>.05f||fabsf(in.steer)>.32f) return false;
-        const float reach=std::max(32.f,v*1.65f);
+        constexpr float horizon=1.65f;
+        const float reach=std::max(32.f,v*horizon);
         const float sn=sinf(k.yaw),cs=cosf(k.yaw);
-        auto blocks=[&](const auto& other,float width){
+        auto blocks=[&](const auto& other,float width,float speed=0.f){
             float along=gap(other.s,k.s),side=other.d-k.d;
             if(openCity()||openDrag()){
                 const float dx=other.x-k.x,dz=other.z-k.z;
                 along=dx*sn+dz*cs; side=dx*cs-dz*sn;
             }
-            return along>0.f && along<reach && fabsf(side)<width;
+            if(along<=0.f||fabsf(side)>=width) return false;
+            if(along<reach) return true;
+            // Keep the 1.65 s margin when traffic approaches head-on.
+            if(speed<=0.f||along>=(v+speed)*horizon) return false;
+            const float closing=v-speed*cosf(other.yaw-k.yaw);
+            return along<closing*horizon;
         };
-        for(const auto& a:car) if(blocks(a,carList()[a.model].wid*.5f+1.4f)) return false;
+        for(const auto& a:car) if(blocks(a,carList()[a.model].wid*.5f+1.4f,a.v)) return false;
         for(const auto& r:b) if(&r!=&k&&r.state!=AWAY&&blocks(r,1.65f)) return false;
         return true;
     };
