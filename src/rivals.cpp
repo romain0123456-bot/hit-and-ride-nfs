@@ -187,10 +187,57 @@ void Race::spawnGridRival(int idx) {
     }
 }
 
+void Race::prepareRivals(int mission){
+    const auto& missions=missionList();
+    if(mission<0||mission>=int(missions.size())||missions[mission].mode!=mode||
+       mode==MODE_ROAM||mode==MODE_DRIFT||fieldSize()<2) return;
+    // Match the mission groups in career.cpp, not the current save. Replaying
+    // the opening race should never pit a stock bike against the final grid.
+    const int tier=mission>=12?3:mission>=6?2:mission>=1?1:0;
+    if(tier==0) return;
+    auto builds=std::make_shared<std::vector<RivalSetup>>();
+    const int count=fieldSize();
+    builds->reserve(count-1);
+    for(int i=1;i<count;++i){
+        Body& rider=b[i];
+        const Who& who=riderList()[rider.who];
+        Tuning tune;
+        tune.level[UP_ENGINE]=tier-1+(who.crew==CREW_APEX||who.crew==CREW_REDLINE);
+        tune.level[UP_WEIGHT]=tier-1+(who.crew==CREW_JACKALS);
+        tune.level[UP_BRAKES]=tier;
+        tune.level[UP_TIRES]=tier-1+(who.crew==CREW_PHANTOMS);
+        tune.level[UP_TURBO]=tier-1;
+        tune.gearRatio=who.crew==CREW_REDLINE?.32f:who.crew==CREW_JACKALS?-.24f:0.f;
+        tune.suspStiff=who.crew==CREW_PHANTOMS?.55f:0.f;
+        builds->push_back({tunedBike(rider.bike,tune,who.crew),tune.level[UP_TURBO]});
+        rider.tanks=tune.maxTanks();
+    }
+    preparation=builds;
+}
+
 Input Race::rival(int i){
     Body&k=b[i]; Mind&m=mind[i]; const Who&w=riderList()[k.who]; const Track&T=*trk; const float H=T.def.half, v=k.speed; const bool cop=i>=COP();
     if(clock<m.late&&!cop) return {};
     if(openCity()&&cop) return pursueCity(i);
+    // Look down the actual heading in the city, where s/d can belong to
+    // another street. Do this only when a boost is otherwise possible.
+    auto boostClear=[&](const Input& in){
+        if(cop||k.tanks<=0||k.nitro>0||clock<m.boostReady||k.done||k.air||
+           k.off>.25f||in.throttle<.75f||in.brake>.05f||fabsf(in.steer)>.32f) return false;
+        const float reach=std::max(32.f,v*1.65f);
+        const float sn=sinf(k.yaw),cs=cosf(k.yaw);
+        auto blocks=[&](const auto& other,float width){
+            float along=gap(other.s,k.s),side=other.d-k.d;
+            if(openCity()||openDrag()){
+                const float dx=other.x-k.x,dz=other.z-k.z;
+                along=dx*sn+dz*cs; side=dx*cs-dz*sn;
+            }
+            return along>0.f && along<reach && fabsf(side)<width;
+        };
+        for(const auto& a:car) if(blocks(a,carList()[a.model].wid*.5f+1.4f)) return false;
+        for(const auto& r:b) if(&r!=&k&&r.state!=AWAY&&blocks(r,1.65f)) return false;
+        return true;
+    };
 
     // Open-world roaming crew bikers: cruise Nice Côte d'Azur, Basse Corniche / Route 99 & Bayview Village!
     if(openCity()&&!cop){
@@ -240,6 +287,8 @@ Input Race::rival(int i){
                 }
             }
         }
+        if(i==outrunRival&&v>25.f&&fabsf(err)<.10f&&distToNode>v*2.2f)
+            in.nitro=boostClear(in);
         return in;
     }
 
@@ -259,12 +308,12 @@ Input Race::rival(int i){
             Input in{};
             in.steer=std::clamp(err*2.4f,-1.f,1.f);
             in.throttle=1.f; in.brake=0.f;
-            if(k.tanks>0&&k.nitro<=0&&clock>3.5f&&v>38.f) in.nitro=true;
+            if(clock>3.5f&&v>38.f) in.nitro=boostClear(in);
             return in;
         }
         Input in=autopilot(i,m.lane,99.f,1.02f);
         in.throttle=1.f; in.brake=0.f;
-        if(k.tanks>0&&k.nitro<=0&&clock>3.5f&&v>40.f) in.nitro=true;
+        if(clock>3.5f&&v>40.f) in.nitro=boostClear(in);
         return in;
     }
     // Ten times a second: pick the cleanest, fastest open lane through traffic
@@ -306,14 +355,13 @@ Input Race::rival(int i){
 
     auto meet=[&](float d){ float t_=9; for(auto&o:car){ float g=gap(o.s,k.s), rel=v-o.way*o.v; if(g<0||rel<=.5f||fabsf(d-o.d)>1.65f) continue; t_=std::min(t_,std::max(0.f,g-4)/rel); } return t_; };
     Input in=autopilot(i,lane,cap,f);
-    // Clean strategic NOS use on open straights when racing
-    if(!roamingCruiser&&k.tanks>0&&k.nitro<=0&&m.gap>3&&k.throttle>.8f&&clock>5){
-        float free=99; for(float q=10;q<190;q+=20) free=std::min(free,T.val(T.vmax,k.s+q));
-        for(int j=0;j<int(b.size());j++) if(j!=i&&b[j].state!=AWAY){ const float g=gap(b[j].s,k.s); if(g>-1&&g<30&&fabsf(b[j].d-k.d)<1.6f) free=0; }
-        in.nitro=free>v*1.22f;
-    }
     float hit=std::min(m.gap,meet(k.d)+(fabsf(lane-k.d)>.5f?.35f:0));
     if(hit<1.1f){ in.brake=std::max(in.brake,.9f*(1.1f-hit)+.25f); in.throttle=0; }
+    if(!roamingCruiser&&hit>3.f&&k.throttle>.8f&&v>20.f&&clock>5.f&&boostClear(in)){
+        float free=99;
+        for(float q=10;q<190;q+=20) free=std::min(free,T.val(T.vmax,k.s+q));
+        in.nitro=free>v*1.22f;
+    }
     return in;
 }
 

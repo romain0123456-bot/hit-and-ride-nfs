@@ -192,7 +192,59 @@ static void pursuitTest(){
     }
 }
 
+static void rivalTest(){
+    Track t=road();
+    Race r;
+    r.playerTune.level[UP_TURBO]=3;
+    r.startMode(t,MODE_SPRINT,4,0,0,8,2400,220);
+    r.prepareRivals(0);
+    CHECK(!r.rivalSetup(1)&&r.b[1].tanks==1&&r.b[0].tanks==4);
+    r.startMode(t,MODE_CIRCUIT,8,0,0,8);
+    r.prepareRivals(19);
+    r.enablePatrol();
+    CHECK(!r.rivalSetup(0)&&!r.rivalSetup(COP()));
+    CHECK(r.rivalSetup(1)&&r.rivalSetup(4)&&r.b[1].tanks==3);
+    CHECK(r.rivalSetup(1)->bike.power>bikeList()[r.b[1].bike].power);
+    CHECK(r.rivalSetup(3)->bike.pull>bikeList()[r.b[3].bike].pull);
+    CHECK(r.rivalSetup(4)->bike.agile>bikeList()[r.b[4].bike].agile);
+    CHECK(r.b[0].tanks==4&&r.playerTune.level[UP_TURBO]==3);
+    r.startMode(t,MODE_DRAG,2,0,0,8);
+    CHECK(!r.preparation&&r.b[1].tanks==1);
+    r.prepareRivals(6);
+    CHECK(r.b[1].tanks==2);
+    r.clock=5;
+    Body& diesel=r.b[1];
+    diesel.speed=42;
+    CHECK(r.rival(1).nitro);
+    Car van{};
+    van.x=diesel.x+25; van.z=diesel.z;
+    r.car.push_back(van);
+    CHECK(!r.rival(1).nitro);
+    r.car.clear();
+    r.step({});
+    CHECK(diesel.tanks==1&&diesel.nitro>NITRO_T);
+    diesel.nitro=0;
+    CHECK(!r.rival(1).nitro);
+    r.clock+=6;
+    CHECK(r.rival(1).nitro);
+    r.startMode(t,MODE_ROAM,2,0,0,8);
+    r.prepareRivals(19);
+    CHECK(!r.preparation&&!r.rival(1).nitro);
+    const int edge=cityGrid().a8Edges.front();
+    float x,z,yaw;
+    cityGrid().edgePose(edge,410,1,7,x,z,yaw);
+    r.placeAt(r.b[0],x-12,z,yaw,29);
+    r.placeAt(r.b[1],x,z,yaw,30);
+    r.rivalNav[1]={edge,1,410,7};
+    r.clock=8;
+    CHECK(!r.rival(1).nitro);
+    r.b[1].tanks=0;
+    CHECK(r.challengeOutrun(1)&&r.b[1].tanks==1);
+    CHECK(r.rival(1).nitro);
+}
+
 int main(){
+    rivalTest();
     pursuitTest();
     trafficTest();
     saveTest();
