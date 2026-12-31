@@ -1017,7 +1017,7 @@ void Game::drawGpsHud(UI&u,float a){
         }
         const float pw=keyWidth(u,"H",action,27);
         const float bw=std::max(pw+48,locked?540.f:0.f), bh=locked?88.f:64.f;
-        const float bx=u.W/2-bw/2, by=u.H-168;
+        const float bx=u.W/2-bw/2, by=u.H-(shown==EYES?302:168);
         u.box(bx,by,bw,bh,K(.86f*a),9,0,0,-.12f);
         u.box(bx,by,bw,bh,locked?RED(.90f*a):rgb(p.hex,.95f*a),9,0,2.5f,-.12f);
         keyCap(u,"H",action,u.W/2-pw/2,by+43,a,27);
@@ -1082,25 +1082,31 @@ void Game::drawModeHud(UI&u,float a){
         const std::string rname=riderList()[size_t(race.b[race.nearRival].who)].name;
         const std::string prompt="APPEL DE PHARES · DÉFIER "+rname+" ($1,200)";
         const float pw=keyWidth(u,"H",prompt,26);
-        u.box(u.W/2-pw/2-22,u.H-152,pw+44,62,K(.78f*a),8,0,0,-.12f);
-        u.box(u.W/2-pw/2-22,u.H-152,pw+44,62,CYAN(.80f*a),8,0,2,-.12f);
-        keyCap(u,"H",prompt,u.W/2-pw/2,u.H-109,a,26);
+        const float by=u.H-(shown==EYES?286:152);
+        u.box(u.W/2-pw/2-22,by,pw+44,62,K(.78f*a),8,0,0,-.12f);
+        u.box(u.W/2-pw/2-22,by,pw+44,62,CYAN(.80f*a),8,0,2,-.12f);
+        keyCap(u,"H",prompt,u.W/2-pw/2,by+43,a,26);
     }
 
     // Drag Mode Manual Shift RPM Bar & Perfect Shift callout
     if(race.mode==MODE_DRAG){
-        const float bw=480, bh=28, bx=u.W/2-bw/2, by=u.H-122;
+        // Leave room for the original right-hand instruments when switching back in 4:3.
+        const bool compact=shown!=EYES&&u.W<1600;
+        const float mid=u.W/2-(compact?64.f:0.f), bw=compact?406.f:480.f;
+        const float bh=28, bx=mid-bw/2, by=u.H-(shown==EYES?242:122);
         u.box(bx-6,by-6,bw+12,bh+12,K(.78f*a),6,0,0,-.18f);
         u.box(bx+bw*.80f,by,bw*.16f,bh,GREEN(.42f*a),2,0,0,-.18f);
         u.box(bx+bw*.96f,by,bw*.04f,bh,RED(.55f*a),2,0,0,-.18f);
         float fill=std::clamp(me.rpm,0.f,1.f);
         float4 col=(fill>=.80f&&fill<=.965f)?GREEN(a):(fill>.965f?RED(a):CYAN(a));
         u.box(bx,by,bw*fill,bh,col,2,0,0,-.18f);
-        shade(u,race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE",u.W/2,by-14,20,W(.92f*a),BOLD_I,1);
+        const char* hint=race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE";
+        if(compact) hint=race.clock<0?"BURN · FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT":"X / R1 MONTER  ·  Z / CARRÉ DESCENDRE";
+        shade(u,hint,mid,by-14,20,W(.92f*a),BOLD_I,1);
         if(race.shiftMsgT>0){
             const char* sm=race.shiftQuality==2?"PERFECT SHIFT!":race.shiftQuality==1?"GOOD SHIFT":race.shiftQuality==-2?"OVERREV!":"EARLY SHIFT";
             float4 sc=race.shiftQuality==2?GREEN(a):race.shiftQuality==1?CYAN(a):RED(a);
-            shade(u,sm,u.W/2,by-50,42,sc,BLACK_I,1);
+            shade(u,sm,mid,by-50,42,sc,BLACK_I,1);
         }
     }
     // Persistent compact FM Radio indicator bottom-left above minimap, or full Radio Tuner when switching stations
@@ -1147,7 +1153,7 @@ void Game::drawKeys(UI&u,float a){
         {{"UP","ACCÉLÉRER"},{"DOWN","FREIN AVANT"},{"SPACE","FREIN ARRIÈRE"},{"SHIFT","EMBRAYAGE / WHEELING"},{nullptr,nullptr}},
         {{"N","NOS"},{"TAB","CARTE GPS"}, {man?"X":"C",man?"MONTER":"CAMÉRA"}, {man?"Z":"J/K",man?"DESCENDRE":"RADIO FM"},{nullptr,nullptr}}
     };
-    float y=u.H-310; u.fade(0,y-74,u.W,82,K(0),K(.62f*a),true); u.fade(0,y+8,u.W,62,K(.62f*a),K(.62f*a)); u.fade(0,y+70,u.W,60,K(.62f*a),K(0),true);
+    float y=u.H-(shown==EYES?410:310); u.fade(0,y-74,u.W,82,K(0),K(.62f*a),true); u.fade(0,y+8,u.W,62,K(.62f*a),K(.62f*a)); u.fade(0,y+70,u.W,60,K(.62f*a),K(0),true);
     for(const auto& r:row){
         auto width=[&](float size){
             float w=-size*1.3f;
@@ -1161,6 +1167,90 @@ void Game::drawKeys(UI&u,float a){
         for(const auto& q:r){ if(!q.k) break; x+=keyCap(u,q.k,q.n,x,y,a,size); }
         y+=58;
     }
+}
+
+static void chaseDial(UI& u,const Race& race,float cx,float cy,float R,float t);
+
+// The helmet instruments follow the bike being ridden, including loaners and replays.
+static void helmetDash(UI& u,const Race& race){
+    const Body& b=race.b[0];
+    const auto& spec=bikeList()[b.bike];
+    const bool sport=spec.id=="sport", cruiser=spec.id=="cruiser";
+    const bool rally=spec.id=="scrambler", single=spec.id=="nineteen";
+    const bool analog=cruiser||single;
+    const float x=u.W*.5f, y=u.H-106;
+    const float rpm=bikeRpm(b.bike,b.rpm), limit=bikeRedline(b.bike);
+    const int scale=int(ceilf(limit/1000.f));
+    const float fill=std::min(1.f,rpm/(1000*scale));
+    const bool shift=race.mode==MODE_DRAG&&b.rpm>=.80f&&b.rpm<=.965f&&b.gear<6;
+    const float4 accent=rgb(sport?0xFF493A:cruiser?0xFEC784:rally?0xFFB63D:single?0x8DF3CA:0x35E4FF);
+    const float4 light=shift?GREEN():rpm>=limit*.94f?RED():accent;
+    const float4 ink=rgb(0x080D13), face=rally?rgb(0xFFCB66):rgb(0x101923);
+    const float4 digits=rally?ink:cruiser?rgb(0xFFEAC1):W();
+    const float corner=sport?12:rally?7:32;
+    const float half=analog?242:224;
+    // Raised rim, recessed glass and a pair of mounting screws.
+    u.box(x-half-7,y-87,2*half+14,196,ink,corner+7);
+    u.box(x-half,y-82,2*half,174,rgb(cruiser?0x938776:0x38434D),corner);
+    u.box(x-half+3,y-79,2*half-6,168,ink,corner);
+    u.box(x-half+11,y-71,2*half-22,152,face,corner*.7f);
+    for(int dir:{-1,1}){
+        const float sx=x+dir*(half-6);
+        u.box(sx-4,y,8,8,rgb(0x87909A),4);
+        u.box(sx-2,y+3,4,2,ink);
+    }
+    char text[32];
+    if(analog){
+        // Enamel V-twin dial or a dark, illuminated single-cylinder dial.
+        const float dx=x-145, dy=y+3;
+        const float4 marks=cruiser?ink:accent;
+        u.box(dx-94,dy-94,188,188,ink,94);
+        u.box(dx-88,dy-88,176,176,cruiser?rgb(0xF4E4C0):face,88);
+        u.arc(dx,dy,89,0,6.284f,4,cruiser?rgb(0xC5B59C):rgb(0x51616B));
+        auto angle=[](float f){ return -2.32f+4.64f*f; };
+        if(single) u.arc(dx,dy,81,angle(0),angle(fill),4,accent);
+        u.arc(dx,dy,79,angle(.94f*limit/(scale*1000)),angle(1),7,RED());
+        for(int i=0;i<=scale*2;i++){
+            const float a=angle(float(i)/(2*scale)),sn=sinf(a),cs=cosf(a);
+            const bool major=i%2==0;
+            const float dot=major?5.f:3.f;
+            u.box(dx+sn*73-dot/2,dy-cs*73-dot/2,dot,dot,marks,dot/2);
+            if(major&&(cruiser||i%4==0)){
+                snprintf(text,sizeof text,"%d",i/2);
+                u.text(text,dx+sn*60,dy-cs*60+7,20,marks,BOLD,1);
+            }
+        }
+        const float a=angle(fill);
+        u.line({simd_make_float2(dx-9*sinf(a),dy+9*cosf(a)),simd_make_float2(dx+49*sinf(a),dy-49*cosf(a))},4,RED());
+        u.box(dx-8,dy-8,16,16,marks,8);
+        u.text("×1000",dx,dy+33,16,marks,BOLD,1);
+    } else {
+        // Superbike shift LEDs, amber rally LCD or rising street-triple bars.
+        const int n=sport?40:rally?24:32;
+        const float step=388.f/n;
+        for(int i=0;i<n;++i){
+            const float f=float(i)/n, h=sport?13:rally?21:10+22*f;
+            const bool hot=f*scale*1000>=limit*.94f;
+            const auto off=rally?rgb(0xD59740):hot?rgb(0x852D30):W(.17f);
+            const auto on=rally?ink:hot?RED():sport?W():accent;
+            u.box(x-194+step*i,y-31-h,step-3,h,fill>f?on:off,sport?3:1,0,0,sport?.22f:0);
+        }
+        if(sport) for(int i=0;i<12;i++)
+            u.box(x-95+16*i,y-63,12,10,b.rpm>.55f+i*.038f?(i<6?GREEN():i<9?GOLD():RED()):W(.12f),4);
+    }
+    const float sx=x+(analog?42:8), gx=x+(analog?178:156), gy=y+(analog?4:25);
+    u.text(spec.name,analog?x-24:x-194,y+(analog?-36:-4),21,rally?ink:accent,BOLD_I);
+    snprintf(text,sizeof text,"%.0f",fabsf(b.speed)*3.6f);
+    u.text(text,sx,gy+35,analog?90:96,digits,sport?BLACK_I:BLACK,1,1);
+    u.text("KM/H",analog?sx:x-194,analog?gy+61:y+31,19,digits,BOLD,analog?1:0,1);
+    snprintf(text,sizeof text,"%d TR/MIN",int(roundf(rpm/50))*50);
+    u.text(text,analog?gx:x-194,analog?y+66:y+60,18,rally?ink:light,BOLD,analog?1:0);
+    const bool darkGear=rally&&!shift&&rpm<limit*.94f;
+    const float4 gearColor=darkGear?ink:light;
+    u.box(gx-36,gy-45,72,86,gearColor,8);
+    snprintf(text,sizeof text,"%d",b.gear);
+    u.text(b.speed<-.05f?"R":text,gx,gy+13,60,darkGear?face:ink,BLACK,1);
+    u.text(race.usesManualGears()?"MANUEL":"AUTO",gx,gy+34,15,darkGear?face:ink,BOLD,1);
 }
 
 void Game::drawHud(UI&u){
@@ -1215,7 +1305,9 @@ void Game::drawHud(UI&u){
 
     // ================================================================ MOTORCYCLE ANALOG + DIGITAL TACHOMETER & SPEEDOMETER CLUSTER
     const Body&b=race.b[0]; char s[64];
+    const bool helmet=shown==EYES;
     const float cx=u.W-212, cy=u.H-206, R=148;
+    const float gx=helmet?u.W-170:cx-R-134, gw=108;
     u.fade(u.W-560,u.H-420,560,420,K(0),K(.42f));
 
     // Burnout / Wheelie / Stoppie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
@@ -1255,7 +1347,7 @@ void Game::drawHud(UI&u){
         const float f01=std::clamp(race.fuel,0.f,1.f);
         const bool blink=(race.lowFuel && sinf(t*12.f)>0.f);
         const float4 fc=race.outOfFuel?RED(.98f):(race.lowFuel?(blink?RED(.98f):GOLD(.95f)):GREEN(.92f));
-        const float fw=116, fh=36, fxP=cx-R-fw-18, fyP=cy+R-82;
+        const float fw=116, fh=36, fxP=helmet?gx-132:cx-R-fw-18, fyP=cy+R-82;
         u.box(fxP,fyP,fw,fh,K(.82f),5,0,0,-.14f);
         u.box(fxP,fyP,fw,fh,fc,5,0,1.5f,-.14f);
         char fb[36];
@@ -1269,12 +1361,60 @@ void Game::drawHud(UI&u){
     {
         char tb[28]; snprintf(tb,sizeof tb,"PNEU %.0f°C",race.tireTemp);
         const float4 tc=(race.tireTemp>112.f)?RED(.95f):(race.tireTemp>=62.f?GREEN(.95f):CYAN(.85f));
-        const float tw=116, th=28, txP=cx-R-tw-18, tyP=cy+R-40;
+        const float tw=116, th=28, txP=helmet?gx-132:cx-R-tw-18, tyP=cy+R-40;
         u.box(txP,tyP,tw,th,K(.76f),5,0,0,-.14f);
         u.box(txP,tyP,tw,th,tc,5,0,1.4f,-.14f);
         u.text(tb,txP+tw/2,tyP+20,16,tc,BLACK_I,1);
     }
 
+    if(helmet){
+        helmetDash(u,race);
+        const float charge=b.nitro>0?b.nitro/NITRO_T:race.nosCharge/100.f;
+        u.box(gx-132,cy-8,240,9,K(.8f),3);
+        if(charge>0) u.box(gx-132,cy-8,240*std::min(1.f,charge),9,b.nitro>0?CYAN():GOLD(),3);
+    } else {
+        chaseDial(u,race,cx,cy,R,t);
+    }
+    // NOS bottles above Gear box
+    {
+        const int capT=race.playerTune.maxTanks();
+        const float ty=cy-(helmet?40:132);
+        for(int i=0;i<capT;i++){ const bool full=i<b.tanks; tank(u,gx+gw-14-i*28,ty,34,full?CYAN():W(.22f)); }
+        if(b.nitro>0) shade(u,"NOS!",gx-72,ty+10,24,CYAN(.85f+.15f*sinf(t*28)),BLACK_I);
+        else if(b.tanks>0) keyCap(u,"N","NOS",gx-84,ty+8,.85f*hud,16);
+        else if(helmet) u.text("NOS",gx-72,ty+8,20,W(.82f),BOLD_I);
+    }
+    // Gear Indicator + Transmission Mode Pill
+    if(!helmet){
+        const float gy=cy-96, gh=104;
+        u.box(gx,gy,gw,gh,K(.82f),8,0,0,-.08f);
+        u.box(gx,gy,gw,gh,race.usesManualGears()?GOLD(.70f):CYAN(.55f),8,0,2,-.08f);
+        snprintf(s,sizeof s,"%d",b.gear); if(b.speed<-.05f) snprintf(s,sizeof s,"R");
+        u.text("RAPPORT",gx+gw/2,gy+22,16,W(.60f),BOLD,1,2);
+        u.text(s,gx+gw/2,gy+76,60,W(),BLACK_I,1);
+        u.text(race.usesManualGears()?"MANUEL":"AUTO",gx+gw/2,gy+96,15,race.usesManualGears()?GOLD():CYAN(),BLACK_I,1,1.5f);
+    }
+    // Live Front Brake / Rear Brake / Clutch Micro-Bars
+    {
+        struct Tel { const char* lbl; float val; float4 col; };
+        const Tel tel[3]={
+            {"F.AV", race.frontBrakeNow, RED(.95f)},
+            {"F.AR", race.rearBrakeNow,  GOLD(.95f)},
+            {"EMB.",race.clutchSlip,    rgb(0xB84CFF,.95f)}
+        };
+        for(int i=0;i<3;i++){
+            const float ty=cy+22+i*36;
+            u.box(gx,ty,gw,28,K(.76f),5);
+            u.text(tel[i].lbl,gx+8,ty+19,15,W(.78f),BOLD_I);
+            const float bx=gx+52, bw=gw-58;
+            u.box(bx,ty+9,bw,10,W(.15f),2);
+            if(tel[i].val>.02f) u.box(bx,ty+9,bw*std::clamp(tel[i].val,0.f,1.f),10,tel[i].col,2);
+        }
+    }
+}
+
+static void chaseDial(UI& u,const Race& race,float cx,float cy,float R,float t){
+    const Body& b=race.b[0]; char s[64];
     // Circular Dial Housing
     u.box(cx-R-14,cy-R-14,(R+14)*2,(R+14)*2,K(.82f),R+14);
     u.arc(cx,cy,R+10,0,6.2832f,3.f,W(.18f));
@@ -1343,44 +1483,6 @@ void Game::drawHud(UI&u){
             u.box(nbx,nby,nbw*k,8,CYAN(q),3);
         } else {
             u.box(nbx,nby,nbw*std::clamp(race.nosCharge/100.f,0.f,1.f),8,GOLD(.92f),3);
-        }
-    }
-
-    // Left of Dial: Gear + MANUAL/AUTO Badge + Live Front/Rear Brake & Clutch Telemetry + NOS Bottles
-    const float gx=cx-R-134, gw=108;
-    // NOS bottles above Gear box
-    {
-        const int capT=race.playerTune.maxTanks();
-        const float ty=cy-132;
-        for(int i=0;i<capT;i++){ const bool full=i<b.tanks; tank(u,gx+gw-14-i*28,ty,34,full?CYAN():W(.22f)); }
-        if(b.nitro>0) shade(u,"NOS!",gx-72,ty+10,24,CYAN(.85f+.15f*sinf(t*28)),BLACK_I);
-        else if(b.tanks>0) keyCap(u,"N","NOS",gx-84,ty+8,.85f*hud,16);
-    }
-    // Gear Indicator + Transmission Mode Pill
-    {
-        const float gy=cy-96, gh=104;
-        u.box(gx,gy,gw,gh,K(.82f),8,0,0,-.08f);
-        u.box(gx,gy,gw,gh,race.usesManualGears()?GOLD(.70f):CYAN(.55f),8,0,2,-.08f);
-        snprintf(s,sizeof s,"%d",b.gear); if(b.speed<-.05f) snprintf(s,sizeof s,"R");
-        u.text("RAPPORT",gx+gw/2,gy+22,16,W(.60f),BOLD,1,2);
-        u.text(s,gx+gw/2,gy+76,60,W(),BLACK_I,1);
-        u.text(race.usesManualGears()?"MANUEL":"AUTO",gx+gw/2,gy+96,15,race.usesManualGears()?GOLD():CYAN(),BLACK_I,1,1.5f);
-    }
-    // Live Front Brake / Rear Brake / Clutch Micro-Bars
-    {
-        struct Tel { const char* lbl; float val; float4 col; };
-        const Tel tel[3]={
-            {"F.AV", race.frontBrakeNow, RED(.95f)},
-            {"F.AR", race.rearBrakeNow,  GOLD(.95f)},
-            {"EMB.",race.clutchSlip,    rgb(0xB84CFF,.95f)}
-        };
-        for(int i=0;i<3;i++){
-            const float ty=cy+22+i*36;
-            u.box(gx,ty,gw,28,K(.76f),5);
-            u.text(tel[i].lbl,gx+8,ty+19,15,W(.78f),BOLD_I);
-            const float bx=gx+52, bw=gw-58;
-            u.box(bx,ty+9,bw,10,W(.15f),2);
-            if(tel[i].val>.02f) u.box(bx,ty+9,bw*std::clamp(tel[i].val,0.f,1.f),10,tel[i].col,2);
         }
     }
 }
