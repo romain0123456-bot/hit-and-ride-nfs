@@ -506,6 +506,25 @@ static void viewTest(){
     }
 }
 
+static void slipstreamTest(){
+    Track t=road();
+    Input coast; coast.manual=true;
+    for(bool bike:{false,true}) for(float speed:{0.f,2.f,25.f}){
+        Race r;
+        r.startMode(t,MODE_DRAG,bike?2:1,0,0,13);
+        auto& me=r.b[0];
+        me.x=CityGrid::DRAG_X0+120.f; me.speed=35; me.gear=4; me.tanks=0;
+        if(bike) r.placeAt(r.b[1],me.x+15,me.z,me.yaw,speed);
+        else {
+            auto& c=r.car.emplace_back();
+            c.x=me.x+15; c.z=me.z; c.yaw=me.yaw; c.way=1; c.v=c.want=speed;
+        }
+        r.step(coast);
+        CHECK((r.slipT>0)==(speed==25.f));
+        CHECK((r.nosCharge>0)==(speed==25.f));
+    }
+}
+
 static void passTest(){
     Track t=road();
     Race r;
@@ -684,6 +703,7 @@ static void stuntTest(){
 int main(){
     stuntTest();
     countersteerTest();
+    slipstreamTest();
     passTest();
     handlingTest();
     viewTest();
