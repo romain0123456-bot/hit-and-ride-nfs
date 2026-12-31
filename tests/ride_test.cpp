@@ -67,7 +67,64 @@ static void weatherTest(){
     CHECK(high>350);
 }
 
+static void trafficTest(){
+    Track t=road();
+    const auto& grid=cityGrid();
+    Race r;
+    r.startMode(t,MODE_ROAM,1,0,1,21);
+    CHECK(r.car.size()==1);
+    auto& car=r.car[0];
+    auto& nav=r.carNav[0];
+    for(int dir:{-1,1}){
+        nav={2,dir,dir>0?grid.edges[2].len-12.f:12.f,2.8f};
+        grid.edgePose(2,nav.pos,dir,nav.lane,car.x,car.z,car.yaw);
+        car.v=car.want=10; car.stop=0;
+        // Put the rider well behind the car but inside its active radius.
+        float x,z,yaw;
+        grid.edgePose(2,nav.pos-80.f*dir,dir,2.8f,x,z,yaw);
+        r.placeAt(r.b[0],x,z,yaw,0);
+        r.step({});
+        CHECK(nav.segment>0);
+        car.stop=1; car.v=0;
+        float ax=car.x,az=car.z;
+        for(int i=0;i<30;++i) r.step({});
+        CHECK(hypotf(car.x-ax,car.z-az)<.001f);
+        car.v=10; car.stop=0;
+        for(int i=0;i<800 && nav.segment;i++){
+            ax=car.x; az=car.z;
+            r.step({});
+            CHECK(hypotf(car.x-ax,car.z-az)<.11f);
+        }
+        CHECK(nav.segment==0&&nav.edge!=2);
+    }
+    const int motorway=grid.a8Edges[0];
+    float x,z,yaw;
+    grid.edgePose(motorway,700,1,7,x,z,yaw);
+    r.placeAt(r.b[0],x,z,yaw,0);
+    r.car.resize(32); r.carNav.clear();
+    r.step({});
+    unsigned lanes=0;
+    for(size_t i=0;i<r.car.size();i++){
+        const auto& g=r.carNav[i];
+        if(g.edge!=motorway) continue;
+        CHECK(hypotf(r.car[i].x-x,r.car[i].z-z)>60.f);
+        lanes|=1u<<((g.dir>0?2:0)+(g.lane>4.f?1:0));
+    }
+    CHECK(lanes==15);
+    r.car.resize(2); r.carNav.resize(2);
+    for(int i=0;i<2;++i){
+        auto& c=r.car[i];
+        r.carNav[i]={motorway,1,800.f+i*4.8f,7.f};
+        grid.edgePose(motorway,r.carNav[i].pos,1,7,c.x,c.z,c.yaw);
+        c.model=0; c.stop=i?5.f:0.f; c.v=c.want=i?0.f:33.f; c.hint=0;
+    }
+    for(int i=0;i<120;++i) r.step({});
+    CHECK(r.car[0].v<.05f&&r.car[0].brake>.9f);
+    CHECK(r.carNav[1].pos-r.carNav[0].pos>=carList()[0].len);
+}
+
 int main(){
+    trafficTest();
     saveTest();
     weatherTest();
     const auto& grid=cityGrid();
