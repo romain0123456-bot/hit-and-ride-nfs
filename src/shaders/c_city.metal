@@ -72,6 +72,7 @@ fragment GBE wall_fs(BO v [[stage_in]], constant Frame&f [[buffer(0)]], array<te
 // signs that glow: neon letters, light boxes, screens. mr = kind (0 steady, 1 tired tube, 2 screen that changes its advert), which one, brightness
 fragment GBE neon_fs(VO v [[stage_in]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], texture2d<float> B [[texture(0)]]) {
     float t=f.eye.w, on=1; float2 uv=v.uv; float3 N=normalize(v.n); int kind=int(v.mr.x*255+.5f); float id=v.mr.y*255;
+    if(kind==3) on=.74f+.26f*sin(t*1.9f+id*.43f+v.uv.x*18.f);
     if(kind==1){ float n=vnoise(t*2.3f,id), b=vnoise(t*31,id+7); on=n>.60f?step(.45f,b)*.8f+.2f:1; }
     if(kind==2){ float k=t/5.5f+id*.37f; uv.x=fract(uv.x+.25f*floor(k)); on=smoothstep(0.f,.06f,fract(k)); }
     float3 c=B.sample(smpR,uv,bias(f.roadc.w-.4f)).rgb; if(kind==2){ float d=distance(v.w,f.eye.xyz); float2 g=fract(v.uv*float2(2048,2048)/3.f)-.5f; c*=mix(1.f,smoothstep(.62f,.25f,length(g))*1.7f,smoothstep(26.f,9.f,d)); }

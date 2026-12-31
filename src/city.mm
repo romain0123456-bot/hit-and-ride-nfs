@@ -102,7 +102,7 @@ static void house(Geo&F,Geo&P,float3 c,float3 n,float w,float dep,Spec s,bool cl
 // Mediterranean street-level cafés, striped Riviera awnings, café umbrellas & warm signage
 static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w,const Spec&s,bool busy,float&lastLight,float here){
     float3 t=along(n); float yw=yawOf(t); int un=std::clamp(int(roundf(6.4f/s.bay)),1,15), nb=baysOf(w,s), units=std::max(1,nb/un); float W=w/units, top=std::min(s.gh-1.05f,3.15f); auto R=[&](int u,int k){ return h01(s.seed*53+u*7+k*101,k*13+u); };
-    for(int u=0;u<units;u++){ bool open=h01(u+s.seed*17,3)<.78f; float x=(u+.5f)*W-w/2; float3 q=c+t*x; if(open){ int id=int(R(u,1)*20); float bw=std::min(W-.5f,4.5f), bh=bw/5.33f; box(P,q+n*.10f+v3(0,top+.14f+bh/2,0),v3(bw+.10f,bh+.10f,.16f),yw,DARK,DM); board(E,q+n*.19f+v3(0,top+.14f+bh/2,0),bw,bh,t,v3(0,1,0),shopR(id),{0,uint8_t(R(u,3)*255),uint8_t(s.seed%3?36:48),0});
+    for(int u=0;u<units;u++){ bool open=h01(u+s.seed*17,3)<.78f; float x=(u+.5f)*W-w/2; float3 q=c+t*x; if(open){ int id=int(R(u,1)*20); float bw=std::min(W-.5f,4.5f), bh=bw/5.33f; box(P,q+n*.10f+v3(0,top+.14f+bh/2,0),v3(bw+.10f,bh+.10f,.16f),yw,DARK,DM); board(E,q+n*.19f+v3(0,top+.14f+bh/2,0),bw,bh,t,v3(0,1,0),shopR(id),{uint8_t(busy&&R(u,8)<.42f?3:0),uint8_t(R(u,3)*255),uint8_t(s.seed%3?36:48),0});
             if(R(u,4)<.60f){ float d=1.55f, y=top+.06f; u8x4 c0=pack(R(u,5)<.45f?v3(.68f,.12f,.08f):R(u,5)<.78f?v3(.06f,.28f,.54f):v3(.84f,.46f,.08f),255), c1={244,238,224,255}; int m=std::max(2,int((W-.6f)/.55f)); for(int k=0;k<m;k++){ float a=-(m*.55f)/2+k*.55f; float3 A=q+t*a+v3(0,y,0),B=A+t*.55f,o=n*d-v3(0,.52f,0); quad(P,A,B,A+o,B+o,k&1?c1:c0,{0,200,0,0}); quad(P,A+o,B+o,A+o-v3(0,.24f,0),B+o-v3(0,.24f,0),k&1?c1:c0,{0,200,0,0}); } }
             // Vieille Ville sidewalk café parasol (Photo 2)
             if(busy && R(u,9)<.32f){
@@ -682,17 +682,31 @@ void buildCity(const Track&T,CityGeo&O){
             }
             tube(WP, {v3(wx, hubY, wz-4.2f), v3(wx, hubY, wz+4.2f)}, .75f, .75f, 10, wheelW, SM);
             // Illuminated outer rim, inner ring, 16 spokes & 16 warm-lit passenger cabins
-            const int NSEG=16;
+            // One local-space mesh. Only the rim and spokes rotate rigidly.
+            // Cabins carry their own pivot in the otherwise unused UVs.
+            O.wheelAt=v3(wx,hubY,wz);
+            Geo& rim=O.wheel;
+            constexpr int NSEG=32;
             for(int k=0;k<NSEG;k++){
-                float a0 = k * (6.2831853f / NSEG), a1 = (k+1) * (6.2831853f / NSEG);
-                float3 p0 = v3(wx + cosf(a0)*rad, hubY + sinf(a0)*rad, wz);
-                float3 p1 = v3(wx + cosf(a1)*rad, hubY + sinf(a1)*rad, wz);
-                for(float sd : {-2.0f, 2.0f}){
-                    tube(WP, {v3(wx, hubY, wz+sd), p0+v3(0,0,sd)}, .14f, .10f, 6, wheelW, {0,40,140,255});
-                    tube(WP, {p0+v3(0,0,sd), p1+v3(0,0,sd)}, .28f, .28f, 6, (k&1)?goldGlow:wheelW, {0,35,200,255});
+                float a=k*(6.2831853f/NSEG), next=(k+1)*(6.2831853f/NSEG);
+                float3 p=v3(cosf(a)*rad,sinf(a)*rad,0);
+                float3 q=v3(cosf(next)*rad,sinf(next)*rad,0);
+                for(float sd:{-2.f,2.f}){
+                    const float3 off=v3(0,0,sd);
+                    if(!(k&1)) tube(rim,{off,p+off},.14f,.10f,6,wheelW,SM);
+                    tube(rim,{p+off,q+off},.23f,.23f,6,wheelW,SM);
+                    tube(rim,{p*.93f+off,q*.93f+off},.12f,.12f,5,(k&2)?goldGlow:wheelW,{0,32,175,255});
                 }
-                // Gondola cabin hanging vertically under rim node
-                box(WP, p0 - v3(0,1.2f,0), v3(2.1f, 2.2f, 2.4f), 0, (k%2)?u8x4{242,246,252,255}:goldGlow, {0,40,150,255});
+                if(k&1) continue;
+                tube(rim,{p-v3(0,0,2),p+v3(0,0,2)},.12f,.12f,6,wheelW,SM);
+                const size_t start=rim.v.size();
+                box(rim,p-v3(0,1.12f,0),v3(2.05f,1.72f,2.38f),0,{73,99,126,255},SM);
+                box(rim,p-v3(0,.90f,0),v3(2.10f,.84f,2.42f),0,goldGlow,{0,55,125,255});
+                box(rim,p-v3(0,.29f,0),v3(2.22f,.20f,2.52f),0,wheelW,SM);
+                for(size_t j=start;j<rim.v.size();++j){
+                    rim.v[j].jn.x=1;
+                    rim.v[j].uv={p.x,p.y};
+                }
             }
             O.lamps.push_back({make_float4(v3(wx,hubY,wz-5.f),75), make_float4(v3(1,.90f,.72f)*620,0), make_float4(0,-1,0,-1)});
 
@@ -946,20 +960,27 @@ void buildCity(const Track&T,CityGeo&O){
             box(P, v3(mx, my+7.1f, mz+7.5f), v3(17.8f, 1.3f, .65f), 0.12f, DARK, DM);
             box(P, v3(mx, my+7.8f, mz+7.5f), v3(17.9f, .24f, .72f), 0.12f, cyanN, {0,30,220,255});
             box(P, v3(mx, my+6.38f, mz+7.5f), v3(17.9f, .22f, .72f), 0.12f, magN, {0,30,220,255});
-            board(E, v3(mx, my+7.1f, mz+7.10f), 11.f, 1.15f, v3(1,0,0), v3(0,1,0), bigR(4), {0,14,72,0});
-            board(E, v3(mx, my+7.1f, mz+7.90f), 11.f, 1.15f, v3(-1,0,0), v3(0,1,0), bigR(4), {0,14,72,0});
+            board(E, v3(mx, my+7.1f, mz+7.10f), 11.f, 1.15f, v3(1,0,0), v3(0,1,0), bigR(4), {3,14,72,0});
+            board(E, v3(mx, my+7.1f, mz+7.90f), 11.f, 1.15f, v3(-1,0,0), v3(0,1,0), bigR(4), {3,14,72,0});
             // 5 Custom Parked Crew Motorcycles arranged in a semicircle with glowing underglow neons & headlights!
             static const u8x4 BCOL[5]={{224,38,44,255},{32,168,244,255},{244,174,28,255},{168,54,236,255},{42,216,112,255}};
             static const float3 NGLOW[5]={v3(1,.14f,.24f),v3(.10f,.82f,1.f),v3(1,.68f,.10f),v3(.72f,.18f,1.f),v3(.16f,1.f,.44f)};
             for(int b=0;b<5;b++){
                 float ang = -0.95f + b * 0.475f;
                 float bx = mx + sinf(ang)*8.2f, bz = mz - 2.5f - cosf(ang)*5.5f;
-                float by = G.elevation(bx, bz) + 0.25f;
-                float byaw = ang + 3.14159f; // facing inward toward meet center
+                float by = my + .28f;
+                float byaw = -ang; // facing inward toward meet center
                 float3 bf = v3(sinf(byaw), 0, cosf(byaw));
                 // Front & rear tires + engine + fairing/tank + seat + handlebars + chrome pipes + glowing headlight + underglow strip
-                box(P, v3(bx,by+.34f,bz)+bf*.76f, v3(.20f,.66f,.66f), byaw, DARK, DM);
-                box(P, v3(bx,by+.34f,bz)-bf*.74f, v3(.24f,.66f,.66f), byaw, DARK, DM);
+                const float3 rt=v3(bf.z,0,-bf.x);
+                for(float end:{-1.f,1.f}){
+                    float3 hub=v3(bx,by+.34f,bz)+bf*(end*.75f);
+                    tube(P,{hub-rt*.095f,hub+rt*.095f},.34f,.34f,14,DARK,DM);
+                    tube(P,{hub-rt*.10f,hub+rt*.10f},.235f,.235f,14,BCOL[b],SM);
+                    tube(P,{hub-rt*.11f,hub+rt*.11f},.182f,.182f,12,STEEL,SM);
+                    for(float side:{-.13f,.13f})
+                        tube(P,{hub+rt*side,v3(bx,by+(end>0?1.12f:.55f),bz)+bf*(end>0?.52f:0.f)+rt*side},.038f,.04f,6,STEEL,SM);
+                }
                 box(P, v3(bx,by+.62f,bz),         v3(.44f,.58f,1.25f), byaw, {64,68,74,255}, SM);
                 box(P, v3(bx,by+.96f,bz)+bf*.18f, v3(.46f,.36f,.76f),  byaw, BCOL[b], {60,75,0,0});
                 box(P, v3(bx,by+.86f,bz)-bf*.42f, v3(.38f,.18f,.62f),  byaw, DARK, DM);
@@ -969,6 +990,10 @@ void buildCity(const Track&T,CityGeo&O){
                 if(b==0||b==2||b==4)
                     O.lamps.push_back({make_float4(v3(bx,by+1.2f,bz),18), make_float4(NGLOW[b]*180,0), make_float4(0,-1,0,-1)});
             }
+            // Strips light up successively across the arch.
+            for(int j=0;j<20;++j)
+                box(P,v3(mx,my+6.12f,mz+7.5f)+v3(cosf(.12f),0,-sinf(.12f))*((j-9.5f)*.80f),
+                    v3(.65f,.16f,.48f),.12f,j<10?cyanN:magN,{0,30,200,MEET_LED});
             // Meet floodlights
             O.lamps.push_back({make_float4(v3(mx,my+7.5f,mz+2.f),42), make_float4(v3(.82f,.92f,1.f)*440,0), make_float4(0,-1,0,-1)});
             box(P, v3(mx-11.f,my+3.8f,mz-6.f), v3(.32f,7.6f,.32f), 0, STEEL, SM);
@@ -1014,8 +1039,47 @@ void buildCity(const Track&T,CityGeo&O){
             float3 p = v3(px, G.elevation(px, pz)+.14f, pz);
             float3 fwd = v3(sinf(pyaw), 0, cosf(pyaw));
             float3 inDir = v3(-fwd.z*sd, 0, fwd.x*sd);
-            lamp(O.bPlain[blk(p)], O.lamps, p, inDir, 2.2f, SOD, 500);
+            if(mathisRoof(px,pz)) continue;
+            Geo& street=O.bPlain[blk(p)];
+            lamp(street, O.lamps, p, inDir, 2.2f, SOD, 500);
+            if(idx%3==1&&e.isMain&&s<e.len-30.f){
+                const float3 seat=p+fwd*3.f;
+                const float angle=yawOf(fwd);
+                const u8x4 wood={162,92,55,255};
+                for(float side:{-.76f,.76f})
+                    box(street,seat+fwd*side+v3(0,.22f,0),v3(.13f,.48f,.50f),angle,DARK,DM);
+                box(street,seat+v3(0,.48f,0),v3(2.10f,.10f,.58f),angle,wood,DM);
+                box(street,seat-inDir*.27f+v3(0,.76f,0),v3(2.10f,.46f,.09f),angle,wood,DM);
+                const float3 bin=p-fwd*1.6f;
+                tube(street,{bin,bin+v3(0,.85f,0)},.28f,.30f,8,DARK,DM);
+                tube(street,{bin+v3(0,.78f,0),bin+v3(0,.84f,0)},.31f,.31f,8,STEEL,SM);
+            }
         }
+    }
+    // Covered Voie Mathis. Open sides at the Jean-Médecin crossing.
+    for(float a=MATHIS_WEST;a<MATHIS_EAST;){
+        const float stop=a< -18.f?-18.f:a<18.f?18.f:MATHIS_EAST;
+        const float b=std::min(a+12.f,stop), x=.5f*(a+b), z=mathisZ(x);
+        const float y=G.elevation(x,z), span=mathisHalf(x);
+        const float3 center=v3(x,y,z);
+        const float angle=-atan2f(mathisZ(b)-mathisZ(a),b-a);
+        Geo& roof=O.bPlain[blk(center)];
+        const u8x4 concrete={113,120,128,255}, tile={187,195,198,255};
+        const u8x4 amber={255,178,65,255}, strip={0,42,175,255};
+        box(roof,center+v3(0,7.85f,0),v3(b-a+.24f,.94f,2*span),angle,concrete,DM);
+        for(float side:{-1.f,1.f}){
+            const float3 lampAt=center+v3(0,7.26f,side*5.2f);
+            box(roof,lampAt,v3((b-a)*.72f,.16f,.32f),angle,{236,244,255,255},strip);
+            if(fabsf(x)<18.f) continue;
+            const float3 wall=center+v3(0,3.54f,side*(span-.46f));
+            box(roof,wall,v3(b-a+.24f,8.f,.88f),angle,concrete,DM);
+            box(roof,wall-v3(0,1.58f,side*.44f),v3(b-a+.14f,2.50f,.12f),angle,tile,DM);
+            box(roof,wall-v3(0,.27f,side*.52f),v3(b-a,.14f,.10f),angle,amber,strip);
+        }
+        if(int(a-MATHIS_WEST)%24<12)
+            O.lamps.push_back({make_float4(center+v3(0,6.9f,0),19.f),
+                make_float4(v3(.76f,.86f,1.f)*55.f,0),simd_make_float4(0,-1,0,.24f)});
+        a=b;
     }
     // Signal heads are part of the existing culled street blocks. A material
     // tag selects the lens, so no extra dynamic light or draw per junction.

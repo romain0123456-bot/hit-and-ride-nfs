@@ -99,13 +99,24 @@ FN int trafficLens(float seconds,int group){
 }
 #define SIGNAL_TAG 210
 #define SIGNAL_STOP 20.f
+#define MEET_LED 240
+#define WHEEL_RIG 11
+
+// Shared by the gallery mesh, rain, visor, road, haptics and reverb.
+#define MATHIS_WEST -190.f
+#define MATHIS_EAST 140.f
+FN float mathisZ(float x) { return 185.f+x*(x<0.f?20.f/245.f:25.f/370.f); }
+FN float mathisHalf(float x) { return fabs(x)<18.f?17.f:11.f; }
+FN bool mathisRoof(float x,float z) {
+    return x>=MATHIS_WEST&&x<=MATHIS_EAST&&fabs(z-mathisZ(x))<=mathisHalf(x);
+}
 
 FN bool cityShelter(float x,float z) {
     const bool cornicheTun = (x >= 1420.f && x <= 1830.f && fabs(z - (-482.f)) < 42.f);
-    const bool mathisTun   = (x >= -190.f && x <= 140.f && z >= 155.f && z <= 225.f);
+
     const float a8Z    = 520.f + (260.f - 520.f) * ((x - 1460.f) / 560.f);
     const bool a8Tun       = (x >= 1610.f && x <= 1940.f && fabs(z - a8Z) < 36.f);
-    return cornicheTun || mathisTun || a8Tun;
+    return cornicheTun || mathisRoof(x,z) || a8Tun;
 }
 
 // Same rain, rock and lighting functions in Metal and Vulkan. These use the
