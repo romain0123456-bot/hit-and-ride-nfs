@@ -127,6 +127,19 @@ static void trafficTest(){
     for(int i=0;i<120;++i) r.step({});
     CHECK(r.car[0].v<.05f&&r.car[0].brake>.9f);
     CHECK(r.carNav[1].pos-r.carNav[0].pos>=carList()[0].len);
+    // A queue on the A8 should close up smoothly, then move off together.
+    r.carNav[0].pos=800; r.carNav[1].pos=852;
+    for(int i=0;i<2;++i){
+        auto& c=r.car[i];
+        grid.edgePose(motorway,r.carNav[i].pos,1,7,c.x,c.z,c.yaw);
+        c.v=i?0.f:23.f; c.want=23.f; c.stop=i?12.f:0.f;
+    }
+    for(int i=0;i<960;++i) r.step({});
+    const float gap=r.carNav[1].pos-r.carNav[0].pos-carList()[0].len;
+    CHECK(gap>1.f&&gap<5.f&&r.car[0].v<.3f);
+    r.car[1].stop=0;
+    for(int i=0;i<360;++i) r.step({});
+    CHECK(r.car[0].v>2.f&&r.carNav[1].pos-r.carNav[0].pos>carList()[0].len);
 }
 
 static void roadblockTest(){

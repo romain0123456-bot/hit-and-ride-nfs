@@ -461,8 +461,11 @@ void Race::traffic(){
                     if(space<1.f&&c.v>car[j].v){ hardBrake=true; want=0; }
                 }
                 if(fwd>0.f&&fwd<stopDist+OS.len*.5f+6.f&&fabsf(side)<halfW+OS.wid*.5f+.55f&&align>.25f){
-                    const float gap_=fwd-(halfL+OS.len*.5f+3.2f);
-                    const float tgt=(gap_<=0.f)?0.f:std::min(car[j].v*.95f,sqrtf(2.f*6.5f*gap_));
+                    // Leave 3.2 m at rest and 1.15 s of headway in motion.
+                    // A stopped leader must not freeze the queue at detection range.
+                    const float gap_=std::max(0.f,fwd-halfL-OS.len*.5f-3.2f);
+                    const float lead=car[j].v*align;
+                    const float tgt=std::min(gap_/1.15f,sqrtf(lead*lead+2.f*6.5f*gap_));
                     if(tgt<want){ want=tgt; if(gap_<6.f) hardBrake=true; }
                 } else if(fwd>1.f&&fwd<16.f+c.v*.85f&&fabsf(side)<9.5f&&fabsf(align)<.55f){
                     // Cross-traffic car at intersection: check if it crosses our path soon
