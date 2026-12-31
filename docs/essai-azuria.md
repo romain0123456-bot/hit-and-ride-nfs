@@ -30,3 +30,17 @@ Compare le premier Sprint avec les épreuves du dernier chapitre. La préparatio
 ## Fluidité
 
 Sur le même Mac, compare les temps GPU et les images produits par `bash tools/graphics_check.sh` avant et après le changement. Ce parcours automatisé emprunte le tracé de course. Complète-le en balade réelle dans le centre, de nuit sous la pluie, avec une poursuite de niveau 3. Observe la cadence et la résolution interne ensemble.
+
+## Essai des cinq motos de série
+
+En balade, compare les motos sans préparation ni NOS sur la même ligne droite. Au garage, donne un coup de gaz. Les courbes relatives indiquent la forme du couple et de la puissance selon le régime, avant transmission et limite d’adhérence.
+
+| Moto | À essayer |
+| --- | --- |
+| BACKTALK 900 | Dosage progressif à mi-régime en sortie de courbe |
+| ICEPICK 1000 | Longue première et poussée à haut régime, puis rétrogradage pour relancer |
+| HEARSE 1800 | Reprise en troisième à 80 km/h, frein moteur marqué et mise sur l’angle plus lente |
+| SCAPEGOAT 700 | Mi-régime et reprise sur un accotement |
+| NINETEEN 500 | Coup de gaz bref et changement d’angle rapide dans un enchaînement |
+
+En boîte automatique, compare le passage de première en deuxième à faible ouverture puis à fond. En manuel, compare une reprise en troisième et en deuxième. En Drag, vérifie les fenêtres de passage au compteur et le décrochage du régime au changement de rapport.

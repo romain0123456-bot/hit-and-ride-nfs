@@ -376,7 +376,8 @@ void Race::move(int i,Input in){
     // Partial mechanical advantage for short gears, retaining the power
     // ceiling at speed and the final drive multiplier already in B.pull.
     const float leverage=.68f+.40f*gear[1]/gear[k.gear];
-    const float torque=motor.pullAt(coupled)*leverage;
+    // Rear traction caps the big twin in first without dulling roll-ons.
+    const float torque=std::min(1.16f,motor.pullAt(coupled)*leverage);
     const float revCut=i==0&&shiftLock>0?0.f:overRev?.08f:1.f;
     const float driveEngage=1.f-cl;
     // Warm rear tire (+8% traction around 85-105 C) & Anti-Lag instant turbo reprise (+10% brief surge!)

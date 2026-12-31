@@ -596,7 +596,7 @@ void Game::drawShed(UI&u){
         const auto& motor=motorFeel(BT.engine);
         for(int s=0;s<=40;s++){
             const float uR=float(s)/40.f;
-            const float tqN=motor.pullAt(uR)*.82f;
+            const float tqN=motor.pullAt(uR)*.70f;
             const float hpN=tqN*uR;
             hpPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(hpN,.05f,.96f)*gh));
             tqPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(tqN,.05f,.96f)*gh));
