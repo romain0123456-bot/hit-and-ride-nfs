@@ -22,6 +22,7 @@ void Race::start(const Track&tr,int riders,float wait,int cars,uint32_t sd){
 }
 void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uint32_t sd,float distOrLaps,float atS){
     trk=&tr; mode=std::clamp(mode_,0,MODE_COUNT-1); roam=(mode==MODE_ROAM); startS=tr.wrapS(atS);
+    pursuit={};
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
     nosCharge=0; styleScore=0; slipT=0; nearMisses=0; perfectShifts=0;
     wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; forkLoad=0; clutchSlip=0; clutchRev=0;
@@ -120,12 +121,13 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
 
 // The police has a fixed replay slot. Keep unused slots out of the grid and standings.
 void Race::enablePatrol(){
-    if(mode!=MODE_CIRCUIT&&mode!=MODE_SPRINT) return;
-    const int first=int(b.size()), count=COP()+1;
+    if(mode!=MODE_CIRCUIT&&mode!=MODE_SPRINT&&!openCity()) return;
+    const int first=int(b.size()), count=COP()+Pursuit::units;
     b.resize(count); doll.resize(count); mind.resize(count); rivalNav.resize(count);
     for(int i=first;i<count;++i){
-        b[i].state=AWAY; b[i].who=i; b[i].bike=riderList()[i].bike;
+        b[i].state=AWAY; b[i].who=std::min(i,COP()); b[i].bike=riderList()[b[i].who].bike;
     }
+    if(openCity()){ copAt=0; return; }
     copAt=std::min(PACK.first+45*rnd(),mode==MODE_SPRINT?targetDist/95.f:55.f);
 }
 
@@ -139,7 +141,7 @@ void Race::resetDrag(int i,float speed){
 }
 
 bool Race::challengeOutrun(int rivalIdx, float targetGap){
-    if(mode!=MODE_ROAM||outrunRival>0||rivalIdx<=0||rivalIdx>=int(b.size())) return false;
+    if(mode!=MODE_ROAM||outrunRival>0||rivalIdx<=0||rivalIdx>=fieldSize()) return false;
     if(b[rivalIdx].state!=RIDING||b[0].state!=RIDING) return false;
     outrunRival=rivalIdx; outrunTarget=targetGap; outrunResult=0;
     outrunBase=b[0].prog-b[rivalIdx].prog; outrunGap=0;
@@ -161,7 +163,7 @@ void Race::count(int i,float s){
     Body&k=b[i]; const Track&T=*trk;
     if(openDrag()) k.prog=std::max(0.f, k.x-(CityGrid::DRAG_X0+16.f));
     else k.prog+=gap(s,k.s);
-    k.s=s; if(k.done||clock<0||i==COP()) return;
+    k.s=s; if(k.done||clock<0||i>=COP()) return;
     if(mode==MODE_SPRINT||mode==MODE_DRAG||mode==MODE_DRIFT){
         if(targetDist>0&&k.prog>=targetDist){
             if(i==0&&driftChain>0.f) bankDrift();
@@ -227,8 +229,8 @@ void Race::move(int i,Input in){
     if(i==0&&help&&!k.done&&mode!=MODE_DRAG&&!open){ float lim=T.val(T.vmax,k.s+v*.10f)*1.01f, over=v-lim; if(over>0){ in.brake=std::max(in.brake,std::clamp(over*.30f,0.f,1.f)); if(over>.8f) in.throttle=0; else in.throttle=std::min(in.throttle,.4f); } }
     // Balanced arcade rubber-banding in Circuit & Sprint (exciting pack duels, never unfair!)
     float boost=1;
-    if(i&&i!=COP()&&!k.done&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT) boost=1+.21f*std::clamp((b[0].prog-k.prog)/260,0.f,1.f)-.18f*std::clamp((k.prog-b[0].prog-55)/380,0.f,1.f);
-    if(i==COP()) boost=1.32f;
+    if(i&&i<COP()&&!k.done&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT) boost=1+.21f*std::clamp((b[0].prog-k.prog)/260,0.f,1.f)-.18f*std::clamp((k.prog-b[0].prog-55)/380,0.f,1.f);
+    if(i>=COP()) boost=1.17f+.05f*pursuit.heat;
     const auto& box=transmission(B.engine);
     const auto& gear=box.gear;
     const float top=B.speedScale(), av=fabsf(v);
@@ -703,7 +705,7 @@ void Race::updateOutrun(){
     if(mode==MODE_ROAM&&outrunRival<0){
         float best=openCity()?42.f:36.f;
         for(int i=1;i<int(b.size());i++){
-            if(i==COP()||b[i].state!=RIDING) continue;
+            if(i>=COP()||b[i].state!=RIDING) continue;
             float d=openCity()?hypotf(b[i].x-b[0].x,b[i].z-b[0].z):(fabsf(gap(b[i].s,b[0].s))+fabsf(b[i].d-b[0].d)*1.5f);
             if(d<best){ best=d; nearRival=i; }
         }
@@ -751,7 +753,7 @@ void Race::step(const Input&p){
     }
     resolveCarCollisions();
     if(clock>0){ contact(); updateOutrun(); }
-    if(int(b.size())>cop&&mode!=MODE_ROAM&&mode!=MODE_DRAG) police();
+    if(int(b.size())>cop&&(openCity()||mode==MODE_CIRCUIT||mode==MODE_SPRINT)) police();
     rank();
 }
 void Race::rank(){

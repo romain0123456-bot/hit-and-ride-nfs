@@ -1110,7 +1110,25 @@ void Game::drawModeHud(UI&u,float a){
 
 void Game::drawAhead(UI&u){
     const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*430, y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"FREINE",x,y+98,46,RED(a),BLACK_I,1,1); }
-    if(cop&&me.state!=AWAY&&!race.busted){ float x=u.W/2, y=132, d=fabsf(copGap); bool f=sinf(t*17)>0; char b[64]; snprintf(b,sizeof b,"POLICE  %.0f M %s",d,copGap>=0?"DERRIÈRE":"DEVANT"); float w=u.width(b,34,BLACK_I)+56; u.box(x-w/2,y-2,w,52,K(.72f),5,0,0,-.16f); u.box(x-w/2-32,y-2,26,52,f?BLUE():BLUE(.25f),4,0,0,-.16f); u.box(x+w/2+6,y-2,26,52,f?RED(.25f):RED(),4,0,0,-.16f); u.text(b,x,y+38,34,W(),BLACK_I,1); }
+    if(cop&&me.state!=AWAY&&!race.busted){
+        // Below the race timer, leaving the GPS, Outrun and horizon clear.
+        const float x=u.W-408, y=206, w=332;
+        const int heat=std::max(1,race.pursuit.heat);
+        const float arrest=race.arrestProgress(), escape=race.pursuit.escape;
+        u.box(x,y,w,82,K(.80f),6);
+        for(int i=0;i<3;i++)
+            u.box(x+16+32*i,y+15,26,12,i<heat?(i==0?BLUE():RED()):W(.18f),2);
+        u.text("POLICE",x+123,y+31,24,W(),BLACK_I);
+        if(copGap<999){
+            char dist[24]; snprintf(dist,sizeof dist,"%.0f M",copGap);
+            u.text(dist,x+w-14,y+31,22,W(.9f),BOLD_I,2);
+        }
+        const float fill=arrest>0?arrest:escape;
+        u.text(arrest>0?"INTERPELLATION":escape>0?"ÉVASION":"POURSUITE",x+16,y+60,18,
+               arrest>0?RED():escape>0?CYAN():W(.82f),BOLD_I);
+        u.box(x+16,y+67,w-32,6,W(.22f),2);
+        if(fill>0) u.box(x+16,y+67,(w-32)*fill,6,arrest>0?RED():CYAN(),2);
+    }
     if(wrongT>.7f){ float w=u.width("CONTRESENS",70,BLACK_I)+90; u.box(u.W/2-w/2,u.H*.40f,w,108,O(.95f),7,0,0,-.18f); u.text("CONTRESENS",u.W/2,u.H*.40f+80,70,W(),BLACK_I,1); }
     if(lostT>1.1f||wrongT>2.5f){ float w=keyWidth(u,"R","REMISE EN PISTE",36); u.box(u.W/2-w/2-28,u.H*.60f-50,w+56,78,K(.70f),7); keyCap(u,"R","REMISE EN PISTE",u.W/2-w/2,u.H*.60f,1,36); }
 }
@@ -1161,7 +1179,7 @@ void Game::drawHud(UI&u){
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.nearMisses>0) u.text("NEAR MISSES  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
       else u.text("BEST  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
-      if(deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); float a=std::min(1.f,deltaT*2), w=u.width(d,42,BLACK_I)+40; bool good=delta<=0; u.box(rx-w,206,w,58,good?CYAN(a):K(.75f*a),6,0,0,-.14f); u.text(d,rx-w/2,248,42,good?K(a):W(a),BLACK_I,1); } }
+      if(!cop&&deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); float a=std::min(1.f,deltaT*2), w=u.width(d,42,BLACK_I)+40; bool good=delta<=0; u.box(rx-w,206,w,58,good?CYAN(a):K(.75f*a),6,0,0,-.14f); u.text(d,rx-w/2,248,42,good?K(a):W(a),BLACK_I,1); } }
     // Countdown 3-2-1-GO
     if(race.clock<0&&race.clock>-3){ int c=int(-race.clock)+1; float f=-race.clock-int(-race.clock), z=1+.5f*powf(f,6), a=smooth01(f*5); std::string s=std::to_string(c); u.text(s,u.W/2+6,u.H*.46f+8,300*z,rgb(0,.35f*a),BLACK_I,1); u.text(s,u.W/2,u.H*.46f,300*z,c==1?CYAN(a):W(a),BLACK_I,1); }
     else if(race.clock>=0&&race.clock<1.1f&&!race.roam){ float a=1-smooth01((race.clock-.5f)/.6f), z=1+race.clock*.22f; u.text("GO!",u.W/2+6,u.H*.46f+8,320*z,rgb(0,.3f*a),BLACK_I,1); u.text("GO!",u.W/2,u.H*.46f,320*z,CYAN(a),BLACK_I,1); }

@@ -188,8 +188,9 @@ void Race::spawnGridRival(int idx) {
 }
 
 Input Race::rival(int i){
-    Body&k=b[i]; Mind&m=mind[i]; const Who&w=riderList()[k.who]; const Track&T=*trk; const float H=T.def.half, v=k.speed; const bool cop=i==COP();
+    Body&k=b[i]; Mind&m=mind[i]; const Who&w=riderList()[k.who]; const Track&T=*trk; const float H=T.def.half, v=k.speed; const bool cop=i>=COP();
     if(clock<m.late&&!cop) return {};
+    if(openCity()&&cop) return pursueCity(i);
 
     // Open-world roaming crew bikers: cruise Nice Côte d'Azur, Basse Corniche / Route 99 & Bayview Village!
     if(openCity()&&!cop){
@@ -293,7 +294,15 @@ Input Race::rival(int i){
     if(roamingCruiser){ cap=32.f+12.f*w.skill; f=.86f; }
     else if(i==outrunRival){ f=std::clamp(.88f+.12f*w.skill+.08f*std::clamp(dp/140.f,-.5f,1.f),.82f,1.06f); }
     if(b[0].done&&mode!=MODE_ROAM) f=.93f;
-    if(cop) f=1.02f;
+    if(cop){
+        f=.98f+.02f*pursuit.heat;
+        const float gapToBike=gap(b[0].s,k.s);
+        if(gapToBike<0 && gapToBike>-110.f) cap=std::max(5.f,b[0].speed*.65f);
+        if(gapToBike>=0 && gapToBike<60.f){
+            cap=std::max(0.f,b[0].speed+std::clamp((gapToBike-4.f)*.72f,-5.f,12.f));
+            lane=std::clamp(b[0].d+((i-COP())%2?1.7f:-1.7f),-H+.9f,H-.9f);
+        }
+    }
 
     auto meet=[&](float d){ float t_=9; for(auto&o:car){ float g=gap(o.s,k.s), rel=v-o.way*o.v; if(g<0||rel<=.5f||fabsf(d-o.d)>1.65f) continue; t_=std::min(t_,std::max(0.f,g-4)/rel); } return t_; };
     Input in=autopilot(i,lane,cap,f);
@@ -600,10 +609,151 @@ void Race::resolveCarCollisions(){
 }
 
 // ================================================================ police patrols (pursuit without combat weapons)
+int Race::closestPatrol() const {
+    int nearest=-1;
+    float best=1e20f;
+    for(int i=COP();i<int(b.size());++i){
+        if(b[i].state!=RIDING) continue;
+        const float dx=b[i].x-b[0].x, dz=b[i].z-b[0].z;
+        const float d=dx*dx+dz*dz;
+        if(d<best){ best=d; nearest=i; }
+    }
+    return nearest;
+}
+
+Input Race::pursueCity(int i){
+    const Body& c=b[i];
+    const Body& me=b[0];
+    const int slot=i-COP();
+    float tx=me.x,tz=me.z;
+    int& cursor=pursuit.cursor[slot];
+    if(pursuit.written>0){
+        const int end=pursuit.written-1;
+        cursor=std::clamp(cursor,std::max(0,pursuit.written-Pursuit::capacity),end);
+        auto dist=[&](int n){
+            const auto& q=pursuit.at(n);
+            return hypotf(q.x-c.x,q.z-c.z);
+        };
+        // A short forward window keeps parallel streets and hairpins separate.
+        while(cursor<end && (dist(cursor)<5.f||dist(cursor+1)<dist(cursor))) ++cursor;
+        const int look=std::clamp(int(c.speed*.11f),1,6);
+        if(cursor+look<end){
+            const auto& aim=pursuit.at(cursor+look);
+            tx=aim.x; tz=aim.z;
+        }
+    }
+    const float d=hypotf(me.x-c.x,me.z-c.z);
+    const float err=remainderf(atan2f(tx-c.x,tz-c.z)-c.yaw,6.2831853f);
+    Input in{};
+    in.steer=std::clamp(err*2.35f,-1.f,1.f);
+    float cap=std::min(43.f+5.f*pursuit.heat,me.speed+std::clamp((d-4.f)*.55f,-5.f,14.f));
+    if(fabsf(err)>.22f) cap=std::min(cap,6.f+3.4f/fabsf(err));
+    if(d>10) cap=std::max(cap,6.f);
+    // Brake for civilian traffic and stagger the units. Let the player
+    // change direction rather than ramming a slow or fallen motorcycle.
+    const float sn=sinf(c.yaw),cs=cosf(c.yaw);
+    auto avoid=[&](float x,float z,float radius,float speed){
+        const float dx=x-c.x,dz=z-c.z;
+        const float ahead=dx*sn+dz*cs,side=dx*cs-dz*sn;
+        if(ahead<0||ahead>35||fabsf(side)>radius) return;
+        in.steer=std::clamp(in.steer+(side>0?-.44f:.44f),-1.f,1.f);
+        cap=std::min(cap,speed+std::max(0.f,(ahead-5.f)*.8f));
+    };
+    for(const Car& a:car) avoid(a.x,a.z,2.1f,std::max(0.f,a.v*cosf(a.yaw-c.yaw)));
+    for(int j=1;j<int(b.size());j++) if(j!=i&&b[j].state==RIDING) avoid(b[j].x,b[j].z,1.3f,b[j].speed);
+    in.throttle=std::clamp((cap-c.speed)*.26f,0.f,1.f);
+    in.brake=std::clamp((c.speed-cap)*.16f,0.f,1.f);
+    return in;
+}
+
+bool Race::sendPatrol(int slot){
+    const int i=COP()+slot;
+    const Body& me=b[0];
+    if(i>=int(b.size())||me.state!=RIDING) return false;
+    for(int attempt=0;attempt<5;++attempt){
+        Body unit{};
+        unit.who=COP(); unit.bike=riderList()[COP()].bike;
+        unit.gear=3;
+        const float speed=std::clamp(me.speed+5.f,18.f,48.f);
+        if(openCity()){
+            const int id=pursuit.written-1-(18+slot*3+attempt*3);
+            if(id<0) break;
+            const auto& point=pursuit.at(id);
+            if(hypotf(point.x-me.x,point.z-me.z)<54.f ||
+               cityGrid().distFromAsphalt(point.x,point.z)>1.f) continue;
+            placeAt(unit,point.x,point.z,point.yaw,speed);
+            pursuit.cursor[slot]=id;
+        } else {
+            const float distance=95.f+slot*14.f+attempt*10.f;
+            place(unit,me.s-distance,slot%2?1.8f:-1.8f,speed);
+            unit.prog=me.prog-distance;
+        }
+        bool clear=true;
+        for(const Body& other:b) if(other.state!=AWAY&&hypotf(other.x-unit.x,other.z-unit.z)<9.f) clear=false;
+        for(const Car& a:car) if(hypotf(a.x-unit.x,a.z-unit.z)<13.f) clear=false;
+        if(!clear) continue;
+        b[i]=unit; mind[i]={};
+        events.push_back({SIREN,i,float(slot+1)});
+        return true;
+    }
+    return false;
+}
+
 void Race::police(){
-    const int i=COP(); Body&c=b[i]; Body&me=b[0]; if(clock<copAt||busted) return; if(me.done){ if(c.state==RIDING) c.state=AWAY; return; }
-    if(c.state==AWAY){ if(copT<0||me.state!=RIDING||me.speed<18) return; int fl=c.falls; place(c,me.s-95,0,me.speed+6); c.falls=fl; c.weapon=FIST; c.hp=1.f; c.prog=me.prog-95; c.state=RIDING; copT=0; mind[i]={}; mind[i].rest=1.5f; events.push_back({SIREN,i,1}); return; }
-    copT+=DT; float g=gap(me.s,c.s), far=fabsf(g); if(c.falls>0&&c.state!=RIDING&&c.stateT>3){ c.state=AWAY; copT=caught=0; copAt=clock+PACK.every; return; }
-    if(far>420||copT>PACK.chase){ c.state=AWAY; copT=0; copAt=clock+PACK.every+35*rnd(); return; }
-    float3 p=focus(0); float d=hypotf(p.x-c.x,p.z-c.z); if(c.state==RIDING&&me.state!=RIDING&&me.state!=AWAY){ if(g>-12){ float most=sqrtf(2*8.5f*std::max(0.f,g-3)); if(c.speed>most) c.speed=std::max(most,c.speed-17*DT); } if(d<13&&c.speed<9){ caught+=DT; if(caught>PACK.arrest){ busted=true; events.push_back({BUSTED,0,1}); } } else caught=std::max(0.f,caught-DT); }
-    if(c.state==RIDING&&me.state==RIDING&&fabsf(me.speed)<3&&d<8&&me.safe<=0){ caught+=DT; if(caught>2.8f){ busted=true; events.push_back({BUSTED,0,1}); } } else if(me.state==RIDING) caught=0; }
+    Body& me=b[0];
+    if(busted||clock<0) return;
+    auto clear=[&]{
+        for(int i=COP();i<int(b.size());++i) b[i].state=AWAY;
+        pursuit={}; copT=caught=0;
+        copAt=clock+(openCity()?24.f:PACK.every);
+    };
+    if(me.done){ if(pursuit.heat) clear(); return; }
+    if(openCity()&&me.state==RIDING) pursuit.trace(me);
+    if(!pursuit.heat){
+        if(clock<copAt||me.state!=RIDING) return;
+        if(openCity()){
+            const float speedLimit=cityGrid().onHighway(me.x,me.z)?47.f:32.f;
+            pursuit.offence=std::clamp(pursuit.offence+DT*(me.speed>speedLimit?1.f:-2.f),0.f,3.f);
+            if(pursuit.offence<3.f) return;
+        } else if(me.speed<18.f) return;
+        if(!sendPatrol(0)){ copAt=clock+.5f; return; }
+        pursuit.heat=1; copT=caught=0;
+        return;
+    }
+    copT+=DT;
+    for(int i=COP();i<int(b.size());++i){
+        Body& c=b[i];
+        if(c.state!=RIDING&&c.state!=AWAY&&c.stateT>2.5f) c.state=AWAY;
+    }
+    const int nearest=closestPatrol();
+    const float3 p=focus(0);
+    const float d=nearest<0?1e6f:hypotf(p.x-b[nearest].x,p.z-b[nearest].z);
+    const bool lost=d>120.f+15.f*pursuit.heat;
+    pursuit.escape=std::clamp(pursuit.escape+DT*(lost?.2f:-.55f),0.f,1.f);
+    if(pursuit.escape>=1){
+        events.push_back({ESCAPED,0,float(pursuit.heat)});
+        clear();
+        return;
+    }
+    if(!lost&&pursuit.escape<=0&&clock>=pursuit.nextUnit&&me.speed>16.f){
+        const int target=std::min(Pursuit::units,1+int(copT/14.f));
+        for(int slot=0;slot<target&&COP()+slot<int(b.size());++slot){
+            if(b[COP()+slot].state!=AWAY) continue;
+            const bool sent=sendPatrol(slot);
+            if(sent) pursuit.heat=std::max(pursuit.heat,slot+1);
+            pursuit.nextUnit=clock+(sent?5.f:1.f);
+            break;
+        }
+    }
+    const bool down=me.state!=RIDING&&me.state!=AWAY;
+    const bool stopped=me.state==RIDING&&fabsf(me.speed)<3.f&&me.safe<=0;
+    const bool held=nearest>=0&&b[nearest].speed<9.f&&((down&&d<13.f)||(stopped&&d<8.f));
+    caught=held?caught+DT:std::max(0.f,caught-2.f*DT);
+    if(held&&arrestProgress()>=1.f){
+        events.push_back({BUSTED,0,float(pursuit.heat)});
+        if(openCity()){
+            outrunRival=-1; nearRival=-1; outrunGap=0;
+            clear();
+        } else busted=true;
+    }
+}
