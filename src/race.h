@@ -5,6 +5,7 @@
 #include "math.h"
 #include <algorithm>
 #include <cstdio>
+#include <memory>
 constexpr float DT=1.f/120, G=9.81f, LANE=.56f, AHEAD=1200, BEHIND=420;          // LANE = where the cars drive: this share of the way from the middle to the edge; AHEAD, BEHIND = metres of road round the player on which there is traffic
 
 struct Input { float throttle=0, brake=0, frontBrake=0, rearBrake=0, clutch=0, steer=0; bool reset=false, hit=false, kick=false, manual=false, nitro=false, stick=false, shiftUp=false, shiftDown=false; };      // frontBrake/rearBrake = independent brakes; clutch = hold + rev + release for wheelie; shiftUp/shiftDown = manual gears
@@ -60,7 +61,7 @@ struct Body {                    // one bike and its rider: plain data, so a rid
 };
 struct Doll { float3 p[15], q[15]; float quiet=0; };
 struct Car { float x=0,y=0,z=0,yaw=0,s=0,d=0,v=0,want=0,brake=0,stop=0,wheel=0,grade=0,roll=0,hurt=0; int32_t model=0,tint=0,way=1,hint=-1; };
-struct Mind { float lane=0,habit=0,rest=2,mood=0,late=0,gap=0; int grudge=-1; };
+struct Mind { float lane=0,habit=0,rest=2,mood=0,late=0,gap=0; int grudge=-1; float boostReady=0; };
 struct Event { int kind, rider; float power; int by=-1; };
 enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND, TAKE, BOOST, NEAR_MISS, PERFECT_SHIFT, BAD_SHIFT, NOS_REFILL, OUTRUN_WIN, OUTRUN_LOSE, BACKFIRE, ESCAPED };
 
@@ -123,6 +124,13 @@ struct Race {
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
     Pursuit pursuit;
     void enablePatrol();
+    // Immutable for a race, shared by the interpolated and previous frames.
+    struct RivalSetup { BikeSpec bike; int turbo; };
+    std::shared_ptr<const std::vector<RivalSetup>> preparation;
+    void prepareRivals(int mission);
+    const RivalSetup* rivalSetup(int i) const {
+        return preparation && i>0 && i<=int(preparation->size()) ? &(*preparation)[i-1] : nullptr;
+    }
     int closestPatrol() const;
     float arrestProgress() const {
         return std::clamp(caught/(b[0].state==RIDING?2.8f:PACK.arrest),0.f,1.f);

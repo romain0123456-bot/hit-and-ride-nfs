@@ -1,5 +1,6 @@
 // Underground Moto race simulation: Circuit, Sprint, Drag (manual shift), Outrun (1v1 duel) & Free Roam. Pure C++, 120 Hz, zero Road Rash combat.
 #include "race.h"
+#include <optional>
 #include "citygrid.h"
 static float mix(float a,float b,float k){ return a+(b-a)*k; }
 static float ease(float rate){ return 1-expf(-DT*rate); }
@@ -23,6 +24,7 @@ void Race::start(const Track&tr,int riders,float wait,int cars,uint32_t sd){
 void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uint32_t sd,float distOrLaps,float atS){
     trk=&tr; mode=std::clamp(mode_,0,MODE_COUNT-1); roam=(mode==MODE_ROAM); startS=tr.wrapS(atS);
     pursuit={};
+    preparation.reset();
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
     nosCharge=0; styleScore=0; slipT=0; nearMisses=0; perfectShifts=0;
     wheelie=0; wheelieVel=0; wheelieHoldT=0; stoppie=0; stoppieVel=0; forkLoad=0; clutchSlip=0; clutchRev=0;
@@ -146,6 +148,7 @@ bool Race::challengeOutrun(int rivalIdx, float targetGap){
     outrunRival=rivalIdx; outrunTarget=targetGap; outrunResult=0;
     outrunBase=b[0].prog-b[rivalIdx].prog; outrunGap=0;
     b[0].tanks=std::max(b[0].tanks,1);
+    b[rivalIdx].tanks=std::max(b[rivalIdx].tanks,1);
     events.push_back({HORN,0,1}); events.push_back({GO,-1,1});
     return true;
 }
@@ -183,7 +186,12 @@ static void sideways(const Track&T,Body&k,float m){ float2 r=simd_make_float2(T.
 
 void Race::move(int i,Input in){
     Body&k=b[i]; const Track&T=*trk;
-    const BikeSpec B = (i==0) ? tunedBike(k.bike, playerTune, playerCrew) : bikeList()[k.bike];
+    // Keep the rider's live adjustments. Opponents never need to copy the
+    // model names or rebuild a tuning profile in the 120 Hz physics loop.
+    const RivalSetup* setup=rivalSetup(i);
+    std::optional<BikeSpec> player;
+    if(i==0) player.emplace(tunedBike(k.bike,playerTune,playerCrew));
+    const BikeSpec& B=player?*player:setup?setup->bike:bikeList()[k.bike];
     const float H=T.def.half, v=k.speed;
     if(i==0){ shiftLock=std::max(0.f,shiftLock-DT); clutchLock=std::max(0.f,clutchLock-DT); shiftBoost=std::max(0.f,shiftBoost-DT); shiftMsgT=std::max(0.f,shiftMsgT-DT); }
     if(clock<0){
@@ -230,6 +238,7 @@ void Race::move(int i,Input in){
     // Balanced arcade rubber-banding in Circuit & Sprint (exciting pack duels, never unfair!)
     float boost=1;
     if(i&&i<COP()&&!k.done&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT) boost=1+.21f*std::clamp((b[0].prog-k.prog)/260,0.f,1.f)-.18f*std::clamp((k.prog-b[0].prog-55)/380,0.f,1.f);
+    if(setup) boost=std::min(boost,1.08f); // do not stack the full catch-up bonus with engine upgrades
     if(i>=COP()) boost=1.17f+.05f*pursuit.heat;
     const auto& box=transmission(B.engine);
     const auto& gear=box.gear;
@@ -334,8 +343,9 @@ void Race::move(int i,Input in){
         k.rpm=mix(k.rpm,std::clamp(std::max(r,.14f+.55f*in.throttle*std::max(0.f,1-av/9)),.12f,1.03f),ease(14));
     }
 
-    const float nosDur=NITRO_T+playerTune.level[UP_TURBO]*.35f;
-    const float nosPush=8.8f+playerTune.level[UP_TURBO]*1.35f;
+    const int turbo=i==0?playerTune.level[UP_TURBO]:setup?setup->turbo:0;
+    const float nosDur=NITRO_T+turbo*.35f;
+    const float nosPush=(i==0?8.8f:8.5f)+turbo*1.35f;
     if(i==0&&in.manual&&fuelEnabled&&!k.done&&clock>=0){
         const float bmFuel=(playerTune.boostMap==0)?.82f:(playerTune.boostMap==2?1.24f:1.f);
         const float burnRate=.00038f+.0033f*in.throttle*(.45f+.55f*k.rpm)*bmFuel+(k.nitro>.1f?.0042f:0.f)+burnout*.0028f;
@@ -346,7 +356,9 @@ void Race::move(int i,Input in){
     } else if(i==0&&!fuelEnabled){
         lowFuel=false; outOfFuel=false;
     }
-    if(in.nitro&&k.tanks>0&&k.nitro<=.15f&&!k.done&&!(i==0&&outOfFuel)){ k.tanks--; k.nitro=(i==0?nosDur:NITRO_T); events.push_back({BOOST,i,.75f}); }
+    if(in.nitro&&k.tanks>0&&k.nitro<=.15f&&!k.done&&!(i==0&&outOfFuel)){ k.tanks--; k.nitro=nosDur;
+        if(i>0) mind[i].boostReady=clock+nosDur+1.6f;
+        events.push_back({BOOST,i,.75f}); }
     if(fb>.5f) k.nitro=0;
     const float kick=std::min(1.f,k.nitro*4)*(1-sstep(top*1.12f,top*1.34f,av));
     k.throttle=mix(k.throttle,in.throttle,ease(10));
@@ -360,7 +372,7 @@ void Race::move(int i,Input in){
     // Warm rear tire (+8% traction around 85-105 C) & Anti-Lag instant turbo reprise (+10% brief surge!)
     const float warmGrip=(i==0)?(1.f+.08f*sstep(45.f,88.f,tireTemp)-.04f*sstep(114.f,130.f,tireTemp)):1.f;
     const float alsPunch=(i==0&&alsBoost>0.f&&in.throttle>.4f)?1.10f:1.f;
-    float push=(k.throttle*driveEngage*revCut*warmGrip*alsPunch*std::min(B.pull,boost*B.power/std::max(av,8.f))+((i==0?nosPush:8.5f)*kick)+dragBonus)*(1-.45f*soft);
+    float push=(k.throttle*driveEngage*revCut*warmGrip*alsPunch*std::min(B.pull,boost*B.power/std::max(av,8.f))+(nosPush*kick)+dragBonus)*(1-.45f*soft);
     if(i==0&&outOfFuel){
         // Tank dry: bike sputters in limp mode (~47 km/h) until you reach a gas station or press R for roadside tow!
         if(av>13.0f) push=0.f;

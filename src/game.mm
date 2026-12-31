@@ -461,6 +461,7 @@ void Game::ride(){
     race.fuelEnabled=(demo==ME&&!wait&&!freeBike);
     // The tank stays untouched in exhibition modes. Race::move gates consumption.
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
+    if(runningMission>=0) race.prepareRivals(runningMission);
     if((runningMission>=0&&(useMode==MODE_CIRCUIT||useMode==MODE_SPRINT))||
        (race.openCity()&&!freeBike&&demo==ME&&!wait)) race.enablePatrol();
     if(race.openDrag()) looks[1]=looks[race.b[1].who];
