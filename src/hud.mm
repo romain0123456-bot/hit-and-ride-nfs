@@ -1120,6 +1120,12 @@ void Game::drawAhead(UI&u){
             char dist[24]; snprintf(dist,sizeof dist,"%.0f M",copGap);
             u.text(dist,x+w-14,y+31,22,W(.9f),BOLD_I,2);
         }
+        if(race.pursuit.blockGap>0&&arrest<=0&&escape<=0){
+            char warning[64];
+            snprintf(warning,sizeof warning,"BARRAGE %.0f M  ·  PASSE À GAUCHE",race.pursuit.blockGap);
+            u.box(x,y+86,w,34,K(.86f),5);
+            u.text(warning,x+w*.5f,y+110,16,GOLD(1),BLACK_I,1);
+        }
         const float fill=arrest>0?arrest:escape;
         u.text(arrest>0?"INTERPELLATION":escape>0?"ÉVASION":"POURSUITE",x+16,y+60,18,
                arrest>0?RED():escape>0?CYAN():W(.82f),BOLD_I);

@@ -128,13 +128,64 @@ static void trafficTest(){
     CHECK(r.carNav[1].pos-r.carNav[0].pos>=carList()[0].len);
 }
 
+static void roadblockTest(){
+    Track t=road();
+    const auto& grid=cityGrid();
+    Race r;
+    Input in; in.manual=true;
+    const int first=COP()+Pursuit::units;
+    for(int dir:{-1,1}){
+        const int road=grid.a8Edges[0];
+        auto put=[&](int i,float s,float lane){
+            float x,z,yaw;
+            grid.edgePose(road,s,dir,lane,x,z,yaw);
+            r.placeAt(r.b[i],x,z,yaw,45);
+        };
+        r.startMode(t,MODE_ROAM,1,0,0,9);
+        r.enablePatrol();
+        r.pursuit.heat=2; r.copT=35; r.pursuit.nextUnit=100;
+        put(0,700,7); put(COP(),700-dir*40,7);
+        r.step(in);
+        CHECK(!r.pursuit.blockUntil);
+        r.pursuit.heat=3;
+        r.step(in);
+        CHECK(r.pursuit.blockGap>150&&r.pursuit.blockGap<175);
+        for(int j=first;j<first+2;++j){
+            CHECK(r.b[j].state==RIDING&&r.b[j].speed==0&&r.b[j].who==COP());
+            CHECK(r.relativeToPlayer(r.b[j]).x>150);
+        }
+        // Even right beside a barricade, only moving patrols count for arrest.
+        const float at=701.f+dir*162.f;
+        put(0,at,2.55f);
+        put(COP(),at-dir*30,2.55f);
+        r.step(in);
+        CHECK(!r.pursuit.struck&&r.closestPatrol()==COP()&&r.b[0].speed>44);
+        const auto block=r.b[first];
+        r.placeAt(r.b[0],block.x,block.z,r.pursuit.blockYaw,45);
+        r.step(in);
+        CHECK(r.pursuit.struck&&r.b[0].speed<32&&r.b[0].speed>28);
+        r.step(in);
+        CHECK(r.b[0].speed>28);
+        put(0,at+dir*65,2.55f);
+        r.step(in);
+        CHECK(!r.pursuit.blockUntil&&r.pursuit.nextBlock>r.clock+20);
+        CHECK(r.b[first].state==AWAY&&r.b[first+1].state==AWAY);
+        // No placement across a junction on another edge.
+        const float end=dir>0?grid.edges[road].len-80.f:80.f;
+        put(0,end,7); put(COP(),end-dir*35,7);
+        r.pursuit.nextBlock=0; r.pursuit.escape=0;
+        r.step(in);
+        CHECK(!r.pursuit.blockUntil);
+    }
+}
+
 static void pursuitTest(){
     Track t=road();
     const auto& grid=cityGrid();
     Race r;
     r.startMode(t,MODE_ROAM,1,0,0,77);
     r.enablePatrol();
-    CHECK(r.fieldSize()==1&&r.b.size()==size_t(COP()+3));
+    CHECK(r.fieldSize()==1&&r.b.size()==size_t(COP()+Pursuit::units+Pursuit::blockers));
     const int roadId=grid.a8Edges[0];
     Input in; in.manual=true;
     auto put=[&](int i,float s,float speed){
@@ -358,6 +409,7 @@ int main(){
     signalTest();
     rivalTest();
     pursuitTest();
+    roadblockTest();
     trafficTest();
     saveTest();
     weatherTest();

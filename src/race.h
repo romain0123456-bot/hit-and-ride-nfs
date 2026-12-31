@@ -88,7 +88,11 @@ struct GridNav {
 // Patrols follow the actual streets ridden by the player. A sample every
 // four metres avoids a shortest-path search for each bike at 120 Hz.
 struct Pursuit {
-    static constexpr int capacity=112, units=3;
+    static constexpr int capacity=112, units=3, blockers=2;
+    // Two extra stationary patrols only in city roam, outside the chase AI.
+    float nextBlock=0, blockUntil=0, blockGap=0;
+    float blockX=0, blockZ=0, blockYaw=0;
+    bool struck=false;
     struct Point { float x=0,z=0,yaw=0; };
     Point trail[capacity]{};
     int written=0, cursor[units]{}, heat=0;
@@ -144,6 +148,7 @@ struct Race {
         return preparation && i>0 && i<=int(preparation->size()) ? &(*preparation)[i-1] : nullptr;
     }
     int closestPatrol() const;
+    bool isBlocker(int i) const { return i>=COP()+Pursuit::units; }
     float arrestProgress() const {
         return std::clamp(caught/(b[0].state==RIDING?2.8f:PACK.arrest),0.f,1.f);
     }
@@ -175,6 +180,7 @@ private:
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void fights(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
     Input pursueCity(int i);
     bool sendPatrol(int slot);
+    void roadblock(bool contact);
     void bankDrift();
     void updateOutrun();
     void spawnGridCar(size_t idx, float minDist, float maxDist);

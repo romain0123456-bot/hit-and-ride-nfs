@@ -124,7 +124,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
 // The police has a fixed replay slot. Keep unused slots out of the grid and standings.
 void Race::enablePatrol(){
     if(mode!=MODE_CIRCUIT&&mode!=MODE_SPRINT&&!openCity()) return;
-    const int first=int(b.size()), count=COP()+Pursuit::units;
+    const int first=int(b.size()), count=COP()+Pursuit::units+(openCity()?Pursuit::blockers:0);
     b.resize(count); doll.resize(count); mind.resize(count); rivalNav.resize(count);
     for(int i=first;i<count;++i){
         b[i].state=AWAY; b[i].who=std::min(i,COP()); b[i].bike=riderList()[b[i].who].bike;
@@ -709,6 +709,16 @@ void Race::contact(){
             Body&p=b[i], &q=b[j]; if(p.state!=RIDING||q.state!=RIDING||p.done||q.done) continue;
             float dx=q.x-p.x, dz=q.z-p.z, d=hypotf(dx,dz); if(d>=1.35f||d<1e-4f) continue;
             float nx=dx/d, nz=dz/d, m=(1.35f-d)*.5f;
+            if(isBlocker(j)){
+                // One glancing penalty per encounter, never an instant arrest.
+                if(i==0&&!pursuit.struck){
+                    pursuit.struck=true;
+                    p.speed*=.68f;
+                    p.wob=std::max(p.wob,.52f);
+                    events.push_back({BUMP,0,.8f});
+                }
+                continue;
+            }
             p.x-=nx*m; p.z-=nz*m; q.x+=nx*m; q.z+=nz*m;
             p.wob=std::min(.7f,p.wob+.12f); q.wob=std::min(.7f,q.wob+.12f);
             events.push_back({BUMP,i,.35f});
@@ -762,6 +772,7 @@ void Race::step(const Input&p){
     traffic(); const int cop=COP();
     for(int i=0;i<int(b.size());i++){
         Body&k=b[i]; if(k.state==AWAY) continue;
+        if(isBlocker(i)) continue;
         if(k.state!=RIDING){ tumble(i); continue; }
         if(openDrag()&&k.done){
             // Short runoff beyond the gantry. Never steer back onto the circuit.
