@@ -62,7 +62,7 @@ struct Doll { float3 p[15], q[15]; float quiet=0; };
 struct Car { float x=0,y=0,z=0,yaw=0,s=0,d=0,v=0,want=0,brake=0,stop=0,wheel=0,grade=0,roll=0,hurt=0; int32_t model=0,tint=0,way=1,hint=-1; };
 struct Mind { float lane=0,habit=0,rest=2,mood=0,late=0,gap=0; int grudge=-1; };
 struct Event { int kind, rider; float power; int by=-1; };
-enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND, TAKE, BOOST, NEAR_MISS, PERFECT_SHIFT, BAD_SHIFT, NOS_REFILL, OUTRUN_WIN, OUTRUN_LOSE, BACKFIRE };
+enum { HIT_RAIL=1, RESET, LAP, SPLIT, FINISH, COUNT, GO, SWING, BLOW, GRAB, FELL, HIT_CAR, CLIP, BACK, SIREN, BUSTED, BUMP, HORN, LAND, TAKE, BOOST, NEAR_MISS, PERFECT_SHIFT, BAD_SHIFT, NOS_REFILL, OUTRUN_WIN, OUTRUN_LOSE, BACKFIRE, ESCAPED };
 
 struct GridNav {
     int edge=0, dir=1;
@@ -70,6 +70,27 @@ struct GridNav {
     // Outside Car so recordings keep their original binary layout.
     int segment=0;
     float2 curve[4]{}, waypoint{};
+};
+
+// Patrols follow the actual streets ridden by the player. A sample every
+// four metres avoids a shortest-path search for each bike at 120 Hz.
+struct Pursuit {
+    static constexpr int capacity=112, units=3;
+    struct Point { float x=0,z=0,yaw=0; };
+    Point trail[capacity]{};
+    int written=0, cursor[units]{}, heat=0;
+    float offence=0, escape=0, nextUnit=0;
+    const Point& at(int id) const { return trail[id%capacity]; }
+    void trace(const Body& me){
+        if(written){
+            const auto& last=at(written-1);
+            const float dist=hypotf(me.x-last.x,me.z-last.z);
+            if(dist<4.f) return;
+            if(dist>24.f) written=0; // reset, tow or fast travel
+        }
+        trail[written%capacity]={me.x,me.z,me.yaw};
+        ++written;
+    }
 };
 
 struct Race {
@@ -100,7 +121,12 @@ struct Race {
     bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
+    Pursuit pursuit;
     void enablePatrol();
+    int closestPatrol() const;
+    float arrestProgress() const {
+        return std::clamp(caught/(b[0].state==RIDING?2.8f:PACK.arrest),0.f,1.f);
+    }
     int fieldSize() const {
         int n=std::min(int(b.size()),COP());
         while(n>0&&b[n-1].state==AWAY) --n;
@@ -127,6 +153,8 @@ struct Race {
 private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void fights(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
+    Input pursueCity(int i);
+    bool sendPatrol(int slot);
     void bankDrift();
     void updateOutrun();
     void spawnGridCar(size_t idx, float minDist, float maxDist);

@@ -123,7 +123,77 @@ static void trafficTest(){
     CHECK(r.carNav[1].pos-r.carNav[0].pos>=carList()[0].len);
 }
 
+static void pursuitTest(){
+    Track t=road();
+    const auto& grid=cityGrid();
+    Race r;
+    r.startMode(t,MODE_ROAM,1,0,0,77);
+    r.enablePatrol();
+    CHECK(r.fieldSize()==1&&r.b.size()==size_t(COP()+3));
+    const int roadId=grid.a8Edges[0];
+    Input in; in.manual=true;
+    auto put=[&](int i,float s,float speed){
+        float x,z,yaw;
+        grid.edgePose(roadId,s,1,6.f,x,z,yaw);
+        r.placeAt(r.b[i],x,z,yaw,speed);
+        r.b[i].safe=0;
+    };
+    float along=360.f;
+    for(int i=0;i<480;i++){
+        put(0,along,22); r.step(in); along+=22*DT;
+    }
+    CHECK(r.pursuit.heat==0&&r.closestPatrol()<0);
+    for(int i=0;i<390;++i){
+        put(0,along,52); r.step(in); along+=52*DT;
+    }
+    CHECK(r.pursuit.heat==1&&r.closestPatrol()==COP());
+    CHECK(r.nearRival==-1&&!r.challengeOutrun(COP()));
+    CHECK(r.b[COP()].x<r.b[0].x-45.f);
+    for(int level=2;level<=3;level++){
+        r.copT=(level-1)*14.f;
+        r.pursuit.nextUnit=0;
+        for(int j=0;j<level-1;++j) put(COP()+j,along-20.f-j*15.f,45);
+        put(0,along,50);
+        r.step(in);
+        CHECK(r.pursuit.heat==level);
+        CHECK(r.b[COP()+level-1].who==COP()&&r.b[COP()+level-1].state==RIDING);
+    }
+    CHECK(r.fieldSize()==1&&r.nearRival<0);
+    // The remaining units still count when the first bike is gone.
+    r.b[COP()].state=AWAY;
+    CHECK(r.closestPatrol()==COP()+1);
+    put(0,along+350.f,0);
+    for(int i=0;i<180;i++) r.step(in);
+    CHECK(r.pursuit.escape>.2f&&r.pursuit.escape<.5f);
+    put(COP()+1,along+330.f,0);
+    for(int i=0;i<80;i++) r.step(in);
+    CHECK(r.pursuit.escape==0);
+    r.events.clear();
+    put(0,along+710.f,0);
+    for(int i=0;i<620;i++) r.step(in);
+    CHECK(!r.busted&&r.pursuit.heat==0&&r.closestPatrol()<0&&r.copAt>r.clock);
+    CHECK(std::count_if(r.events.begin(),r.events.end(),[](auto e){return e.kind==ESCAPED;})==1);
+    // A stop in free roam releases the player. A sprint arrest ends the race.
+    for(int mode:{MODE_ROAM,MODE_SPRINT}){
+        r.startMode(t,mode,1,0,0,3,2000,1100); r.enablePatrol();
+        r.pursuit.heat=1; r.copAt=0;
+        for(int i=0;i<345 && r.pursuit.heat && !r.busted;++i){
+            if(mode==MODE_ROAM){ put(0,500,0); put(COP(),496,0); }
+            else { r.place(r.b[0],1100,0,0); r.place(r.b[COP()],1096,0,0); }
+            r.b[0].safe=0; r.step(in);
+            if(i==120) CHECK(r.arrestProgress()>.3f&&r.arrestProgress()<.5f);
+        }
+        CHECK(r.busted==(mode==MODE_SPRINT));
+        CHECK(std::count_if(r.events.begin(),r.events.end(),[](auto e){return e.kind==BUSTED;})==1);
+    }
+    for(int mode:{MODE_DRAG,MODE_DRIFT}){
+        r.startMode(t,mode,1,0,0,9); r.enablePatrol();
+        CHECK(r.b.size()==1&&r.pursuit.heat==0);
+    }
+}
+
 int main(){
+    pursuitTest();
     trafficTest();
     saveTest();
     weatherTest();

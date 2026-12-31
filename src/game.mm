@@ -19,6 +19,7 @@ static void score(std::map<std::string,float>&n,const Race&r,const Event&e){
     if(e.kind==PERFECT_SHIFT) add("pshifts");
     if(e.kind==OUTRUN_WIN) add("outruns");
     if(e.kind==BUSTED) add("busted");
+    if(e.kind==ESCAPED) add("escaped");
     if(e.kind==FINISH){ const int p=r.b[0].place; add("ended"); add("places",float(p)); if(p<4) add(p==1?"p1":p==2?"p2":"p3"); }
 }
 static void score(std::map<std::string,float>&n,const Race&r,float h){
@@ -395,6 +396,8 @@ void Game::start(){
         float3 nc=(w.crew>=0&&w.crew<CREW_COUNT)?crewList()[size_t(w.crew)].colour*.55f:v3(0,0,0);
         looks.push_back({w.paint,w.suit,w.trim,nc,0});
     }
+    // Reinforcements share the patrol uniform, including when watching a replay.
+    for(int i=1;i<Pursuit::units;++i) looks.push_back(looks[COP()]);
     if(wait) for(auto i=save.n.begin();i!=save.n.end();) i=i->first=="bike"||i->first.rfind("paint_",0)==0?save.n.erase(i):std::next(i);
     if(bike<0) bike=std::clamp(int(save.get("bike",float(STARTER_BIKE))),0,BIKES()-1);
     if(!ownsBike(bike)) bike=STARTER_BIKE;
@@ -458,7 +461,8 @@ void Game::ride(){
     race.fuelEnabled=(demo==ME&&!wait&&!freeBike);
     // The tank stays untouched in exhibition modes. Race::move gates consumption.
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
-    if(runningMission>=0&&(useMode==MODE_CIRCUIT||useMode==MODE_SPRINT)) race.enablePatrol();
+    if((runningMission>=0&&(useMode==MODE_CIRCUIT||useMode==MODE_SPRINT))||
+       (race.openCity()&&!freeBike&&demo==ME&&!wait)) race.enablePatrol();
     if(race.openDrag()) looks[1]=looks[race.b[1].who];
     if(useMode==MODE_ROAM&&R.w->trk.def.biome==CITY&&hasReturnPos&&!race.b.empty()){
         race.placeAt(race.b[0],returnX,returnZ,returnYaw,0.f);
@@ -756,7 +760,12 @@ Hands Game::feel(float dt){
 void Game::happened(const Event&e){
     if(demo==ME&&!replay) score(save.n,race,e);
     if(e.kind==COUNT) sound.play(Sound::BEEP); if(e.kind==GO) sound.play(Sound::GO);
-    if(e.kind==SIREN) say("PATROUILLE EN APPROCHE !",2.2f);
+    if(e.kind==SIREN) say(e.power>1?"RENFORTS DE POLICE":"PATROUILLE EN APPROCHE",1.8f);
+    if(e.kind==ESCAPED) say("POLICE SEMÉE",2.2f,true);
+    if(e.kind==BUSTED&&race.openCity()){
+        say("INTERPELLÉ  ·  FIN DE POURSUITE",2.6f,true);
+        return;
+    }
     if(e.rider!=0) return; auto&id=R.w->trk.def.id;
     if(e.kind==NEAR_MISS){ say("FRÔLAGE !  +NOS",1.1f); if(page==RIDE&&race.mode!=MODE_DRAG) slowT=std::max(slowT,.19f); }
     if(e.kind==NOS_REFILL) say("BOUTEILLE DE NOS RECHARGÉE !",1.8f,true);
@@ -822,7 +831,13 @@ void Game::watch(float dt){
             lastDistrict=dist;
         }
     }
-    cop=0; if(int(race.b.size())>COP()&&race.b[COP()].state!=AWAY){ cop=1; copGap=race.gap(b.s,race.b[COP()].s); }
+    const int unit=race.closestPatrol();
+    cop=unit>=0||race.pursuit.heat>0;
+    copGap=999;
+    if(unit>=0){
+        const Body& other=race.b[unit];
+        copGap=hypotf(b.x-other.x,b.z-other.z);
+    }
 }
 
 void Game::startLamps(const Race&race){ glow.clear(); lamps.clear(); if((page!=RIDE&&!onTv())||race.clock>2.5f) return; const Track&T=R.w->trk; float atS=race.startS; int si=T.wrap(int(atS/T.ds)); float th=race.openDrag()?1.5707963f:T.dir(si); float3 rt=v3(cosf(th),0,-sinf(th)),fw=v3(sinf(th),0,cosf(th)),c=T.at(atS,0);
