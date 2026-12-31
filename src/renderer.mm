@@ -179,7 +179,25 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         const float rearSpin=(i==0&&!vw.bare&&vw.race)?(b.wheel+vw.race->burnSpin):b.wheel;
         auto wheel=[&](const float4x4&r,int k,float spin){ return MUL(r,MUL(translate(k==2?m.fw:rwPos),MUL(rot(k==2?st:0,v3(0,1,0)),rot(spin*(.31f/(k==2?m.fr:m.rr)),v3(1,0,0))))); }; auto steerM=[&](const float4x4&r){ return MUL(r,MUL(translate(m.pivot),MUL(rot(st,m.axis),translate(-m.pivot)))); };
         const int basePad=(lk.finish&7)|((lk.vinyl&7)<<3)|((lk.vinylCol&7)<<6)|((lk.rimCol&7)<<9)|((lk.rimNeon?1:0)<<13);
-        for(int k=0;k<4;k++){ Obj&x=o.part[k]; x={}; x.tint=make_float4(lk.paint,1); x.tint2.x=b.brake; x.tint2.y=dark(i)?1:0; x.tint2.z=drawing==1?1:0; x.tint2.w=o.gone; x.tex=m.tex; x.pad=basePad|((k>=2?1:0)<<12); const bool wLift=(k==2&&wh>.005f)||(k==3&&stp>.005f); const float ws=(k==3)?rearSpin:b.wheel, pws=(k==3)?(jump?rearSpin:rearSpin-remainderf(rearSpin-prevRear[i],6.2831853f)):pw; x.model=k==0?rootM:k==1?steerM(rootM):wheel(wLift?rootM:standM,k,ws); x.prev=k==0?prevRoot[i]:k==1?steerM(prevRoot[i]):wheel(wLift?prevRoot[i]:prevStand[i],k,pws); if(apart[1]>apart[0]){ const float e=sstep(apart[0],apart[0]+1.1f,vw.t)*(1-sstep(apart[1],apart[1]+.9f,vw.t)); const float3 by[4]={v3(0,.10f,0),v3(0,.26f,.62f),v3(0,.02f,1.05f),v3(0,.02f,-.72f)}; const float3 d=MUL(standM,make_float4(by[k]*e,0)).xyz; x.model.columns[3].xyz+=d; x.prev.columns[3].xyz+=d; } }
+        for(int k=0;k<4;k++){
+            Obj&x=o.part[k]; x={};
+            x.tint=make_float4(lk.paint,1); x.tint2.x=b.brake; x.tint2.y=dark(i)?1:0;
+            x.tint2.z=drawing==1?1:0; x.tint2.w=o.gone; x.tex=m.tex;
+            x.pad=basePad|((k>=2?1:0)<<12);
+            // Apple's C matrix_multiply returns simd_float4x4, whereas
+            // the stored poses are C++ simd::float4x4. Assign directly.
+            if(k==0){
+                x.model=rootM; x.prev=prevRoot[i];
+            } else if(k==1){
+                x.model=steerM(rootM); x.prev=steerM(prevRoot[i]);
+            } else {
+                const bool lifted=k==2?wh>.005f:stp>.005f;
+                const float spin=k==3?rearSpin:b.wheel;
+                const float previous=k==3?(jump?rearSpin:rearSpin-remainderf(rearSpin-prevRear[i],6.2831853f)):pw;
+                x.model=wheel(lifted?rootM:standM,k,spin);
+                x.prev=wheel(lifted?prevRoot[i]:prevStand[i],k,previous);
+            }
+            if(apart[1]>apart[0]){ const float e=sstep(apart[0],apart[0]+1.1f,vw.t)*(1-sstep(apart[1],apart[1]+.9f,vw.t)); const float3 by[4]={v3(0,.10f,0),v3(0,.26f,.62f),v3(0,.02f,1.05f),v3(0,.02f,-.72f)}; const float3 d=MUL(standM,make_float4(by[k]*e,0)).xyz; x.model.columns[3].xyz+=d; x.prev.columns[3].xyz+=d; } }
         RiderPose rp; rp.lean=b.lean; rp.steer=b.steer; rp.tuck=tuckOf(b); rp.brake=b.brake; rp.foot=pose.foot; rp.t=vw.t+i*3.1f; rp.speed=b.speed; o.jo=i*80*64; float4x4 suitM=MUL(rootM,scaling(v3(-.01f,.01f,.01f))); Held held;
         if(riding){ rp.act=b.act; rp.side=b.side; rp.tool=b.weapon; rp.actT=b.actT; rp.hurt=(b.sore>0?copysignf(sstep(0,.30f,b.sore),b.shove):0)+std::min(1.f,b.wob)*.22f*sinf(vw.t*11+i); models.rig.solve(rp,sp.seat,jb+i*80,&held); }
         else { const Doll&D=vw.race->doll[i]; float3 J[15], c0=D.p[0]; for(int k=0;k<15;k++){ float3 q=(D.p[k]-c0)*100.f; J[k]=v3(-q.x,q.y,q.z); } float3 sole[2]; const bool stands=vw.race->soles(i,sole); for(auto&x:sole) x.x=-x.x; models.rig.fromPoints(J,jb+i*80,stands?sole:nullptr); suitM=MUL(translate(c0),scaling(v3(-.01f,.01f,.01f))); }
