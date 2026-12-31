@@ -72,3 +72,9 @@ Vérifie le rappel de la touche de NOS près des bouteilles au clavier puis à l
 En troisième vers 100 km/h, entre dans une grande courbe avec un bref appui sur le frein arrière. À la manette, relâche le frein, garde environ deux tiers de gaz et ramène le stick d’un tiers du côté opposé. Au clavier, maintiens le frein arrière avec la flèche opposée pendant la correction. Le bonus **MAÎTRISE ×1,25** apparaît après 0,15 seconde de glisse contrôlée. Il augmente les points de la glisse pendant la correction.
 
 Relâche le stick et les gaz pour redresser la moto ou pousse franchement le stick de l’autre côté pour changer de direction. La barre au-dessus du compteur indique le délai de 1,65 seconde disponible pour enchaîner avant validation des points. Une chute ou une remise en piste annule les points en attente.
+
+## Équilibre sur une roue
+
+En jeu, compare la Nineteen et la Hearse sur une ligne droite. En deuxième, garde les gaz, tire brièvement l’embrayage puis relâche-le. Dose les gaz et utilise le frein arrière pour ramener la roue avant vers le sol. Recommence avec un bras oscillant allongé pour vérifier que la moto lève moins.
+
+Pour lever la roue arrière, freine de l’avant à vitesse élevée sur une route sèche, puis relâche légèrement la gâchette. Observe le curseur au-dessus du compteur. Un angle stable dans la zone verte pendant 0,2 seconde multiplie la recharge NOS et les points de style de la figure par 1,5. Si le curseur passe au rouge, le bonus s’interrompt. Le frein arrière aide à rattraper une roue avant trop haute. Si la roue arrière monte trop, réduis le frein avant.

@@ -1229,18 +1229,20 @@ void Game::drawHud(UI&u){
         const float ww=u.width(s,21,BLACK_I)+28;
         u.box(cx-ww/2,cy-R-58,ww,36,GOLD(.95f),7,0,0,-.14f);
         u.text(s,cx,cy-R-33,21,K(),BLACK_I,1);
-    } else if(race.wheelie>.08f){
-        const float deg=race.wheelie*57.2958f;
-        snprintf(s,sizeof s,"WHEELIE  %.0f°  +NOS",deg);
-        const float ww=u.width(s,24,BLACK_I)+32;
-        u.box(cx-ww/2,cy-R-58,ww,38,GOLD(.95f),7,0,0,-.14f);
-        u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
-    } else if(race.stoppie>.08f){
-        const float deg=race.stoppie*57.2958f;
-        snprintf(s,sizeof s,"STOPPIE  %.0f°  +NOS",deg);
-        const float ww=u.width(s,24,BLACK_I)+32;
-        u.box(cx-ww/2,cy-R-58,ww,38,rgb(0xFF28B8,.95f),7,0,0,-.14f);
-        u.text(s,cx,cy-R-31,24,W(),BLACK_I,1);
+    } else if(race.wheelie>.08f||race.stoppie>.08f){
+        const bool frontUp=race.wheelie>race.stoppie;
+        const float angle=frontUp?race.wheelie:race.stoppie;
+        const auto& zone=frontUp?Race::frontLift:Race::rearLift;
+        const float lo=zone.low/zone.limit, hi=zone.high/zone.limit;
+        const float4 accent=race.highLift()?RED():race.balanced()?GREEN():frontUp?GOLD():CYAN();
+        const char* cue=race.highLift()?(frontUp?"FREIN AR.":"RELÂCHE"):race.balanced()?"NOS ×1,5":"";
+        snprintf(s,sizeof s,"%s  %.0f°  %s",frontUp?"WHEELIE":"STOPPIE",angle*57.2958f,cue);
+        const float x=cx-148,y=cy-R-59;
+        u.box(x,y,296,49,K(.85f),7);
+        u.text(s,cx,y+23,21,accent,BLACK_I,1);
+        u.box(x+12,y+33,272,5,W(.25f),2);
+        u.box(x+12+lo*272,y+33,(hi-lo)*272,5,GREEN(.95f),2);
+        u.box(x+10+272*std::clamp(angle/zone.limit,0.f,1.f),y+28,4,15,accent,2);
     } else if(race.powerSlide>.18f||race.rearSlide>.18f){
         const bool pwr=(race.powerSlide>=race.rearSlide);
         snprintf(s,sizeof s,"%s  %.0f°",pwr?"POWER DRIFT":"REAR SLIDE",fabsf(race.driftAngle)*57.2958f);

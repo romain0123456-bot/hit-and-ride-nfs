@@ -578,7 +578,79 @@ static void countersteerTest(){
     }
 }
 
+static void stuntTest(){
+    Track t=road();
+    t.def=trackList()[1]; t.def.wet=0;
+    std::vector<float> peaks(BIKES());
+    for(int id=0;id<BIKES();++id){
+        Race r; r.mine=id; r.manualGear=true;
+        auto reset=[&](float v,int gear){
+            r.startMode(t,MODE_SPRINT,1,0,0,13,2200,1600);
+            r.place(r.b[0],1600,0,v);
+            r.b[0].gear=gear;
+        };
+        auto step=[&](Input input){
+            const float prev=r.b[0].pitch;
+            r.step(input);
+            CHECK(std::isfinite(r.b[0].pitch)&&fabsf(r.b[0].pitch-prev)<.04f);
+            CHECK(r.wheelie>=0&&r.wheelie<=Race::frontLift.limit);
+            CHECK(r.stoppie>=0&&r.stoppie<=Race::rearLift.limit);
+        };
+        auto kick=[&](){
+            reset(16,2);
+            float peak=0;
+            Input gas; gas.manual=true; gas.throttle=1;
+            for(int j=0;j<110;++j){
+                gas.clutch=j<36?1.f:0.f;
+                step(gas);
+                peak=std::max(peak,r.wheelie);
+            }
+            return peak;
+        };
+        const float peak=kick();
+        CHECK(peak>.38f&&peak<.62f);
+        peaks[id]=peak;
+        Race release=r;
+        Input rear; rear.manual=true; rear.rearBrake=1;
+        Input neutral; neutral.manual=true;
+        for(int j=0;j<30;++j){ step(rear); release.step(neutral); }
+        CHECK(r.wheelie<release.wheelie-.035f);
+        for(int j=0;j<72;++j) step(rear);
+        CHECK(!r.balanced()&&r.wheelie==0);
+        CHECK(std::any_of(r.events.begin(),r.events.end(),[](const Event& ev){ return ev.kind==LAND&&ev.rider==0; }));
+        r.playerTune.swingarm=2;
+        const float extended=kick();
+        CHECK(extended<peak-.03f);
+        r.playerTune.swingarm=0;
+        reset(40,4);
+        Input brake=neutral; brake.frontBrake=1;
+        float stop=0;
+        bool held=false;
+        for(int j=0;j<170;++j){
+            if(j==78) brake.frontBrake=.86f; // ease pressure once the rear rises
+            const float previousStyle=r.styleScore, previousNos=r.nosCharge;
+            step(brake);
+            if(r.balanced()){
+                CHECK(fabsf(r.styleScore-previousStyle-63.f*DT)<.001f);
+                CHECK(fabsf(r.nosCharge-previousNos-11.25f*DT)<.001f);
+            }
+            stop=std::max(stop,r.stoppie);
+            held|=r.balanced();
+        }
+        printf("STUNT %s peak %.1f extended %.1f stop %.1f steady %d\n",bikeList()[id].name.c_str(),peak*57.3,extended*57.3,stop*57.3,int(held));
+        CHECK(stop>.2f&&stop<Race::rearLift.limit&&held);
+        for(int j=0;j<100;++j) step(neutral);
+        CHECK(!r.balanced()&&r.stoppie==0&&fabsf(r.b[0].pitch)<.02f);
+        reset(40,4);
+        brake.frontBrake=brake.rearBrake=1;
+        for(int j=0;j<60;++j) step(brake);
+        CHECK(r.stoppie==0&&!r.balanced());
+    }
+    CHECK(peaks[1]>peaks[2]+.04f);
+}
+
 int main(){
+    stuntTest();
     countersteerTest();
     passTest();
     handlingTest();

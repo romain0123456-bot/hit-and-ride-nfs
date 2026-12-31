@@ -85,7 +85,7 @@ void Race::fall(int i,int by,float3 push,float keepBike,float keepRider){
     Body&k=b[i]; if(k.state!=RIDING||k.done||clock<=0) return; if(k.shield>0){ k.shield=0; k.safe=1.6f; k.speed*=.60f; k.wob=std::min(1.f,k.wob+.5f); k.hp=std::max(k.hp,.35f); events.push_back({BUMP,i,1}); return; } float v=k.speed; float3 f=v3(sinf(k.yaw),0,cosf(k.yaw)), r=v3(cosf(k.yaw),0,-sinf(k.yaw));
     Doll&D=doll[i]; seated(k,D.p); D.quiet=0; float3 vel=f*(v*keepRider)+push+v3(0,.9f+.9f*rnd(),0), spin=r*(1.2f+3.4f*rnd()+v*.03f)+f*((rnd()-.5f)*5)+v3(0,(rnd()-.5f)*4,0), c=D.p[PEL]; for(int j=0;j<15;j++){ float3 u=vel+cross(spin,D.p[j]-c)+v3(rnd()-.5f,rnd()-.5f,rnd()-.5f)*.8f; D.q[j]=D.p[j]-u*DT; }
     float sd=dot(push,r); k.tip=fabsf(k.lean)>.25f?(k.lean>0?1:-1):fabsf(sd)>.4f?(sd>0?1:-1):rnd()<.5f?-1:1; k.bvx=f.x*v*keepBike+push.x*.35f; k.bvz=f.z*v*keepBike+push.z*.35f; k.bspin=(rnd()-.5f)*5+k.tip*1.2f;
-    k.state=FALL; k.stateT=0; k.act=0; k.weapon=k.weapon==BATON?BATON:FIST; k.hp=0; k.wob=k.shove=0; k.falls++; k.throttle=0; k.nitro=0; events.push_back({FELL,i,v/60,by}); if(i==0){ slow=1; clearDrift(); } }
+    k.state=FALL; k.stateT=0; k.act=0; k.weapon=k.weapon==BATON?BATON:FIST; k.hp=0; k.wob=k.shove=0; k.falls++; k.throttle=0; k.nitro=0; events.push_back({FELL,i,v/60,by}); if(i==0){ slow=1; resetStunts(); } }
 
 void Race::dollStep(int i,bool pull){
     Doll&D=doll[i]; const Track&T=*trk; const Body&k=b[i]; auto q0=T.project(D.p[PEL].x,D.p[PEL].z,k.hint); float sum=0, grip=1+std::clamp((hypotf(D.p[PEL].x-k.x,D.p[PEL].z-k.z)-6)*.09f,0.f,2.f);      // never far from his bike
@@ -124,7 +124,7 @@ void Race::tumble(int i){
         // Fast arcade respawn (<1.3s) for player on violent frontal crash so action never stalls
         if(i==0&&k.stateT>=1.25f&&!k.done){
             k.state=RIDING; k.stateT=0; k.lean=0; k.pitch=0; k.steer=0; k.vy=0; k.wob=0; k.shove=0; k.landed=0; k.hp=1.f; k.safe=2.6f;
-            wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=driftAngle=rearSlide=powerSlide=0.f;
+            resetStunts();
             if(openCity()){
                 const CityGrid& G=cityGrid(); int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
                 G.distToStreet(k.x,k.z,nullptr,&eIdx,nullptr,&cl);
