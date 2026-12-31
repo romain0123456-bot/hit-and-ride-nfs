@@ -125,6 +125,17 @@ struct Race {
     float nosMultiplier() const { return 1.f+.25f*std::clamp(passChain-1,0,4); }
     float nosCharge=0, styleScore=0, slipT=0; int nearMisses=0, perfectShifts=0;
     // Rider wheelie, stoppie, clutch, dual-brake, backfire & controllable drift/slide telemetry (player 0)
+    struct BalanceZone {
+        float low,high,warning,limit,maxRate;
+        bool steady(float angle,float rate) const {
+            return angle>=low&&angle<=high&&fabsf(rate)<maxRate;
+        }
+    };
+    static constexpr BalanceZone frontLift{.30f,.50f,.55f,.66f,.30f};
+    static constexpr BalanceZone rearLift{.15f,.265f,.29f,.38f,.22f};
+    float balanceTime=0;
+    bool balanced() const { return balanceTime>=.2f; }
+    bool highLift() const { return wheelie>frontLift.warning||stoppie>rearLift.warning; }
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
     static constexpr float driftWindow=1.65f;
@@ -190,6 +201,7 @@ private:
     Input pursueCity(int i);
     bool sendPatrol(int slot);
     void roadblock(bool contact);
+    void resetStunts();
     void clearDrift();
     void bankDrift();
     void updateOutrun();
