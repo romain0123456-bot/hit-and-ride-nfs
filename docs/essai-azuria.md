@@ -1,0 +1,32 @@
+# Essai sur route à Azuria Bay
+
+Cette fiche propose une recette en jeu. Les tests de simulation couvrent les règles de conduite et de poursuite. La qualité des raccordements, la lisibilité des feux et la fluidité demandent une vérification à l’écran.
+
+## Promenade et centre-ville
+
+1. Lance une balade depuis la carrière. Suis une voiture du boulevard Gambetta vers la rue de France. Elle doit suivre sa voie dans le virage, y compris si elle freine.
+2. Observe les feux près du Negresco et du Palais de la Méditerranée. Vérifie que le premier véhicule s’arrête avant le passage piéton et que la file repart au vert.
+3. Vérifie les deux axes pendant 28 secondes. Chaque axe reçoit dix secondes de vert, trois secondes d’orange puis une seconde de rouge commun avant le vert de l’autre axe.
+4. De nuit sous la pluie, contrôle que les marquages suivent les reflets du bitume. En course sur tracé, les feux passent à l’orange clignotant.
+
+## A8 et police
+
+Rejoins l’A8 par le nord, puis roule vers le tunnel de Bayview. Vérifie les deux voies dans chaque sens, les écarts de vitesse et les apparitions à distance. Le mode libre du menu avec moto prêtée permet de regarder le trafic sans déclencher de poursuite.
+
+Pour tester la police, utilise la balade en carrière. Maintiens environ 120 km/h en ville ou 175 km/h sur autoroute pendant au moins trois secondes. L’arrivée de la première patrouille demande un emplacement dégagé sur ton trajet récent. Pendant la poursuite, surveille l’indicateur sous le chronomètre.
+
+| Niveau | Renfort possible | Distance à dépasser pour lancer l’évasion |
+| --- | --- | --- |
+| 1 | Première patrouille | 135 m |
+| 2 | Après 14 s de poursuite | 150 m |
+| 3 | Après 28 s de poursuite | 165 m |
+
+Les renforts dépendent de la vitesse, du contact et de la place disponible. Garde tes distances avec la moto de police la plus proche pendant cinq secondes pour t’échapper. Si elle revient, la jauge redescend. Une interpellation termine un Sprint ou un Circuit. En balade, elle met fin à la poursuite sans retirer d’argent.
+
+## Rivaux
+
+Compare le premier Sprint avec les épreuves du dernier chapitre. La préparation dépend de la mission et du gang. Pendant un Drag, observe Diesel lorsque la voie se libère. En balade, défie un motard sur une ligne droite pour vérifier son usage du NOS en duel.
+
+## Fluidité
+
+Sur le même Mac, compare les temps GPU et les images produits par `bash tools/graphics_check.sh` avant et après le changement. Ce parcours automatisé emprunte le tracé de course. Complète-le en balade réelle dans le centre, de nuit sous la pluie, avec une poursuite de niveau 3. Observe la cadence et la résolution interne ensemble.

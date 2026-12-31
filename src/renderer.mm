@@ -158,7 +158,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     const float visorRain=f.weather.w;
     f.weather.w=std::max(vw.storm,vw.rain);
     f.relief=reliefWeights(vw.dayHour);
-    f.art=f4(float(drawing),sstep(46.f,78.f,plSpd),plNos,plShk); f.skyZ=liveCycle?make_float4(dl.skyZenith,dl.skyMix):f4(0,0,0,0); f.skyH=liveCycle?make_float4(dl.skyHorizon,dl.starAmt):f4(0,0,0,0); f.res=f4(OW,OH,1.f/OW,1.f/OH); f.inres=f4(W,H,1.f/W,1.f/H); f.jitter=f4(jx,jy,float(frame%1024),vw.rain); f.map=f4(Track::ORG,Track::ORG,1/Track::SIZE,Track::CELL); f.look=f4(wetNow,hazeNow,expNow*(1-vw.black),vw.blur); f.grade=gradeNow; f.sunSky=make_float4(sunSkyDir,D.mist); f.fill=fillNow; const bool farSh=hold||frame%(f.weather.x<.42f?7:4)==0||simd_dot(prev.sun.xyz,sunDir)<.9995f||(nightNow<.99f&&prev.sunCol.w>=.99f); f.roof=f4(trk->roof0,trk->roof1,D.biome==ALPINE?.72f:1,visorRain); f.roadc=f4(D.half,trk->len,D.biome,log2f(float(W)/OW)-.35f);
+    f.art=f4(float(drawing),sstep(46.f,78.f,plSpd),plNos,plShk); f.skyZ=liveCycle?make_float4(dl.skyZenith,dl.skyMix):f4(0,0,0,0); f.skyH=liveCycle?make_float4(dl.skyHorizon,dl.starAmt):f4(0,0,0,0); f.res=f4(OW,OH,1.f/OW,1.f/OH); f.inres=f4(W,H,1.f/W,1.f/H); f.jitter=f4(jx,jy,float(frame%1024),vw.rain); f.map=f4(Track::ORG,Track::ORG,1/Track::SIZE,Track::CELL); f.look=f4(wetNow,hazeNow,expNow*(1-vw.black),vw.blur); f.grade=gradeNow; f.sunSky=make_float4(sunSkyDir,D.mist); f.fill=fillNow; f.fill.w=vw.race->openCity()?vw.race->t:-1.f-vw.race->t; const bool farSh=hold||frame%(f.weather.x<.42f?7:4)==0||simd_dot(prev.sun.xyz,sunDir)<.9995f||(nightNow<.99f&&prev.sunCol.w>=.99f); f.roof=f4(trk->roof0,trk->roof1,D.biome==ALPINE?.72f:1,visorRain); f.roadc=f4(D.half,trk->len,D.biome,log2f(float(W)/OW)-.35f);
     const float ext[3]={16,80,520}, range[3]={120,320,1400}; for(int i=0;i<3;i++){ float3 at=c.eye+normalize(v3(fw.x,0,fw.z))*(ext[i]*(i==0?.30f:.42f)); float3 z=-sunDir, x=normalize(cross(v3(0,1,0),z)), y=cross(z,x); float t=ext[i]/SHD, u=floorf(dot(at,x)/t)*t, v=floorf(dot(at,y)/t)*t, d=dot(at,z), r=range[i], e=2/ext[i]; if(i==2&&!farSh){ f.shadow[2]=prev.shadow[2]; continue; } f.shadow[i]=simd_matrix(f4(x.x*e,y.x*e,-z.x/(2*r),0),f4(x.y*e,y.y*e,-z.y/(2*r),0),f4(x.z*e,y.z*e,-z.z/(2*r),0),f4(-u*e,-v*e,.5f+d/(2*r),1)); }
     // at night the three street lamps nearest to the action cast shadows of the riders
     f.lampSh=f4(-1,-1,-1,0); float3 lampAt[3]; if(nightNow>=.99f){ float3 aim=c.eye+fw*5; float bd[3]={60,60,60}; for(size_t i=0;i<props.lamps.size();i++){ auto&l=props.lamps[i]; if(l.dir.w<=-1||l.posR.w<15) continue; float d=simd_distance(l.posR.xyz,aim); for(int k=0;k<3;k++) if(d<bd[k]){ for(int j=2;j>k;j--){ bd[j]=bd[j-1]; f.lampSh[j]=f.lampSh[j-1]; lampAt[j]=lampAt[j-1]; } bd[k]=d; f.lampSh[k]=float(i); lampAt[k]=l.posR.xyz; break; } } for(int k=0;k<3;k++) if(f.lampSh[k]>=0) f.shadow[k]=MUL(perspective(128,1,.35f),lookAt(lampAt[k],lampAt[k]+normalize(v3(.02f,-1,.03f)),0)); }
@@ -179,7 +179,25 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         const float rearSpin=(i==0&&!vw.bare&&vw.race)?(b.wheel+vw.race->burnSpin):b.wheel;
         auto wheel=[&](const float4x4&r,int k,float spin){ return MUL(r,MUL(translate(k==2?m.fw:rwPos),MUL(rot(k==2?st:0,v3(0,1,0)),rot(spin*(.31f/(k==2?m.fr:m.rr)),v3(1,0,0))))); }; auto steerM=[&](const float4x4&r){ return MUL(r,MUL(translate(m.pivot),MUL(rot(st,m.axis),translate(-m.pivot)))); };
         const int basePad=(lk.finish&7)|((lk.vinyl&7)<<3)|((lk.vinylCol&7)<<6)|((lk.rimCol&7)<<9)|((lk.rimNeon?1:0)<<13);
-        for(int k=0;k<4;k++){ Obj&x=o.part[k]; x={}; x.tint=make_float4(lk.paint,1); x.tint2.x=b.brake; x.tint2.y=dark(i)?1:0; x.tint2.z=drawing==1?1:0; x.tint2.w=o.gone; x.tex=m.tex; x.pad=basePad|((k>=2?1:0)<<12); const bool wLift=(k==2&&wh>.005f)||(k==3&&stp>.005f); const float ws=(k==3)?rearSpin:b.wheel, pws=(k==3)?(jump?rearSpin:rearSpin-remainderf(rearSpin-prevRear[i],6.2831853f)):pw; x.model=k==0?rootM:k==1?steerM(rootM):wheel(wLift?rootM:standM,k,ws); x.prev=k==0?prevRoot[i]:k==1?steerM(prevRoot[i]):wheel(wLift?prevRoot[i]:prevStand[i],k,pws); if(apart[1]>apart[0]){ const float e=sstep(apart[0],apart[0]+1.1f,vw.t)*(1-sstep(apart[1],apart[1]+.9f,vw.t)); const float3 by[4]={v3(0,.10f,0),v3(0,.26f,.62f),v3(0,.02f,1.05f),v3(0,.02f,-.72f)}; const float3 d=MUL(standM,make_float4(by[k]*e,0)).xyz; x.model.columns[3].xyz+=d; x.prev.columns[3].xyz+=d; } }
+        for(int k=0;k<4;k++){
+            Obj&x=o.part[k]; x={};
+            x.tint=make_float4(lk.paint,1); x.tint2.x=b.brake; x.tint2.y=dark(i)?1:0;
+            x.tint2.z=drawing==1?1:0; x.tint2.w=o.gone; x.tex=m.tex;
+            x.pad=basePad|((k>=2?1:0)<<12);
+            // Apple's C matrix_multiply returns simd_float4x4, whereas
+            // the stored poses are C++ simd::float4x4. Assign directly.
+            if(k==0){
+                x.model=rootM; x.prev=prevRoot[i];
+            } else if(k==1){
+                x.model=steerM(rootM); x.prev=steerM(prevRoot[i]);
+            } else {
+                const bool lifted=k==2?wh>.005f:stp>.005f;
+                const float spin=k==3?rearSpin:b.wheel;
+                const float previous=k==3?(jump?rearSpin:rearSpin-remainderf(rearSpin-prevRear[i],6.2831853f)):pw;
+                x.model=wheel(lifted?rootM:standM,k,spin);
+                x.prev=wheel(lifted?prevRoot[i]:prevStand[i],k,previous);
+            }
+            if(apart[1]>apart[0]){ const float e=sstep(apart[0],apart[0]+1.1f,vw.t)*(1-sstep(apart[1],apart[1]+.9f,vw.t)); const float3 by[4]={v3(0,.10f,0),v3(0,.26f,.62f),v3(0,.02f,1.05f),v3(0,.02f,-.72f)}; const float3 d=MUL(standM,make_float4(by[k]*e,0)).xyz; x.model.columns[3].xyz+=d; x.prev.columns[3].xyz+=d; } }
         RiderPose rp; rp.lean=b.lean; rp.steer=b.steer; rp.tuck=tuckOf(b); rp.brake=b.brake; rp.foot=pose.foot; rp.t=vw.t+i*3.1f; rp.speed=b.speed; o.jo=i*80*64; float4x4 suitM=MUL(rootM,scaling(v3(-.01f,.01f,.01f))); Held held;
         if(riding){ rp.act=b.act; rp.side=b.side; rp.tool=b.weapon; rp.actT=b.actT; rp.hurt=(b.sore>0?copysignf(sstep(0,.30f,b.sore),b.shove):0)+std::min(1.f,b.wob)*.22f*sinf(vw.t*11+i); models.rig.solve(rp,sp.seat,jb+i*80,&held); }
         else { const Doll&D=vw.race->doll[i]; float3 J[15], c0=D.p[0]; for(int k=0;k<15;k++){ float3 q=(D.p[k]-c0)*100.f; J[k]=v3(-q.x,q.y,q.z); } float3 sole[2]; const bool stands=vw.race->soles(i,sole); for(auto&x:sole) x.x=-x.x; models.rig.fromPoints(J,jb+i*80,stands?sole:nullptr); suitM=MUL(translate(c0),scaling(v3(-.01f,.01f,.01f))); }

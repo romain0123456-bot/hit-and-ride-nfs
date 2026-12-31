@@ -70,6 +70,7 @@ struct GridNav {
     float pos=0, lane=2.8f, turnLimit=0, laneShift=0, hornCd=0;
     // Outside Car so recordings keep their original binary layout.
     int segment=0;
+    bool committed=false;
     float2 curve[4]{}, waypoint{};
 };
 

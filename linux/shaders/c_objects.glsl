@@ -152,6 +152,15 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
     if(ob.kind==0&&ob.pad!=0&&v.mr.w<.99f) bikeCustom(v.b,N,V,ob.pad,own,c,metal,rough,coat,type);
     if(lens){ const float red=smoothstep(1.6f,3.f,c.r/max(c.g,.01f)); const bool rear=v.mr.z<.17f; if(rear&&(ob.tex&1)==0) c=float3(.45f,.012f,.010f); const float on=rear?((ob.tex&1)!=0?red:1.f)*(.10f*ob.tint2.y+.55f*ob.tint2.x):.30f*ob.tint2.y; metal=0; rough=.05f; coat=1; ao=1; if(on>.02f){ type=1; coat=on; if(rear) c=max(c,float3(.30f,.010f,.008f))*float3(1,.25f,.25f); else c=max(c,.35f*(float3(1))); } }          // the lamp of a car: glass, which only glows when it is switched on
     else if(v.mr.w>.99f&&(ob.kind==0||(ob.kind==6&&FRAME.sunCol.w>.05f))){ type=1; coat=v.mr.z*(ob.kind==0?1-.93f*ob.tint2.y:smoothstep(.05f,.85f,FRAME.sunCol.w)); if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel
+    if(ob.kind==6&&v.mr.w>.8f&&v.mr.w<.93f){
+        int key=int(v.mr.w*255.f+.5f)-SIGNAL_TAG;
+        if(key>=0&&key<24){
+            bool lit=trafficLens(FRAME.fill.w,key/3)==key%3;
+            type=lit?1.f:0.f;
+            coat=lit?mix(.80f,.26f,FRAME.sunCol.w):.08f;
+            if(!lit) c*=.028f;
+        }
+    }
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
     if(FRAME.art.x==1) c=ob.kind==1||ob.kind==3||ob.tint2.z>.5f?float3(1,.09f,0):(float3(0));

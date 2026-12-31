@@ -52,6 +52,8 @@ struct CityGrid {
         int a = 0, b = 0;
         int zone = 0;       // 0 = Azuria Bay, 1 = Basse Corniche, 2 = Bayview Village, 3 = Autoroute Nord A8
         float halfW = 7.4f;
+        int signalA=-1,signalB=-1;
+        int signalFor(int dir) const { return dir>0?signalB:signalA; }
         bool seafront = false;      // south/right side opens onto sea promenade
         bool raisedCurb = true;
         bool isMain = false;

@@ -68,7 +68,7 @@ struct Frame {
     float4 map;                    // world x,z of the map corner, 1/size, metres per texel
     float4 look;                   // wetness, haze, exposure, menu blur
     float4 sunSky;                 // where the sun is in the sky photo (the light itself comes from a little higher), amount of valley mist
-    float4 fill;                   // strength of the light from the sky, colour left in the sky, colour left in its light
+    float4 fill;                   // strength of the light from the sky, colour left in the sky, colour left in its light, simulation seconds
     float4 grade;                  // colour of the sky round the sun, brightness of the sky
     float4 lampSh;                 // which still lamps cast shadows of the riders (night only)
     float4 roof;                   // the covered stretch of the road: from, to (metres), brightness of the sky under it
@@ -87,6 +87,18 @@ struct Inst { float4 posScale; float4 rot; };                 // yaw in rot.x, t
 struct ImpInfo { float halfW, y0, height; int32_t layer; float4 tint; };                 // a plant's size, its first picture, its colour
 struct FloraU { float2 centre; float cell; int32_t side; int32_t first, kinds; float reach, nearRoad; float lo, hi, lod0, lod1; float slope, zoom; int32_t family, pad; };      // one family of plants on one grid
 struct FloraDraw { uint32_t list, count, cap, mesh; };
+
+// Shared by the CPU and the two renderers. Opposite directions share
+// one phase. Each change includes a full second of red on both axes.
+// The return value also indexes the lamp from top to bottom.
+FN int trafficLens(float seconds,int group){
+    // Closed races use their own racing line, so the signals flash amber.
+    if(seconds<0.f) return int(-seconds*2.f)%2==0?1:-1;
+    int second=(int(seconds)+7*(group/2)+14*(group%2))%28;
+    return second<10?2:(second<13?1:0);
+}
+#define SIGNAL_TAG 210
+#define SIGNAL_STOP 20.f
 
 FN bool cityShelter(float x,float z) {
     const bool cornicheTun = (x >= 1420.f && x <= 1830.f && fabs(z - (-482.f)) < 42.f);

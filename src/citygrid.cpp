@@ -297,6 +297,19 @@ CityGrid::CityGrid() {
     a8Edges.push_back(addEdge(nA8Pasteur, nA8Aire,      3, 10.2f, "AUTOROUTE A8 · VIADUC EST",  false, false, true, -10.f, 10));
     a8Edges.push_back(addEdge(nA8Aire,    nA8TunnelE,   3, 10.2f, "AUTOROUTE A8 · TUNNEL NORD", false, false, true,   0.f, 10));
     a8Edges.push_back(addEdge(nA8TunnelE, vNodes[2][1], 3,  9.6f, "SORTIE A8 · BAYVIEW NORD",   false, false, true, -14.f,  8));
+    // Signal selected urban junctions only, away from the drag strip,
+    // ramps and covered roads. Group both directions of the same axis.
+    int offset=0;
+    for(int id:{nMagnanSea,nNegresco,nPalaisMed,nGambettaS,nFrance,nGambettaM,nVictorHugo,nJeanMedM,nGareNice}){
+        for(int edge:nodes[id].adj){
+            auto& e=edges[edge];
+            const float2 delta=e.pts.back()-e.pts.front();
+            const int axis=fabsf(delta.x)>fabsf(delta.y)?0:1;
+            (e.a==id?e.signalA:e.signalB)=2*offset+axis;
+        }
+        offset=(offset+1)%4;
+    }
+
     // 3 Smooth Motorway Interchanges
     addEdge(nDragW,   nA8West,    3, 8.4f, "BRETELLE A8 · OUEST",   false, true, true,  0.f, 4);
     addEdge(nCimiez,  nA8Center,  3, 8.4f, "BRETELLE A8 · CIMIEZ",  false, true, true,  0.f, 4);
@@ -1122,7 +1135,12 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
                     v.n = {nn.x, nn.y, nn.z};
                     v.uv = {s + 12.f, uvD * uvScale};
                     v.col = {0, 128, 0, 0};
-                    v.jn = {uint8_t((fwd.x + 1.f) * 127.5f), uint8_t((fwd.y + 1.f) * 127.5f), 0, 0};
+                    // Spare vertex bytes store distance to each crossing in quarter metres.
+                    auto approach=[](int group,float d){
+                        return uint8_t(group<0?255:std::clamp(int(d*4.f+.5f),0,255));
+                    };
+                    v.jn = {uint8_t((fwd.x + 1.f) * 127.5f), uint8_t((fwd.y + 1.f) * 127.5f),
+                            approach(e.signalA,s),approach(e.signalB,e.len-s)};
                     verts.push_back(v);
                 }
             }
