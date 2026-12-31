@@ -749,8 +749,8 @@ Hands Game::feel(float dt){
     const Tuning tu=tuningOf(bike);
     f.light=(tu.neon>0)?neonList()[size_t(tu.neon)].hex:pack(paintList()[size_t(paintNow(bike))].paint);
     if(page!=RIDE||race.b.empty()){ carWas.clear(); return f; }
-    const Body&b=race.b[0]; const EngineSpec&e=engineSpec(bikeList()[b.bike].engine);
-    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=e.idle+(e.redline-e.idle)*std::clamp(b.rpm,0.f,1.02f); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!R.w->trk.roofed(b.s))?1:0;
+    const Body&b=race.b[0];
+    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=bikeRpm(b.bike,b.rpm); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!R.w->trk.roofed(b.s))?1:0;
     if(f.on) f.slide=std::max(race.rearSlide,race.powerSlide)*.45f;
     if(b.state==FALL&&race.doll.size()){ const float3 v=(race.doll[0].p[0]-race.doll[0].q[0])/DT; f.slide=std::min(1.f,length(v)/16); }
     if(b.gear!=gearWas){ if(f.on&&f.speed>4){ thumps.push_back({.42f,.42f,88,.07f}); shifted=0; } gearWas=b.gear; }
@@ -1157,7 +1157,7 @@ void Game::shed(int kind){
     race.startMode(R.w->trk,MODE_ROAM,BIKES(),0,0,1,0,0); race.laps=0; race.clock=1;
     for(int i=0;i<BIKES();i++) race.b[i].bike=i;
     was=race; view=race;
-    want=bike; rolled=want-.55f; since=0; blip=0; revs=.12f; for(float&x:bar) x=0; toastT=0; cut=true;
+    want=bike; rolled=want-.55f; since=0; blip=0; revs=idleRatio(bikeList()[bike].engine); for(float&x:bar) x=0; toastT=0; cut=true;
 }
 void Game::shedPage(const Keys&k,float dt,bool busy){
     const int n=BIKES(); auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; }; const int was=want; since+=dt;
@@ -1260,14 +1260,14 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
         }
     }
     if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; since=0; blip=0; sound.play(Sound::CLICK); }
-    const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs+=((gas?1.f:.12f)-revs)*(1-expf(-dt*(gas?6.5f:3.4f)));
+    const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs=freeRev(bikeList()[bike].engine,revs,gas?1.f:0.f,dt);
     Spot P=SPOT[std::clamp(R.w->trk.def.biome,0,3)]; if(spot>=0){ P.s=spot; P.back=spotBack; P.d=P.back?-2.4f:2.4f; } const Track&T=R.w->trk; const float gap=2.95f; rolled+=(want-rolled)*(1-expf(-dt*5.5f)); float3 at=T.at(P.s,P.d); float yaw=T.dir(T.wrap(int(P.s/T.ds)))+(P.back?float(M_PI):0);
     shedLooks.resize(n);
     for(int i=0;i<n;i++){
         Body&b=race.b[i]; float q=remainderf(i-rolled-(n*.5f-1.35f),float(n))+(n*.5f-1.35f); if(q<0) q*=2.6f;
         const float s=P.s-(P.back?-1:1)*q*gap, go_=(P.back?-1:1)*race.gap(s,b.s), w=b.wheel+(fabsf(go_)<4?go_/.31f:0);
         race.place(b,s,P.d,0); if(P.back){ b.yaw+=float(M_PI); b.grade=-b.grade; }
-        b.wheel=w; b.weapon=FIST; b.lean=-.17f; b.steer=-3.6f*smooth01(1-fabsf(q)*.8f)-.6f; b.rpm=i==bike&&since>.42f?revs:.12f; b.throttle=i==bike&&gas?1:0; b.shake=i==bike?revs*.10f:0;
+        b.wheel=w; b.weapon=FIST; b.lean=-.17f; b.steer=-3.6f*smooth01(1-fabsf(q)*.8f)-.6f; b.rpm=i==bike&&since>.42f?revs:idleRatio(bikeList()[i].engine); b.throttle=i==bike&&gas?1:0; b.shake=i==bike?revs*.10f:0;
         shedLooks[i]=lookOf(i);
     }
     glow.clear(); lamps.clear(); shedLamps(at,yaw); shot=shedCamera(T,at,yaw,pageT); show.step(race,*R.w,dt,shot,cut); glow.insert(glow.end(),show.spr.begin(),show.spr.end());

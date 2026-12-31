@@ -583,9 +583,8 @@ void Game::drawShed(UI&u){
         const float dx=u.W-530, dy=490, dw=458, dh=292;
         ugFrame(u,dx,dy,dw,dh,in,11,UG_CYAN(.9f),UG_DARK(.92f));
         const BikeSpec BT=tunedBike(bike,tu,crew);
-        const float peakHp=BT.power*.28f*(1.f+.04f*tu.level[UP_TURBO]);
-        const float peakNm=BT.pull*12.5f*(1.f+.06f*tu.level[UP_ENGINE]);
-        char dynoHdr[64]; snprintf(dynoHdr,sizeof dynoHdr,"BANC DYNO  ·  %.0f CH  /  %.0f NM",peakHp,peakNm);
+        char dynoHdr[80];
+        snprintf(dynoHdr,sizeof dynoHdr,"BANC DYNO  ·  %.0f / %d TR/MIN",bikeRpm(bike,revs),bikeRedline(bike));
         u.text(dynoHdr,dx+18,dy+32,21,UG_CYAN(in),BLACK_I,0,1);
         const float gx=dx+24, gy=dy+54, gw=dw-48, gh=dh-108;
         u.box(gx,gy,gw,gh,rgb(0x030810,.95f),6);
@@ -594,13 +593,11 @@ void Game::drawShed(UI&u){
             u.line({simd_make_float2(gx+gw*g/5.f,gy),simd_make_float2(gx+gw*g/5.f,gy+gh)},1.f,W(.10f*in));
         }
         std::vector<float2> hpPts, tqPts;
-        const float gShift=tu.gearRatio*.08f;
-        const float bmHi=(tu.boostMap==2?.11f:(tu.boostMap==0?-.05f:0.f));
-        const float bmLo=(tu.boostMap==0?.09f:0.f);
-        for(int s=0;s<=28;s++){
-            const float uR=float(s)/28.f;
-            const float tqN=std::clamp(.48f+.52f*sinf(uR*3.14159f*.92f+.22f-gShift)+bmLo*(1.f-uR),0.f,1.f)*(peakNm/180.f);
-            const float hpN=std::clamp(tqN*(.30f+.92f*uR)*(1.f+(.08f*tu.level[UP_TURBO]+bmHi)*sstep(.42f,.90f,uR)),0.f,1.f);
+        const auto& motor=motorFeel(BT.engine);
+        for(int s=0;s<=40;s++){
+            const float uR=float(s)/40.f;
+            const float tqN=motor.pullAt(uR)*.70f;
+            const float hpN=tqN*uR;
             hpPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(hpN,.05f,.96f)*gh));
             tqPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(tqN,.05f,.96f)*gh));
         }
@@ -608,8 +605,8 @@ void Game::drawShed(UI&u){
         u.line(hpPts,3.8f,UG_CYAN(.98f*in));
         const float revX=gx+std::clamp(revs,0.f,1.f)*gw;
         u.line({simd_make_float2(revX,gy),simd_make_float2(revX,gy+gh)},2.2f,RED(.85f*in));
-        u.text("PUISSANCE (CH)",dx+24,dy+dh-18,16,UG_CYAN(in),BOLD);
-        u.text("COUPLE (NM)",dx+168,dy+dh-18,16,GOLD(in),BOLD);
+        u.text("PUISSANCE REL.",dx+24,dy+dh-18,16,UG_CYAN(in),BOLD);
+        u.text("COUPLE REL.",dx+168,dy+dh-18,16,GOLD(in),BOLD);
         u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+dh-18,15,rgb(eHex[1],in),BOLD_I,2);
     } else {
         y=516; const float vw=670, vh=54;
@@ -1253,8 +1250,8 @@ void Game::drawHud(UI&u){
     const float a0=-2.35f, a1=2.05f, span=a1-a0;
     const float redline=bikeRedline(b.bike);
     const int maxK=std::max(8,int(ceilf(redline/1000.f)));
-    const float rpmNorm=std::clamp(b.rpm,0.f,1.02f);
-    const float realRpm=900.f+(redline-900.f)*rpmNorm;
+    const float rpmNorm=std::clamp(b.rpm,0.f,1.03f);
+    const float realRpm=bikeRpm(b.bike,b.rpm);
     const float aNow=a0+span*std::clamp(realRpm/(float(maxK)*1000.f),0.f,1.f);
     const float aRed=a0+span*std::clamp((redline*.86f)/(float(maxK)*1000.f),0.f,1.f);
 
