@@ -1180,7 +1180,13 @@ void Game::drawHud(UI&u){
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
       std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
-      if(race.nearMisses>0) u.text("NEAR MISSES  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
+      if(race.passChain>0){
+          char label[80];
+          snprintf(label,sizeof label,"SÉRIE %d   ·   NOS ×%.2f",race.passChain,race.nosMultiplier());
+          shade(u,label,rx,184,26,GOLD(hud),BLACK_I,2);
+          u.box(rx-260,193,260,5,K(.75f*hud),2);
+          u.box(rx-260,193,260*std::clamp(race.passTime/Race::passWindow,0.f,1.f),5,CYAN(hud),2);
+      } else if(race.nearMisses>0) u.text("FRÔLEMENTS  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
       else u.text("BEST  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
       if(!cop&&deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); float a=std::min(1.f,deltaT*2), w=u.width(d,42,BLACK_I)+40; bool good=delta<=0; u.box(rx-w,206,w,58,good?CYAN(a):K(.75f*a),6,0,0,-.14f); u.text(d,rx-w/2,248,42,good?K(a):W(a),BLACK_I,1); } }
     // Countdown 3-2-1-GO
@@ -1326,8 +1332,8 @@ void Game::drawHud(UI&u){
         const int capT=race.playerTune.maxTanks();
         const float ty=cy-132;
         for(int i=0;i<capT;i++){ const bool full=i<b.tanks; tank(u,gx+gw-14-i*28,ty,34,full?CYAN():W(.22f)); }
-        if(b.nitro>0) shade(u,"NOS!",gx,ty+10,24,CYAN(.85f+.15f*sinf(t*28)),BLACK_I);
-        else if(b.tanks>0) u.text("N: NOS",gx,ty+8,17,W(.75f),BOLD_I);
+        if(b.nitro>0) shade(u,"NOS!",gx-72,ty+10,24,CYAN(.85f+.15f*sinf(t*28)),BLACK_I);
+        else if(b.tanks>0) keyCap(u,"N","NOS",gx-84,ty+8,.85f*hud,16);
     }
     // Gear Indicator + Transmission Mode Pill
     {

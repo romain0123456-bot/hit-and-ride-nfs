@@ -474,7 +474,71 @@ static void viewTest(){
     }
 }
 
+static void passTest(){
+    Track t=road();
+    Race r;
+    r.startMode(t,MODE_DRAG,1,0,0,13);
+    Body& me=r.b[0];
+    me.x=CityGrid::DRAG_X0+120.f;
+    me.gear=4;
+    me.tanks=0;
+    Input coast; coast.manual=true;
+    auto drive=[&](int steps){
+        for(int i=0;i<steps;i++){
+            me.speed=40.f;
+            r.step(coast);
+        }
+    };
+    auto traffic=[&](float side,int way=1){
+        r.car.push_back({});
+        Car& c=r.car.back();
+        c.model=0;
+        c.way=way;
+        c.yaw=way*1.5707963f;
+        c.x=me.x+5.f;
+        c.z=me.z+side;
+        c.v=c.want=6.f;
+    };
+    const float close=carList()[0].wid*.5f+1.f;
+    traffic(close);
+    drive(15);
+    CHECK(r.nearMisses==0); // still alongside
+    drive(25);
+    CHECK(r.nearMisses==1&&r.passChain==1&&r.nosMultiplier()==1);
+    const float first=r.nosCharge;
+    CHECK(first>=24&&first<25);
+    traffic(-close,-1);
+    drive(40);
+    CHECK(r.passChain==2&&r.nosMultiplier()==1.25f&&r.nosCharge>=first+42.49f);
+    for(int i=0;i<4;i++){ traffic(close); drive(40); }
+    CHECK(r.nearMisses==6&&r.passChain==6&&r.nosMultiplier()==2);
+    CHECK(me.tanks==1&&r.nosCharge<=100.f);
+    // Max turbo and crew bonuses can take a full gauge above 200%.
+    r.playerCrew=CREW_APEX;
+    r.playerTune.level[UP_TURBO]=3;
+    me.tanks=3; r.nosCharge=99.8f;
+    traffic(-close,-1);
+    drive(40);
+    CHECK(me.tanks==4&&r.nosCharge==100.f);
+    drive(365);
+    CHECK(r.passChain==0&&r.passTime==0&&r.nearMisses==7);
+    traffic(close+4);
+    drive(40);
+    CHECK(r.nearMisses==7);
+    traffic(close);
+    drive(40);
+    CHECK(r.passChain==1);
+    traffic(close);
+    drive(12);
+    r.car.back().z=me.z;
+    drive(1);
+    CHECK(!r.passChain&&r.nearMisses==8&&r.car.back().hurt>0);
+    r.startMode(t,MODE_DRAG,1,0,0,13);
+    CHECK(!r.nearMisses&&!r.passChain&&!r.passTime);
+}
+
 int main(){
+    passTest();
     handlingTest();
     viewTest();
     motorTest();

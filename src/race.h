@@ -82,6 +82,7 @@ struct GridNav {
     // Outside Car so recordings keep their original binary layout.
     int segment=0;
     bool committed=false;
+    uint32_t alongsideTick=0;
     float2 curve[4]{}, waypoint{};
 };
 
@@ -117,6 +118,11 @@ struct Race {
     // Underground Moto NFSU2 mode & tuning state
     int mode=MODE_CIRCUIT; float targetDist=0, startS=0;
     Tuning playerTune; int playerCrew=-1;
+    static constexpr float passWindow=3.f;
+    float passTime=0;
+    int passChain=0;
+    void breakPassChain(){ passTime=0; passChain=0; }
+    float nosMultiplier() const { return 1.f+.25f*std::clamp(passChain-1,0,4); }
     float nosCharge=0, styleScore=0, slipT=0; int nearMisses=0, perfectShifts=0;
     // Rider wheelie, stoppie, clutch, dual-brake, backfire & controllable drift/slide telemetry (player 0)
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;

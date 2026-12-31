@@ -60,3 +60,9 @@ En poursuite de niveau 3 depuis au moins 33 secondes au total, prends une longue
 En boîte automatique, stabilise la deuxième à mi-régime, coupe les gaz puis ouvre franchement. La moto doit reprendre sans passer brièvement en troisième. En manuel, vérifie que le choix du rapport reste le tien.
 
 À 80 km/h, enchaîne deux virages opposés avec la Nineteen puis la Hearse. Compare la mise sur l’angle, le retour au centre et le changement de côté. À vitesse élevée sur l’A8, corrige ta ligne par petites touches du stick. En glisse au frein arrière, la caméra de poursuite doit garder la sortie du virage visible. Compare la fin du NOS en vue extérieure et au casque. Appuyer sur le NOS pendant un gros freinage avant doit conserver la bouteille.
+
+## Frôlements en série
+
+Sur une ligne droite dégagée, passe près d’une voiture à plus de 80 km/h avec au moins 65 km/h d’écart. Le compteur de série apparaît après avoir dépassé le pare-chocs, sans ralenti. Un second passage propre dans les trois secondes recharge le NOS à ×1,25. Chaque passage supplémentaire ajoute 0,25 jusqu’à ×2. Laisse la barre se vider puis recommence. Un contact avec une voiture ou une chute doit couper la série.
+
+Vérifie le rappel de la touche de NOS près des bouteilles au clavier puis à la manette. Sur une manette compatible, compare une montée de rapport à pleine charge avec un rétrogradage. Les vibrations doivent disparaître quand leur intensité est réglée à zéro.
