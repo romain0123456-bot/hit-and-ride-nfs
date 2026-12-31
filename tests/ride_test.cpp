@@ -71,6 +71,35 @@ static void weatherTest(){
         high=std::max(high,y);
     }
     CHECK(high>350);
+    // Progressive weather: smooth dry -> rain -> drying transitions without visual jumps,
+    // synchronized with visor, haze, wetness lag during drying, and dry tunnels.
+    ProgressiveWeather pw;
+    RideWeather visor;
+    float maxRainStep=0, maxWetStep=0, maxHazeStep=0;
+    float dryHaze=pw.haze, peakRain=0, peakWet=0, peakHaze=0, peakVisor=0;
+    // Drive full 330 s dynamic cycle at 60 Hz plus 55 s of post-shower drying.
+    bool sawDryingLag=false;
+    for(int i=0;i<385*60;++i){
+        const float r0=pw.rain, w0=pw.wetness, h0=pw.haze;
+        pw.advance(1.f/60.f,1);
+        maxRainStep=std::max(maxRainStep,fabsf(pw.rain-r0));
+        maxWetStep=std::max(maxWetStep,fabsf(pw.wetness-w0));
+        maxHazeStep=std::max(maxHazeStep,fabsf(pw.haze-h0));
+        visor.advance(1.f/60.f,30.f,pw.visibleRain(false),true,1.f,false);
+        peakRain=std::max(peakRain,pw.rain);
+        peakWet=std::max(peakWet,pw.wetness);
+        peakHaze=std::max(peakHaze,pw.haze);
+        peakVisor=std::max(peakVisor,visor.glass);
+        if(i>296*60&&pw.rain<.05f&&pw.wetness>.35f) sawDryingLag=true;
+    }
+    CHECK(maxRainStep<.002f&&maxWetStep<.002f&&maxHazeStep<.002f);
+    CHECK(peakRain>.85f&&peakWet>.88f&&peakHaze>dryHaze+0.4f&&peakVisor>.80f);
+    CHECK(sawDryingLag);
+    CHECK(pw.rain<.01f&&pw.wetness<.05f);
+    // Sheltered tunnels stay dry even during peak rain.
+    pw.advance(0.f,2,true);
+    CHECK(pw.visibleRain(false)>.85f&&pw.visibleRain(true)==0.f);
+    CHECK(pw.surfaceWet(false)>.85f&&pw.surfaceWet(true)==0.f);
 }
 
 static void trafficTest(){

@@ -383,6 +383,7 @@ void Game::start(){
     cycleMode=std::clamp(int(roundf(save.get("cycle",1.f))),0,2);
     autoCycle=(cycleMode==1);
     if(cycleMode==2){ dayTime=23.25f; tod=TOD_NIGHT; }
+    weatherCycle.advance(0.f,cycleMode,true);
     // Story Mode starts without a gang (-1) until the player completes Mission 1 and joins one
     crew=save.n.count("crew")?std::clamp(int(save.n["crew"]),-1,CREW_COUNT-1):-1;
     manualGear=save.get("manual_gear",0)>.5f;
@@ -561,7 +562,7 @@ void Game::update(float dt,const Keys&k){
         else if(page!=SHED&&!qeIsShift&&(hit(K_Q)||hit(K_E))){ setRadio(radioIdx+(hit(K_E)?1:-1),true); }
     }
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET));
-    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ const bool turb=(g.tuningOf(g.bike).level[UP_TURBO]>=1||g.bike>=5); const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.cycleMode==2); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
+    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ const bool turb=(g.tuningOf(g.bike).level[UP_TURBO]>=1||g.bike>=5); const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.weatherCycle.rain>.15f); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
     if(ready){
         std::shared_ptr<World> w; int lt=asked, ltod=askedTod;
         { std::lock_guard<std::mutex> lk(nextMu); w=std::move(next); lt=nextTrack; ltod=nextTod; ready=false; }
@@ -599,6 +600,7 @@ void Game::update(float dt,const Keys&k){
         dayTime=fmodf(dayTime+dt*speedH,24.f);
         tod=hourToTod(dayTime);
     }
+    if(!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)) weatherCycle.advance(dt,cycleMode);
     show.fx.models=&R.models; show.fx.renderTime=t; show.fx.hour=dayTime;
     if(page==HOME&&!busy) homePage(k,dt);
     if(page==SHED){ shedPage(k,dt,busy); return; }
@@ -671,7 +673,7 @@ void Game::update(float dt,const Keys&k){
     wantChallenge=false;
 
     const float pace=page==RIDE&&slowT>0?lerpf(1,.28f,smooth01(slowT*2.2f)):1; race.events.clear(); acc=std::min(acc+dt*pace,.1f);
-    race.rainWet=(cycleMode==2)?.90f:0.f;
+    race.rainWet=weatherCycle.wetness;
     while(acc>=DT*.999f){
         acc-=DT; steps++;
         if(replay&&page==RIDE){ if(steps%2==0) was=race; if(steps%2==0&&!replay(race)){ replay=nullptr; page=RESULT; pageT=0; lastShot=-1; } if(steps%2==0) for(auto&e:race.events){ hear(race,e); happened(e); } if(steps%2==0){ for(size_t i=0;i<race.doll.size()&&i<was.doll.size();i++) for(int j=0;j<15;j++) race.doll[i].q[j]=race.doll[i].p[j]-(race.doll[i].p[j]-was.doll[i].p[j])*.5f; race.events.clear(); } continue; }
@@ -695,8 +697,8 @@ void Game::update(float dt,const Keys&k){
     const float u=std::clamp(replay&&page==RIDE?(steps%2+acc/DT)*.5f:acc/DT,0.f,1.f); if(cut||was.b.size()!=race.b.size()) view=race; else { between(was,race,u,view); view.events=race.events; }
     const bool inTunNow=!view.b.empty()&&(R.w->trk.def.biome==CITY?
         cityGrid().inTunnel(view.b[0].x,view.b[0].z):R.w->trk.roofed(view.b[0].s));
-    const bool rainNow=(cycleMode==2&&!inTunNow);
-    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut,rainNow); if(cycleMode==2) show.rain=inTunNow?0.f:.88f; startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
+    const float visRain=weatherCycle.visibleRain(inTunNow);
+    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut,visRain>.15f); show.rain=cut?visRain:show.rain+(visRain-show.rain)*(1.f-expf(-dt*5.f)); startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
 
 void Game::hear(const Race&race,const Event&e){

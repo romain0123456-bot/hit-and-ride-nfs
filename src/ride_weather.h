@@ -28,3 +28,41 @@ inline float4 reliefWeights(float hour){
     const float evening=sstep(todToHour(TOD_DAY),todToHour(TOD_SUNSET),hour);
     return simd_make_float4(morning,1.f-morning-evening,evening,0);
 }
+
+// Smooth dry -> rain -> drying weather progression shared by visibility, visor,
+// asphalt reflections and tire grip. Tunnels stay dry via sheltered queries.
+struct ProgressiveWeather {
+    float rain=0.f;      // 0..1 active precipitation intensity outdoors
+    float wetness=0.f;   // 0..1 road wetness (wets quickly, dries slowly)
+    float haze=1.f;      // 1..1.55 atmospheric mist/visibility multiplier
+    float phase=0.f;     // shower cycle clock in dynamic mode (seconds)
+
+    static float dynamicTarget(float sec){
+        const float p=fmodf(std::max(0.f,sec),330.f);
+        if(p<160.f) return 0.f;
+        if(p<195.f) return .88f*sstep(160.f,195.f,p);
+        if(p<270.f) return .88f;
+        if(p<295.f) return .88f*(1.f-sstep(270.f,295.f,p));
+        return 0.f;
+    }
+
+    void advance(float dt,int cycleMode,bool instant=false){
+        dt=std::clamp(dt,0.f,.1f);
+        if(cycleMode==1) phase+=dt;
+        const float targetRain=(cycleMode==2)?.88f:(cycleMode==1?dynamicTarget(phase):0.f);
+        if(instant){
+            rain=targetRain;
+            wetness=std::min(.92f,targetRain*1.05f);
+        } else {
+            const float rainRate=(targetRain>rain)?.08f:.065f;
+            rain+=std::clamp(targetRain-rain,-rainRate*dt,rainRate*dt);
+            const float targetWet=std::min(.92f,rain*1.05f);
+            const float wetRate=(targetWet>wetness)?(.055f+.03f*rain):.014f;
+            wetness+=std::clamp(targetWet-wetness,-wetRate*dt,wetRate*dt);
+        }
+        haze=1.f+.38f*rain+.17f*wetness;
+    }
+
+    float visibleRain(bool sheltered) const { return sheltered?0.f:rain; }
+    float surfaceWet(bool sheltered) const { return sheltered?0.f:wetness; }
+};
