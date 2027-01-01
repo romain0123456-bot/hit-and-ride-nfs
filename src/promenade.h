@@ -6,7 +6,8 @@
 struct Stroll {
     float3 center, axis, shirt;
     float speed, offset;
-    static constexpr int frames=24;
+    static constexpr int frames=24, styles=3;
+    int style=0;
     static constexpr float straight=18, radius=.62f, turn=3.14159265f*radius;
     static constexpr float half=straight+turn, lap=2*half, stride=lap/30;
     struct Pose { float4x4 model; int frame; };
@@ -27,6 +28,6 @@ struct Stroll {
         }
         auto model=simd_matrix(make_float4(cross(up,f),0),make_float4(up,0),
                                make_float4(f,0),make_float4(pos,1));
-        return {model,int(d/stride*frames)%frames};
+        return {model,style*frames+int(d/stride*frames)%frames};
     }
 };

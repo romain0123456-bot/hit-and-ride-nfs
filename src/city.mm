@@ -96,20 +96,66 @@ static void house(Geo&F,Geo&P,float3 c,float3 n,float w,float dep,Spec s,bool cl
     box(P,c+n*.10f+v3(0,s.gh-.08f,0),v3(w+.18f,.32f,.36f),yw,creamTrim,sm);
     for(int k=1;k<s.nf;k+=2) box(P,c+n*.12f+v3(0,s.gh+k*s.fh,0),v3(w+.14f,.16f,.42f),yw,creamTrim,sm);
     if(s.shutters){
-        static const u8x4 SHUT[3]={{48,108,72,255},{58,124,88,255},{66,118,136,255}};
-        u8x4 sc=SHUT[s.seed%3];
-        const float bayW=w/std::max(1,nb);
+        constexpr u8x4 shutters[]={{41,90,77,255},{69,115,93,255},{53,94,117,255},
+                                   {97,132,126,255},{61,94,74,255}};
+        const float bayW=w/std::max(1,nb), win=bayW*s.ww;
+        // Reserve projecting lintels and planters for the lower floors of
+        // the waterfront, old town and central shopping streets.
+        bool centre=(c.z<45.f && c.z>-560.f && c.x>-510.f && c.x<940.f);
+        auto up=v3(0,1,0);
         for(int f=0;f<s.nf;f++){
-            float wy=s.gh+(f+.54f)*s.fh;
+            float sill=s.gh+(f+s.sill)*s.fh, height=s.fh*s.wh;
             for(int b=0;b<nb;b++){
-                float bx=-w*.5f+(b+.5f)*bayW;
-                for(int sd=-1;sd<=1;sd+=2)
-                    box(P,c+t*(bx+sd*(bayW*s.ww*.52f+.18f))+n*.08f+v3(0,wy,0),v3(.32f,s.fh*s.wh*.94f,.07f),yw,sc,{0,205,0,0});
-                // Wrought-iron Niçois Juliet balcony railing on alternating floors (Photo 2!)
-                if((f&1)==0 && ((b+s.seed)%2==0)){
-                    float by=s.gh+f*s.fh+.36f;
-                    box(P,c+t*bx+n*.26f+v3(0,by+.42f,0),v3(bayW*s.ww*1.12f,.07f,.07f),yw,iron,DM);
-                    box(P,c+t*bx+n*.18f+v3(0,by-.02f,0),v3(bayW*s.ww*1.16f,.10f,.32f),yw,creamTrim,sm);
+                auto base=c+t*((b+.5f)*bayW-w*.5f)+up*sill;
+                int id=s.seed*53+f*17+b;
+                float width=std::min(.51f,(bayW-win)*.45f);
+                auto sc=shutters[(s.seed+(h01(id,5)<.18f))%5];
+                for(float side:{-1.f,1.f}){
+                    // Rotate the shutter about its hinge, leaving the glass clear.
+                    float angle=h01(id,int(side)+3)<.23f?.71f:.055f;
+                    auto hinge=base+t*(side*(win*.5f+.035f))+n*.05f;
+                    auto leaf=hinge+(t*(side*cosf(angle))+n*sinf(angle))*(width*.5f);
+                    if(f<2 && centre){
+                        box(P,leaf+up*(height*.5f),v3(width,height,.067f),yw-side*angle,sc,{0,196,0,152});
+                    }else{
+                        auto outer=leaf+(leaf-hinge), top=up*height;
+                        quad(P,hinge,outer,hinge+top,outer+top,sc,{0,196,0,152});
+                        quad(P,outer,hinge,outer+top,hinge+top,sc,{0,196,0,152});
+                    }
+                }
+                bool balcony=f%2==0 && (b+s.seed)%2==0;
+                if(!balcony && (f>1 || !centre)) continue;
+                box(P,base+n*.145f-up*.06f,v3(win+.32f,.13f,.39f),yw,creamTrim,sm);
+                if(f==0 && centre)
+                    box(P,base+n*.12f+up*(height+.105f),v3(win+.39f,.17f,.29f),yw,creamTrim,sm);
+                if(!balcony) continue;
+                auto rail=base+n*.34f;
+                box(P,rail+up*.69f,v3(win+.19f,.054f,.055f),yw,iron,DM);
+                if(f>2 || !centre){
+                    for(float side:{-1.f,1.f}){
+                        auto edge=rail+t*(side*win*.5f);
+                        auto z=edge+t*.035f;
+                        quad(P,edge,z,edge+up*.69f,z+up*.69f,iron,DM);
+                    }
+                    continue;
+                }
+                box(P,rail+up*.12f,v3(win+.19f,.044f,.05f),yw,iron,DM);
+                // Thin uprights are two-sided ribbons rather than six-sided posts.
+                for(int j=0;j<=8;j++){
+                    auto a=rail+t*((win+.16f)*(j*.125f-.5f));
+                    auto z=a+t*.026f;
+                    quad(P,a,z,a+up*.69f,z+up*.69f,iron,DM);
+                    quad(P,z,a,z+up*.69f,a+up*.69f,iron,DM);
+                }
+                if(h01(id,9)<.28f){
+                    auto pot=rail+up*.56f+n*.125f;
+                    box(P,pot,v3(.91f,.22f,.23f),yw,{168,79,51,255},sm);
+                    box(P,pot+up*.16f,v3(.96f,.14f,.26f),yw,{46,99,59,255},sm);
+                    for(int j=-1;j<=1;j++){
+                        auto bud=pot+up*(.23f+.04f*h01(id,j))+t*(j*.30f);
+                        tube(P,{bud-up*.078f,bud+up*.087f},.12f,.044f,5,
+                             id%2?u8x4{210,45,77,255}:u8x4{236,157,63,255},sm);
+                    }
                 }
             }
         }
@@ -133,8 +179,12 @@ static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w
 // Shared walk cycle. The support foot moves backwards at walking speed,
 // the other foot swings forward. The same proportions are used at rest.
 enum class Posture { Walk, Stand, Sit };
-static void pedestrian(Geo& g,float3 p,float3 f,Posture pose,u8x4 shirt,float phase=0){
-    constexpr u8x4 skin={202,142,101,255}, denim={46,62,81,255}, hair={64,41,31,255};
+static void pedestrian(Geo& g,float3 p,float3 f,Posture pose,u8x4 shirt,float phase=0,int style=-1){
+    if(style<0) style=std::abs(int(p.x*3+p.z))%Stroll::styles;
+    constexpr u8x4 skins[]={{206,148,108,255},{146,88,60,255},{234,177,142,255}};
+    constexpr u8x4 fabrics[]={{45,61,83,255},{201,176,132,255},{54,58,66,255}};
+    constexpr u8x4 heads[]={{66,42,29,255},{40,32,28,255},{142,81,45,255}};
+    const auto skin=skins[style],denim=fabrics[style],hair=heads[style];
     constexpr u8x4 cotton={0,210,0,0}, shoe={236,230,212,255};
     const bool walk=pose==Posture::Walk, sit=pose==Posture::Sit;
     const auto cloth=walk?u8x4{0,180,0,200}:cotton;
@@ -145,14 +195,43 @@ static void pedestrian(Geo& g,float3 p,float3 f,Posture pose,u8x4 shirt,float ph
     auto ring=[&](float3 c,float r,float end,float h,u8x4 col,u8x4 mat){
         tube(g,{c,c+up*h},r,end,9,col,mat);
     };
+    float yaw=yawOf(along(f)), height=style==1?.035f:style==2?-.036f:0;
+    auto shoulderLine=base+up*(.42f+height);
     ring(base-up*.065f,.146f,.134f,.15f,denim,cotton);
-    ring(base+up*.038f,.156f,.194f,.424f,shirt,cloth);
-    ring(base+up*.462f,.194f,.069f,.072f,shirt,cloth);
-    ring(base+up*.52f,.062f,.068f,.12f,skin,cotton);
-    auto chin=base+up*.596f+f*.023f;
-    ring(chin,.073f,.115f,.17f,skin,cotton);
-    ring(chin-f*.02f+up*.13f,.117f,.114f,.085f,hair,cotton);
-    ring(chin-f*.02f+up*.215f,.114f,0,.048f,hair,cotton);
+    // Fitted waist and sloped shoulders. Offset the head slightly forward.
+    tube(g,{base+up*.02f,base+up*.18f,shoulderLine,shoulderLine+up*.029f},
+         .145f,.18f,10,shirt,cloth);
+    ring(shoulderLine+up*.027f,.18f,.064f,.078f,shirt,cloth);
+    ring(shoulderLine+up*.051f,.065f,.058f,.17f,skin,cotton);
+    auto chin=shoulderLine+up*.167f+f*.037f;
+    tube(g,{chin,chin+up*.046f,chin+up*.15f},.069f,.101f,10,skin,cotton);
+    ring(chin-up*.017f,.014f,.071f,.023f,skin,cotton);
+    ring(chin-f*.013f+up*.133f,.109f,.099f,.061f,hair,cotton);
+    ring(chin-f*.013f+up*.194f,.099f,.027f,.038f,hair,cotton);
+    box(g,chin+up*.085f+f*.091f,v3(.032f,.037f,.045f),yaw,skin,cotton);
+    for(float side:{-1.f,1.f}){
+        ring(chin+up*.074f+right*(side*.092f),.017f,.017f,.049f,skin,cotton);
+        box(g,chin+up*.112f+f*.089f+right*(side*.044f),v3(.078f,.043f,.026f),yaw,DARK,SM);
+    }
+    if(style==0){ // cap and canvas rucksack
+        ring(chin+up*.153f,.119f,.079f,.076f,denim,cotton);
+        box(g,chin+up*.165f+f*.105f,v3(.179f,.015f,.162f),yaw,denim,cotton);
+        auto bag=shoulderLine-up*.124f-f*.194f;
+        box(g,bag,v3(.285f,.345f,.128f),yaw,{103,67,44,255},cotton);
+        box(g,bag-f*.077f-up*.06f,v3(.234f,.124f,.072f),yaw,denim,cotton);
+        for(float side:{-1.f,1.f}){
+            auto strap=shoulderLine+right*(side*.119f);
+            tube(g,{strap-f*.174f,strap+up*.061f,strap+f*.138f-up*.071f,
+                    strap+f*.112f-up*.212f},.022f,.019f,5,denim,cotton);
+        }
+    }else if(style==1){
+        ring(shoulderLine+up*.08f,.116f,.089f,.036f,shoe,cotton);
+        ring(chin-f*.016f+up*.189f,.108f,.049f,.059f,hair,cotton);
+    }else{
+        tube(g,{chin+up*.132f-f*.063f,chin+up*.113f-f*.172f,chin-up*.10f-f*.18f},
+             .079f,.048f,7,hair,cotton);
+        ring(shoulderLine-up*.166f,.174f,.177f,.033f,shoe,cotton);
+    }
     for(float side:{-1.f,1.f}){
         float t=walk?fmodf(phase+(side>0?.5f:0.f),1.f):.25f;
         float swing=std::max(0.f,(t-.5f)*2);
@@ -162,10 +241,11 @@ static void pedestrian(Geo& g,float3 p,float3 f,Posture pose,u8x4 shirt,float ph
         auto leg=ankle-joint;
         auto knee=(ankle+joint)*.5f+normalize(f*dot(-leg,up)+up*dot(leg,f))*
                   sqrtf(std::max(.0001f,.423f*.423f-dot(leg,leg)*.25f));
-        tube(g,{joint,knee,ankle},.098f,.048f,7,denim,cotton);
+        tube(g,{joint,knee},.093f,.069f,7,denim,cotton);
+        tube(g,{knee,knee+(ankle-knee)*.35f,ankle},.07f,.041f,7,style==1?skin:denim,cotton);
         box(g,ankle+f*.062f-up*.043f,v3(.116f,.098f,.239f),yawOf(along(f)),shoe,cotton);
         auto arm=right*side;
-        auto shoulder=base+arm*.178f+up*.414f;
+        auto shoulder=shoulderLine+arm*.168f;
         auto elbow=shoulder+arm*.06f-up*.29f-f*(z*.45f);
         auto hand=elbow+f*(sit?.265f:.067f-z*.51f)-up*(sit?.032f:.244f);
         tube(g,{shoulder+up*.036f,(shoulder+elbow)*.5f},.081f,.073f,7,shirt,cloth);
@@ -530,7 +610,7 @@ void buildCity(const Track&T,CityGeo&O){
         float y=G.elevation(x,z);
         float h=scale*(8.5f+3.2f*h01(seed,11));
         float leanA=h01(seed,13)*6.2831853f, leanR=scale*(0.7f+1.1f*h01(seed,15));
-        u8x4 bark={126,96,68,255}, bm={0,230,0,0};
+        u8x4 bark={145,110,78,255}, bm={0,230,0,153};
         u8x4 frond={56,118,52,255}, frond2={74,136,58,255}, fm={0,220,0,0};
         std::vector<float3> tr;
         for(int i=0;i<=5;i++){
@@ -538,26 +618,32 @@ void buildCity(const Track&T,CityGeo&O){
             float bend=t*t*leanR;
             tr.push_back(v3(x+cosf(leanA)*bend, y-.4f+t*h, z+sinf(leanA)*bend));
         }
-        tube(P,tr,.30f*scale,.17f*scale,7,bark,bm);
+        tube(P,tr,.34f*scale,.19f*scale,9,bark,bm);
+        tube(P,{tr[4],tr.back()-v3(0,.35f*scale,0),tr.back()},.22f*scale,.44f*scale,9,bark,bm);
         float3 top=tr.back();
         // Two tiers of recurved date-palm leaves, split into tapered leaflets.
         for(int k=0;k<19;++k){
             float a=k*2.39996f+h01(seed,17)*.8f;
-            float fl=scale*(2.9f+1.3f*h01(seed+k,19))*(k<12?1.f:.74f);
+            float fl=scale*(3.25f+1.22f*h01(seed+k,19))*(k<12?1.f:.73f);
+            float lift=(k<12?.93f:1.75f)+.36f*h01(seed+k,20);
             float3 d=v3(cosf(a),0,sinf(a)), rt=v3(-d.z,0,d.x);
             auto stem=[&](float t){
-                float arc=(k<12?1.06f:1.75f)*t-1.42f*t*t;
+                float arc=lift*t-1.48f*t*t;
                 return top+d*(fl*t)+v3(0,arc*fl,0);
             };
             for(int j=0;j<8;j++){
                 float u=j*.125f, v=u+.125f;
                 auto p=stem(u),q=stem(v);
-                float w=(.14f+.43f*sinf(v*3.14f))*scale;
+                float w=(.12f+.51f*sinf(v*3.14f))*scale;
+                auto rib=rt*((1-u)*.045f*scale);
+                quad(P,p-rib,p+rib,q-rib,q+rib,{118,139,61,255},fm);
                 for(float side:{-1.f,1.f}){
-                    auto r=rt*side*w+d*(w*.46f)-v3(0,w*.45f,0);
-                    auto col=(k+j)%3?frond:frond2;
-                    quad(P,p,q,p+r,q+r*.62f,col,fm);
-                    quad(P,q,p,q+r*.62f,p+r,col,fm);
+                    float bend=.38f+.47f*h01(k*31+j,seed);
+                    auto r=rt*side*w+d*(w*.58f)-v3(0,w*bend,0);
+                    auto col=k<4?u8x4{100,119,53,255}:(k+j)%3?frond:frond2;
+                    auto tip=q+r, cut=tip-(q-p)*.33f;
+                    quad(P,p,q,cut,tip,col,fm);
+                    quad(P,q,p,tip,cut,col,fm);
                 }
             }
         }
@@ -1060,7 +1146,7 @@ void buildCity(const Track&T,CityGeo&O){
                     int count=R(seed,8)<.45f?2:1;
                     for(int j=0;j<count;j++)
                         O.walkers.push_back({espC+sea*1.4f+v3(0,.115f,0),fwd,shirts[(seed+j)%5],
-                                             speed,start+j*Stroll::half});
+                                             speed,start+j*Stroll::half,(seed/24+j)%Stroll::styles});
                 }
 
                 // 5.7 Riviera Blue Pergola every ~96 m on Promenade des Anglais
@@ -1296,9 +1382,10 @@ void buildCity(const Track&T,CityGeo&O){
         ++bldCount;
     }
     if(!O.walkers.empty()){
-        O.steps.resize(Stroll::frames);
-        for(int i=0;i<Stroll::frames;i++)
-            pedestrian(O.steps[i],v3(0,0,0),v3(0,0,1),Posture::Walk,DARK,float(i)/Stroll::frames);
+        O.steps.resize(Stroll::styles*Stroll::frames);
+        for(int style=0;style<Stroll::styles;style++) for(int i=0;i<Stroll::frames;i++)
+            pedestrian(O.steps[style*Stroll::frames+i],v3(0,0,0),v3(0,0,1),
+                       Posture::Walk,DARK,float(i)/Stroll::frames,style);
     }
     tramBody(O.tram);
     for(int line=0;line<2;line++){

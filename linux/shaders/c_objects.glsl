@@ -173,6 +173,21 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
         float2 bevel=edge.x<edge.y?float2(q.x,0):float2(0,q.y);
         N=normalize(N+float3(bevel.x,0,bevel.y)*joint*.48f);
     }
+    if(ob.kind==6 && (surfaceTag==152 || surfaceTag==153)){
+        float py=abs(wx.y)+abs(wy.y);
+        if(surfaceTag==152){
+            float fade=1.f-smoothstep(.017f,.068f,py);
+            float slat=fract(v.w.y*12.f);
+            c*=.93f+fade*(.17f-.49f*smoothstep(.63f,.99f,slat));
+            N=normalize(N+float3(0,fade*(.21f-.49f*slat),0));
+        }else{
+            float fade=1.f-smoothstep(.04f,.16f,py);
+            float ridges=fract(v.w.y*5.7f+.19f*vnoise(v.w.x*7.f,v.w.z*7.f));
+            float fibre=vnoise(v.w.x*36.f+v.w.z*28.f,v.w.y*3.f);
+            c*=.85f+fade*(.52f*(fibre-.36f)-.48f*smoothstep(.62f,.98f,ridges));
+            N=normalize(N+float3(0,fade*(ridges-.5f)*.7f,0));
+        }
+    }
     if(ob.kind==6 && surfaceTag==151){
         float u=abs(N.x)>abs(N.z)?v.w.z:v.w.x;
         float grain=vnoise(1.8f*u,42.f*v.w.y+vnoise(u,v.w.y)*4.f);
