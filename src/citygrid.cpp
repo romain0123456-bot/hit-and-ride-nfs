@@ -175,6 +175,9 @@ CityGrid::CityGrid() {
     const int nPasteur    = addNode(  815.f,  455.f, 14.5f, 0, 9.0f); // 34 (Pénétrante du Paillon / Pasteur — flat river valley!)
 
     // ---- Promenade des Anglais -> Quai des États-Unis -> Cap Rauba-Capeù -> Port Lympia -> Cap de Nice
+    const int nOperaRue=addNode(112,-375,5.8f,0,8);
+    const int nMarket=addNode(429,-378,5.8f,0,6);
+    const int nCathedrale=addNode(424,-254,6.2f,0,7);
     const int eSea0 = addEdge(nFabronSea,  nMagnanSea,  0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,  -10.f, 8);
     const int eSea1 = addEdge(nMagnanSea,  nNegresco,   0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,   -8.f, 8);
     const int eSea2 = addEdge(nNegresco,   nPalaisMed,  0, 8.8f, "PROMENADE DES ANGLAIS", true,  true, true,   -5.f, 6);
@@ -186,7 +189,7 @@ CityGrid::CityGrid() {
     const int eSea8 = addEdge(nPortNice,   nCapNice,    0, 8.2f, "QUAI DU PORT · CAP NICE",true, true, true,   10.f, 6);
 
     // ---- Avenue Jean-Médecin (true NNW Nice spine)
-    addEdge(nOperaSea,   nMassena,    0, 8.6f, "AVENUE DE VERDUN",      false, true, true,    0.f, 4);
+    addEdge(nOperaSea,   nOperaRue,    0, 8.6f, "AVENUE DE VERDUN",      false, true, true,    0.f, 4);
     addEdge(nMassena,    nJeanMedM,   0, 8.6f, "AVENUE JEAN-MÉDECIN",   false, true, true,    0.f, 5);
     addEdge(nJeanMedM,   nThiersJean, 0, 8.6f, "AVENUE JEAN-MÉDECIN",   false, true, true,    0.f, 5);
     addEdge(nThiersJean, nLiberation, 0, 8.4f, "AVENUE MALAUSSÉNA",     false, true, true,    0.f, 5);
@@ -198,8 +201,8 @@ CityGrid::CityGrid() {
     addEdge(nAcropolis,  nPasteur,    0, 8.4f, "PÉNÉTRANTE DU PAILLON", false, true, true,    0.f, 5);
 
     // ---- Vieux-Nice Triangle
-    addEdge(nSaleyaSea,  nVieuxNice,  0, 6.8f, "COURS SALEYA",          false, true, false,   0.f, 4);
-    addEdge(nVieuxNice,  nPaillon,    0, 6.8f, "RUE DE LA PRÉFECTURE",  false, true, false,   0.f, 4);
+    addEdge(nSaleyaSea,  nMarket,     0, 5.2f, "PASSAGE DU MARCHÉ",          false, true, false,   0.f, 4);
+    addEdge(nVieuxNice,  nCathedrale,    0, 6.8f, "RUE DE LA PRÉFECTURE",  false, true, false,   0.f, 4);
     addEdge(nVieuxNice,  nGaribaldiS, 0, 6.8f, "RUE PAIROLIÈRE",        false, true, false,   0.f, 4);
     addEdge(nGaribaldiS, nGaribaldi,  0, 7.0f, "PLACE GARIBALDI",       false, true, false,   0.f, 4);
 
@@ -273,6 +276,8 @@ CityGrid::CityGrid() {
     const int nDragW = addNode(DRAG_X0, DRAG_Z, 14.5f, 0, 10.2f);
     dragEdgeIdx = addEdge(nDragW, nValrose, 0, 9.6f, "LIGNE DROITE · DRAG 1000M", false, true, true, 0.f, 10);
     addEdge(nFleursW, nDragW, 0, 8.0f, "AVENUE DE FABRON · OUEST", false, true, true, 16.f, 8);
+    const int nSaleyaW=addNode(218,-372,5.8f,0,6);
+    const int nSaleyaE=addNode(582,-394,5.8f,0,6);
     niceNodeCount = int(nodes.size());
 
     // ==================== ZONE 2: BAYVIEW VILLAGE (3x3 flat American roadside village: 5.8..7.5 m) ====================
@@ -334,6 +339,18 @@ CityGrid::CityGrid() {
     addEdge(nCimiez,  nA8Center,  3, 8.4f, "BRETELLE A8 · CIMIEZ",  false, true, true,  0.f, 4);
     addEdge(nPasteur, nA8Pasteur, 3, 8.4f, "BRETELLE A8 · PAILLON", false, true, true,  0.f, 4);
 
+    // Keep established edge IDs for saved runs. Split the three cross streets
+    // at real graph junctions, then complete the two sides of the old town.
+    addEdge(nOperaRue,nMassena,0,7.2f,"AVENUE DE VERDUN",false,true,true,0,4);
+    addEdge(nMarket,nVieuxNice,0,5.1f,"RUE LOUIS GASSIN",false,true,false,0,3);
+    addEdge(nCathedrale,nPaillon,0,6.8f,"TRAVERSE DE LA BOURGADE",false,true,false,0,4);
+    addEdge(nOperaRue,nSaleyaW,0,5.4f,"RUE SAINT-FRANÇOIS DE PAULE",false,false,false,2,4);
+    addEdge(nSaleyaW,nMarket,0,4.8f,"COURS SALEYA",false,false,false,-3,8);
+    addEdge(nMarket,nSaleyaE,0,4.8f,"COURS SALEYA",false,false,false,-2,6);
+    addEdge(nSaleyaE,nQuaiUS,0,5.2f,"RUE DES PONCHETTES",false,true,false,-3,5);
+    addEdge(nMassena,nCathedrale,0,6.3f,"BOULEVARD JEAN JAURÈS",false,true,true,39,10);
+    addEdge(nCathedrale,nGaribaldiS,0,6.3f,"BOULEVARD JEAN JAURÈS",false,true,true,-24,6);
+
     // ==================== DRIVABLE OPEN PLAZAS & GAS STATION FORECOURTS (100% accessible by bike!) ====================
     openZones.push_back(makeOpen(MASSENA_X, MASSENA_Z, MASSENA_HX, MASSENA_HZ, 0.f, 5.8f));   // Place Masséna plaza
     openZones.push_back(makeOpen(-568.f, -474.f, 22.f, 22.f, -0.165f, 5.8f));                 // Station Promenade · Ouest forecourt & driveway!
@@ -382,8 +399,8 @@ CityGrid::CityGrid() {
     {
         const float mx = MASSENA_X, mz = MASSENA_Z;
         static const float PLENSA[7][2] = {
-            {mx - 26.f, mz - 14.f}, {mx - 12.f, mz - 18.f}, {mx + 14.f, mz - 18.f},
-            {mx + 28.f, mz - 12.f}, {mx + 26.f, mz + 14.f}, {mx - 26.f, mz + 14.f}, {mx, mz + 20.f}
+            {mx - 26.f, mz - 14.f}, {mx - 18.f, mz - 18.f}, {mx + 14.f, mz - 18.f},
+            {mx + 28.f, mz - 12.f}, {mx + 35.f, mz + 5.f}, {mx - 26.f, mz + 14.f}, {mx + 8.f, mz + 21.f}
         };
         for (int k = 0; k < 7; k++) addBox(PLENSA[k][0], PLENSA[k][1], 0.65f, 0.65f, 0.f);
     }
@@ -812,6 +829,19 @@ bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, floa
         }
 
         if (bestExcess > 0.f) {
+            // The nearest point in the full plaza may still be the bike's
+            // current position. Project its centre into the radius-inset plaza.
+            if(bestLimit==0.f){
+                float best=1e9f;
+                for(auto zone:openZones){
+                    zone.hx=std::max(0.f,zone.hx-radius);
+                    zone.hz=std::max(0.f,zone.hz-radius);
+                    float2 safe;
+                    float d=openZoneDist(x,z,zone,&safe);
+                    if(d<best){ best=d; bestAnchor=safe; }
+                }
+                bestExcess=best;
+            }
             float2 toCenter = bestAnchor - p;
             float len = simd_length(toCenter);
             float2 nrm = (len > 1e-5f) ? (toCenter / len) : f2(0.f, 1.f);
@@ -991,8 +1021,12 @@ CityGrid::GpsRoute CityGrid::route(float x0, float z0, float yaw, float x1, floa
             for (int eid : nodes[size_t(u)].adj) {
                 const RoadEdge& ed = edges[size_t(eid)];
                 int v = (ed.a == u) ? ed.b : ed.a;
-                if (!vis[size_t(v)] && dist[size_t(u)] + ed.len < dist[size_t(v)]) {
-                    dist[size_t(v)] = dist[size_t(u)] + ed.len;
+                // Prefer boulevards for through trips. The three shared market
+                // streets remain accessible. Report actual metres from the polyline.
+                const bool market=ed.zone==0 && !ed.raisedCurb && !ed.isMain;
+                const float cost=ed.len*(market?1.65f:1.f);
+                if (!vis[size_t(v)] && dist[size_t(u)] + cost < dist[size_t(v)]) {
+                    dist[size_t(v)] = dist[size_t(u)] + cost;
                     prev[size_t(v)] = u;
                     prevEdge[size_t(v)] = eid;
                 }

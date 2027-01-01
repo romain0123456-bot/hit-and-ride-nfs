@@ -16,6 +16,20 @@ static const char*SHOP[20]={"CAFÉ MASSÉNA","La Promenade","ATELIER RIVIERA","B
 static const char*BLADE[16]={"HOTEL","CAFE","BAR","GLACES","BISTRO","MOTO","PIZZA","DINER","GARAGE","OUVERT","CLUB","TAPAS","PLAGE","CINEMA","ROOMS","PORT"}; static const int BLADEC[16]={3,2,0,1,5,3,4,8,2,6,0,1,3,2,7,4};
 static const char*BIG[8][2]={{GAME_NAME,"AZURIA BAY · CÔTE D'AZUR"},{"APEX TUNING","STAGE 3 ECU & NOS"},{"ATELIER MASSÉNA","PEINTURE & NÉONS"},{"REDLINE SYNDICATE","SPRINT PROMENADE"},{"IRON JACKALS","PORT D'AZURIA · DRAG"},{"NEON PHANTOMS","AUTOROUTE A8 · CIMIEZ"},{"NITRO RIVIERA","DRAG 1000M · NUIT"},{"BAYVIEW SOUND","98.5 FM UNDERGROUND"}};
 static const char*WAY[4][2]={{"PROMENADE","PLACE MASSÉNA"},{"VIEILLE VILLE","JARDIN ALBERT 1ER"},{"AUTOROUTE A8","DRAG 1000M NORD"},{"BAYVIEW VILLAGE","PORT D'AZURIA"}};
+// Street furniture uses the last two rows of the existing sign atlas.
+static const char* const niceNames[]={"LE NEGRESCO","PALAIS DE LA MÉDITERRANÉE","COURS SALEYA","JEAN MÉDECIN","OPÉRA · VIEILLE VILLE","GARIBALDI","PROMENADE DES ANGLAIS","MASSÉNA"};
+template<class Fill,class Type>
+static void niceSigns(Fill fill,Type text){
+    for(int i=0;i<8;i++){
+        float x=256+448*(i%4), y=1792+128*(i/4);
+        fill(x,y,i==0?0x772032:i==1?0x192735:0x104479);
+        text(niceNames[i],3,x+224,y+90,73,i<2?0xFFEAC1:0xFFFFFF,417,0);
+    }
+}
+static void plaque(Geo& g,float3 p,float3 right,float width,int i){
+    float x=256+448*(i%4), y=1792+128*(i/4);
+    board(g,p,width,width*.22f,right,v3(0,1,0),{(x+3)/2048,(y+3)/2048,(x+445)/2048,(y+125)/2048},{0,140,128,0});
+}
 static R4 shopR(int i){ return {(i%4)*.25f+.001f,(i/4)*96/2048.f+.001f,(i%4)*.25f+.249f,((i/4)*96+96)/2048.f-.001f}; } static R4 bladeR(int i){ return {i/16.f+.001f,.25f,i/16.f+.0615f,.4995f}; } static R4 bigR(int i){ return {(i%4)*.25f,(1024+(i/4)*256)/2048.f,(i%4)*.25f+.25f,(1280+(i/4)*256)/2048.f}; } static R4 wayR(int i){ return {i*.25f,.75f,i*.25f+.25f,.875f}; } static const R4 ARR={.001f,.876f,.124f,.999f}, ARL={.124f,.876f,.001f,.999f};
 #ifdef __APPLE__
 id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root){
@@ -30,6 +44,7 @@ id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string
     const uint32_t bg[8]={0xFF4F00,0x101820,0xE8B500,0x3A1410,0x0B3A44,0x1B0E33,0xB3140C,0xF1EDE4}, fg[8]={0xFFFFFF,0xFFC21A,0x14100A,0xFFD9A0,0xFFFFFF,0xFF2E88,0xFFF1DC,0x141210}, sm[8]={0x141210,0xFFFFFF,0xB3200E,0xFF6A13,0x19E3FF,0x19E3FF,0xFFC21A,0xFF4F00}; for(int i=0;i<8;i++){ float x=(i%4)*512,y=1024+(i/4)*256; CGContextSaveGState(c); CGContextClipToRect(c,CGRectMake(x,y,512,256)); fill(bg[i],CGRectMake(x,y,512,256)); CGColorRef k=C(sm[i],.55f); CGContextSetFillColorWithColor(c,k); CGContextBeginPath(c); CGPoint p[4]={{x+330,y},{x+420,y},{x+250,y+256},{x+160,y+256}}; CGContextAddLines(c,p,4); CGContextFillPath(c); CGColorRelease(k); text(BIG[i][0],3,x+256,y+146,118,fg[i],470,0); fill(sm[i],CGRectMake(x+26,y+172,460,5)); text(BIG[i][1],3,x+256,y+222,46,fg[i],440,0); CGContextRestoreGState(c); }
     for(int i=0;i<4;i++){ float x=i*512,y=1536; fill(0x0A4F8C,CGRectMake(x,y,512,256)); CGContextSetRGBStrokeColor(c,1,1,1,1); CGContextSetLineWidth(c,7); CGContextStrokeRect(c,CGRectMake(x+10,y+10,492,236)); for(int j=0;j<2;j++){ float yy=y+100+j*104; text(WAY[i][j],3,x+286,yy,84,0xFFFFFF,360,0); CGContextSetRGBFillColor(c,1,1,1,1); CGContextBeginPath(c); float ax=x+68,ay=yy-30; if(j){ CGPoint p[7]={{ax-34,ay-9},{ax+4,ay-9},{ax+4,ay-28},{ax+36,ay},{ax+4,ay+28},{ax+4,ay+9},{ax-34,ay+9}}; CGContextAddLines(c,p,7); } else { CGPoint p[7]={{ax-9,ay+34},{ax-9,ay-4},{ax-28,ay-4},{ax,ay-36},{ax+28,ay-4},{ax+9,ay-4},{ax+9,ay+34}}; CGContextAddLines(c,p,7); } CGContextFillPath(c); } }
     { float y=1792; fill(0x060403,CGRectMake(0,y,256,256)); CGContextSetRGBFillColor(c,1,.60,.03,1); for(int j=0;j<13;j++)for(int i=0;i<13;i++){ int a=i-(6-abs(j-6)); if(a>=2&&a<=5) CGContextFillEllipseInRect(c,CGRectMake(12+i*18,y+11+j*18,14,14)); } }        // an arrow of lamps
+    niceSigns([&](float x,float y,uint32_t h){ fill(h,CGRectMake(x,y,448,128)); },text);
     MTLTextureDescriptor*t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB width:S height:S mipmapped:YES]; id<MTLTexture> x=[d newTextureWithDescriptor:t]; [x replaceRegion:MTLRegionMake2D(0,0,S,S) mipmapLevel:0 withBytes:px.data() bytesPerRow:S*4]; id<MTLCommandBuffer> cb=[q commandBuffer]; id<MTLBlitCommandEncoder> b=[cb blitCommandEncoder]; [b generateMipmapsForTexture:x]; [b endEncoding]; [cb commit]; CGContextRelease(c); CGColorSpaceRelease(cs); for(auto f:F) CFRelease(f); return x;
 }
 #elif defined(__linux__)
@@ -114,6 +129,33 @@ static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w
             if(here-lastLight>16){ lastLight=here; float3 k=v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),10),make_float4(k*28,0),make_float4(0,-1,0,-1)}); } } }
     if(busy && R(90,6)<.38f){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); } }
 }
+// Recessed arch with a glass fanlight and a raised stone archivolt.
+static void arcade(Geo& g,float3 foot,float3 n,float r,float spring,u8x4 stone){
+    const auto t=along(n), up=v3(0,1,0);
+    const float yaw=yawOf(t);
+    const u8x4 glass={41,60,67,255}, stoneMat={0,180,0,0};
+    box(g,foot+up*(spring*.5f)+n*.06f,v3(2*r,spring,.16f),yaw,glass,{35,52,0,0});
+    for(float side:{-1.f,1.f}){
+        auto post=foot+t*(side*(r+.09f));
+        box(g,post+up*(spring*.5f)+n*.16f,v3(.23f,spring,.36f),yaw,stone,stoneMat);
+        box(g,post+up*spring+n*.2f,v3(.46f,.23f,.45f),yaw,stone,stoneMat);
+    }
+    const auto center=foot+up*spring+n*.15f;
+    std::vector<float3> rim;
+    for(int k=0;k<=10;++k){
+        float a=k*.31415927f;
+        const auto d=t*cosf(a)+up*sinf(a);
+        rim.push_back(center+d*(r+.05f));
+        if(k){
+            auto a0=rim[k-1], a1=rim[k];
+            auto b0=a0,b1=a1; b0.y=b1.y=center.y-.02f;
+            quad(g,b1,b0,a1,a0,glass,{30,60,0,0});
+        }
+    }
+    tube(g,rim,.14f,.14f,6,stone,stoneMat);
+    box(g,center+n*.07f,v3(2*r,.105f,.16f),yaw,stone,stoneMat);
+}
+
 // ---------------------------------------------------------------- Mediterranean Niçois building palette (warm tangerine, ochre, terracotta, rose, cream — zero Manhattan skyscrapers!)
 static Spec specFor(int d,int seed,bool belleEpoque=false){
     auto R=[&](int k){ return h01(seed*13+k*3,seed*7+k*5+1); }; Spec s; s.seed=int(R(0)*255);
@@ -186,18 +228,26 @@ void buildCity(const Track&T,CityGeo&O){
         }
         tube(P,tr,.30f*scale,.17f*scale,7,bark,bm);
         float3 top=tr.back();
-        // 9 radiating arched palm fronds
-        for(int k=0;k<9;k++){
-            float a=k*(6.2831853f/9.f)+h01(seed,17)*.6f;
-            float fl=scale*(2.8f+1.1f*h01(seed+k,19));
+        // Two tiers of recurved date-palm leaves, split into tapered leaflets.
+        for(int k=0;k<19;++k){
+            float a=k*2.39996f+h01(seed,17)*.8f;
+            float fl=scale*(2.9f+1.3f*h01(seed+k,19))*(k<12?1.f:.74f);
             float3 d=v3(cosf(a),0,sinf(a)), rt=v3(-d.z,0,d.x);
-            float3 p1=top+d*(fl*.42f)+v3(0,fl*.26f,0);
-            float3 p2=top+d*(fl*.82f)+v3(0,fl*.06f,0);
-            float3 p3=top+d*fl-v3(0,fl*.34f,0);
-            u8x4 fc=(k&1)?frond:frond2;
-            quad(P, top-rt*.12f, top+rt*.12f, p1-rt*(.42f*scale), p1+rt*(.42f*scale), fc, fm);
-            quad(P, p1-rt*(.42f*scale), p1+rt*(.42f*scale), p2-rt*(.32f*scale), p2+rt*(.32f*scale), fc, fm);
-            quad(P, p2-rt*(.32f*scale), p2+rt*(.32f*scale), p3-rt*.06f, p3+rt*.06f, fc, fm);
+            auto stem=[&](float t){
+                float arc=(k<12?1.06f:1.75f)*t-1.42f*t*t;
+                return top+d*(fl*t)+v3(0,arc*fl,0);
+            };
+            for(int j=0;j<8;j++){
+                float u=j*.125f, v=u+.125f;
+                auto p=stem(u),q=stem(v);
+                float w=(.14f+.43f*sinf(v*3.14f))*scale;
+                for(float side:{-1.f,1.f}){
+                    auto r=rt*side*w+d*(w*.46f)-v3(0,w*.45f,0);
+                    auto col=(k+j)%3?frond:frond2;
+                    quad(P,p,q,p+r,q+r*.62f,col,fm);
+                    quad(P,q,p,q+r*.62f,p+r,col,fm);
+                }
+            }
         }
     };
     auto addCypress=[&](Geo& P, float x, float z, float scale, int seed){
@@ -218,12 +268,14 @@ void buildCity(const Track&T,CityGeo&O){
         uint8_t s=uint8_t(h01(seed,43)*18);
         u8x4 bark={118,82,56,255}, leaf={uint8_t(44+s/2), uint8_t(96+s), uint8_t(46+s/2), 255};
         tube(P,{v3(x,y-.5f,z),v3(x+.3f*scale,y+h*.52f,z-.2f*scale),v3(x,y+h*.82f,z)},.30f*scale,.18f*scale,7,bark,{0,230,0,0});
-        // Broad parasol Mediterranean canopy
-        lathe(P,v3(x,y+h*.76f,z),{
-            simd_make_float2(.2f,0), simd_make_float2(3.6f*scale,.6f*scale),
-            simd_make_float2(4.2f*scale,1.5f*scale), simd_make_float2(2.8f*scale,2.4f*scale),
-            simd_make_float2(.2f,2.75f*scale)
-        },10,[&](int){return leaf;},{0,232,0,0});
+        for(int i=0;i<5;i++){
+            const float a=1.256637f*i+h01(seed,33)*4;
+            const auto tip=v3(x+cosf(a)*2*scale,y+h*(.68f+.14f*h01(seed+i,71)),z+sinf(a)*2*scale);
+            tube(P,{v3(x,y+.58f*h,z),tip+v3(0,1.2f,0)},.14f,.08f,5,bark,DM);
+            lathe(P,tip,{simd_make_float2(.1f,0),simd_make_float2(2.3f*scale,.7f*scale),
+                  simd_make_float2(2.65f*scale,1.65f*scale),simd_make_float2(1.7f*scale,2.7f*scale),
+                  simd_make_float2(.05f,2.95f*scale)},7,[&](int){return leaf;},DM);
+        }
     };
     // Coastal evergreen pine tree (used along Basse Corniche / Route 99 and throughout Bayview Village)
     auto addPine=[&](Geo& P, float x, float z, float scale, int seed){
@@ -256,21 +308,27 @@ void buildCity(const Track&T,CityGeo&O){
     };
 
     // Footprint safety check: never overlap any Azuria Bay road, parks, Place Masséna, Colline du Château, landmarks, or sea!
+    // Clear the Paillon between Félix Faure and Jean Jaurès, both palaces
+    // beside (not across) their junctions, and the tram reservation.
     auto inParkOrLandmark=[&](float x, float z) -> bool {
         // Jardin Albert 1er (Grande Roue + Arc de Venet + emerald lawns)
         if(x >= -90.f && x <= 78.f && z >= -425.f && z <= -310.f) return true;
         // Fontaine du Soleil + Promenade du Paillon + Miroir d'Eau green corridor
-        if(x >= 136.f && x <= 382.f && z >= -408.f && z <= -258.f) return true;
+        if(x>145 && x<640 && z>-310+.19f*(x-145) && z<-278+.54f*(x-145)) return true;
+        if(x>135 && x<180 && z>-361 && z<-331) return true;
+        if(z>-278 && z<-96 && fabsf(x-(120-(z+305)*.289f+16))<7) return true;
+        if(hypotf(x-645,z+25)<61) return true;
+        if(z>-420 && z<-350 && x>194 && x<603) return true;
         // Les Ponchettes seafront colonnade strip along Quai des États-Unis (x = 180..625, north side of Quai)
         if(x >= 180.f && x <= 625.f && z >= -456.f && z <= -406.f) return true;
         // Cathédrale Sainte-Réparate (495, -335) & Tour Saint-François (525, -245)
         if(hypotf(x-495.f, z+335.f) < 32.f || hypotf(x-525.f, z+245.f) < 24.f) return true;
         // Station Promenade · Ouest Gas Station (-568, -464)
         if(hypotf(x+568.f, z+464.f) < 34.f) return true;
-        // Port Bike Meet Pad (935, -498) & Notre-Dame-du-Port (952, -132)
-        if(hypotf(x-935.f, z+498.f) < 32.f || hypotf(x-952.f, z+132.f) < 26.f) return true;
-        // Gare de Nice-Ville (Thiers) Belle-Époque station (-240, 210)
-        if(fabsf(x+240.f) < 40.f && fabsf(z-210.f) < 24.f) return true;
+        // Port Bike Meet Pad (935, -498) & Notre-Dame-du-Port (915, -84)
+        if(hypotf(x-935.f, z+498.f) < 32.f || hypotf(x-915.f, z+84.f) < 38.f) return true;
+        // Gare de Nice-Ville (Thiers) Belle-Époque station (-293, 200)
+        if(fabsf(x+293.f) < 40.f && fabsf(z-200.f) < 24.f) return true;
         // 1000 m Straight Drag Strip & Autoroute Nord A8 corridor
         if(z > 362.f && x < -170.f) return true;
         if(z > 485.f) return true;
@@ -293,9 +351,9 @@ void buildCity(const Track&T,CityGeo&O){
             if(inParkOrLandmark(p.x, p.z)) return false;
             float chx=(p.x-CityGrid::CHATEAU_X)/100.f, chz=(p.z-CityGrid::CHATEAU_Z)/86.f;
             if(chx*chx+chz*chz < 1.06f) return false;
-            // Keep Hôtel Negresco (-395, -434) & Palais de la Méditerranée (-145, -406) footprints clear
-            if(fabsf(p.x+395.f)<40.f && fabsf(p.z+434.f)<22.f) return false;
-            if(fabsf(p.x+145.f)<38.f && fabsf(p.z+406.f)<22.f) return false;
+            // Keep Hôtel Negresco (-348, -434) & Palais de la Méditerranée (-191, -414) footprints clear
+            if(fabsf(p.x+348.f)<40.f && fabsf(p.z+434.f)<18.f) return false;
+            if(fabsf(p.x+191.f)<32.f && fabsf(p.z+414.f)<16.f) return false;
         }
         return true;
     };
@@ -391,9 +449,10 @@ void buildCity(const Track&T,CityGeo&O){
 
         // 3B. Signature Place Masséna terracotta-ochre arched palazzos with golden-yellow trim & green shutters on ALL visible walls!
         auto massenaFacade=[&](float3 c, float3 n, float w, float dep, int seed){
+            Geo& P=O.bPlain[blk(c)];
             float3 t=along(n); float yw=yawOf(t);
-            const u8x4 redWall={164,62,46,255}, yelTrim={236,198,108,255}, shutG={52,102,68,255};
-            const u8x4 warmWin={255,222,150,255}, archDark={34,26,24,255};
+            const u8x4 redWall=seed>=7?u8x4{231,175,88,255}:u8x4{191,63,45,255}, yelTrim={246,224,184,255}, shutG={52,102,68,255};
+            const u8x4 warmWin={255,222,150,255};
             const u8x4 wm={0,195,0,0}, litM={0,40,95,255};
             const float H=18.2f;
             float3 mid=c-n*(dep*.5f);
@@ -411,8 +470,8 @@ void buildCity(const Track&T,CityGeo&O){
             // Ground-floor glowing arcades + upper floors with warm windows & Provençal green shutters (front)
             for(int b=0;b<bays;b++){
                 float bx=-w*.5f+(b+.5f)*bw;
-                box(P, c+t*bx+n*.06f+v3(0,2.3f,0), v3(bw*.68f,4.1f,.16f), yw, archDark, wm);
-                box(P, c+t*bx+n*.09f+v3(0,2.2f,0), v3(bw*.48f,3.0f,.12f), yw, warmWin, litM);
+                arcade(P,c+t*bx,n,bw*.40f,3.15f,yelTrim);
+                box(P,c+t*bx+n*.17f+v3(0,1.53f,0),v3(.11f,3.f,.1f),yw,yelTrim,wm);
                 for(int fl=0;fl<3;fl++){
                     float wy=7.1f+fl*3.5f;
                     bool lit=((b+fl+seed)%3)!=0;
@@ -442,17 +501,23 @@ void buildCity(const Track&T,CityGeo&O){
             bldCount++;
         };
         // Frame Place Masséna leaving wide clear street portals for NNW Jean-Médecin (N), Verdun (S), Liberté (W), Félix Faure (E)!
-        massenaFacade(v3(mx-35.f, my, mz+hz+5.f), v3(0,0,-1), 24.f, 16.f, 1);
-        massenaFacade(v3(mx+28.f, my, mz+hz+5.f), v3(0,0,-1), 28.f, 16.f, 2);
-        massenaFacade(v3(mx-28.f, my, mz-hz-5.f), v3(0,0, 1), 28.f, 16.f, 3);
-        massenaFacade(v3(mx+28.f, my, mz-hz-5.f), v3(0,0, 1), 28.f, 16.f, 4);
+        massenaFacade(v3(mx-39.f, my, mz+hz+5.f), v3(0,0,-1), 24.f, 16.f, 1);
+        massenaFacade(v3(mx+25.f, my, mz+hz+5.f), v3(0,0,-1), 26.f, 16.f, 2);
+        massenaFacade(v3(mx-37.f, my, mz-hz-5.f), v3(0,0, 1), 24.f, 16.f, 3);
         massenaFacade(v3(mx-hx-5.f, my, mz+17.f), v3( 1,0,0), 18.f, 15.f, 5);
-        massenaFacade(v3(mx+hx+5.f, my, mz+17.f), v3(-1,0,0), 18.f, 15.f, 6);
 
+        plaque(O.bNeon[bk],v3(mx+25,my+5.9f,mz+hz+4.5f),v3(1,0,0),6,7);
+        // Place Garibaldi: ochre arcades, open sight lines to Cassini and the tram.
+        const float gy=G.elevation(645,-25);
+        massenaFacade(v3(620,gy,17),v3(0,0,-1),48,12,7);
+        massenaFacade(v3(689,gy,10),v3(-1,0,0),34,11,8);
+        massenaFacade(v3(664,gy,-72),v3(0,0,1),44,12,9);
+        massenaFacade(v3(595,gy,-14),v3(1,0,0),31,12,10);
+        plaque(O.bNeon[blk(v3(620,gy,16))],v3(620,gy+5.9f,16.4f),v3(1,0,0),7,5);
         // 3C. 7 Iconic Jaume Plensa tall silver masts + glowing seated sculptures ("Conversation à Nice")!
         static const float PLENSA[7][2]={
-            {mx-26.f, mz-14.f}, {mx-12.f, mz-18.f}, {mx+14.f, mz-18.f},
-            {mx+28.f, mz-12.f}, {mx+26.f, mz+14.f}, {mx-26.f, mz+14.f}, {mx, mz+20.f}
+            {mx-26.f, mz-14.f}, {mx-18.f, mz-18.f}, {mx+14.f, mz-18.f},
+            {mx+28.f, mz-12.f}, {mx+35.f, mz+5.f}, {mx-26.f, mz+14.f}, {mx+8.f, mz+21.f}
         };
         static const float3 PLENSA_COL[7]={
             v3(1.f,.92f,.76f), v3(.55f,.86f,1.f), v3(1.f,.58f,.78f),
@@ -479,33 +544,78 @@ void buildCity(const Track&T,CityGeo&O){
         }
     }
 
-    // 4. HÔTEL NEGRESCO (-395, -434), PALAIS DE LA MÉDITERRANÉE (-145, -406) & GARE DE NICE-VILLE (-240, 210)!
+    // 4. HÔTEL NEGRESCO (-348, -434), PALAIS DE LA MÉDITERRANÉE (-191, -414) & GARE DE NICE-VILLE (-293, 200)!
     {
         // 4A. HÔTEL NEGRESCO — iconic Belle-Époque white palace + rose-pink dome facing Promenade des Anglais!
-        const float nx=-395.f, nz=-434.f, ny=G.elevation(nx, nz), nyw=-0.14f;
+        const float nx=-348.f, nz=-434.f, ny=G.elevation(nx, nz), nyw=-0.14f;
         int bk=blk(v3(nx,ny,nz)); Geo& P=O.bPlain[bk];
         const u8x4 whiteW={244,238,226,255}, creamW={234,224,206,255}, roseDome={206,96,108,255}, goldT={234,194,94,255}, warmW={255,224,154,255};
         float3 nRt=v3(cosf(nyw),0,-sinf(nyw)), nFw=v3(sinf(nyw),0,cosf(nyw));
         box(P, v3(nx, ny+9.5f, nz), v3(56.f, 20.f, 20.f), nyw, whiteW, {0,180,0,0});
-        box(P, v3(nx, ny+2.2f, nz)-nFw*10.2f, v3(44.f, 4.4f, 1.4f), nyw, creamW, {0,175,0,0}); // Belle-Époque ground veranda
+        box(P, v3(nx, ny+2.2f, nz)-nFw*9.92f, v3(44.f, 4.4f, .14f), nyw, creamW, {0,175,0,0}); // Belle-Époque ground veranda
         box(P, v3(nx, ny+19.6f, nz), v3(57.f, .9f, 21.f), nyw, goldT, {0,160,0,0});
         box(P, v3(nx, ny+11.2f, nz)-nFw*10.15f, v3(56.4f, .38f, .35f), nyw, goldT, {0,160,0,0});
-        // Iconic central rose dome cupola + 2 corner mansard domes
-        lathe(P, v3(nx, ny+19.8f, nz)-nFw*4.f, {
-            simd_make_float2(7.8f,0), simd_make_float2(7.4f,3.4f), simd_make_float2(5.6f,7.0f),
-            simd_make_float2(2.5f,9.5f), simd_make_float2(.38f,10.9f), simd_make_float2(.1f,13.4f)
-        }, 16, [&](int){return roseDome;}, {40,140,0,0});
-        for(float sx : {-22.f, 22.f})
-            lathe(P, v3(nx, ny+19.8f, nz)+nRt*sx-nFw*5.f, {simd_make_float2(4.5f,0), simd_make_float2(3.7f,3.6f), simd_make_float2(1.2f,5.8f), simd_make_float2(.15f,7.4f)}, 12, [&](int){return roseDome;}, {40,140,0,0});
-        for(int fl=0;fl<4;fl++) for(int k=-6;k<=6;k++)
-            box(P, v3(nx, ny+3.8f+fl*3.8f, nz)+nRt*(k*3.9f)-nFw*10.12f, v3(1.55f, 2.25f, .14f), nyw, warmW, {0,40,95,255});
+        // A corner rotunda, ribbed copper roof, wraparound balconies and porte-cochère.
+        const float3 hotel=v3(nx,ny,nz), up=v3(0,1,0);
+        const auto rotunda=hotel-nRt*21.f-nFw*6.f;
+        const u8x4 glass={50,74,89,255}, slate={75,83,98,255};
+        lathe(P,rotunda,{simd_make_float2(7,-1),simd_make_float2(7,20),simd_make_float2(7.4f,20.5f),simd_make_float2(6.7f,21)},32,[&](int){return whiteW;},DM);
+        std::vector<float2> roof={simd_make_float2(6.7f,21),simd_make_float2(6.6f,23),simd_make_float2(6,25),simd_make_float2(4.6f,27),simd_make_float2(2.5f,28.5f),simd_make_float2(1.25f,29),simd_make_float2(1,31),simd_make_float2(.2f,32),simd_make_float2(.06f,35)};
+        lathe(P,rotunda,roof,32,[&](int k){return k>5?goldT:roseDome;},{46,115,0,0});
+        for(int i=0;i<16;++i){
+            float a=i*.39269908f;
+            auto out=nRt*cosf(a)+nFw*sinf(a);
+            std::vector<float3> rib;
+            for(auto p:roof) rib.push_back(rotunda+out*(p.x+.035f)+up*p.y);
+            tube(P,rib,.08f,.035f,5,creamW,SM);
+            for(int j=0;j<4;++j)
+                box(P,rotunda+out*6.99f+up*(6.55f+3.65f*j),v3(1.38f,2.5f,.14f),yawOf(along(out)),glass,{34,42,0,0});
+        }
+        for(int i=0;i<8;i++){
+            float a=2.1f+.375f*i;
+            auto out=nRt*cosf(a)+nFw*sinf(a);
+            arcade(P,rotunda+out*6.96f,out,1.09f,2.8f,whiteW);
+        }
+        for(float h:{4.5f,8.35f,15.65f,19.65f})
+            lathe(P,rotunda,{simd_make_float2(6.9f,h-.38f),simd_make_float2(7.58f,h-.12f),simd_make_float2(7.58f,h+.1f),simd_make_float2(6.9f,h+.2f)},32,[&](int){return creamW;},DM);
+        box(P,hotel+up*21,v3(53,3,17),nyw,slate,DM);
+        auto gallery=[&](float3 start,float3 normal,int count){
+            float3 t=along(normal);
+            float yaw=yawOf(t);
+            for(int i=0;i<count;++i){
+                auto bay=start+t*((i-(count-1)*.5f)*3.9f);
+                arcade(P,bay,normal,1.56f,2.68f,creamW);
+                for(int fl=0;fl<5;++fl){
+                    auto w=bay+up*(6.55f+fl*3.65f);
+                    if(fl==4) w-=normal*1.35f;
+                    box(P,w,v3(1.94f,2.84f,.26f),yaw,whiteW,DM);
+                    box(P,w+normal*.15f,v3(1.61f,2.50f,.12f),yaw,(fl+i)%4?glass:warmW,{20,52,36,255});
+                    box(P,w+normal*.23f,v3(.09f,2.5f,.1f),yaw,whiteW,DM);
+                    box(P,w+up*1.36f,v3(2.42f,.22f,.62f),yaw,creamW,DM);
+                    if(fl!=1 && fl!=3) continue;
+                    box(P,w-up*1.28f+normal*.38f,v3(3.88f,.21f,1.08f),yaw,whiteW,DM);
+                    box(P,w-up*.47f+normal*.89f,v3(3.88f,.09f,.09f),yaw,DARK,SM);
+                    for(int j=-4;j<=4;j++)
+                        box(P,w-up*.85f+normal*.89f+t*(j*.43f),v3(.048f,.8f,.05f),yaw,DARK,SM);
+                }
+            }
+        };
+        gallery(hotel-nFw*10.08f+nRt*6.f,-nFw,11);
+        gallery(hotel+nRt*28.f,nRt,5);
+        gallery(hotel-nRt*28.f+nFw*5.f,-nRt,2);
+        auto entrance=hotel-nFw*10.f+nRt*6.f;
+        box(P,entrance+up*4.4f-nFw*2.35f,v3(12,.44f,5),nyw,{142,26,41,255},DM);
+        for(float side:{-5.3f,5.3f})
+            tube(P,{entrance+nRt*side-nFw*4.3f,entrance+nRt*side-nFw*4.3f+up*4.4f},.16f,.12f,8,goldT,SM);
+        plaque(O.bNeon[bk],entrance+up*4.6f-nFw*4.9f,nRt,9,0);
+        builtSolids.push_back(CityGrid::makeSolid(rotunda.x,rotunda.z,6,6,nyw));
         O.lamps.push_back({make_float4(v3(nx,ny+12.f,nz)-nFw*14.f,42), make_float4(v3(1,.82f,.56f)*360,0), make_float4(0,-1,0,-1)});
         builtSolids.push_back(CityGrid::makeSolid(nx, nz, 28.f, 10.4f, nyw));
         bldCount++;
 
-        // 4B. PALAIS DE LA MÉDITERRANÉE (-145, -406) — iconic luminous white Art Deco sculpted facade on Promenade des Anglais!
+        // 4B. PALAIS DE LA MÉDITERRANÉE (-191, -414) — iconic luminous white Art Deco sculpted facade on Promenade des Anglais!
         {
-            const float px=-145.f, pz=-406.f, py=G.elevation(px, pz), pyw=-0.08f;
+            const float px=-191.f, pz=-414.f, py=G.elevation(px, pz), pyw=-0.08f;
             int pb=blk(v3(px,py,pz)); Geo& PP=O.bPlain[pb];
             const u8x4 artW={248,245,238,255}, artS={224,218,204,255}, turqW={110,224,242,255};
             float3 pRt=v3(cosf(pyw),0,-sinf(pyw)), pFw=v3(sinf(pyw),0,cosf(pyw));
@@ -518,14 +628,24 @@ void buildCity(const Track&T,CityGeo&O){
                 box(PP, v3(px, py+10.5f, pz)+pRt*(k*4.4f)-pFw*9.15f, v3(.85f, 20.5f, .65f), pyw, artS, {0,170,0,0});
             for(int fl=0;fl<4;fl++) for(int k=-4;k<=4;k++)
                 box(PP, v3(px, py+3.6f+fl*4.2f, pz)+pRt*(k*4.4f+2.2f)-pFw*9.08f, v3(2.4f, 2.8f, .14f), pyw, (fl==0)?turqW:warmW, {0,35,95,255});
+            plaque(O.bNeon[pb],v3(px,py+19.2f,pz)-pFw*9.62f,pRt,16,1);
+            for(float side:{-1.f,1.f}){
+                const auto n=pRt*side;
+                for(int i=-1;i<=1;i++){
+                    const auto b=v3(px,py,pz)+n*24.05f+pFw*(i*4.5f);
+                    box(PP,b+up*10,v3(.24f,16,3.6f),pyw,glass,{54,55,0,0});
+                    for(float h:{3.f,7.f,11.f,15.f,19.f})
+                        box(PP,b+up*h,v3(.75f,.39f,4.5f),pyw,artS,DM);
+                }
+            }
             O.lamps.push_back({make_float4(v3(px,py+12.f,pz)-pFw*13.f,38), make_float4(v3(.96f,.92f,.84f)*300,0), make_float4(0,-1,0,-1)});
             builtSolids.push_back(CityGrid::makeSolid(px, pz, 24.2f, 9.4f, pyw));
             bldCount++;
         }
 
-        // 4C. GARE DE NICE-VILLE (Gare Thiers, -240, 210) — classic Louis XIII stone & glass railway station on Avenue Thiers!
+        // 4C. GARE DE NICE-VILLE (Gare Thiers, -293, 200) — classic Louis XIII stone & glass railway station on Avenue Thiers!
         {
-            const float gx=-240.f, gz=210.f, gy=G.elevation(gx, gz);
+            const float gx=-293.f, gz=200.f, gy=G.elevation(gx, gz);
             int gb=blk(v3(gx,gy,gz)); Geo& GP=O.bPlain[gb];
             const u8x4 stoneG={236,226,204,255}, roofB={72,84,96,255}, glassC={142,208,236,255};
             box(GP, v3(gx, gy+7.5f, gz), v3(56.f, 15.f, 18.f), 0, stoneG, {0,190,0,0});
@@ -602,6 +722,8 @@ void buildCity(const Track&T,CityGeo&O){
                 if(isProm){
                     for(float ch : {-4.5f, -3.1f, -1.7f, 2.8f, 4.2f}){
                         float3 cp = v3(px, py, pz) + fwd*ch + sea*9.8f;
+                        for(float dx:{-.24f,.24f})
+                            box(P,cp+fwd*dx+v3(0,.28f,0),v3(.055f,.45f,.46f),fyaw,blueChair,SM);
                         box(P, cp + v3(0,.46f,0), v3(.58f,.08f,.58f), fyaw, blueChair, {0,145,0,0});
                         box(P, cp - sea*.24f + v3(0,.82f,0), v3(.58f,.68f,.08f), fyaw, blueChair, {0,145,0,0});
                     }
@@ -612,7 +734,11 @@ void buildCity(const Track&T,CityGeo&O){
                     float3 pg = v3(px, py, pz) + sea*7.4f;
                     for(int px_=-1;px_<=1;px_+=2) for(int pz_=-1;pz_<=1;pz_+=2)
                         box(P, pg + fwd*(px_*3.2f) + sea*(pz_*1.4f) + v3(0,1.65f,0), v3(.18f,3.2f,.18f), fyaw, balW, {0,175,0,0});
-                    box(P, pg + v3(0,3.30f,0), v3(7.2f,.22f,3.4f), fyaw, bluePerg, {0,185,0,0});
+                    for(float side:{-1.f,1.f})
+                        box(P,pg+sea*(1.46f*side)+v3(0,3.24f,0),v3(9,.32f,.18f),fyaw,balW,DM);
+                    for(int q=-9;q<=9;++q)
+                        box(P,pg+fwd*(q*.48f)+v3(0,3.48f,0),v3(.28f,.22f,4.2f),fyaw,bluePerg,DM);
+                    plaque(O.bNeon[bk],pg-sea*1.61f+v3(0,3,0),-fwd,5.6f,6);
                 }
 
                 // 5.8 Pebble Beach ("Plage de Galets") Private Beach Cabanas & Blue/White Parasols below the sea-wall!
@@ -646,8 +772,8 @@ void buildCity(const Track&T,CityGeo&O){
 
     // 5B. JARDIN ALBERT 1ER, GRANDE ROUE, ARC DE VENET (115.5°), FONTAINE DU SOLEIL (APOLLO) & PROMENADE DU PAILLON + MIROIR D'EAU! (Photos 4, 5, 7)
     {
-        const u8x4 lawn={58,132,62,255}, lawn2={68,144,66,255}, walkS={228,220,202,255}, marble={242,238,228,255};
-        const u8x4 basinW={44,178,204,255}, mirrorW={28,54,74,255}, corten={132,38,32,255}, wheelW={248,248,252,255};
+        const u8x4 lawn={58,132,62,255}, walkS={228,220,202,255}, marble={242,238,228,255};
+        const u8x4 basinW={44,178,204,255}, corten={132,38,32,255}, wheelW={248,248,252,255};
         const u8x4 goldGlow={255,216,136,255}, cyanGlow={94,232,255,255}, bronze={88,74,56,255};
 
         // 5B-1. JARDIN ALBERT 1ER lush emerald lawns & cream walkways (-82..+72, -412..-318)
@@ -751,57 +877,95 @@ void buildCity(const Track&T,CityGeo&O){
             O.lamps.push_back({make_float4(v3(fx,fy+4.5f,fz),36), make_float4(v3(.65f,.92f,1.f)*340,0), make_float4(0,-1,0,-1)});
         }
 
-        // 5B-3. PROMENADE DU PAILLON GREEN CORRIDOR & MIROIR D'EAU (180..365, -385..-270 — Photos 4 & 7!)
-        {
-            const float px=268.f, pz=-328.f, py=G.elevation(px, pz);
-            int bk=blk(v3(px, py, pz)); Geo& P=O.bPlain[bk];
-            // Expansive green lawns & cream limestone esplanade
-            box(P, v3(px, py+.05f, pz), v3(172.f, .34f, 104.f), 0.16f, lawn2, {0,230,0,0});
-            box(P, v3(px, py+.18f, pz), v3(156.f, .16f, 32.f), 0.16f, walkS, {0,180,0,0});
-            // MIROIR D'EAU: two sleek reflective water-mirror basins with sparkling mist/fountain jets!
-            for(float ox : {-34.f, 28.f}){
-                float mx=px+ox, mz=pz+ox*0.16f, my=G.elevation(mx, mz);
-                box(P, v3(mx, my+.24f, mz), v3(46.f, .12f, 18.f), 0.16f, mirrorW, {160,18,0,0});
-                for(int j=-3;j<=3;j++){
-                    float jx=mx+j*6.0f, jz=mz+j*0.95f;
-                    tube(P, {v3(jx,my+.28f,jz), v3(jx,my+2.6f+(j&1?0.8f:0.f),jz)}, .16f, .06f, 6, cyanGlow, {0,20,175,255});
-                }
+        // A planted ribbon between the two boulevards. Sample the same road
+        // clearances as the building generator, including the transverse street.
+        const u8x4 turf={87,132,72,255}, leaves={46,95,58,255};
+        auto greenway=[&](float3 start,float3 end,float slope,float upper){
+            auto point=[&](int i,int j){
+                float x=start.x+(end.x-start.x)*i/32.f;
+                float lo=start.z+(end.z-start.z)*i/32.f;
+                float hi=upper+(x-start.x)*slope;
+                float z=lo+(hi-lo)*j/12.f;
+                return v3(x,G.elevation(x,z)+.16f,z);
+            };
+            for(int i=0;i<32;i++) for(int j=0;j<12;j++){
+                auto p=point(i,j), q=point(i+1,j+1);
+                if(G.distFromAsphalt(p.x,p.z)<4 || G.distFromAsphalt(q.x,q.z)<4) continue;
+                Geo& g=O.bPlain[blk(p)];
+                bool path=j==0||j==11||j==5||i==11||i==27;
+                quad(g,p,point(i,j+1),point(i+1,j),q,path?walkS:turf,DM);
+                if(path || p.x<423 || R(i,j)>.23f) continue;
+                if((i+j)%3) addUmbrellaPine(g,p.x,p.z,.97f,i*37+j);
+                else addCypress(g,p.x,p.z,1.3f,i*37+j);
             }
-            O.lamps.push_back({make_float4(v3(px,py+4.f,pz),48), make_float4(v3(.52f,.88f,1.f)*320,0), make_float4(0,-1,0,-1)});
-            // Lush park groves of umbrella pines, cypresses & palms along Promenade du Paillon
-            for(int k=0;k<22;k++){
-                float tx = 186.f + R(k,110)*174.f;
-                float tz = -380.f + R(k,111)*106.f;
-                if(fabsf(tz - (pz + (tx-px)*0.16f)) < 17.f) continue; // keep Miroir d'Eau open!
-                if(G.distFromAsphalt(tx, tz) < 7.f) continue;
-                int tb=blk(v3(tx, G.elevation(tx,tz), tz));
-                if(k%3==0)      addUmbrellaPine(O.bPlain[tb], tx, tz, .95f+.40f*R(k,112), 7400+k);
-                else if(k%3==1) addCypress(O.bPlain[tb], tx, tz, .95f+.45f*R(k,113), 7500+k);
-                else            addPalm(O.bPlain[tb], tx, tz, .95f+.30f*R(k,114), 7600+k);
+        };
+        greenway(v3(218,0,-283),v3(392,0,-249),.51f,-271);
+        greenway(v3(444,0,-235),v3(577,0,-204),.55f,-156);
+        // Water mirror and stepped jets, oriented along the old riverbed.
+        {
+            auto t=normalize(v3(1,0,.37f)), n=v3(-t.z,0,t.x);
+            auto center=v3(328,6.42f,-223);
+            Geo& g=O.bPlain[blk(center)];
+            const float yaw=yawOf(t);
+            box(g,center-v3(0,.35f,0),v3(101,1,23),yaw,walkS,DM);
+            box(g,center+v3(0,.19f,0),v3(97,.12f,18),yaw,{61,119,135,255},{98,14,0,0});
+            for(int i=0;i<32;i++) for(int j=0;j<4;j++){
+                auto p=center+t*((i-15.5f)*3)+n*((j-1.5f)*4.3f)+v3(0,.25f,0);
+                float h=.38f+2.25f*powf(.5f+.5f*cosf(.44f*i+j*.64f),2);
+                tube(g,{p,p+v3(.07f,h,0)},.085f,.028f,5,{209,240,244,255},{20,26,32,255});
+                tube(g,{p,p+v3(0,.035f,0)},.43f,.27f,8,{157,217,225,255},SM);
+            }
+            O.lamps.push_back({make_float4(center+v3(0,3,0),48),make_float4(v3(.45f,.84f,1)*330,0),make_float4(0,-1,0,-1)});
+            for(int i=-5;i<=5;i++){
+                auto p=center+t*(i*9.f)+n*14.f;
+                if(G.distFromAsphalt(p.x,p.z)>6) addPalm(g,p.x,p.z,.99f,167+i);
+            }
+            for(int i=0;i<15;i++){
+                float x=210+13*i,z=-300+(x-120)*.164f;
+                if(G.distFromAsphalt(x,z)<5) continue;
+                float3 p=v3(x,G.elevation(x,z),z);
+                Geo& garden=O.bPlain[blk(p)];
+                box(garden,p+v3(0,.42f,0),v3(9,.76f,2),-.16f,leaves,DM);
+                if(i%3==0) addCypress(garden,x,z,1.08f,921+i);
+                else addUmbrellaPine(garden,x,z,.85f,87+i);
+            }
+        }
+        // Albert I: formal beds frame the pedestrian paths, away from Verdun.
+        for(int j=0;j<4;j++) for(int i=0;i<5;i++){
+            const float3 p=v3(-65+28*i,6.12f,-399+22*j);
+            if(fabsf(p.x+6)<12 || fabsf(p.z+366+p.x*.14f)<9) continue;
+            Geo& g=O.bPlain[blk(p)];
+            lathe(g,p,{simd_make_float2(6,-.2f),simd_make_float2(5.8f,.44f),simd_make_float2(.01f,.44f)},16,[&](int){return leaves;},DM);
+            for(int k=0;k<12;k++){
+                float a=k*.5235988f;
+                box(g,p+v3(4.6f*cosf(a),.51f,4.6f*sinf(a)),v3(1.3f,.36f,1.1f),-a,(i+j)%2?u8x4{207,78,94,255}:u8x4{238,175,38,255},DM);
             }
         }
     }
 
     // 5C. LES PONCHETTES (WHITE ARCHED SEAFRONT COLONNADES) & VIEILLE VILLE BAROQUE DOMED BELL-TOWERS! (Photos 6 & 7)
     {
-        const u8x4 limeW={240,234,222,255}, archDark={44,34,28,255}, warmG={255,214,136,255};
+        const u8x4 limeW={240,234,222,255}, warmG={255,214,136,255};
         const u8x4 domeTile={194,108,42,255}, domeGold={234,186,62,255}, ochreT={228,158,64,255};
 
         // 5C-1. LES PONCHETTES low white arched gallery terrace along North edge of Quai des États-Unis (x = 190..615)
-        for(float lx=200.f; lx<=600.f; lx+=24.f){
-            float lz = -414.f - 36.f * sstep(340.f, 640.f, lx);
-            if(G.distFromAsphalt(lx, lz) < 4.5f) lz += 7.5f;
-            float ly = G.elevation(lx, lz);
-            int bk = blk(v3(lx, ly, lz)); Geo& P = O.bPlain[bk];
-            // Flat roof pedestrian gallery deck + cream balustrade + 4 arched sea-facing colonnade bays
-            box(P, v3(lx, ly+2.8f, lz), v3(23.6f, 5.6f, 9.5f), -0.08f, limeW, {0,190,0,0});
-            box(P, v3(lx, ly+5.85f, lz), v3(24.0f, .42f, 10.0f), -0.08f, {246,242,234,255}, {0,180,0,0});
-            for(int b=-2;b<=1;b++){
-                float bx = lx + (b+0.5f)*5.4f;
-                box(P, v3(bx, ly+2.2f, lz-4.78f), v3(3.6f, 3.8f, .18f), -0.08f, archDark, {0,200,0,0});
-                box(P, v3(bx, ly+2.0f, lz-4.82f), v3(2.5f, 2.7f, .12f), -0.08f, warmG, {0,40,95,255});
+        // Follow the curved quay. Leave openings into the market and at cross streets.
+        for(int edge:{4,5}){
+            const auto& road=G.edges[edge];
+            for(float d=edge==4?116:34;d<road.len-27;d+=21){
+                float x,z,yaw;
+                G.edgePose(edge,d,1,-road.halfW-10,x,z,yaw);
+                auto t=v3(sinf(yaw),0,cosf(yaw)), n=v3(t.z,0,-t.x);
+                auto c=v3(x,G.elevation(x,z),z);
+                if(G.distFromAsphalt(x,z)<9) continue;
+                Geo& P=O.bPlain[blk(c)];
+                box(P,c+v3(0,2.4f,0),v3(20.8f,6,9),yawOf(t),limeW,DM);
+                box(P,c+v3(0,5.58f,0),v3(21,.43f,9.65f),yawOf(t),limeW,DM);
+                for(int i=-2;i<=2;++i)
+                    arcade(P,c+n*4.5f+t*(4.15f*i),n,1.66f,2.75f,limeW);
+                addBuildingSolid(c+n*4.5f,n,20.8f,9);
+                ++bldCount;
             }
-            bldCount++;
         }
 
         // 5C-2. CATHÉDRALE SAINTE-RÉPARATE (Baroque polychrome tiled dome + campanile at (495, -335)) & COURS SALEYA FLOWER MARKET AWNINGS!
@@ -820,18 +984,46 @@ void buildCity(const Track&T,CityGeo&O){
             box(P, v3(sx+14.f, sy+36.5f, sz+5.f), v3(7.4f, .8f, 7.4f), 0.22f, limeW, {0,180,0,0});
             lathe(P, v3(sx+14.f, sy+36.9f, sz+5.f), {simd_make_float2(3.2f,0),simd_make_float2(2.4f,3.2f),simd_make_float2(.2f,6.5f)}, 8, [&](int){return domeTile;}, {30,130,0,0});
             O.lamps.push_back({make_float4(v3(sx,sy+26.f,sz-6.f),52), make_float4(v3(1,.82f,.48f)*360,0), make_float4(0,-1,0,-1)});
-            // Cours Saleya iconic striped Riviera flower-market canopies along the promenade side of Vieux-Nice
-            const u8x4 awnR={198,48,38,255}, awnW={248,242,228,255}, awnY={232,172,48,255};
-            for(int m=0; m<6; m++){
-                float mx = 420.f + m*3.4f, mz = -400.f + m*11.5f;
-                float my = G.elevation(mx, mz);
-                int mb = blk(v3(mx, my, mz)); Geo& MP = O.bPlain[mb];
-                for(int sd : {-1, 1}){
-                    float3 sp = v3(mx + sd*9.2f, my, mz);
-                    for(float px_ : {-1.8f, 1.8f})
-                        tube(MP, {sp+v3(0,0,px_), sp+v3(0,2.7f,px_)}, .07f, .06f, 6, DARK, DM);
-                    box(MP, sp+v3(0,2.75f,0), v3(3.4f,.24f,4.6f), 0.24f, (m&1)?awnR:((m%3==0)?awnY:awnW), {0,185,0,0});
-                    box(MP, sp+v3(0,2.90f,0), v3(1.2f,.14f,4.6f), 0.24f, awnW, {0,185,0,0});
+            // The market follows both halves of Saleya, with through lanes
+            // and sight triangles at the three exits kept clear.
+            for(int i=0;i<int(G.edges.size());i++){
+                auto& edge=G.edges[i];
+                if(std::string(edge.name)!="COURS SALEYA") continue;
+                for(int side:{-1,1}){
+                    for(int j=0;22+8*j<edge.len-16;++j){
+                        float x,z,yaw;
+                        G.edgePose(i,22+8*j,1,side*9.4f,x,z,yaw);
+                        auto t=v3(sinf(yaw),0,cosf(yaw)), n=v3(t.z,0,-t.x)*float(-side);
+                        auto c=v3(x,G.elevation(x,z),z);
+                        Geo& g=O.bPlain[blk(c)];
+                        const u8x4 colors[]={{194,40,47,255},{235,161,35,255},{36,113,99,255},{64,114,178,255}};
+                        const auto cloth=colors[(j/2+(side>0))%4];
+                        for(float dx:{-2.8f,2.8f})
+                            box(g,c+t*dx+v3(0,1.45f,0),v3(.1f,2.9f,.1f),yawOf(t),DARK,DM);
+                        box(g,c+v3(0,.52f,0),v3(5.9f,1,1.42f),yawOf(t),{152,96,60,255},DM);
+                        for(int k=0;k<12;k++){
+                            auto p=c+t*((k-5.5f)*.55f);
+                            const auto col=(k&1)?limeW:cloth;
+                            box(g,p+v3(0,2.88f,0),v3(.552f,.15f,3.8f),yawOf(t),col,DM);
+                            box(g,p+n*1.86f+v3(0,2.71f,0),v3(.552f,.44f,.11f),yawOf(t),col,DM);
+                            box(g,p+v3(0,1.13f,0),v3(.48f,.28f,.94f),yawOf(t),colors[(j+k/2)%3],DM);
+                        }
+                        for(int k=0;k<6;k++){
+                            auto p=c+t*(k-.5f*5)*.88f+n*.51f;
+                            tube(g,{p+v3(0,1.1f,0),p+v3(0,1.54f,0)},.16f,.29f,6,{64,108,52,255},DM);
+                            lathe(g,p,{simd_make_float2(.32f,1.51f),simd_make_float2(.27f,1.74f),
+                                  simd_make_float2(.02f,1.79f)},6,[&](int){return colors[(j+k)%3];},DM);
+                        }
+                        if(j==0) plaque(O.bNeon[blk(c)],c+n*1.93f+v3(0,3.03f,0),along(n),4,2);
+                        if(side<0 && j%2==0){
+                            auto front=c-n*5.f;
+                            auto sp=specFor(1,182+j+i);
+                            sp.nf=3+j%3;
+                            house(O.bFront[blk(c)],g,front,n,15.8f,12,sp,true);
+                            addBuildingSolid(front,n,15.8f,12);
+                            ++bldCount;
+                        }
+                    }
                 }
             }
             bldCount++;
@@ -857,21 +1049,73 @@ void buildCity(const Track&T,CityGeo&O){
         const float cx=CityGrid::CHATEAU_X, cz=CityGrid::CHATEAU_Z, cy=G.elevation(cx, cz);
         int bk=blk(v3(cx, cy, cz)); Geo& P=O.bPlain[bk];
         const u8x4 lime={214,202,178,255}, limeD={186,172,148,255}, foamW={196,238,252,255}, fallB={84,204,232,255};
-        // Citadel stone rampart walls & watchtower crowning Colline du Château
-        box(P, v3(cx, cy+2.8f, cz), v3(46.f, 7.5f, 32.f), 0.18f, lime, {0,225,0,0});
-        box(P, v3(cx-16.f, cy+8.5f, cz-10.f), v3(11.f, 16.f, 11.f), 0.18f, limeD, {0,220,0,0});
-        terracottaRoof(P, v3(cx-16.f, cy+16.4f, cz-10.f), v3(1,0,0), v3(0,0,1), 11.f, 11.f, 0.f, 3.2f, 7);
-        // Famous Cascade du Château artificial waterfall tumbling down the West limestone cliff toward Vieux-Nice!
-        {
-            float wx = cx - 44.f, wz = cz - 14.f;
-            float wyTop = G.elevation(wx + 10.f, wz), wyBot = G.elevation(wx - 12.f, wz);
-            box(P, v3(wx + 2.f, (wyTop + wyBot)*0.5f, wz), v3(4.5f, std::max(14.f, wyTop - wyBot + 4.f), 11.f), -0.22f, fallB, {20,45,115,255});
-            box(P, v3(wx - 0.5f, (wyTop + wyBot)*0.5f + 1.f, wz), v3(2.2f, std::max(12.f, wyTop - wyBot + 2.f), 7.5f), -0.22f, foamW, {0,35,145,255});
-            box(P, v3(wx - 8.f, wyBot + 0.6f, wz), v3(9.f, 1.4f, 13.f), 0.f, foamW, {15,50,115,255});
+        // The citadel is gone. Low, broken masonry and a planted lookout
+        // crown the hill. The water follows the west face of the actual terrain.
+        for(int i=0;i<22;i++){
+            float a=.26f*i;
+            float x=cx+25*cosf(a), z=cz+20*sinf(a);
+            float top=G.elevation(x,z)+1.2f+1.6f*R(i,77);
+            box(P,v3(x,top-4,z),v3(5,8,7.4f),-a,limeD,DM);
+            if(i%4==0) addUmbrellaPine(P,x,z,.94f,i+100);
         }
-        // Tour Bellanda overlooking Quai des États-Unis / Rauba-Capeù
-        float bx=710.f, bz=-426.f, by=G.elevation(bx, bz);
-        lathe(P, v3(bx, by-2.f, bz), {simd_make_float2(6.5f,0), simd_make_float2(6.0f,14.f), simd_make_float2(6.8f,15.5f), simd_make_float2(.2f,15.5f)}, 14, [&](int){return lime;}, {0,220,0,0});
+        for(int j=-7;j<=7;j++){
+            float z=cz-16+j*1.6f;
+            float x=cx-34-R(j+67,4)*5;
+            for(int step=0;step<6;++step){
+                float xx=x-5.2f*step, yy=G.elevation(xx,z);
+                float r=R(j+71,step);
+                if(abs(j)>4 || step==5 || (step==0 && abs(j)>2)){
+                    lathe(P,v3(xx,yy-4,z),{simd_make_float2(3.9f,0),simd_make_float2(3,5+3*r),
+                          simd_make_float2(.5f,7+4*r)},6,[&](int){return r>.46f?limeD:lime;},DM);
+                } else {
+                    float y2=G.elevation(xx-5.2f,z);
+                    auto lip=v3(xx,yy+1.7f,z);
+                    auto foot=v3(xx-5.2f,y2+1.78f,z);
+                    for(int k=-1;k<=1;++k){
+                        auto dz=v3(0,0,k*.53f);
+                        tube(P,{lip+dz,lip+dz+v3(-2,-.25f,0),foot+dz},.34f,.48f,6,
+                             k==0?foamW:fallB,{12,32,130,255});
+                    }
+                    box(P,foot,v3(1.2f,.58f+r,1.7f),r,foamW,SM);
+                }
+            }
+        }
+        // Rock outcrops and scrub break up the bare slope below the lookout.
+        for(int j=0;j<130;j++){
+            float a=R(j,8)*3.65f-.4f, r=31+48*R(j,99);
+            float x=cx-cosf(a)*r,z=cz-sinf(a)*r*.9f;
+            if((x<cx-24 && fabsf(z-cz+16)<14) || G.distFromAsphalt(x,z)<13 || hypotf(x-694,z+419)<14) continue;
+            float h=R(j,44);
+            if(h>.59f) addUmbrellaPine(P,x,z,.55f+.38f*h,j+45);
+            else lathe(P,v3(x,G.elevation(x,z)-5,z),{simd_make_float2(6.7f,0),simd_make_float2(4.4f,6+h*5),
+                  simd_make_float2(.2f,8+5*h)},6,[&](int){return h>.29f?limeD:lime;},DM);
+        }
+        // Coastal scrub on the exposed outer skirt down to the corniche.
+        for(int j=0;j<175;j++){
+            float a=R(j,80)*3.1f, r=68+56*R(j,108);
+            float x=cx-cosf(a)*r,z=cz-sinf(a)*r*.9f;
+            if(G.distFromAsphalt(x,z)<10 || hypotf(x-694,z+419)<14) continue;
+            float y=G.elevation(x,z);
+            if(j%4==0) addCypress(P,x,z,.88f,j*3);
+            else if(j%4==1) addUmbrellaPine(P,x,z,.94f,j+1);
+            else lathe(P,v3(x,y-2,z),{simd_make_float2(6,0),simd_make_float2(5,3),
+                  simd_make_float2(.2f,4+3*R(j,123))},7,[&](int){return u8x4{63,103,54,255};},DM);
+        }
+        // Bellanda's circular belvedere, buttresses, balustrade and shuttered pavilion.
+        const float bx=694,bz=-419,by=G.elevation(bx,bz);
+        auto tower=v3(bx,by,bz);
+        lathe(P,tower,{simd_make_float2(12,-5),simd_make_float2(10,15),simd_make_float2(10.9f,16),simd_make_float2(.01f,16)},32,[&](int){return lime;},DM);
+        for(int j=0;j<40;j++){
+            float a=j*.15707963f;
+            auto dir=v3(cosf(a),0,sinf(a));
+            box(P,tower+dir*10.4f+v3(0,16.58f,0),v3(.24f,1.2f,.24f),-a,lime,DM);
+            box(P,tower+dir*10.4f+v3(0,17.22f,0),v3(.38f,.19f,1.7f),-a,lime,DM);
+            if(j%4==0) box(P,tower+dir*10.64f+v3(0,11.4f,0),v3(.31f,2.1f,.77f),-a,DARK,DM);
+        }
+        auto villa=tower+v3(1,16,2);
+        box(P,villa+v3(0,2.6f,0),v3(11,5.2f,9),0,{230,174,104,255},DM);
+        terracottaRoof(P,villa,v3(1,0,0),v3(0,0,1),11,9,5.2f,2.1f,13);
+        for(int i=-1;i<=1;i++) box(P,villa+v3(3*i,2.3f,-4.55f),v3(1.5f,3,.2f),0,{44,84,66,255},DM);
         O.lamps.push_back({make_float4(v3(cx,cy+12.f,cz),55), make_float4(v3(1,.78f,.44f)*340,0), make_float4(0,-1,0,-1)});
 
         // Lush Mediterranean Umbrella Pines & slender Italian Cypresses covering Colline du Château!
@@ -879,7 +1123,7 @@ void buildCity(const Track&T,CityGeo&O){
             float a = R(k,60)*6.2831853f;
             float r = 24.f + 72.f*sqrtf(R(k,61));
             float tx = cx + cosf(a)*r*1.08f, tz = cz + sinf(a)*r*0.88f;
-            if(G.distFromAsphalt(tx, tz) < 7.f || tz < G.shoreZ(tx)+6.f) continue;
+            if(G.distFromAsphalt(tx, tz) < 7.f || tz < G.shoreZ(tx)+6.f || hypotf(tx-bx,tz-bz)<13 || (tx<cx-25 && fabsf(tz-cz+16)<14)) continue;
             int tb = blk(v3(tx, G.elevation(tx, tz), tz));
             if(k%3==0) addCypress(O.bPlain[tb], tx, tz, .85f+.55f*R(k,62), 3000+k);
             else       addUmbrellaPine(O.bPlain[tb], tx, tz, .80f+.55f*R(k,63), 3200+k);
@@ -901,9 +1145,9 @@ void buildCity(const Track&T,CityGeo&O){
 
     // 7. PORT LYMPIA (PORT DE NICE): RIVIERA YACHTS, ÉGLISE NOTRE-DAME-DU-PORT, QUAY TREES, FORT DU MONT ALBAN & PORT BIKE MEET!
     {
-        // Église Notre-Dame-du-Port neoclassical white colonnade pediment on Place de l'Île-de-Beauté (952, -132)
+        // Église Notre-Dame-du-Port neoclassical white colonnade pediment on Place de l'Île-de-Beauté (915, -84)
         {
-            const float ex=952.f, ez=-132.f, ey=G.elevation(ex, ez);
+            const float ex=915.f, ez=-84.f, ey=G.elevation(ex, ez);
             int eb=blk(v3(ex,ey,ez)); Geo& EP=O.bPlain[eb];
             const u8x4 neoW={246,240,226,255}, portOchre={228,162,68,255}, portRed={188,68,46,255};
             box(EP, v3(ex, ey+9.f, ez), v3(24.f, 18.f, 22.f), 0.f, portOchre, {0,185,0,0});
