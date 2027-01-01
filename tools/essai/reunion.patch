@@ -97,7 +97,7 @@ index ab594f1..74c6c92 100644
 +frag terrain_fs road_fs water_fs grass_fs mesh_fs mesh_fs+leafy sky_fs wall_fs neon_fs flora_fs imp_fs light_fs sprite_fs rain_fs wire_fs glass_fs post_fs studio_fs ui_fs sh_fs imp_shf bake_fs
  comp air_walk flora_place flora_args bloom_down bloom_up meter grass_place grass_args env_base env_filter hill_shadow upscale
 diff --git a/src/career.cpp b/src/career.cpp
-index e625079..8153f82 100644
+index de21728..28a4751 100644
 --- a/src/career.cpp
 +++ b/src/career.cpp
 @@ -386,7 +386,7 @@ const char* storyChapterTitle(int stage){
