@@ -49,7 +49,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RESULT) drawResult(u);
     }
     if(!plain) drawToast(u); drawWipe(u);
-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
 }
 static float4 UG_BG(float a=1){ return rgb(0x091320,.84f*a); }
 static float4 UG_DARK(float a=1){ return rgb(0x050B14,.92f*a); }
@@ -687,10 +687,11 @@ void Game::drawShed(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
-    if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==0) ugFooter(u,{{"ENTER",owned?"CHANGER":"ACHETER"},{"UP DOWN","OPTION"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==1) ugFooter(u,{{"ENTER","MODIFIER"},{"UP DOWN","PIÈCE / DYNO"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else ugFooter(u,{{"ENTER","CHANGER"},{"UP DOWN","OPTION"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    const char* lightTag=shedLight==1?"JOUR":shedLight==2?"NUIT":"LUMIÈRE";
+    if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==0) ugFooter(u,{{"ENTER",owned?"CHANGER":"ACHETER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==1) ugFooter(u,{{"ENTER","MODIFIER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else ugFooter(u,{{"ENTER","CHANGER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 }
 

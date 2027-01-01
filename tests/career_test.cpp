@@ -61,6 +61,28 @@ struct CareerTest {
             CHECK(g.pauseRow(simd_make_float2(960,210+60*i))==i);
             CHECK(g.pauseRow(simd_make_float2(960,261+60*i))==-1);
         }
+        // Garage 3D: controller orbit/zoom and dual day/night lighting preview without purchase or save mutation.
+        g.dayTime=19.1f; g.tod=TOD_SUNSET;
+        const int cashBefore=g.cash();
+        g.shedLight=0; g.shedYaw=g.shedPitch=g.shedZoom=0.f;
+        CHECK(fabsf(g.shedPreviewHour()-19.1f)<.01f);
+        g.shedLight=1; CHECK(fabsf(g.shedPreviewHour()-13.0f)<.01f);
+        g.shedLight=2; CHECK(fabsf(g.shedPreviewHour()-23.2f)<.01f);
+        CHECK(g.cash()==cashBefore&&g.tod==TOD_SUNSET&&fabsf(g.dayTime-19.1f)<.01f);
+        // Verify shedCamera orbit & zoom respond cleanly and stay above ground.
+        Track flat; flat.def=trackList()[1]; flat.n=256; flat.len=256;
+        for(int i=0;i<flat.n;++i) flat.p.push_back(simd_make_float2(float(i),0));
+        flat.t.assign(flat.n,simd_make_float2(1,0)); flat.y.assign(flat.n,10);
+        flat.bank.assign(flat.n,0); flat.curv.assign(flat.n,0); flat.line.assign(flat.n,0);
+        flat.vmax.assign(flat.n,50); flat.brk.assign(flat.n,0); flat.rail.assign(flat.n,0);
+        const float3 bikePos=v3(100,10,0);
+        const Camera c0=shedCamera(flat,bikePos,0,0,0,0,0);
+        const Camera cZoom=shedCamera(flat,bikePos,0,0,0,0,1.f);
+        const Camera cOrb=shedCamera(flat,bikePos,0,0,1.57f,0,0);
+        CHECK(simd_distance(cZoom.eye,bikePos)<simd_distance(c0.eye,bikePos)-1.0f);
+        CHECK(cZoom.fov<c0.fov-4.f);
+        CHECK(simd_distance(cOrb.eye,c0.eye)>2.f);
+        CHECK(c0.eye.y>=10.3f&&cZoom.eye.y>=10.3f&&cOrb.eye.y>=10.3f);
     }
 };
 int main(){

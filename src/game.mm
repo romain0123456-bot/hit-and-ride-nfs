@@ -1167,7 +1167,7 @@ void Game::dress(){
 }
 void Game::shed(int kind){
     runningMission=-1; page=SHED; pageT=0; race.roam=false; shopKind=kind; panel=NOTHING;
-    garageTab=(kind>=0&&kind<=2)?kind:0; garageRow=0;
+    garageTab=(kind>=0&&kind<=2)?kind:0; garageRow=0; shedLight=0; shedYaw=shedPitch=shedZoom=0.f;
     race.startMode(R.w->trk,MODE_ROAM,BIKES(),0,0,1,0,0); race.laps=0; race.clock=1;
     for(int i=0;i<BIKES();i++) race.b[i].bike=i;
     was=race; view=race;
@@ -1269,10 +1269,14 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                     else { setTod(tod+1); sound.play(Sound::CLICK); }
                 }
             }
+            if(hit(K_T)){ shedLight=(shedLight+1)%3; sound.play(Sound::CLICK); }
             if(hit(K_R)) exitShop(true);
             if(hit(K_ESC)) exitShop(false);
         }
     }
+    shedYaw=remainderf(shedYaw+k.camX*2.1f*dt,6.2831853f);
+    shedPitch=std::clamp(shedPitch+k.camY*1.1f*dt,-.22f,.45f);
+    shedZoom=std::clamp(shedZoom+k.camZoom*1.6f*dt,-.35f,1.f);
     if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; since=0; blip=0; sound.play(Sound::CLICK); }
     const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs=freeRev(bikeList()[bike].engine,revs,gas?1.f:0.f,dt);
     Spot P=SPOT[std::clamp(R.w->trk.def.biome,0,3)]; if(spot>=0){ P.s=spot; P.back=spotBack; P.d=P.back?-2.4f:2.4f; } const Track&T=R.w->trk; const float gap=2.95f; rolled+=(want-rolled)*(1-expf(-dt*5.5f)); float3 at=T.at(P.s,P.d); float yaw=T.dir(T.wrap(int(P.s/T.ds)))+(P.back?float(M_PI):0);
@@ -1284,11 +1288,11 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
         b.wheel=w; b.weapon=FIST; b.lean=-.17f; b.steer=-3.6f*smooth01(1-fabsf(q)*.8f)-.6f; b.rpm=i==bike&&since>.42f?revs:idleRatio(bikeList()[i].engine); b.throttle=i==bike&&gas?1:0; b.shake=i==bike?revs*.10f:0;
         shedLooks[i]=lookOf(i);
     }
-    glow.clear(); lamps.clear(); shedLamps(at,yaw); shot=shedCamera(T,at,yaw,pageT); show.step(race,*R.w,dt,shot,cut); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
+    glow.clear(); lamps.clear(); shedLamps(at,yaw); shot=shedCamera(T,at,yaw,pageT,shedYaw,shedPitch,shedZoom); show.step(race,*R.w,dt,shot,cut); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
 
 void Game::shedLamps(float3 at,float yaw){
-    const Track&T=R.w->trk; const Spot&P=SPOT[std::clamp(T.def.biome,0,3)]; const bool night=evalDayCycle(dayTime,T.def.biome).night>.3f;
+    const Track&T=R.w->trk; const Spot&P=SPOT[std::clamp(T.def.biome,0,3)]; const bool night=evalDayCycle(shedPreviewHour(),T.def.biome).night>.3f;
     float3 f=v3(sinf(yaw),0,cosf(yaw)), r=v3(cosf(yaw),0,-sinf(yaw));
     auto lamp=[&](float3 p,float reach,float3 c){ lamps.push_back({make_float4(at+p,reach),make_float4(c,0),simd_make_float4(0,0,0,-1)}); };
     lamp(f*1.9f-r*2.5f+v3(0,2.3f,0),9,P.key*(night?32.f:34.f));

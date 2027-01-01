@@ -72,5 +72,17 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(T.def.biome==CITY){ float cx=c.eye.x, cz=c.eye.z; cityGrid().clampCamera(cx,cz); c.eye.x=cx; c.eye.z=cz; }      // never inside any of the 30 city building blocks
     m.fresh=false; if(mode!=CRASH) m.eye=c.eye; m.look=c.at; return c;
 }
-// the bike page: from the front left of the first bike in the queue, slowly swinging, with room for the writing on the left of the picture
-inline Camera shedCamera(const Track&T,float3 pos,float yaw,float t){ Camera c; const float a=yaw-(.90f-.26f*cosf(t*.23f)), R=4.25f; float3 to=v3(-sinf(a),0,-cosf(a)), side=v3(to.z,0,-to.x); c.eye=pos-to*R+v3(0,.86f+.22f*sinf(t*.17f+.4f),0); c.eye.y=std::max(c.eye.y,T.ground(c.eye.x,c.eye.z)+.35f); c.at=pos+v3(0,.60f,0)-side*.80f; c.fov=38; return c; }
+// the bike page: from the front left of the first bike in the queue, slowly swinging or controlled via orbit/zoom, with room for the writing on the left
+inline Camera shedCamera(const Track&T,float3 pos,float yaw,float t,float orbit=0.f,float lift=0.f,float zoom=0.f){
+    Camera c;
+    const bool manual=fabsf(orbit)>.001f||fabsf(lift)>.001f||fabsf(zoom)>.001f;
+    const float a=yaw-(.90f-(manual?0.f:.26f*cosf(t*.23f)))+orbit;
+    const float R=std::clamp(4.25f-1.60f*zoom,2.45f,5.10f);
+    float3 to=v3(-sinf(a),0,-cosf(a)), side=v3(to.z,0,-to.x);
+    const float h=.86f+(manual?lift*1.25f:.22f*sinf(t*.17f+.4f));
+    c.eye=pos-to*R+v3(0,h,0);
+    c.eye.y=std::max(c.eye.y,T.ground(c.eye.x,c.eye.z,T.project(c.eye.x,c.eye.z,-1))+.35f);
+    c.at=pos+v3(0,.60f,0)-side*(.80f*std::clamp(1.f-.45f*zoom,.35f,1.f));
+    c.fov=std::clamp(38.f-6.f*zoom,30.f,44.f);
+    return c;
+}
