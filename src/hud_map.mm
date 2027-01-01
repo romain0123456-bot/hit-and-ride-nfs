@@ -162,7 +162,7 @@ void Game::drawWorldMap(UI&u){
     const float M=64; u.fade(0,0,u.W,u.H,UG_DARK(.94f),UG_DARK(.94f));
     ugLogo(u,M,20,340,1);
     u.box(M,154,68,5,UG_CYAN(),2);
-    u.text(cityGrid().real?"NICE  ·  CÔTE D'AZUR  ·  ÉCHELLE 1:1":"AZURIA BAY  +  AUTOROUTE A8  +  DRAG 1000M  +  BAYVIEW VILLAGE",M+82,163,20,W(.94f),BOLD_I,0,2.2f);
+    u.text(cityGrid().real?"AZURA BAY  ·  CÔTE D'AZUR  ·  ÉCHELLE 1:1":"RIVIERA CLASSIC  +  AUTOROUTE A8  +  DRAG 1000M  +  BAYVIEW VILLAGE",M+82,163,20,W(.94f),BOLD_I,0,2.2f);
     const int stage=storyStage();
     ugFrame(u,u.W-M-540,32,540,58,1,10,GOLD(.85f),UG_BG(1));
     const std::string status=freeBike?"MODE LIBRE  ·  GPS SEUL":std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash());
@@ -243,7 +243,7 @@ void Game::drawWorldMap(UI&u){
         surf.push_back(MR.pt(wx1,G.shoreZ(wx1)));
         u.line(surf,3.5f,rgb(0x28D4EC,.72f));
         float2 wl=G.real?MR.pt(-500.f,-1000.f):MR.pt(-120.f,-582.f);
-        u.text(G.real?"MER MÉDITERRANÉE  —  BAIE DES ANGES":"MER MÉDITERRANÉE  —  BAIE D'AZURIA",wl.x,wl.y,15,CYAN(.62f),BOLD_I,1,3);
+        u.text(G.real?"MER MÉDITERRANÉE  —  BAIE D'AZURA":"MER MÉDITERRANÉE  —  BAIE RIVIERA",wl.x,wl.y,15,CYAN(.62f),BOLD_I,1,3);
     }
 
     // Azuria Bay Landmarks: Vieille Ville Terracotta, Jardin Albert 1er, Promenade du Paillon + Miroir d'Eau, Colline du Château, Place Masséna
@@ -306,7 +306,7 @@ void Game::drawWorldMap(UI&u){
     {
         struct DLabel { const char* name; float wx, wz; float4 col; float sz; };
         const DLabel dl[13]={
-            {"AZURIA BAY (MAP 1)",              -120.f,  725.f, GOLD(.92f),           17.5f},
+            {"RIVIERA CLASSIC (MAP 1)",         -120.f,  725.f, GOLD(.92f),           17.5f},
             {"AUTOROUTE NORD · A8",              960.f,  660.f, rgb(0x3CF89A,.92f),   14.f},
             {"LIGNE DROITE · DRAG 1000M",       -710.f,  445.f, rgb(0xFF6478,.94f),   13.5f},
             {"AV. JEAN-MÉDECIN",                 150.f,  150.f, W(.48f),              12.5f},
@@ -315,7 +315,7 @@ void Game::drawWorldMap(UI&u){
             {"PLACE MASSÉNA · PAILLON",          215.f, -248.f, W(.56f),              12.5f},
             {"VIEILLE VILLE · PONCHETTES",       465.f, -185.f, W(.50f),              12.f},
             {"COLLINE DU CHÂTEAU",               745.f, -355.f, W(.48f),              12.f},
-            {"PORT D'AZURIA · BIKE MEET",       1120.f, -490.f, rgb(0xFF98F0,.82f),   12.5f},
+            {"PORT RIVIERA · BIKE MEET",        1120.f, -490.f, rgb(0xFF98F0,.82f),   12.5f},
             {"LACETS MONT BORON",               1320.f,  235.f, W(.48f),              12.f},
             {"TUNNEL CORNICHE · ROUTE 99",      1620.f, -400.f, CYAN(.62f),           12.5f},
             {"BAYVIEW VILLAGE (MAP 2)",         2460.f,  115.f, GOLD(.92f),           17.f}
@@ -330,7 +330,7 @@ void Game::drawWorldMap(UI&u){
             {"CARABACEL",              760.f,  560.f, W(.50f), 12.5f},
             {"ACROPOLIS",             1420.f,  860.f, W(.50f), 12.5f},
             {"RIQUIER",               1900.f,  560.f, W(.50f), 12.5f},
-            {"VIEUX-NICE",             850.f, -170.f, GOLD(.70f), 12.5f},
+            {"VIEILLE VILLE",          850.f, -170.f, GOLD(.70f), 12.5f},
             {"COLLINE DU CHÂTEAU",    1200.f, -420.f, rgb(0x7CF8A4,.74f), 12.f},
             {"PORT LYMPIA",           1700.f, -330.f, W(.50f), 12.5f}
         };

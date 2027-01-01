@@ -203,7 +203,7 @@ CityGrid::CityGrid() {
     const int eSea5 = addEdge(nSaleyaSea,  nQuaiUS,     0, 8.4f, "QUAI DES ÉTATS-UNIS",   true,  true, true,   -3.f, 6);
     const int eSea6 = addEdge(nQuaiUS,     nRaubaCapeu, 0, 8.2f, "QUAI RAUBA-CAPEÙ",      true,  true, true,   14.f, 8);
     const int eSea7 = addEdge(nRaubaCapeu, nPortNice,   0, 8.2f, "QUAI LUNEL · PORT",     true,  true, true,   12.f, 8);
-    const int eSea8 = addEdge(nPortNice,   nCapNice,    0, 8.2f, "QUAI DU PORT · CAP NICE",true, true, true,   10.f, 6);
+    const int eSea8 = addEdge(nPortNice,   nCapNice,    0, 8.2f, "QUAI DU PORT · CAP RIVIERA",true, true, true,   10.f, 6);
 
     // ---- Avenue Jean-Médecin (true NNW Nice spine)
     addEdge(nOperaSea,   nOperaRue,    0, 8.6f, "AVENUE DE VERDUN",      false, true, true,    0.f, 4);
@@ -333,7 +333,7 @@ CityGrid::CityGrid() {
     const int nA8Aire    = addNode( 1460.f, 520.f, 25.0f, 3, 11.2f); // Aire Autoroute A8 · Gas Station
     const int nA8TunnelE = addNode( 2020.f, 260.f, 17.5f, 3, 10.8f); // East portal of Tunnel A8 -> descends smoothly into Bayview North
     a8Edges.clear();
-    a8Edges.push_back(addEdge(nA8West,    nA8Center,    3, 10.2f, "AUTOROUTE A8 · AZURIA NORD", false, false, true, -12.f, 14));
+    a8Edges.push_back(addEdge(nA8West,    nA8Center,    3, 10.2f, "AUTOROUTE A8 · RIVIERA NORD", false, false, true, -12.f, 14));
     a8Edges.push_back(addEdge(nA8Center,  nA8Pasteur,   3, 10.2f, "AUTOROUTE A8 · CIMIEZ",      false, false, true,  -6.f,  8));
     a8Edges.push_back(addEdge(nA8Pasteur, nA8Aire,      3, 10.2f, "AUTOROUTE A8 · VIADUC EST",  false, false, true, -10.f, 10));
     a8Edges.push_back(addEdge(nA8Aire,    nA8TunnelE,   3, 10.2f, "AUTOROUTE A8 · TUNNEL NORD", false, false, true,   0.f, 10));
@@ -981,7 +981,7 @@ const char* CityGrid::districtName(float x, float z) const {
     if (real) return niceDistrictName(niceDistrict(*this, x, z));
     static const char* const D[12] = {
         "PROMENADE DES ANGLAIS", "VIEILLE VILLE", "PLACE MASSÉNA",
-        "JEAN-MÉDECIN · CARRÉ D'OR", "PORT D'AZURIA & CHÂTEAU", "CIMIEZ · VOIE MATHIS",
+        "JEAN-MÉDECIN · CARRÉ D'OR", "PORT RIVIERA & CHÂTEAU", "CIMIEZ · VOIE MATHIS",
         "BASSE CORNICHE · TUNNEL 99", "BAYVIEW VILLAGE",
         "DOCKS INDUSTRIELS · DRIFT", "LACETS DU MONT BORON",
         "AUTOROUTE NORD · A8", "LIGNE DROITE · DRAG 1000M"

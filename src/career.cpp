@@ -9,10 +9,10 @@ const char* modeName(int mode){
 }
 const char* modeDesc(int mode){
     static const char* const D[MODE_COUNT]={
-        "Explore Azuria Bay, l'Autoroute Nord A8 & Bayview Village : stations, Bike Meet, shops & pubs.",
+        "Explore la ville à ton rythme : stations, Bike Meet, shops & pubs.",
         "Course multi-tours contre les gangs rivaux à travers la circulation.",
         "Sprint point-à-point rapide entre quartiers. Le premier à la ligne gagne.",
-        "Drag 1000 m sur la ligne droite officielle d'Azuria Bay : boîte manuelle & trafic !",
+        "Drag 1000 m en duel : boîte manuelle & trafic !",
         "Duel 1v1 en ville (appel de phares H) : prends 250 m d'avance pour gagner.",
         "Street X / Drift : enchaîne les glisses contrôlées & frôlements de murs pour scorer !",
         "Contre-la-montre à checkpoints : enchaîne les 4 secteurs et vise la médaille d'Or !"
@@ -319,10 +319,10 @@ float starRatingOf(const Tuning& t, int paintIdx){
 int starTierOf(float stars){ return std::clamp(int(floorf(stars + 0.02f)), 0, 5); }
 const std::vector<MagCover>& magCovers(){
     static const std::vector<MagCover> L={
-        {2, "STREET MOTO MAG",   "NOUVEAU VISAGE À AZURIA BAY",        1500,  250},
+        {2, "STREET MOTO MAG",   "NOUVEAU VISAGE À AZURA BAY",        1500,  250},
         {3, "NITRO UNDERGROUND", "REINE DES NÉONS · PROMENADE",        3000,  450},
         {4, "TURBO CUSTOM 2000", "MONSTRE DU DRAG 1000M & CHROME",     5000,  750},
-        {5, "APEX LEGEND COVER", "LÉGENDE ABSOLUE D'AZURIA BAY",      10000, 1500},
+        {5, "APEX LEGEND COVER", "LÉGENDE ABSOLUE D'AZURA BAY",      10000, 1500},
     };
     return L;
 }
@@ -346,13 +346,13 @@ const char* crewRankName(float crewRep){
     return R[crewRankLevel(crewRep)];
 }
 
-int storyStageOf(int missionsDone, int crewId, bool fueledOnce, bool visitedMeet, bool dragWon, bool visitedVillage){
+int storyStageOf(int missionsDone, int crewId, bool fueledOnce, bool visitedMeet, bool dragWon){
     if(missionsDone < 1) return 0;                                       // Ch.1 Premiers Tours de Roue
     if(crewId < 0) return 1;                                             // Ch.2 Rejoindre un Gang
     if(!fueledOnce) return 2;                                            // Ch.3 Le Plein Avant la Nuit
     if(missionsDone < 3) return 3;                                       // Ch.4 Soirée sur la Promenade
     if(!visitedMeet || missionsDone < 6) return 4;                       // Ch.5 Rassemblement au Port & Place Masséna
-    if(!dragWon || !visitedVillage || missionsDone < 12) return 5;       // Ch.6 Drag 1000 m & Autoroute Nord A8 -> Village
+    if(!dragWon || missionsDone < 12) return 5;       // Ch.6 Drag 1000 m & Autoroute Nord A8 -> Village
     return 6;                                                            // Ch.7 Roi d'Azuria Bay
 }
 const char* storyChapterTitle(int stage){
@@ -362,8 +362,8 @@ const char* storyChapterTitle(int stage){
         "CH.3  ·  LE PLEIN AVANT LA NUIT",
         "CH.4  ·  SOIRÉE SUR LA PROMENADE",
         "CH.5  ·  RASSEMBLEMENT PORT & PLACE MASSÉNA",
-        "CH.6  ·  DRAG 1000M & AUTOROUTE A8 -> VILLAGE",
-        "CH.7  ·  ROI D'AZURIA BAY"
+        "CH.6  ·  DRAG 1000M & LIBÉRATION",
+        "CH.7  ·  ROI D'AZURA BAY"
     };
     return T[std::clamp(stage,0,6)];
 }
@@ -373,40 +373,41 @@ const char* storyObjectiveText(int stage){
         "Mission 1 réussie ! File au Pub d'un gang (GPS) pour l'intégrer et débloquer les Ateliers.",
         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
         "Rejoins la course du soir sur la Promenade des Anglais au coucher du soleil !",
-        "Passe au Rassemblement de Motards du Port d'Azuria puis gagne le départ Place Masséna.",
-        "Remporte le Drag 1000 m en ligne droite, puis prends l'Autoroute Nord A8 vers Bayview Village !",
-        "Domine les Docks Drift, Mont Boron, les duels Outrun & la Finale Nuit Néon d'Azuria Bay !"
+        "Passe au Rassemblement de Motards du Port Lympia puis gagne le départ Place Masséna.",
+        "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses jusqu'à la Libération !",
+        "Domine les drifts, les duels Outrun & la Finale Nuit Néon d'Azura Bay !"
     };
     return O[std::clamp(stage,0,6)];
 }
 
 const std::vector<MissionSpec>& missionList(){
+    // every mission is driven in the town: its route (see niceRoutes in nicegrid.h) and how far along it the start line is
     static const std::vector<MissionSpec> L={
         // Ch.1 — Premiers Tours de Roue
-        {"m01","PREMIER TOUR · PROMENADE",      "city",   MODE_SPRINT,  TOD_MORNING, CREW_APEX,     1500, 250, 2400.f,  220.f, 3, "Débute sur ta Nineteen 500 au lever du jour sur la Promenade des Anglais."},
+        {"m01","PREMIER TOUR · PROMENADE",      "nice",   MODE_SPRINT,  TOD_MORNING, CREW_APEX,     1500, 250, 2400.f,  500.f, 3, "Débute sur ta Nineteen 500 au lever du jour sur la Promenade des Anglais.", "mer"},
         // Ch.3/4 — Soirée sur la Promenade & premiers runs
-        {"m02","SOIRÉE SUR LA PROMENADE",       "city",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 3000.f,  220.f, 5, "Course au coucher du soleil sur la Promenade des Anglais face à la Baie !"},
-        {"m03","BOUCLE MATINALE D'AZURIA",      "city",   MODE_CIRCUIT, TOD_DAY,     CREW_REDLINE,  2300, 360,    2.f,  220.f, 6, "2 tours en plein jour entre Promenade, Port d'Azuria et Cimiez."},
+        {"m02","SOIRÉE SUR LA PROMENADE",       "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 3000.f,  500.f, 5, "Course au coucher du soleil sur la Promenade des Anglais face à la Baie !", "mer"},
+        {"m03","BOUCLE DU CARRÉ D'OR",          "nice",   MODE_CIRCUIT, TOD_DAY,     CREW_REDLINE,  2300, 360,    2.f,  100.f, 6, "2 tours en plein jour entre la Promenade et le boulevard Victor Hugo.", "carre"},
         // Ch.5 — Rassemblement au Port & Départ Place Masséna
-        {"m04","DÉPART PLACE MASSÉNA",          "city",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 1120.f, 6, "Grand départ nocturne depuis la Place Masséna et ses statues illuminées !"},
-        {"m05","DUEL DU PORT D'AZURIA",         "city",   MODE_OUTRUN,  TOD_NIGHT,   CREW_JACKALS,  2600, 420,  200.f, 2040.f, 1, "Défi 1v1 lancé au Bike Meet du Port : prends 200 m d'avance !"},
-        {"m06","SPRINT QUAI DES ÉTATS-UNIS",    "city",   MODE_SPRINT,  TOD_SUNSET,  CREW_PHANTOMS, 2900, 460, 3600.f, 1480.f, 6, "Sprint doré devant Les Ponchettes, Colline du Château et Port Lympia."},
-        // Ch.6 — Drag 1000 m en ligne droite & Autoroute Nord A8 -> Bayview Village
-        {"m07","DRAG 1000M · LIGNE DROITE",     "city",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  3200, 520,  970.f,  100.f, 1, "1000 m dead-straight sur la ligne droite Drag d'Azuria Bay ! Boîte manuelle."},
-        {"m08","DRAG 1000M · PLEIN JOUR",       "city",   MODE_DRAG,    TOD_DAY,     CREW_JACKALS,  3400, 540,  970.f,  100.f, 1, "Revanche 1000 m en ligne droite contre Diesel sous le soleil de Côte d'Azur."},
-        {"m09","RAID AUTOROUTE A8 -> VILLAGE",  "coast",  MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3600, 580, 3800.f,  200.f, 6, "Descente plein gaz après l'Autoroute Nord A8 jusqu'à Bayview Village !"},
-        {"m10","CIRCUIT BAYVIEW ROUTE 99",      "coast",  MODE_CIRCUIT, TOD_SUNSET,  CREW_REDLINE,  4000, 640,    2.f,    0.f, 7, "Circuit côtier américain autour du Motel & de la Station Route 99."},
-        {"m11","OUTRUN PLACE MASSÉNA",          "city",   MODE_OUTRUN,  TOD_NIGHT,   CREW_PHANTOMS, 4200, 660,  240.f, 1120.f, 1, "Duel 1v1 en plein centre-ville depuis Place Masséna. Prends 240 m !"},
-        {"m12","DOCKS DRIFT SESSION",           "city",   MODE_DRIFT,   TOD_NIGHT,   CREW_PHANTOMS, 4400, 700, 10000.f,2040.f, 1, "Street X / Drift : score 10 000 pts en glisse près des quais du Port !"},
-        // Ch.7 — Roi d'Azuria Bay
-        {"m13","DRAG 1000M · ROI DU BITUME",    "city",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  5000, 780,  970.f,  100.f, 1, "Duel ultime sur 1000 m en ligne droite avec trafic à esquiver !"},
-        {"m14","CANYON RED MESA OUTRUN",        "desert", MODE_OUTRUN,  TOD_DAY,     CREW_JACKALS,  4800, 740,  220.f,  400.f, 1, "Duel 1v1 au soleil dans le canyon contre le gang Iron Jackals."},
-        {"m15","TOUGE MINUIT · GLACIER",        "alpine", MODE_SPRINT,  TOD_NIGHT,   CREW_PHANTOMS, 5200, 800, 3600.f,  300.f, 6, "Épingles nocturnes en montagne. La précision fait la victoire."},
-        {"m16","MONT BORON TOUGE DRIFT",        "alpine", MODE_DRIFT,   TOD_SUNSET,  CREW_REDLINE,  5600, 880, 15000.f, 200.f, 1, "Enchaîne les glisses contrôlées au coucher du soleil : objectif 15 000 pts."},
-        {"m17","CANYON NIGHT SPRINT",           "desert", MODE_SPRINT,  TOD_NIGHT,   CREW_APEX,     5800, 900, 4200.f,  600.f, 7, "Phares pleins feux dans Red Mesa Canyon."},
-        {"m18","GRAND PRIX CIMIEZ & A8",        "city",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     6400, 980,    2.f, 3250.f, 7, "2 tours rapides au départ des hauteurs de Cimiez & Voie Mathis."},
-        {"m19","BOSS OUTRUN · PROMENADE",       "city",   MODE_OUTRUN,  TOD_SUNSET,  CREW_APEX,     7200,1150,  300.f,  220.f, 1, "Duel de boss au coucher du soleil sur la Promenade : prends 300 m !"},
-        {"m20","ROI D'AZURIA BAY · FINALE",     "city",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,    12000,1800,    3.f, 1120.f, 7, "Grande finale en 3 tours départ Place Masséna sous les néons d'Azuria Bay !"}
+        {"m04","DÉPART PLACE MASSÉNA",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 3400.f, 6, "Grand départ nocturne Place Masséna, puis tour du Château et du port.", "chateau"},
+        {"m05","DUEL DU PORT LYMPIA",           "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_JACKALS,  2600, 420,  200.f, 1200.f, 1, "Défi 1v1 sur les quais du port : prends 200 m d'avance !", "chateau"},
+        {"m06","SPRINT QUAI DES ÉTATS-UNIS",    "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_PHANTOMS, 2900, 460, 3600.f, 2400.f, 6, "Sprint doré devant les Ponchettes, la Colline du Château et le Port Lympia.", "mer"},
+        // Ch.6 — Drag 1000 m sur la Promenade, puis les quartiers nord
+        {"m07","DRAG 1000M · PROMENADE",        "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  3200, 520,  970.f,  600.f, 1, "1000 m à fond sur la Promenade des Anglais ! Boîte manuelle.", "mer"},
+        {"m08","DRAG 1000M · PLEIN JOUR",       "nice",   MODE_DRAG,    TOD_DAY,     CREW_JACKALS,  3400, 540,  970.f,  600.f, 1, "La revanche des 1000 m sur la Promenade, sous le soleil de la Côte d'Azur.", "mer"},
+        {"m09","GRANDE TRAVERSÉE · MER ET PORT","nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3600, 580, 3800.f, 1800.f, 6, "Plein gaz de la Promenade au port, puis retour par le centre-ville.", "mer"},
+        {"m10","CIRCUIT LIBÉRATION",            "nice",   MODE_CIRCUIT, TOD_SUNSET,  CREW_REDLINE,  4000, 640,    2.f,  200.f, 7, "Circuit urbain entre la gare, Gambetta et la Libération.", "liberation"},
+        {"m11","OUTRUN PLACE MASSÉNA",          "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_PHANTOMS, 4200, 660,  240.f, 3400.f, 1, "Duel 1v1 en plein centre-ville depuis la Place Masséna. Prends 240 m !", "chateau"},
+        {"m12","PORT DRIFT SESSION",            "nice",   MODE_DRIFT,   TOD_NIGHT,   CREW_PHANTOMS, 4400, 700, 8000.f, 1000.f, 1, "Street X / Drift : score 8 000 pts en glisse sur les quais du port !", "chateau"},
+        // Ch.7 — Roi d'Azura Bay
+        {"m13","DRAG 1000M · ROI DU BITUME",    "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  5000, 780,  970.f,  600.f, 1, "Duel ultime sur 1000 m avec trafic à esquiver !", "mer"},
+        {"m14","OUTRUN DU CARRÉ D'OR",          "nice",   MODE_OUTRUN,  TOD_DAY,     CREW_JACKALS,  4800, 740,  220.f,  500.f, 1, "Duel 1v1 au soleil entre les immeubles Belle Époque : prends 220 m !", "carre"},
+        {"m15","SPRINT DE MINUIT · LIBÉRATION", "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_PHANTOMS, 5200, 800, 3600.f,  200.f, 6, "Rues étroites et angles droits en pleine nuit. La précision fait la victoire.", "liberation"},
+        {"m16","DRIFT DE LA LIBÉRATION",        "nice",   MODE_DRIFT,   TOD_SUNSET,  CREW_REDLINE,  5600, 880, 11000.f,1600.f, 1, "Enchaîne les glisses contrôlées au coucher du soleil : objectif 11 000 pts.", "liberation"},
+        {"m17","SPRINT NOCTURNE DU PORT",       "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_APEX,     5800, 900, 4200.f, 3000.f, 7, "Phares pleins feux du port jusqu'à la Promenade.", "mer"},
+        {"m18","GRAND PRIX DE LA GARE",         "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     6400, 980,    2.f, 2800.f, 7, "2 tours rapides de la Libération à l'avenue Jean Médecin.", "liberation"},
+        {"m19","BOSS OUTRUN · PROMENADE",       "nice",   MODE_OUTRUN,  TOD_SUNSET,  CREW_APEX,     7200,1150,  300.f,  600.f, 1, "Duel de boss au coucher du soleil sur la Promenade : prends 300 m !", "mer"},
+        {"m20","ROI D'AZURA BAY · FINALE",      "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,    12000,1800,    3.f, 3400.f, 7, "Grande finale en 3 tours, départ Place Masséna sous les néons d'Azura Bay !", "chateau"}
     };
     return L;
 }
@@ -425,7 +426,7 @@ const std::vector<RadioStation>& radioList(){
         {"107.7 FM", "OVERDRIVE ROCK",     "Rock · Nu-Metal",     "desert"},
         {"98.5 FM",  "SYNTHWAVE NIGHTS",   "Neon Synthwave",      "city"},
         {"104.3 FM", "LIQUID DNB",         "Drum & Bass",         "alpine"},
-        {"92.1 FM",  "AZURIA BAY DRIVE",   "Indie · Surf Rock",   "coast"},
+        {"92.1 FM",  "AZURA BAY DRIVE",   "Indie · Surf Rock",   "coast"},
         {"OFF",      "RADIO OFF",          "Moteur seul",         ""}
     };
     return L;
@@ -451,7 +452,7 @@ static const std::vector<CityPoi>& bayPois(){
         {"gas_prom",   "STATION PROMENADE · OUEST", "PROMENADE DES ANGLAIS",    "Station-service 24/7 — Faire le plein d'essence",         POI_GAS, 0,             0.050f,  1, -568.f, -468.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
         {"gas_a8",     "AIRE AUTOROUTE A8 · NORD",  "AUTOROUTE NORD · A8",      "Aire d'autoroute A8 vers Bayview Village — Plein 24/7",   POI_GAS, 1,             0.550f,  1, 1460.f,  500.f, 0xFFAA18, v3(1.f,.68f,.10f), false},
         // Port Bike Meet (Rassemblement de Motards au Port d'Azuria!)
-        {"meet_port",  "BIKE MEET · PORT D'AZURIA", "PORT D'AZURIA & CHÂTEAU",  "Rassemblement de motards au Port : défis, Outrun & GP",   POI_MEET, 0,            0.380f,  1,  940.f, -494.f, 0xFF38C8, v3(1.f,.22f,.78f), false},
+        {"meet_port",  "BIKE MEET · PORT RIVIERA", "PORT RIVIERA & CHÂTEAU",  "Rassemblement de motards au Port : défis, Outrun & GP",   POI_MEET, 0,            0.380f,  1,  940.f, -494.f, 0xFF38C8, v3(1.f,.22f,.78f), false},
         // Bayview Village (Map 2 — linked East via Autoroute Nord A8 & Basse Corniche / Route 99)
         {"vil_gas",    "ROUTE 99 GAS & GARAGE",     "BAYVIEW VILLAGE",          "Station-service & Atelier Route 99 (Plein + Tuning)",     POI_SHOP_TUNE, 1,       0.140f,  1, 2290.f, -458.f, 0xFF9E1A, v3(1.f,.62f,.10f), false},
         {"vil_motel",  "BAYVIEW MOTEL & BAR",       "BAYVIEW VILLAGE",          "Motel américain classique & Pub Roadhouse (Carte 2)",     POI_PUB, CREW_REDLINE,  0.160f,  1, 2595.f, -470.f, 0x2CE6D8, v3(.16f,.92f,.86f), false},
@@ -481,11 +482,11 @@ static const std::vector<CityPoi>& nicePois(const CityGrid& G){
             {43.6947,7.2579,{"see_negresco","HÔTEL NEGRESCO","","Le dôme rose de la Promenade des Anglais",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.6961,7.2686,{"see_albert","JARDIN ALBERT 1ER","","Entre la mer et la place Masséna",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.6932,7.2800,{"see_rauba","RAUBA-CAPEÙ","","La pointe sous le Château, entre la baie et le port",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
-            {43.69715,7.27561,{"see_reparate","CATHÉDRALE SAINTE-RÉPARATE","","Au coeur des ruelles du Vieux-Nice",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.69715,7.27561,{"see_reparate","CATHÉDRALE SAINTE-RÉPARATE","","Au coeur des ruelles de la Vieille Ville",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.70076,7.2801,{"see_garibaldi","PLACE GARIBALDI","","La grande place à arcades",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.70138,7.27821,{"see_mamac","MAMAC · THÉÂTRE","","Musée d'art moderne, sur le Paillon",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.70322,7.26568,{"see_basilique","BASILIQUE NOTRE-DAME","","Avenue Jean-Médecin",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
-            {43.70457,7.26246,{"see_gare","GARE DE NICE · THIERS","","La gare et l'avenue Thiers",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70457,7.26246,{"see_gare","GARE D'AZURA BAY · THIERS","","La gare et l'avenue Thiers",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.70943,7.26168,{"see_sud","GARE DU SUD · LIBÉRATION","","La halle et le marché de la Libération",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.70826,7.28275,{"see_acropolis","ACROPOLIS · EXPOSITIONS","","Le long du Paillon, vers l'est",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
         };

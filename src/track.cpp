@@ -13,15 +13,15 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"city","AZURIA BAY","Baie des Anges · Côte d'Azur","Ville ouverte inspirée de Nice : Promenade des Anglais, Jardin Albert 1er, Place Masséna, Vieille Ville, Port d'Azuria, Drag 1000 m et Autoroute A8 vers Bayview Village.",CITY,2,8,8.4f,
+        {"city","RIVIERA CLASSIC","Baie Riviera · Côte d'Azur","Ville ouverte dessinée à la main : Promenade des Anglais, Jardin Albert 1er, Place Masséna, Vieille Ville, Port Riviera, Drag 1000 m et Autoroute A8 vers Bayview Village.",CITY,2,8,8.4f,
          "table_mountain_1_puresky",2.35f,38,{9.8f,9.0f,7.8f},.96f,.85f,.06f,0,{1.02f,1.0f,.96f,1.75f},.14f,1.22f,.82f,.86f,2.15f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.28f},
-        {"coast","BAYVIEW VILLAGE","American Coastal Village","Village côtier américain (station-service, motel, diner) relié à Azuria Bay par la Basse Corniche et l'Autoroute Nord A8.",COAST,2,11,5.8f,
+        {"coast","BAYVIEW VILLAGE","American Coastal Village","Village côtier américain (station-service, motel, diner) relié à Riviera Classic par la Basse Corniche et l'Autoroute Nord A8.",COAST,2,11,5.8f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
         {"desert","RED MESA CANYON","Outskirts Canyon, Midday","Wide desert straights and blind canyon apexes.",DESERT,2,23,5.8f,
          "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},
         {"alpine","GLACIER TOUGE","Mountain Pass, Morning","Tight touge hairpins above the city skyline.",ALPINE,2,5,5.2f,
          "table_mountain_1_puresky",3.95f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.0f,1,1.0f,2.3f},.80f,1.20f,.72f,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"},.23f},
-        {"nice","NICE","Côte d'Azur · échelle 1:1","Le vrai Nice, rue par rue, de Magnan au port et jusqu'à Libération et Acropolis. Balade libre ou chrono sur 9 km de vraies rues.",CITY,1,31,4.6f,
+        {"nice","AZURA BAY","Côte d'Azur · échelle 1:1","La ville rue par rue, de Magnan au port et jusqu'à Libération et Acropolis. Balade libre ou chrono sur 9 km de vraies rues.",CITY,1,31,4.6f,
          "table_mountain_1_puresky",2.35f,38,{9.8f,9.0f,7.8f},.96f,.85f,.06f,0,{1.02f,1.0f,.96f,1.75f},.14f,1.22f,.82f,.86f,2.15f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.28f},
     };
     return L;
@@ -93,7 +93,23 @@ void Track::centreline(const std::vector<float3>&c){
 }
 void Track::outline(const TrackDef&d){
     def=d; town=d.biome==CITY?&cityGridOf(d.id):nullptr;
-    if(nice()&&town->real) finish(town->real->lap); else centreline(route());      // without its map the real town falls back on the other one
+    if(nice()&&town->real) finish(town->raceLoop(def.route)); else centreline(route());      // without its map the real town falls back on the other one
+}
+void Track::reroute(const std::string&to){
+    if(!nice()||!town||!town->real||def.route==to) return;
+    def.route=to; finish(town->raceLoop(to)); y.resize(n); bank.assign(n,0.f);
+    for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
+    rail.assign(n,0); roomL.clear(); roomR.clear();
+    if(!to.empty()){        // the streets are often narrower than the road of a race: measure what is free, so nobody aims into a wall
+        std::vector<float> l(n), r(n);
+        for(int i=0;i<n;i++) for(int side:{-1,1}){
+            float free=0; for(float d=.25f;d<=def.half-.75f;d+=.25f){ const float2 q=p[i]+rightOf(t[i])*(d*side); float x=q.x,z=q.y,pen; float2 nm; if(town->collide(x,z,.9f,nm,pen)) break; free=d; }
+            (side<0?l:r)[i]=free;
+        }
+        roomL.resize(n); roomR.resize(n);
+        for(int i=0;i<n;i++){ float a=l[i], b=r[i]; for(int q=-6;q<=6;q++){ a=std::min(a,l[wrap(i+q)]); b=std::min(b,r[wrap(i+q)]); } roomL[i]=a; roomR[i]=b; }     // seen a few metres ahead
+    }
+    racingLine();
 }
 void Track::finish(std::vector<float2> d){
     respace(d,1);
@@ -111,7 +127,7 @@ static void smooth(std::vector<float>&v,int r,int times){
 void Track::racingLine(){
     const int G=6; int m=n/G; std::vector<float> o(m,0); const float W=def.half-1.1f; auto M_=[&](int k){ return ((k%m)+m)%m; };
     auto P=[&](int k){ k=M_(k); int i=k*G; return p[i]+rightOf(t[i])*o[k]; };
-    for(int it=0;it<900;it++) for(int k=0;k<m;k++){ int i=k*G; float2 mid=(P(k-1)+P(k+1))*.5f, wide=(P(k-1)+P(k+1))*(4/6.f)-(P(k-2)+P(k+2))*(1/6.f), w=lerp2(wide,mid,.18f); o[k]=std::clamp(o[k]+(simd_dot(w-p[i],rightOf(t[i]))-o[k])*.8f,-W,W); }
+    for(int it=0;it<900;it++) for(int k=0;k<m;k++){ int i=k*G; float2 mid=(P(k-1)+P(k+1))*.5f, wide=(P(k-1)+P(k+1))*(4/6.f)-(P(k-2)+P(k+2))*(1/6.f), w=lerp2(wide,mid,.18f); o[k]=std::clamp(o[k]+(simd_dot(w-p[i],rightOf(t[i]))-o[k])*.8f,roomL.empty()?-W:-std::min(W,roomL[i]),roomR.empty()?W:std::min(W,roomR[i])); }
     line.resize(n); for(int i=0;i<n;i++){ float f=float(i)/G; int k=int(f); line[i]=lerpf(o[k%m],o[(k+1)%m],f-k); } smooth(line,8,2);
     std::vector<float2> q(n); for(int i=0;i<n;i++) q[i]=p[i]+rightOf(t[i])*line[i];
     vmax.resize(n); for(int i=0;i<n;i++){ float2 a=q[wrap(i-7)],b=q[i],c=q[wrap(i+7)]; float A=fabsf((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)), k=2*A/std::max(simd_distance(a,b)*simd_distance(b,c)*simd_distance(a,c),1e-3f); vmax[i]=std::min(78.f,sqrtf(11.6f/std::max(k,1e-4f))); }

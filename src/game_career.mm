@@ -279,8 +279,8 @@ void Game::autoSetGps(){
     else if(st==2) gpsPoi=findId("gas_prom");                                  // Ch.3: Station-Service Promenade
     else if(st==3) gpsPoi=findId("mis_spot");                                  // Ch.4: Soirée sur la Promenade
     else if(st==4) gpsPoi=!visitedMeet()?findId("meet_port"):findId("mis_massena"); // Ch.5: Port Bike Meet -> Place Masséna
-    else if(st==5) gpsPoi=!dragWon()?findId("mis_drag"):(!visitedVillage()?findId("vil_gas"):findId("mis_spot")); // Ch.6: Drag 1000m -> A8 -> Village
-    else           gpsPoi=findId("mis_massena");                               // Ch.7: Roi d'Azuria Bay Finale
+    else if(st==5) gpsPoi=!dragWon()?findId("mis_drag"):findId("mis_spot");       // Ch.6: Drag 1000m, puis les courses
+    else           gpsPoi=findId("mis_massena");                               // Ch.7: Roi d'Azura Bay Finale
 }
 void Game::enterPoi(int poiIdx){
     const auto&P=cityPoiList();
@@ -433,7 +433,7 @@ void Game::grantRewards(bool won, int place, bool isOutrun){
                 if(crew<0) lastRankUp="CHAPITRE 2 : REJOINS UN GANG POUR DÉBLOQUER LES ATELIERS !";
                 else if(nextMission()<0){
                     save.n["career_complete"]=1.f;
-                    lastRankUp="ROI D'AZURIA BAY · FINALE ACCOMPLIE !";
+                    lastRankUp="ROI D'AZURA BAY · FINALE ACCOMPLIE !";
                 }
             } else {
                 // Replay / rematch of a cleared mission: reduced rematch purse, never duplicating one-time story rewards.
