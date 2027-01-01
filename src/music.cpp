@@ -281,7 +281,10 @@ static bool loadWavFallback(const std::string&path,Tune&out){
     fclose(f);
     if((fmt!=1&&fmt!=3)||(ch!=1&&ch!=2)||sr==0||data.empty()) return false;
     size_t bps=bits/8; if(bps==0||data.size()<bps*ch) return false;
+    constexpr size_t MAX_OUT_FRAMES=48000u*600u;
     size_t frames=data.size()/(bps*ch);
+    const size_t maxSrcFrames=std::max<size_t>(1,size_t(double(MAX_OUT_FRAMES)*(double(sr)/48000.0)));
+    if(frames>maxSrcFrames) frames=maxSrcFrames;
     std::vector<float> sl(frames), srCh(frames);
     auto sampleAt=[&](size_t idx,size_t c)->float{
         const uint8_t*p=data.data()+(idx*ch+c)*bps;
