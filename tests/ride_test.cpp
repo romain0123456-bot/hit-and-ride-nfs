@@ -1323,6 +1323,39 @@ int main(){
         for(int z=0;z<16;++z) for(int x=0;x<16;++x)
             CHECK(fabsf(buf[z*20+x]-grid.distToStreet(x0+2*x,z0+2*z))<.001f);
     }
+    // Phase 5: Exact parity of spatial CityGrid::distToStreet against exhaustive edge scan.
+    {
+        auto brute=[&](float x,float z,int& outEdge){
+            float best=1e9f; outEdge=0;
+            const float2 p=simd_make_float2(x,z);
+            for(int ei=0;ei<int(grid.edges.size());++ei){
+                const auto& e=grid.edges[size_t(ei)];
+                for(size_t k=0;k+1<e.pts.size();++k){
+                    const float2 ab=e.pts[k+1]-e.pts[k];
+                    const float l2=simd_dot(ab,ab);
+                    const float u=l2>1e-8f?std::clamp(simd_dot(p-e.pts[k],ab)/l2,0.f,1.f):0.f;
+                    const float d=simd_distance(p,e.pts[k]+ab*u);
+                    if(d<best){ best=d; outEdge=ei; }
+                }
+            }
+            return best;
+        };
+        uint32_t s=987654321u;
+        auto rn=[&]{ s^=s<<13; s^=s>>17; s^=s<<5; return float(s>>8)/16777216.f; };
+        for(int q=0;q<1500;++q){
+            float x,z;
+            if(q<1000){
+                const int ei=q%int(grid.edges.size());
+                float yaw; grid.edgePose(ei,grid.edges[size_t(ei)].len*rn(),1,(rn()-.5f)*85.f,x,z,yaw);
+            } else {
+                x=-1700.f+rn()*5000.f; z=-950.f+rn()*2050.f;
+            }
+            int eFast=-1, eRef=-1;
+            const float dFast=grid.distToStreet(x,z,nullptr,&eFast);
+            const float dRef=brute(x,z,eRef);
+            CHECK(fabsf(dFast-dRef)<1e-4f&&eFast==eRef);
+        }
+    }
     Body body; body.speed=25; body.grade=.12f; body.lean=.45f;
     auto tip=make_float4(exhaustSocket(1).tip,1);
     auto nozzle=[&](float rear){
