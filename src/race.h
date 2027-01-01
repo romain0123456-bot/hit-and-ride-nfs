@@ -45,6 +45,16 @@ struct Transmission {
 };
 const Transmission& transmission(int engine);
 BikeSpec tunedBike(int idx, const Tuning& t, int crew=-1);
+struct BikeBench {
+    float topKmh;     // true aero/gearbox top speed (km/h)
+    float sprint0100; // 0 -> 100 km/h geared acceleration (s)
+    float roll80;     // 80 km/h in 3rd gear, +1 s roll-on speed gain (km/h)
+    float stop100;    // 100 -> 0 km/h dry braking distance (m)
+    float cornerR;    // minimum steady cornering radius at 100 km/h (m)
+    float agile;      // effective agility index
+    float nosBottles; // 1..4 NOS bottles
+};
+BikeBench benchBike(int idx, const Tuning& t, int crew=-1);
 struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; std::string back, number; int crew=0; };      // the people in the race: 0 is the player, the last one is the police
 const std::vector<Who>& riderList(); void setMe(const std::string&name,const std::string&number); inline int COP(){ return int(riderList().size())-1; }
 struct Paint { std::string name; float3 paint, suit, trim; }; const std::vector<Paint>& paintList(); int paintOf(int bike);      // paintOf = the colour a bike comes in
@@ -83,6 +93,8 @@ struct GridNav {
     int segment=0;
     bool committed=false;
     uint32_t alongsideTick=0;
+    float targetLane=0, signalT=0;
+    int signalDir=0; // -1 = left blinker (passing lane), +1 = right blinker, 0 = off
     float2 curve[4]{}, waypoint{};
 };
 
@@ -98,6 +110,7 @@ struct Pursuit {
     Point trail[capacity]{};
     int written=0, cursor[units]{}, heat=0;
     float offence=0, escape=0, nextUnit=0;
+    bool sightLost=false;
     const Point& at(int id) const { return trail[id%capacity]; }
     void trace(const Body& me){
         if(written){
@@ -145,6 +158,7 @@ struct Race {
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
+    float rainWet=0.f; // live rain surface wetness outside sheltered tunnels (0..1)
     // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
     float fuel=1.f; bool fuelEnabled=false, lowFuel=false, outOfFuel=false;
     // Drag & manual shifting state
@@ -168,6 +182,7 @@ struct Race {
         return preparation && i>0 && i<=int(preparation->size()) ? &(*preparation)[i-1] : nullptr;
     }
     int closestPatrol() const;
+    bool patrolSeesPlayer(int i) const;
     bool isBlocker(int i) const { return i>=COP()+Pursuit::units; }
     float arrestProgress() const {
         return std::clamp(caught/(b[0].state==RIDING?2.8f:PACK.arrest),0.f,1.f);

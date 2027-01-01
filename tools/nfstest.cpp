@@ -12,8 +12,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
+#include <filesystem>
 #include <set>
 #include <string>
+#include <unistd.h>
 
 static int failures = 0;
 #define CHECK(cond, fmt, ...) do { \
@@ -1246,6 +1248,47 @@ int main() {
             CHECK(satNav.turnDir == -1 && satNav.turnDist > 100.f && satNav.turnDist < 450.f && !satNav.nextStreet.empty(),
                   "Structured Sat-Nav turn guidance invalid (dir=%d dist=%.0f street='%s')",
                   satNav.turnDir, satNav.turnDist, satNav.nextStreet.c_str());
+        }
+
+        // 16g. Local Radio Track Decoding & Bounded Memory Check (WAV fallback & decodeAudioFile parity)
+        {
+            namespace fs = std::filesystem;
+            const fs::path tmpDir = fs::temp_directory_path() / ("hr-radio-test-" + std::to_string(getpid()));
+            const fs::path stDir = tmpDir / "radio" / "test_fm";
+            fs::create_directories(stDir);
+            const std::string wavPath = (stDir / "tone.wav").string();
+            const uint32_t sr = 24000, nFrames = 4800; // 0.2 s at 24 kHz -> 9600 frames at 48 kHz
+            const uint16_t ch = 2, bits = 16;
+            const uint32_t dataBytes = nFrames * ch * (bits / 8);
+            const uint32_t riffSize = 36 + dataBytes;
+            FILE* wf = fopen(wavPath.c_str(), "wb");
+            CHECK(wf != nullptr, "Could not create temp WAV test file");
+            if (wf) {
+                auto w16 = [&](uint16_t v){ uint8_t b[2]={uint8_t(v&255),uint8_t(v>>8)}; fwrite(b,1,2,wf); };
+                auto w32 = [&](uint32_t v){ uint8_t b[4]={uint8_t(v&255),uint8_t((v>>8)&255),uint8_t((v>>16)&255),uint8_t(v>>24)}; fwrite(b,1,4,wf); };
+                fwrite("RIFF",1,4,wf); w32(riffSize); fwrite("WAVEfmt ",1,8,wf); w32(16);
+                w16(1); w16(ch); w32(sr); w32(sr * ch * 2); w16(ch * 2); w16(bits);
+                fwrite("data",1,4,wf); w32(dataBytes);
+                for (uint32_t i = 0; i < nFrames; ++i) {
+                    int16_t sl = int16_t(sinf(6.2831853f * 440.f * float(i) / float(sr)) * 16000.f);
+                    int16_t srS = int16_t(sinf(6.2831853f * 660.f * float(i) / float(sr)) * 12000.f);
+                    w16(uint16_t(sl)); w16(uint16_t(srS));
+                }
+                fclose(wf);
+            }
+            auto tunes = radioTunesFor("test_fm", tmpDir.string(), tmpDir.string());
+            float peakL = 0.f, peakR = 0.f;
+            if (!tunes.empty() && tunes[0]) {
+                for (float v : tunes[0]->l) peakL = std::max(peakL, fabsf(v));
+                for (float v : tunes[0]->r) peakR = std::max(peakR, fabsf(v));
+            }
+            printf("[16g] Radio local WAV decode: tracks=%zu len=%d peak=(%.2f,%.2f)\n",
+                   tunes.size(), tunes.empty() ? 0 : tunes[0]->len(), peakL, peakR);
+            CHECK(tunes.size() == 1 && tunes[0]->len() >= 9500 && tunes[0]->len() <= 9700,
+                  "Local WAV resample to 48 kHz failed (tracks=%zu len=%d)", tunes.size(), tunes.empty() ? 0 : tunes[0]->len());
+            CHECK(peakL > 0.35f && peakR > 0.25f && tunes[0]->name == "tone",
+                  "Decoded WAV waveform/name invalid (peak=%.2f,%.2f name=%s)", peakL, peakR, tunes.empty() ? "" : tunes[0]->name.c_str());
+            fs::remove_all(tmpDir);
         }
     }
 

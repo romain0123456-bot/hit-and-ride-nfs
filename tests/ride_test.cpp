@@ -71,6 +71,35 @@ static void weatherTest(){
         high=std::max(high,y);
     }
     CHECK(high>350);
+    // Progressive weather: smooth dry -> rain -> drying transitions without visual jumps,
+    // synchronized with visor, haze, wetness lag during drying, and dry tunnels.
+    ProgressiveWeather pw;
+    RideWeather visor;
+    float maxRainStep=0, maxWetStep=0, maxHazeStep=0;
+    float dryHaze=pw.haze, peakRain=0, peakWet=0, peakHaze=0, peakVisor=0;
+    // Drive full 330 s dynamic cycle at 60 Hz plus 55 s of post-shower drying.
+    bool sawDryingLag=false;
+    for(int i=0;i<385*60;++i){
+        const float r0=pw.rain, w0=pw.wetness, h0=pw.haze;
+        pw.advance(1.f/60.f,1);
+        maxRainStep=std::max(maxRainStep,fabsf(pw.rain-r0));
+        maxWetStep=std::max(maxWetStep,fabsf(pw.wetness-w0));
+        maxHazeStep=std::max(maxHazeStep,fabsf(pw.haze-h0));
+        visor.advance(1.f/60.f,30.f,pw.visibleRain(false),true,1.f,false);
+        peakRain=std::max(peakRain,pw.rain);
+        peakWet=std::max(peakWet,pw.wetness);
+        peakHaze=std::max(peakHaze,pw.haze);
+        peakVisor=std::max(peakVisor,visor.glass);
+        if(i>296*60&&pw.rain<.05f&&pw.wetness>.35f) sawDryingLag=true;
+    }
+    CHECK(maxRainStep<.002f&&maxWetStep<.002f&&maxHazeStep<.002f);
+    CHECK(peakRain>.85f&&peakWet>.88f&&peakHaze>dryHaze+0.4f&&peakVisor>.80f);
+    CHECK(sawDryingLag);
+    CHECK(pw.rain<.01f&&pw.wetness<.05f);
+    // Sheltered tunnels stay dry even during peak rain.
+    pw.advance(0.f,2,true);
+    CHECK(pw.visibleRain(false)>.85f&&pw.visibleRain(true)==0.f);
+    CHECK(pw.surfaceWet(false)>.85f&&pw.surfaceWet(true)==0.f);
 }
 
 static void trafficTest(){
@@ -256,6 +285,56 @@ static void pursuitTest(){
         CHECK(r.busted==(mode==MODE_SPRINT));
         CHECK(std::count_if(r.events.begin(),r.events.end(),[](auto e){return e.kind==BUSTED;})==1);
     }
+    // Downed rider: patrol proximity must track the rider's body (focus), not the slid bike.
+    r.startMode(t,MODE_ROAM,1,0,0,77);
+    r.enablePatrol();
+    r.pursuit.heat=1;
+    put(0,500,0);
+    r.b[0].state=LIE;
+    r.doll[0].p[0]=v3(r.b[0].x-50.f,r.b[0].y+.45f,r.b[0].z);
+    r.placeAt(r.b[COP()],r.doll[0].p[0].x-6.f,r.doll[0].p[0].z,0,0);
+    r.placeAt(r.b[COP()+1],r.b[0].x+10.f,r.b[0].z,0,0);
+    CHECK(r.closestPatrol()==COP());
+
+    // Line-of-sight vs distance: a patrol on a nearby parallel city street (< 135 m)
+    // separated by city blocks loses sight and advances escape until visual contact returns.
+    r.startMode(t,MODE_ROAM,1,0,0,77);
+    r.enablePatrol();
+    r.pursuit.heat=1;
+    const float tx=-120.f, tz=mathisZ(tx);
+    float cx=0, cz=0, cyaw=0;
+    bool foundStreet=false;
+    for(int ei=0;ei<int(grid.edges.size())&&!foundStreet;++ei){
+        const auto& ed=grid.edges[ei];
+        if(ed.len<40.f) continue;
+        for(float s=20.f;s<ed.len-20.f;s+=20.f){
+            float ux,uz,uy;
+            grid.edgePose(ei,s,1,2.5f,ux,uz,uy);
+            const float dist=hypotf(ux-tx,uz-tz);
+            if(dist>55.f&&dist<115.f&&!cityShelter(ux,uz)){
+                cx=ux; cz=uz; cyaw=uy; foundStreet=true; break;
+            }
+        }
+    }
+    CHECK(foundStreet);
+    r.placeAt(r.b[0],tx,tz,1.5707963f,0);
+    r.placeAt(r.b[COP()],cx,cz,cyaw,0);
+    CHECK(!r.patrolSeesPlayer(COP()));
+    for(int i=0;i<180;++i){
+        r.placeAt(r.b[0],tx,tz,1.5707963f,0);
+        r.placeAt(r.b[COP()],cx,cz,cyaw,0);
+        r.step(in);
+    }
+    CHECK(r.pursuit.sightLost&&r.pursuit.escape>.18f&&r.pursuit.escape<.35f);
+    // Patrol enters direct line of sight -> contact regained, escape gauge drains.
+    const float prevEsc=r.pursuit.escape;
+    for(int i=0;i<30;++i){
+        r.placeAt(r.b[0],tx,tz,1.5707963f,0);
+        r.placeAt(r.b[COP()],tx-25.f,tz,1.5707963f,0);
+        r.step(in);
+    }
+    CHECK(r.patrolSeesPlayer(COP())&&!r.pursuit.sightLost&&r.pursuit.escape<prevEsc-.08f);
+
     // A bike 20 m ahead only requires braking here if it is coming towards us.
     r.startMode(t,MODE_ROAM,2,0,0,77);
     r.enablePatrol();
@@ -700,7 +779,321 @@ static void stuntTest(){
     CHECK(peaks[1]>peaks[2]+.04f);
 }
 
+static void tireTest(){
+    // Deterministic flat pad derived from road() so cornering stays strictly on
+    // asphalt (off == 0) while keeping rider, gear, speed, steer, tire temp and
+    // all other parts constant across tire levels 0..3 on dry and wet surfaces.
+    constexpr float temp=65.f, entryV=25.f, brakeV=100.f/3.6f;
+    struct Sample { float lean, radius, stop, drift; };
+    Sample res[2][5][4]{};
+    const float wets[2]={0.f, .90f};
+    for(int w=0;w<2;++w){
+        Track pad=road();
+        pad.def=trackList()[1]; pad.def.half=200.f; pad.def.wet=wets[w];
+        Track straight=road();
+        straight.def.wet=wets[w];
+        Track driftPad=road();
+        driftPad.def=trackList()[1]; driftPad.def.half=60.f; driftPad.def.wet=wets[w];
+        for(int id=0;id<BIKES();++id){
+            for(int lv=0;lv<4;++lv){
+                // 1. Steady-state cornering: lean angle and turning radius at 90 km/h
+                Race r; r.mine=id; r.manualGear=true;
+                r.playerTune.level[UP_TIRES]=lv;
+                r.startMode(pad,MODE_ROAM,1,0,0,13);
+                r.place(r.b[0],1600,0,entryV);
+                r.b[0].gear=3;
+                Input turn; turn.manual=true; turn.stick=true; turn.steer=1.f;
+                float yawRate=0;
+                for(int j=0;j<120;++j){
+                    r.b[0].speed=entryV;
+                    r.tireTemp=temp;
+                    const float prevYaw=r.b[0].yaw;
+                    r.step(turn);
+                    CHECK(r.b[0].off==0.f);
+                    yawRate=fabsf(remainderf(r.b[0].yaw-prevYaw,6.2831853f))/DT;
+                }
+                res[w][id][lv].lean=fabsf(r.b[0].lean)*57.29578f;
+                res[w][id][lv].radius=entryV/std::max(yawRate,1e-4f);
+
+                // 2. Straight-line 100 -> 0 km/h braking distance
+                Race br; br.mine=id; br.manualGear=true;
+                br.playerTune.level[UP_TIRES]=lv;
+                br.startMode(straight,MODE_ROAM,1,0,0,13);
+                const float x0=CityGrid::DRAG_X0+170.f;
+                br.placeAt(br.b[0],x0,CityGrid::DRAG_Z,1.5707963f,brakeV);
+                br.b[0].gear=3;
+                Input stopIn; stopIn.manual=true; stopIn.brake=1.f;
+                for(int j=0;j<1200&&br.b[0].speed>.01f;++j){
+                    br.tireTemp=temp;
+                    br.step(stopIn);
+                }
+                CHECK(br.b[0].speed<=.01f);
+                res[w][id][lv].stop=br.b[0].x-x0;
+
+                // 3. Controlled drift check: no free drift score from stickier tires
+                Race dr; dr.mine=id; dr.manualGear=true;
+                dr.playerTune.level[UP_TIRES]=lv;
+                dr.startMode(driftPad,MODE_DRIFT,1,0,0,13,10000,1600);
+                dr.place(dr.b[0],1600,0,28.f);
+                dr.b[0].gear=3;
+                Input entry; entry.stick=entry.manual=true; entry.steer=.96f; entry.rearBrake=1.f;
+                for(int j=0;j<48;++j){ dr.tireTemp=temp; dr.step(entry); }
+                Input hold; hold.stick=hold.manual=true; hold.throttle=.72f; hold.steer=-.36f;
+                for(int j=0;j<120;++j){ dr.tireTemp=temp; dr.step(hold); }
+                CHECK(dr.controlledDrift()&&dr.driftAngle>.08f&&dr.driftChain>500.f);
+                res[w][id][lv].drift=dr.driftChain;
+            }
+            printf("TIRES %-3s %-13s | L0 %4.1fd %4.1fm %4.2fm %4.0fpt | L1 %4.1fd %4.1fm %4.2fm %4.0fpt | L2 %4.1fd %4.1fm %4.2fm %4.0fpt | L3 %4.1fd %4.1fm %4.2fm %4.0fpt\n",
+                   w?"WET":"DRY",bikeList()[id].name.c_str(),
+                   res[w][id][0].lean,res[w][id][0].radius,res[w][id][0].stop,res[w][id][0].drift,
+                   res[w][id][1].lean,res[w][id][1].radius,res[w][id][1].stop,res[w][id][1].drift,
+                   res[w][id][2].lean,res[w][id][2].radius,res[w][id][2].stop,res[w][id][2].drift,
+                   res[w][id][3].lean,res[w][id][3].radius,res[w][id][3].stop,res[w][id][3].drift);
+        }
+    }
+    for(int w=0;w<2;++w){
+        for(int id=0;id<BIKES();++id){
+            for(int lv=1;lv<4;++lv){
+                // Every tire stage must add perceptible cornering grip and braking traction.
+                CHECK(res[w][id][lv].lean>res[w][id][lv-1].lean+1.4f);
+                CHECK(res[w][id][lv].radius<res[w][id][lv-1].radius*.94f);
+                CHECK(res[w][id][lv].stop<res[w][id][lv-1].stop-.45f);
+                // Stickier tires must not award free Drift points.
+                CHECK(res[w][id][lv].drift<=res[w][id][0].drift*1.01f);
+            }
+        }
+        // Preserve per-bike handling & braking hierarchy at every tire stage.
+        for(int lv=0;lv<4;++lv){
+            CHECK(res[w][4][lv].radius<res[w][1][lv].radius&&
+                  res[w][1][lv].radius<res[w][0][lv].radius&&
+                  res[w][0][lv].radius<res[w][3][lv].radius&&
+                  res[w][3][lv].radius<res[w][2][lv].radius);
+            CHECK(res[w][1][lv].stop<res[w][0][lv].stop&&
+                  res[w][0][lv].stop<res[w][2][lv].stop);
+        }
+    }
+    // Wet surface must visibly reduce both cornering grip and braking deceleration.
+    for(int id=0;id<BIKES();++id) for(int lv=0;lv<4;++lv){
+        CHECK(res[1][id][lv].lean<res[0][id][lv].lean-2.5f);
+        CHECK(res[1][id][lv].radius>res[0][id][lv].radius*1.15f);
+        CHECK(res[1][id][lv].stop>res[0][id][lv].stop+3.0f);
+    }
+    // Even on the highest-lean bike (Nineteen 500) with maximum suspension
+    // stiffness, the 1.18 rad cap must not merge tire stages 2 and 3.
+    {
+        Track pad=road(); pad.def=trackList()[1]; pad.def.half=200.f; pad.def.wet=0.f;
+        float r2=0, r3=0;
+        for(int lv:{2,3}){
+            Race r; r.mine=4; r.manualGear=true;
+            r.playerTune.level[UP_TIRES]=lv; r.playerTune.suspStiff=1.f;
+            r.startMode(pad,MODE_ROAM,1,0,0,13);
+            r.place(r.b[0],1600,0,entryV); r.b[0].gear=3;
+            Input turn; turn.manual=true; turn.stick=true; turn.steer=1.f;
+            float yawRate=0;
+            for(int j=0;j<120;++j){
+                r.b[0].speed=entryV; r.tireTemp=temp;
+                const float prevYaw=r.b[0].yaw;
+                r.step(turn);
+                yawRate=fabsf(remainderf(r.b[0].yaw-prevYaw,6.2831853f))/DT;
+            }
+            (lv==2?r2:r3)=entryV/std::max(yawRate,1e-4f);
+        }
+        CHECK(r3<r2*.92f);
+    }
+    // Brakes stage 3 must still out-brake Tires stage 3 alone.
+    {
+        Track straight=road(); straight.def.wet=0.f;
+        Race br; br.mine=0; br.manualGear=true;
+        br.playerTune.level[UP_BRAKES]=3;
+        br.startMode(straight,MODE_ROAM,1,0,0,13);
+        const float x0=CityGrid::DRAG_X0+170.f;
+        br.placeAt(br.b[0],x0,CityGrid::DRAG_Z,1.5707963f,brakeV);
+        br.b[0].gear=3;
+        Input stopIn; stopIn.manual=true; stopIn.brake=1.f;
+        for(int j=0;j<1200&&br.b[0].speed>.01f;++j){ br.tireTemp=temp; br.step(stopIn); }
+        CHECK(br.b[0].x-x0 < res[0][0][3].stop-1.5f);
+    }
+    // Live rain mode (rainWet) must apply wet grip outdoors and stay dry under tunnels.
+    {
+        Track straight=road(); straight.def.wet=0.f;
+        Race openRain; openRain.mine=0; openRain.manualGear=true; openRain.rainWet=.90f;
+        openRain.startMode(straight,MODE_ROAM,1,0,0,13);
+        const float x0=CityGrid::DRAG_X0+170.f;
+        openRain.placeAt(openRain.b[0],x0,CityGrid::DRAG_Z,1.5707963f,brakeV);
+        openRain.b[0].gear=3;
+        Input stopIn; stopIn.manual=true; stopIn.brake=1.f;
+        for(int j=0;j<1200&&openRain.b[0].speed>.01f;++j){ openRain.tireTemp=temp; openRain.step(stopIn); }
+        CHECK(fabsf((openRain.b[0].x-x0)-res[1][0][0].stop)<.05f);
+
+        Race tunRain; tunRain.mine=0; tunRain.manualGear=true; tunRain.rainWet=.90f;
+        tunRain.startMode(straight,MODE_ROAM,1,0,0,13);
+        const float tx0=-140.f, tz0=mathisZ(tx0);
+        CHECK(cityShelter(tx0,tz0));
+        tunRain.placeAt(tunRain.b[0],tx0,tz0,1.5707963f,brakeV);
+        tunRain.b[0].gear=3;
+        for(int j=0;j<1200&&tunRain.b[0].speed>.01f;++j){ tunRain.tireTemp=temp; tunRain.step(stopIn); }
+        const float tunDist=hypotf(tunRain.b[0].x-tx0,tunRain.b[0].z-tz0);
+        CHECK(tunDist<res[1][0][0].stop-2.5f);
+    }
+}
+
+static void overtakeTest(){
+    Track t=road();
+    const auto& grid=cityGrid();
+    const int motorway=grid.a8Edges[0];
+    const auto& edge=grid.edges[motorway];
+    const float rightLane=edge.halfW*.72f, leftLane=edge.halfW*.25f;
+    auto setup=[&](Race& r,float bikePos,float bikeLane,float bikeSpeed){
+        r.startMode(t,MODE_ROAM,1,0,0,31);
+        float x,z,yaw;
+        grid.edgePose(motorway,bikePos,1,bikeLane,x,z,yaw);
+        r.placeAt(r.b[0],x,z,yaw,bikeSpeed);
+        r.b[0].gear=4;
+        r.car.assign(2,{}); r.carNav.assign(2,{});
+        for(int i=0;i<2;++i){
+            r.carNav[i]={motorway,1,i?435.f:400.f,rightLane};
+            grid.edgePose(motorway,r.carNav[i].pos,1,rightLane,r.car[i].x,r.car[i].z,r.car[i].yaw);
+            r.car[i].model=0; r.car[i].hint=0;
+            r.car[i].v=r.car[i].want=i?15.f:29.f;
+        }
+    };
+
+    // 1. Free left lane on A8: car blinks left before moving, overtakes, then signals right and merges back.
+    {
+        Race r; setup(r,550.f,-rightLane,0.f);
+        Input park; park.manual=true;
+        bool blinkedBeforeMove=false, passed=false, signaledRight=false;
+        for(int k=0;k<1200;++k){
+            r.step(park);
+            const auto& g0=r.carNav[0];
+            if(g0.signalDir==-1&&g0.signalT>.3f&&fabsf(g0.lane-rightLane)<.05f) blinkedBeforeMove=true;
+            if(g0.pos>r.carNav[1].pos+10.f&&g0.lane<(rightLane+leftLane)*.5f) passed=true;
+            if(passed&&g0.signalDir==1) signaledRight=true;
+        }
+        CHECK(blinkedBeforeMove&&passed&&signaledRight);
+        CHECK(r.carNav[0].lane>rightLane-.25f&&r.carNav[0].signalDir==0&&r.car[0].v>24.f);
+    }
+
+    // 2. Fast motorcycle approaching in the passing lane during the blinker warning cancels the overtake.
+    {
+        Race r; setup(r,550.f,-rightLane,0.f);
+        Input hold; hold.manual=true;
+        for(int k=0;k<36;++k) r.step(hold);
+        CHECK(r.carNav[0].signalDir==-1&&r.carNav[0].signalT>0.f&&fabsf(r.carNav[0].lane-rightLane)<.05f);
+        // Place a fast bike closing from behind in the passing lane.
+        float bx,bz,byaw;
+        grid.edgePose(motorway,r.carNav[0].pos-55.f,1,leftLane,bx,bz,byaw);
+        r.placeAt(r.b[0],bx,bz,byaw,48.f);
+        r.step(hold);
+        CHECK(r.carNav[0].signalDir==0&&fabsf(r.carNav[0].lane-rightLane)<.05f);
+        for(int k=0;k<180;++k){
+            r.b[0].speed=48.f;
+            r.step(hold);
+            CHECK(r.carNav[0].lane>rightLane-.35f);
+        }
+    }
+}
+
+static void gearAndOutrunTest(){
+    // 1. Final drive ratio (-1 short/drag, 0 stock, +1 long/highway) across all 5 bikes:
+    // short gives faster launch/roll-on & lower Vmax; long trades launch for genuinely higher Vmax.
+    Track flat=road();
+    flat.def=trackList()[1]; flat.def.half=60.f; flat.def.wet=0.f;
+    for(int id=0;id<BIKES();++id){
+        float t100[3]{}, roll[3]{}, vmax[3]{}, drag970[3]{};
+        const float ratios[3]={-1.f, 0.f, 1.f};
+        for(int k=0;k<3;++k){
+            Race r; r.mine=id; r.playerTune.gearRatio=ratios[k];
+            r.startMode(flat,MODE_ROAM,1,0,0,13);
+            r.place(r.b[0],500,0,0);
+            Input gas; gas.manual=true; gas.throttle=1.f;
+            float dist=0;
+            for(int step=1;step<=4200;++step){
+                r.step(gas);
+                dist+=r.b[0].speed*DT;
+                const float kmh=r.b[0].speed*3.6f;
+                vmax[k]=std::max(vmax[k],kmh);
+                if(!t100[k]&&kmh>=100.f) t100[k]=step*DT;
+                if(!drag970[k]&&dist>=970.f) drag970[k]=step*DT;
+            }
+            Race ro; ro.mine=id; ro.manualGear=true; ro.playerTune.gearRatio=ratios[k];
+            ro.startMode(flat,MODE_ROAM,1,0,0,13);
+            ro.place(ro.b[0],500,0,80.f/3.6f);
+            ro.b[0].gear=3;
+            for(int step=0;step<120;++step) ro.step(gas);
+            roll[k]=(ro.b[0].speed-80.f/3.6f)*3.6f;
+        }
+        printf("GEAR %-13s | short 0-100 %.2fs 970m %.2fs roll +%.1f vmax %.1f | stock %.2fs %.2fs +%.1f %.1f | long %.2fs %.2fs +%.1f %.1f\n",
+               bikeList()[id].name.c_str(),
+               t100[0],drag970[0],roll[0],vmax[0],
+               t100[1],drag970[1],roll[1],vmax[1],
+               t100[2],drag970[2],roll[2],vmax[2]);
+        CHECK(t100[0]<t100[1]&&t100[1]<t100[2]);
+        CHECK(roll[0]>roll[1]&&roll[1]>roll[2]);
+        CHECK(drag970[0]<drag970[2]);
+        CHECK(vmax[0]<vmax[1]&&vmax[2]>vmax[1]+8.f);
+
+        // S4.25: Verify benchBike() matches real simulation and reflects every upgrade axis cleanly.
+        const BikeBench stock=benchBike(id,Tuning{});
+        CHECK(fabsf(stock.sprint0100-t100[1])<.35f);
+        CHECK(fabsf(stock.roll80-roll[1])<2.5f);
+        CHECK(fabsf(stock.topKmh-vmax[1])<2.5f);
+        Tuning eng3; eng3.level[UP_ENGINE]=3;
+        Tuning brk3; brk3.level[UP_BRAKES]=3;
+        Tuning tir3; tir3.level[UP_TIRES]=3;
+        Tuning wgt3; wgt3.level[UP_WEIGHT]=3;
+        Tuning shortG; shortG.gearRatio=-1.f;
+        Tuning longG;  longG.gearRatio=+1.f;
+        const BikeBench bEng=benchBike(id,eng3), bBrk=benchBike(id,brk3), bTir=benchBike(id,tir3), bWgt=benchBike(id,wgt3);
+        const BikeBench bShort=benchBike(id,shortG), bLong=benchBike(id,longG);
+        CHECK(bEng.topKmh>stock.topKmh+15.f);
+        CHECK(bBrk.stop100<stock.stop100-4.f);
+        CHECK(bTir.cornerR<stock.cornerR-4.f&&bTir.stop100<stock.stop100-1.5f);
+        CHECK(bWgt.sprint0100<stock.sprint0100-.25f);
+        CHECK(bShort.sprint0100<stock.sprint0100&&bShort.roll80>stock.roll80&&bLong.topKmh>stock.topKmh+8.f);
+        Tuning full; for(int p=0;p<UP_COUNT;++p) full.level[p]=3;
+        const BikeBench bFull=benchBike(id,full);
+        printf("BENCH %-12s | stock %5.1f km/h %4.2fs R80 +%4.1f stop %4.1fm R100 %4.1fm | full3 %5.1f km/h %4.2fs +%4.1f %4.1fm %4.1fm\n",
+               bikeList()[id].name.c_str(),
+               stock.topKmh,stock.sprint0100,stock.roll80,stock.stop100,stock.cornerR,
+               bFull.topKmh,bFull.sprint0100,bFull.roll80,bFull.stop100,bFull.cornerR);
+    }
+
+    // 2. Outrun in open city: a 90-degree turn onto a cross street cannot create a fake lead;
+    // resuming parallel heading restores the true gap and awards OUTRUN_WIN at target distance.
+    Track city=road();
+    Race r;
+    r.startMode(city,MODE_ROAM,2,0,0,19);
+    const int edge=cityGrid().a8Edges.front();
+    float x,z,yaw;
+    cityGrid().edgePose(edge,450,1,7,x,z,yaw);
+    r.placeAt(r.b[0],x,z,yaw,30.f);
+    r.placeAt(r.b[1],x-15.f,z,yaw,30.f);
+    r.clock=2.f;
+    CHECK(r.challengeOutrun(1,200.f));
+    Input hold; hold.manual=true;
+    // Turn 90 degrees perpendicular to the rival, 120 m off to the side -> gap must stay 0.
+    r.placeAt(r.b[1],x,z,1.5707963f,25.f);
+    r.placeAt(r.b[0],x,z+120.f,0.f,25.f);
+    r.step(hold);
+    CHECK(fabsf(r.outrunGap)<1.f&&r.outrunRival==1);
+    // Resume parallel heading 120 m ahead -> gap immediately reflects ~120 m.
+    r.placeAt(r.b[1],x,z,1.5707963f,25.f);
+    r.placeAt(r.b[0],x+120.f,z,1.5707963f,25.f);
+    r.step(hold);
+    CHECK(r.outrunGap>115.f&&r.outrunGap<125.f&&r.outrunRival==1);
+    // Push past 200 m parallel lead -> clean OUTRUN_WIN.
+    r.events.clear();
+    r.placeAt(r.b[1],x,z,1.5707963f,25.f);
+    r.placeAt(r.b[0],x+215.f,z,1.5707963f,25.f);
+    r.step(hold);
+    CHECK(r.outrunRival==-1&&std::any_of(r.events.begin(),r.events.end(),[](const Event& e){ return e.kind==OUTRUN_WIN; }));
+}
+
 int main(){
+    gearAndOutrunTest();
+    overtakeTest();
+    tireTest();
     stuntTest();
     countersteerTest();
     slipstreamTest();

@@ -72,6 +72,7 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     static const float PWR[4]={1.f,1.08f,1.17f,1.27f};
     static const float DRG[4]={1.f,.965f,.93f,.89f};
     static const float BRK[4]={1.f,1.10f,1.21f,1.33f};
+    static const float TBRK[4]={1.f,1.035f,1.075f,1.12f};
     static const float LNK[4]={1.f,1.045f,1.095f,1.15f};
     static const float AGL[4]={1.f,1.07f,1.14f,1.22f};
     static const float PUL[4]={1.f,1.09f,1.19f,1.30f};
@@ -82,12 +83,70 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     static const float BM_PWR[3]={.96f,1.f,1.07f}, BM_PUL[3]={1.06f,1.f,1.04f}, BM_DRG[3]={1.01f,1.f,.975f};
     B.finalDrive=1.f+.12f*gr;
     B.power *= PWR[eng] * BM_PWR[bm] * (crew==CREW_APEX ? 1.03f : 1.f);
-    B.drag  *= DRG[eng] * BM_DRG[bm];
-    B.brake *= BRK[brk];
+    B.drag  *= DRG[eng] * BM_DRG[bm] * (1.f - .17f * std::max(0.f, gr));
+    B.brake *= BRK[brk] * TBRK[tir];
     B.lean   = std::min(1.18f, B.lean * LNK[tir] * (1.f + .04f*su));
     B.agile *= AGL[tir] * (1.f + .07f*su) * (1.f - .03f*float(sw));         // longer swingarm trades slight agility for drag stability
     B.pull  *= PUL[wgt] * BM_PUL[bm] * (crew==CREW_JACKALS ? 1.12f : 1.f) * (1.f - .14f*gr) * (1.f + .05f*float(sw)); // -gearRatio & drag swingarm boost launch pull!
     return B;
+}
+BikeBench benchBike(int idx, const Tuning& t, int crew){
+    const BikeSpec B=tunedBike(idx,t,crew);
+    const auto& motor=motorFeel(B.engine);
+    const auto& box=transmission(B.engine);
+    const float idle=idleRatio(B.engine), top=B.speedScale(), v100=100.f/3.6f;
+    // 0 -> 100 km/h geared simulation matching Race::move drivetrain equations.
+    float v=0.f, thr=0.f, shiftLock=0.f, sprintT=0.f;
+    int gear=1;
+    const float openK=1.f-expf(-DT*motor.open);
+    for(int step=1;step<=1800&&v<v100;++step){
+        shiftLock=std::max(0.f,shiftLock-DT);
+        float r=v/(top*box.gear[gear]);
+        if(gear<6&&r>motor.fullShift){ gear++; shiftLock=box.shiftTime; r=v/(top*box.gear[gear]); }
+        thr+=(1.f-thr)*openK;
+        const float launch=gear==1?lerpf(idle,motor.launch,thr):idle;
+        const float coupled=std::clamp(r,launch,1.03f);
+        const float leverage=.68f+.40f*box.gear[1]/box.gear[gear];
+        const float torque=std::min(1.16f,motor.pullAt(coupled)*leverage);
+        const float revCut=shiftLock>0.f?0.f:(r>1.01f&&gear==6)?.08f:1.f;
+        const float push=thr*revCut*std::min(B.pull*torque,B.power/std::max(v,8.f));
+        const float hold=B.drag*v*v+.25f;
+        v=std::max(0.f,v+(push-hold)*DT);
+        sprintT=step*DT;
+    }
+    // 80 km/h 3rd-gear 1.0 s roll-on speed gain (km/h), matching throttle ramp from closed.
+    float vr=80.f/3.6f, tr=0.f;
+    const float lev3=.68f+.40f*box.gear[1]/box.gear[3];
+    for(int step=0;step<120;++step){
+        tr+=(1.f-tr)*openK;
+        const float r=vr/(top*box.gear[3]);
+        const float coupled=std::clamp(r,idle,1.03f);
+        const float torque=std::min(1.16f,motor.pullAt(coupled)*lev3);
+        const float push=tr*std::min(B.pull*torque,B.power/std::max(vr,8.f));
+        const float hold=B.drag*vr*vr+.25f;
+        vr=std::max(0.f,vr+(push-hold)*DT);
+    }
+    // 100 -> 0 km/h dry braking distance (m) with combined front + rear brake.
+    float vb=v100, stopM=0.f;
+    const float brkBase=(.78f+.40f)*B.brake*ARC.brake;
+    for(int step=0;step<1200&&vb>0.f;++step){
+        const float decel=brkBase+B.drag*vb*vb+.25f;
+        vb=std::max(0.f,vb-decel*DT);
+        stopM+=vb*DT;
+    }
+    // True flat-road equilibrium top speed (including rolling resistance + 6th gear ceiling).
+    float lo=10.f, hi=std::min(150.f,top*box.gear[6]*1.01f);
+    const float lev6=.68f+.40f*box.gear[1]/box.gear[6];
+    for(int it=0;it<24;++it){
+        const float mid=.5f*(lo+hi);
+        const float r=mid/(top*box.gear[6]);
+        const float torque=std::min(1.16f,motor.pullAt(std::clamp(r,idle,1.03f))*lev6);
+        const float push=std::min(B.pull*torque,B.power/std::max(mid,8.f));
+        const float hold=B.drag*mid*mid+.25f;
+        if(push>hold) lo=mid; else hi=mid;
+    }
+    const float cornerR=(v100*v100)/(G*tanf(std::clamp(B.lean,.35f,1.35f))*SHARP);
+    return {lo*3.6f, sprintT, (vr-80.f/3.6f)*3.6f, stopM, cornerR, B.agile, float(t.maxTanks())};
 }
 void seatJoints(const Seat&s,float3*o){
     const float a=s.fwd+.16f, ca=cosf(a), sa=sinf(a); auto P=[](float x,float y,float z){ return simd_make_float3(x,y,z); }; float3 hip=P(0,s.hip.y*.01f,s.hip.z*.01f), neck=hip+P(0,ca,sa)*.485f; o[0]=hip; o[1]=neck; o[2]=neck+P(0,.150f,.071f);

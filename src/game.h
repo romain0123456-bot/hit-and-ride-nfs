@@ -10,7 +10,7 @@
 #include <mutex>
 #include <set>
 #include "name.h"
-struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0; int pad=0; };
+struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0, camX=0, camY=0, camZoom=0; int pad=0; };
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40, K_V=9, K_N=45, K_Z=6, K_Q=12, K_E=14, K_T=17, K_TAB=48, K_B=11, K_H=4, K_SHIFT=56 };
 #include "save.h"
 #include "gps_routes.h"
@@ -38,6 +38,7 @@ struct Game {
     float dayTime=11.5f;                      // continuous 0..24h accelerated Mediterranean cycle
     bool autoCycle=true;                      // true when cycleMode==1 (live Matin -> Jour -> Soir -> Nuit)
     int  cycleMode=1;                         // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE
+    ProgressiveWeather weatherCycle;          // smooth dry -> rain -> drying synchronization
     int crew=-1, radioIdx=0, loadedRadio=-1, activeMission=-1, runningMission=-1;
     int homeRow=0, lastOwnedBike=STARTER_BIKE, freeRow=0, freeBikeIdx=STARTER_BIKE, magTier=0;
     bool manualGear=false, freeBike=false, freeIsRace=false, lowFuelWarned=false;
@@ -47,7 +48,9 @@ struct Game {
     int gpsPoi=-1, nearPoi=-1, mapSel=0;      // active GPS destination POI, nearby POI while riding, selected POI on full map
     float returnS=-1.f;                       // resume position in Azuria Bay when exiting a Shop/Pub/Meet
     float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
-    int garageTab=0, garageRow=0, missionScroll=0, lastCashGain=0, lastRepGain=0, lastStyleRep=0;
+    int garageTab=0, garageRow=0, shedLight=0, missionScroll=0, lastCashGain=0, lastRepGain=0, lastStyleRep=0;
+    float shedYaw=0.f, shedPitch=0.f, shedZoom=0.f;
+    float shedPreviewHour() const { return shedLight==1?13.0f:(shedLight==2?23.2f:dayTime); }
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
     float radioToastT=0, flashT=0;
     Game(Renderer&r,const std::string&rt):R(r),root(rt),home(rt){}

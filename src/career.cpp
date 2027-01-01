@@ -3,7 +3,7 @@
 #include "math.h"
 
 const char* modeName(int mode){
-    static const char* const N[MODE_COUNT]={"FREE ROAM","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT"};
+    static const char* const N[MODE_COUNT]={"BALADE LIBRE","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT"};
     return N[std::clamp(mode,0,MODE_COUNT-1)];
 }
 const char* modeDesc(int mode){
@@ -147,21 +147,21 @@ const char* cityDistrictName(float frac){
 }
 
 const char* partName(int part){
-    static const char* const N[UP_COUNT]={"ENGINE / ECU","TURBO / NOS","BRAKES","TIRES & SUSP.","WEIGHT RED."};
+    static const char* const N[UP_COUNT]={"MOTEUR / ECU","TURBO / NOS","FREINS","PNEUS & SUSP.","ALLÈGEMENT"};
     return N[std::clamp(part,0,UP_COUNT-1)];
 }
 const char* partDesc(int part){
     static const char* const D[UP_COUNT]={
-        "Higher horsepower, sharper throttle and higher top speed",
-        "Extra NOS bottles (up to 4), stronger boost and faster style recharge",
-        "Carbon-ceramic rotors for harder braking and tighter corner entry",
-        "Slick compound & tuned forks for higher lean grip and agility",
-        "Carbon bodywork for faster 0-100 launch and drag acceleration"
+        "Puissance accrue, accélération plus vive et vitesse de pointe en hausse",
+        "Bouteilles NOS supplémentaires (jusqu'à 4), boost renforcé et recharge plus rapide",
+        "Disques carbone-céramique pour un freinage plus mordant et des entrées serrées",
+        "Gomme slick et fourche préparée pour plus d'adhérence, d'angle et d'agilité",
+        "Carénage carbone pour des départs 0-100 et reprises Drag plus explosifs"
     };
     return D[std::clamp(part,0,UP_COUNT-1)];
 }
 const char* stageName(int lvl){
-    static const char* const S[4]={"STOCK","STREET","PRO","EXTREME"};
+    static const char* const S[4]={"ORIGINE","STREET","PRO","EXTRÊME"};
     return S[std::clamp(lvl,0,3)];
 }
 int partCost(int part, int nextLevel){
@@ -343,6 +343,13 @@ const std::vector<MissionSpec>& missionList(){
         {"m20","ROI D'AZURIA BAY · FINALE",     "city",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,    12000,1800,    3.f, 1120.f, 7, "Grande finale en 3 tours départ Place Masséna sous les néons d'Azuria Bay !"}
     };
     return L;
+}
+
+int missionRematchCash(const MissionSpec& m){
+    return std::min(1800, std::max(450, int(roundf(m.cash * .35f / 50.f)) * 50));
+}
+int missionRematchRep(const MissionSpec& m){
+    return std::min(300, std::max(80, int(roundf(m.rep * .35f / 10.f)) * 10));
 }
 
 const std::vector<RadioStation>& radioList(){

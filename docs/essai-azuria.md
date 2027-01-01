@@ -11,7 +11,7 @@ Cette fiche propose une recette en jeu. Les tests de simulation couvrent les rè
 
 ## A8 et police
 
-Rejoins l’A8 par le nord, puis roule vers le tunnel de Bayview. Vérifie les deux voies dans chaque sens, les écarts de vitesse et les apparitions à distance. Le mode libre du menu avec moto prêtée permet de regarder le trafic sans déclencher de poursuite.
+Rejoins l’A8 par le nord, puis roule vers le tunnel de Bayview. Vérifie les deux voies dans chaque sens, les écarts de vitesse et les apparitions à distance. Lorsqu’une voiture rapide rattrape un véhicule lent sur la voie de droite, elle allume son clignotant gauche avant de se déporter, dépasse puis se rabat à droite. Si tu arrives vite dans la voie de gauche pendant l’annonce, elle annule son dépassement et reste dans sa voie. Le mode libre du menu avec moto prêtée permet de regarder le trafic sans déclencher de poursuite.
 
 Pour tester la police, utilise la balade en carrière. Maintiens environ 120 km/h en ville ou 175 km/h sur autoroute pendant au moins trois secondes. L’arrivée de la première patrouille demande un emplacement dégagé sur ton trajet récent. Pendant la poursuite, surveille l’indicateur sous le chronomètre.
 
@@ -21,7 +21,7 @@ Pour tester la police, utilise la balade en carrière. Maintiens environ 120 km/
 | 2 | Après 14 s de poursuite | 150 m |
 | 3 | Après 28 s de poursuite | 165 m |
 
-Les renforts dépendent de la vitesse, du contact et de la place disponible. Garde tes distances avec la moto de police la plus proche pendant cinq secondes pour t’échapper. Si elle revient, la jauge redescend. Une interpellation termine un Sprint ou un Circuit. En balade, elle met fin à la poursuite sans retirer d’argent.
+Les renforts dépendent de la vitesse, du contact et de la place disponible. Garde tes distances avec la moto de police la plus proche pendant cinq secondes pour t’échapper, ou coupe la ligne de vue derrière un pâté d’immeubles ou dans un tunnel (l’indicateur passe à **HORS DE VUE**). Si une patrouille reprend le contact visuel, la jauge redescend. Après une chute, la distance affichée et l’interpellation se rapportent au pilote au sol plutôt qu’à la moto glissée plus loin. Une interpellation termine un Sprint ou un Circuit. En balade, elle met fin à la poursuite sans retirer d’argent.
 
 ## Rivaux
 
@@ -72,6 +72,12 @@ Vérifie le rappel de la touche de NOS près des bouteilles au clavier puis à l
 En troisième vers 100 km/h, entre dans une grande courbe avec un bref appui sur le frein arrière. À la manette, relâche le frein, garde environ deux tiers de gaz et ramène le stick d’un tiers du côté opposé. Au clavier, maintiens le frein arrière avec la flèche opposée pendant la correction. Le bonus **MAÎTRISE ×1,25** apparaît après 0,15 seconde de glisse contrôlée. Il augmente les points de la glisse pendant la correction.
 
 Relâche le stick et les gaz pour redresser la moto ou pousse franchement le stick de l’autre côté pour changer de direction. La barre au-dessus du compteur indique le délai de 1,65 seconde disponible pour enchaîner avant validation des points. Une chute ou une remise en piste annule les points en attente.
+
+## Pneus et freinage (sec et pluie)
+
+Prends le même grand virage et la même zone de freinage à 100 km/h sur la Nineteen 500 puis l’Icepick 1000, en passant les pneus de série aux niveaux 2 puis 3 sans changer les freins. Le rayon de courbe doit se resserrer à chaque niveau et la distance d’arrêt diminuer légèrement sans égaler un kit freins niveau 3.
+
+Passe ensuite en **Nuit Néon Pluvieuse** ou laisse tourner le **cycle 24h accéléré** pour observer une averse progressive (montée de pluie, brume, reflets et séchage lent de la chaussée après la fin des gouttes). Hors tunnel, la moto prend moins d’angle, élargit sa trajectoire et freine plus long ; les pneus 2 et 3 restent clairement perceptibles sous la pluie, et la galerie Mathis retrouve une visière dégagée et un freinage sec. En mode Drift, les pneus niveau 3 gardent une glisse contrôlable sans offrir de points gratuits par rapport à l’origine.
 
 ## Équilibre sur une roue
 

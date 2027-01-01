@@ -11,13 +11,23 @@ static void shade(UI&u,const std::string&s,float x,float y,float size,float4 c,F
 
 static int PAD=0; static Game::Page PAGE=Game::LOADING;
 static const char* named(const char*k){
-    if(!PAD) return k; const bool ps=PAD>1, ride=PAGE==Game::RIDE; auto is=[&](const char*q){ return !strcmp(k,q); };
+    auto is=[&](const char*q){ return !strcmp(k,q); };
+    if(!PAD){
+        if(is("ENTER")) return "ENTRÉE"; if(is("ESC")) return "ÉCHAP"; if(is("BACKSPACE")) return "RETOUR";
+        if(is("SPACE")) return "ESPACE"; if(is("UP")) return "HAUT"; if(is("DOWN")) return "BAS";
+        if(is("UP DOWN")) return "HAUT/BAS";
+        return k;
+    }
+    const bool ps=PAD>1, ride=PAGE==Game::RIDE;
     if(is("ENTER")) return ps?"#x":"A"; if(is("ESC")) return ps?"#o":"B"; if(is("BACKSPACE")) return ps?"#s":"X";
-    if(is("< >")) return ride?"LEFT STICK":"D-PAD"; if(is("UP DOWN")) return "D-PAD"; if(is("UP")) return !ride?"D-PAD UP":ps?"R2":"RT";
+    if(is("< >")) return ride?"STICK G":"CROIX"; if(is("UP DOWN")) return "CROIX"; if(is("UP")) return !ride?"CROIX HAUT":ps?"R2":"RT";
     if(is("DOWN")) return ps?"L2":"LT"; if(is("SPACE")||is("B")) return ps?"#o":"B"; if(is("SHIFT")) return ps?"L1":"LB";
-    if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "D-PAD UP";
-    if(is("N")) return ps?"#x":"A"; if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"D-PAD DOWN":ps?"#t":"Y";
-    if(is("J/K")||is("Q/E")) return "D-PAD L/R"; if(is("TAB")) return PAGE==Game::SHED?(ps?"#s":"X"):PAD==3?"CREATE":ps?"SHARE":"VIEW"; return k;
+    if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "CROIX HAUT";
+    if(is("N")) return ps?"#x":"A"; if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
+    if(is("T")&&PAGE==Game::SHED) return PAD==3?"CREATE":ps?"SHARE":"VIEW";
+    if(is("J/K")||is("Q/E")) return ride?"CROIX G/D":ps?"L1/R1":"LB/RB";
+    if(is("TAB")) return PAGE==Game::SHED?(ps?"#s":"X"):PAD==3?"CREATE":ps?"SHARE":"VIEW";
+    return k;
 }
 static float capWidth(UI&u,const char*k,float s){ return *k=='#'?s*.86f:u.width(k,s,BOLD); }
 static void capText(UI&u,const char*k,float cx,float y,float s,float a){
@@ -49,7 +59,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RESULT) drawResult(u);
     }
     if(!plain) drawToast(u); drawWipe(u);
-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=cycleMode==2?.88f:show.rain; v.dayHour=dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
 }
 static float4 UG_BG(float a=1){ return rgb(0x091320,.84f*a); }
 static float4 UG_DARK(float a=1){ return rgb(0x050B14,.92f*a); }
@@ -134,10 +144,10 @@ static void ugFooter(UI&u,std::initializer_list<std::pair<const char*,const char
         const float kw=capWidth(u,k,20)+22, kh=34;
         const float cy=y0+(bh-kh)*.5f;
         float4 capBg=W(.94f*a);
-        if(!strcmp(k,"A")||!strcmp(k,"ENTER")) capBg=GREEN(.92f*a);
-        else if(!strcmp(k,"B")||!strcmp(k,"ESC")) capBg=RED(.90f*a);
-        else if(!strcmp(k,"X")||!strcmp(k,"TAB")) capBg=UG_CYAN(.92f*a);
-        else if(!strcmp(k,"Y")||!strcmp(k,"J/K")) capBg=GOLD(.92f*a);
+        if(!strcmp(kp.first,"ENTER")) capBg=GREEN(.92f*a);
+        else if(!strcmp(kp.first,"ESC")) capBg=RED(.90f*a);
+        else if(!strcmp(kp.first,"TAB")) capBg=UG_CYAN(.92f*a);
+        else if(!strcmp(kp.first,"J/K")||!strcmp(kp.first,"T")) capBg=GOLD(.92f*a);
         u.box(x,cy,kw,kh,capBg,6);
         capText(u,k,x+kw*.5f,cy+24,20,a);
         x+=kw+10+u.text(kp.second,x+kw+10,y0+40,21,W(.92f*a),BOLD_I,0,1)+26;
@@ -155,30 +165,23 @@ static void ugFooter(UI&u,std::initializer_list<std::pair<const char*,const char
     u.text(rbuf,rx+40,y0+39,20,W(.92f*a),BOLD_I,0,1);
 }
 
-struct Facts { float top,sprint,stop,turn,nos; };
-static Facts factsOf(int i, const Tuning& t, int crew){
-    const BikeSpec B=tunedBike(i,t,crew);
-    float s=0,tm=0; const float to=100/3.6f; while(s<to&&tm<20){ s+=(std::min(B.pull,B.power/std::max(s,1.f))-B.drag*s*s)*.005f; tm+=.005f; }
-    return {B.top()*3.6f, tm, to*to/2/B.brake, B.agile, float(t.maxTanks())};
-}
-
 static void ugBikeCard(UI&u,float px,float py,float pw,int bikeIdx,const Tuning&tu,int crewId,float a){
     const float ph=204;
     ugFrame(u,px,py,pw,ph,a,12,UG_CYAN(1),UG_BG(1));
     const BikeSpec&B=bikeList()[size_t(std::clamp(bikeIdx,0,BIKES()-1))];
-    const Facts F=factsOf(bikeIdx,tu,crewId);
+    const BikeBench F=benchBike(bikeIdx,tu,crewId);
     u.text("MOTO :",px+22,py+38,24,UG_CYAN(a),BLACK_I,0,1);
     u.text(B.name,px+104,py+38,24,W(a),BLACK_I,0,1);
     u.box(px+18,py+50,pw-36,1.5f,UG_STEEL(a));
-    char sp[32]; snprintf(sp,sizeof sp,"%.0f KM/H",F.top);
+    char sp[32]; snprintf(sp,sizeof sp,"%.0f KM/H",F.topKmh);
     u.text("VITESSE MAX :",px+22,py+82,19,W(.74f*a),BOLD_I,0,1);
     u.text(sp,px+pw-22,py+82,21,W(a),BLACK_I,2,1);
     u.text("ACCÉLÉRATION",px+22,py+114,19,W(.74f*a),BOLD_I,0,1);
-    ugSegBar(u,px+182,py+99,pw-204,14,std::clamp((5.4f-F.sprint)/3.2f,.10f,1.f),UG_CYAN(1),a,10);
+    ugSegBar(u,px+182,py+99,pw-204,14,std::clamp((4.6f-F.sprint0100)/2.4f,.10f,1.f),UG_CYAN(1),a,10);
     u.text("MANIABILITÉ",px+22,py+146,19,W(.74f*a),BOLD_I,0,1);
-    ugSegBar(u,px+182,py+131,pw-204,14,std::clamp((F.turn-.55f)/1.05f,.10f,1.f),UG_CYAN(1),a,10);
+    ugSegBar(u,px+182,py+131,pw-204,14,std::clamp((44.f-F.cornerR)/26.f,.10f,1.f),UG_CYAN(1),a,10);
     const int nosLv=std::clamp(tu.level[UP_TURBO],0,3);
-    char nbuf[32]; if(nosLv>0) snprintf(nbuf,sizeof nbuf,"STAGE %d (%d BOUT.)",nosLv,tu.maxTanks()); else snprintf(nbuf,sizeof nbuf,"STOCK (%d BOUT.)",tu.maxTanks());
+    char nbuf[32]; if(nosLv>0) snprintf(nbuf,sizeof nbuf,"STAGE %d (%d BOUT.)",nosLv,tu.maxTanks()); else snprintf(nbuf,sizeof nbuf,"ORIGINE (%d BOUT.)",tu.maxTanks());
     u.text("NITRO :",px+22,py+180,19,W(.74f*a),BOLD_I,0,1);
     u.text(nbuf,px+pw-22,py+180,19,nosLv>0?UG_CYAN(a):W(.88f*a),BLACK_I,2,1);
 }
@@ -303,7 +306,7 @@ void Game::drawHome(UI&u){
     const auto&L=trackList();
     struct MRow { const char* label; std::string val; };
     const MRow rows[9]={
-        {"MODE CARRIÈRE",            doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
+        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURIA · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
         {"BALADE LIBRE",             "CHOISIR CIRCUIT & MOTO"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
@@ -413,10 +416,10 @@ void Game::drawFreeRide(UI&u){
         else { u.box(bx,bcy,bw,bch,UG_DARK(.82f),10); u.box(bx,bcy,bw,bch,UG_STEEL(in),10,0,1.5f); }
         u.text(B.name,bx+bw/2,bcy+46,23,sel?W(in):UG_CYAN(in),BLACK_I,1);
         u.text(upper(B.kind),bx+bw/2,bcy+74,16,W(.72f),BOLD_I,1);
-        const Facts F=factsOf(i,tuningOf(i),crew);
-        char sp[24]; snprintf(sp,sizeof sp,"%.0f KM/H",F.top);
+        const BikeBench F=benchBike(i,tuningOf(i),crew);
+        char sp[24]; snprintf(sp,sizeof sp,"%.0f KM/H",F.topKmh);
         u.text(sp,bx+bw/2,bcy+118,26,W(in),BLACK_I,1);
-        ugSegBar(u,bx+16,bcy+136,bw-32,10,std::clamp((F.top-170)/160,.15f,1.f),sel?W(1):UG_CYAN(1),in,8);
+        ugSegBar(u,bx+16,bcy+136,bw-32,10,std::clamp((F.topKmh-170)/160,.15f,1.f),sel?W(1):UG_CYAN(1),in,8);
     }
 
     // Live Bike Stats Card on right side of Section 2
@@ -443,9 +446,10 @@ void Game::drawShed(UI&u){
     if(panel==MAGAZINE){ drawMagazine(u); return; }
     const float in=smooth01(pageT/.6f), sl=(1-in)*-60, f=smooth01(since/.28f);
     const BikeSpec&B=bikeList()[size_t(bike)]; const Tuning tu=tuningOf(bike);
-    const Facts F=factsOf(bike,tu,crew);
+    const BikeBench B0=benchBike(bike,Tuning{},crew);
+    const BikeBench F=benchBike(bike,tu,crew);
     Tuning previewT=tu; if(garageTab==1&&garageRow<UP_COUNT&&tu.level[garageRow]<3) previewT.level[garageRow]++;
-    const Facts FP=factsOf(bike,previewT,crew);
+    const BikeBench FP=benchBike(bike,previewT,crew);
     const float stars=starRatingOf(tu, paintNow(bike));
     u.fade(0,0,u.W*.64f,u.H,UG_DARK(.90f*in),K(0)); u.fade(0,u.H*.68f,u.W,u.H*.32f,K(0),UG_DARK(.90f*in),true);
     const char* shopBanner=shopKind==0?"ATELIER MASSÉNA  ·  PEINTURE, VINYLES & LOOK":shopKind==1?"GARAGE JEAN-MÉDECIN  ·  PERFORMANCE & BANC DYNO":shopKind==2?"NEON & CUSTOM CIMIEZ  ·  NÉONS, JANTES & MAG":"APERÇU · ACHATS DANS LES ATELIERS EN VILLE";
@@ -476,22 +480,35 @@ void Game::drawShed(UI&u){
     u.text(B.name,tx-3-(1-f)*46,y+66,76,W(in*f),BLACK_I);
     u.text(B.line,tx,y+98,21,W(.82f*in*f),MEDIUM_I);
 
-    // Live tuned performance bars inside Underground glass card
-    ugFrame(u,tx,300,630,194,in,11,UG_CYAN(.7f),UG_BG(1));
-    char b[4][28]; snprintf(b[0],28,"%.0f KM/H",F.top); snprintf(b[1],28,"%.1f S",F.sprint); snprintf(b[2],28,"%.0f M",F.stop); snprintf(b[3],28,"%d BOUT.",int(F.nos));
-    const char*const sn[5]={"VITESSE MAX","0 À 100","100 À 0","MANIABILITÉ","NITRO"};
-    const float to[5]={(F.top-150)/190,(5.4f-F.sprint)/3.2f,(52-F.stop)/26,(F.turn-.55f)/1.05f,F.nos/4.f};
-    const float tp[5]={(FP.top-150)/190,(5.4f-FP.sprint)/3.2f,(52-FP.stop)/26,(FP.turn-.55f)/1.05f,FP.nos/4.f};
+    // Live tuned performance bars + Stock vs Prepared deltas inside Underground glass card
+    ugFrame(u,tx,300,670,194,in,11,UG_CYAN(.7f),UG_BG(1));
+    char b[5][28], dlt[5][24];
+    snprintf(b[0],28,"%.0f KM/H",F.topKmh);
+    snprintf(b[1],28,"%.2f S",F.sprint0100);
+    snprintf(b[2],28,"%.1f M",F.stop100);
+    snprintf(b[3],28,"%.1f M",F.cornerR);
+    snprintf(b[4],28,"%d BOUT.",int(F.nosBottles));
+    const float diff[5]={F.topKmh-B0.topKmh, F.sprint0100-B0.sprint0100, F.stop100-B0.stop100, F.cornerR-B0.cornerR, F.nosBottles-B0.nosBottles};
+    const bool better[5]={diff[0]>.4f, diff[1]<-.02f, diff[2]<-.15f, diff[3]<-.15f, diff[4]>.5f};
+    const bool worse[5]={diff[0]<-.4f, diff[1]>.02f, diff[2]>.15f, diff[3]>.15f, false};
+    snprintf(dlt[0],24,"%+.0f",diff[0]);
+    snprintf(dlt[1],24,"%+.2f",diff[1]);
+    snprintf(dlt[2],24,"%+.1f",diff[2]);
+    snprintf(dlt[3],24,"%+.1f",diff[3]);
+    snprintf(dlt[4],24,"%+.0f",diff[4]);
+    const char*const sn[5]={"VITESSE MAX","0 À 100","100 À 0","COURBE 100","NITRO"};
+    const float to[5]={(F.topKmh-160)/180,(4.6f-F.sprint0100)/2.4f,(36.f-F.stop100)/20.f,(44.f-F.cornerR)/26.f,F.nosBottles/4.f};
+    const float tp[5]={(FP.topKmh-160)/180,(4.6f-FP.sprint0100)/2.4f,(36.f-FP.stop100)/20.f,(44.f-FP.cornerR)/26.f,FP.nosBottles/4.f};
     y=334;
     for(int i=0;i<5;i++,y+=34){
         bar[i]+=(std::clamp(to[i],.06f,1.f)-bar[i])*.18f;
         float pv=std::clamp(tp[i],.06f,1.f);
-        u.text(sn[i],tx+20,y,19,W(.78f*in),BOLD_I,0,1);
-        u.box(tx+175,y-13,310,11,W(.14f*in),3);
-        if(garageTab==1&&pv>bar[i]+.005f) u.box(tx+175,y-13,310*pv,11,GREEN(.75f*in),3);
-        u.box(tx+175,y-13,310*bar[i],11,UG_CYAN(in),3);
-        if(i<3) u.text(b[i],tx+502,y+1,21,W(.94f*in*f),BOLD_I);
-        else if(i==4) u.text(b[3],tx+502,y+1,21,UG_CYAN(.95f*in*f),BOLD_I);
+        u.text(sn[i],tx+18,y,19,W(.78f*in),BOLD_I,0,1);
+        u.box(tx+168,y-13,276,11,W(.14f*in),3);
+        if(garageTab==1&&pv>bar[i]+.005f) u.box(tx+168,y-13,276*pv,11,GREEN(.75f*in),3);
+        u.box(tx+168,y-13,276*bar[i],11,UG_CYAN(in),3);
+        u.text(b[i],tx+460,y+1,20,i==4?UG_CYAN(.95f*in*f):W(.94f*in*f),BOLD_I);
+        if(better[i]||worse[i]) u.text(dlt[i],tx+654,y+1,18,better[i]?GREEN(.95f*in):GOLD(.92f*in),BLACK_I,2);
     }
 
     // Active Shop Content (y = 508 .. 895)
@@ -579,35 +596,50 @@ void Game::drawShed(UI&u){
             u.text(eNames[k],tx+44,py+26,18,W(in),BLACK_I);
             u.text("<  "+eVals[k]+"  >",tx+pw-14,py+26,18,rgb(eHex[k],in),BOLD_I,2);
         }
-        // Live Dyno Test Bench Graph (Right side panel showing real HP & Torque curves!)
-        const float dx=u.W-530, dy=490, dw=458, dh=292;
+        // Live Dyno Test Bench Graph (Right side panel showing Stock vs Prepared HP & Torque curves + Bench Deltas)
+        const float dx=u.W-530, dy=482, dw=458, dh=348;
         ugFrame(u,dx,dy,dw,dh,in,11,UG_CYAN(.9f),UG_DARK(.92f));
+        const BikeSpec BS=tunedBike(bike,Tuning{},crew);
         const BikeSpec BT=tunedBike(bike,tu,crew);
+        const float pScale=std::clamp(BT.power/std::max(1.f,BS.power),.85f,1.45f);
         char dynoHdr[80];
         snprintf(dynoHdr,sizeof dynoHdr,"BANC DYNO  ·  %.0f / %d TR/MIN",bikeRpm(bike,revs),bikeRedline(bike));
-        u.text(dynoHdr,dx+18,dy+32,21,UG_CYAN(in),BLACK_I,0,1);
-        const float gx=dx+24, gy=dy+54, gw=dw-48, gh=dh-108;
+        u.text(dynoHdr,dx+18,dy+30,20,UG_CYAN(in),BLACK_I,0,1);
+        const float gx=dx+24, gy=dy+48, gw=dw-48, gh=172;
         u.box(gx,gy,gw,gh,rgb(0x030810,.95f),6);
         for(int g=1;g<=4;g++){
             u.line({simd_make_float2(gx,gy+gh*g/5.f),simd_make_float2(gx+gw,gy+gh*g/5.f)},1.f,W(.10f*in));
             u.line({simd_make_float2(gx+gw*g/5.f,gy),simd_make_float2(gx+gw*g/5.f,gy+gh)},1.f,W(.10f*in));
         }
-        std::vector<float2> hpPts, tqPts;
+        std::vector<float2> hp0Pts, hpPts, tqPts;
         const auto& motor=motorFeel(BT.engine);
         for(int s=0;s<=40;s++){
             const float uR=float(s)/40.f;
-            const float tqN=motor.pullAt(uR)*.70f;
-            const float hpN=tqN*uR;
+            const float tq0=motor.pullAt(uR)*.56f;
+            const float hp0=tq0*uR;
+            const float tqN=tq0*pScale, hpN=hp0*pScale;
+            hp0Pts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(hp0,.05f,.96f)*gh));
             hpPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(hpN,.05f,.96f)*gh));
             tqPts.push_back(simd_make_float2(gx+uR*gw, gy+gh-std::clamp(tqN,.05f,.96f)*gh));
         }
-        u.line(tqPts,3.2f,GOLD(.92f*in));
-        u.line(hpPts,3.8f,UG_CYAN(.98f*in));
+        if(fabsf(pScale-1.f)>.015f) u.line(hp0Pts,2.0f,W(.30f*in));
+        u.line(tqPts,3.0f,GOLD(.90f*in));
+        u.line(hpPts,3.6f,UG_CYAN(.98f*in));
         const float revX=gx+std::clamp(revs,0.f,1.f)*gw;
         u.line({simd_make_float2(revX,gy),simd_make_float2(revX,gy+gh)},2.2f,RED(.85f*in));
-        u.text("PUISSANCE REL.",dx+24,dy+dh-18,16,UG_CYAN(in),BOLD);
-        u.text("COUPLE REL.",dx+168,dy+dh-18,16,GOLD(in),BOLD);
-        u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+dh-18,15,rgb(eHex[1],in),BOLD_I,2);
+        u.text("PUISSANCE",dx+24,dy+242,15,UG_CYAN(in),BOLD);
+        u.text("COUPLE",dx+126,dy+242,15,GOLD(in),BOLD);
+        if(fabsf(pScale-1.f)>.015f) u.text("ORIGINE",dx+208,dy+242,15,W(.50f*in),BOLD);
+        u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+242,14.5f,rgb(eHex[1],in),BOLD_I,2);
+        // Stock vs Prepared deterministic bench comparison readout
+        u.box(dx+18,dy+254,dw-36,78,rgb(0x050C17,.88f),6);
+        u.box(dx+18,dy+254,dw-36,78,UG_STEEL(.75f*in),6,0,1.f);
+        u.text("COMPARATIF ORIGINE  ->  PRÉPA",dx+28,dy+275,14.5f,GOLD(.95f*in),BLACK_I,0,1);
+        char cmp1[96], cmp2[96];
+        snprintf(cmp1,sizeof cmp1,"0-100 : %.2fs -> %.2fs   ·   R80 : +%.0f -> +%.0f",B0.sprint0100,F.sprint0100,B0.roll80,F.roll80);
+        snprintf(cmp2,sizeof cmp2,"100-0 : %.1fm -> %.1fm   ·   R100 : %.1fm -> %.1fm",B0.stop100,F.stop100,B0.cornerR,F.cornerR);
+        u.text(cmp1,dx+28,dy+299,15.5f,W(.92f*in),BOLD_I);
+        u.text(cmp2,dx+28,dy+322,15.5f,UG_CYAN(.92f*in),BOLD_I);
     } else {
         y=516; const float vw=670, vh=54;
         struct VRow { const char* name; std::string val; uint32_t hex; };
@@ -687,10 +719,11 @@ void Game::drawShed(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
-    if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==0) ugFooter(u,{{"ENTER",owned?"CHANGER":"ACHETER"},{"UP DOWN","OPTION"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==1) ugFooter(u,{{"ENTER","MODIFIER"},{"UP DOWN","PIÈCE / DYNO"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else ugFooter(u,{{"ENTER","CHANGER"},{"UP DOWN","OPTION"},{"< >","MOTO"},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    const char* lightTag=shedLight==1?"JOUR":shedLight==2?"NUIT":"LUMIÈRE";
+    if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==0) ugFooter(u,{{"ENTER",owned?"CHANGER":"ACHETER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==1) ugFooter(u,{{"ENTER","MODIFIER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else ugFooter(u,{{"ENTER","CHANGER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 }
 
@@ -1104,7 +1137,7 @@ void Game::drawModeHud(UI&u,float a){
         if(compact) hint=race.clock<0?"BURN · FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT":"X / R1 MONTER  ·  Z / CARRÉ DESCENDRE";
         shade(u,hint,mid,by-14,20,W(.92f*a),BOLD_I,1);
         if(race.shiftMsgT>0){
-            const char* sm=race.shiftQuality==2?"PERFECT SHIFT!":race.shiftQuality==1?"GOOD SHIFT":race.shiftQuality==-2?"OVERREV!":"EARLY SHIFT";
+            const char* sm=race.shiftQuality==2?"PASSAGE PARFAIT !":race.shiftQuality==1?"BON PASSAGE":race.shiftQuality==-2?"SURRÉGIME !":"TROP TÔT";
             float4 sc=race.shiftQuality==2?GREEN(a):race.shiftQuality==1?CYAN(a):RED(a);
             shade(u,sm,mid,by-50,42,sc,BLACK_I,1);
         }
@@ -1137,7 +1170,8 @@ void Game::drawAhead(UI&u){
             u.text(warning,x+w*.5f,y+110,16,GOLD(1),BLACK_I,1);
         }
         const float fill=arrest>0?arrest:escape;
-        u.text(arrest>0?"INTERPELLATION":escape>0?"ÉVASION":"POURSUITE",x+16,y+60,18,
+        const bool hidden=escape>0&&race.pursuit.sightLost&&copGap<120.f+15.f*heat;
+        u.text(arrest>0?"INTERPELLATION":hidden?"HORS DE VUE":escape>0?"ÉVASION":"POURSUITE",x+16,y+60,18,
                arrest>0?RED():escape>0?CYAN():W(.82f),BOLD_I);
         u.box(x+16,y+67,w-32,6,W(.22f),2);
         if(fill>0) u.box(x+16,y+67,(w-32)*fill,6,arrest>0?RED():CYAN(),2);
@@ -1287,7 +1321,7 @@ void Game::drawHud(UI&u){
     // Top-right clock + Cash/Style
     { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
-      std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.passChain>0){
           char label[80];
@@ -1296,7 +1330,7 @@ void Game::drawHud(UI&u){
           u.box(rx-260,193,260,5,K(.75f*hud),2);
           u.box(rx-260,193,260*std::clamp(race.passTime/Race::passWindow,0.f,1.f),5,CYAN(hud),2);
       } else if(race.nearMisses>0) u.text("FRÔLEMENTS  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
-      else u.text("BEST  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
+      else u.text("MEILLEUR  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
       if(!cop&&deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); float a=std::min(1.f,deltaT*2), w=u.width(d,42,BLACK_I)+40; bool good=delta<=0; u.box(rx-w,206,w,58,good?CYAN(a):K(.75f*a),6,0,0,-.14f); u.text(d,rx-w/2,248,42,good?K(a):W(a),BLACK_I,1); } }
     // Countdown 3-2-1-GO
     if(race.clock<0&&race.clock>-3){ int c=int(-race.clock)+1; float f=-race.clock-int(-race.clock), z=1+.5f*powf(f,6), a=smooth01(f*5); std::string s=std::to_string(c); u.text(s,u.W/2+6,u.H*.46f+8,300*z,rgb(0,.35f*a),BLACK_I,1); u.text(s,u.W/2,u.H*.46f,300*z,c==1?CYAN(a):W(a),BLACK_I,1); }
@@ -1337,7 +1371,7 @@ void Game::drawHud(UI&u){
         u.box(x+10+272*std::clamp(angle/zone.limit,0.f,1.f),y+28,4,15,accent,2);
     } else if(race.powerSlide>.18f||race.rearSlide>.18f){
         const bool pwr=(race.powerSlide>=race.rearSlide);
-        snprintf(s,sizeof s,"%s  %.0f°",pwr?"POWER DRIFT":"REAR SLIDE",fabsf(race.driftAngle)*57.2958f);
+        snprintf(s,sizeof s,"%s  %.0f°",pwr?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",fabsf(race.driftAngle)*57.2958f);
         const float ww=u.width(s,24,BLACK_I)+32;
         u.box(cx-ww/2,cy-R-58,ww,38,pwr?CYAN(.94f):rgb(0xFF7B00,.94f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
@@ -1579,7 +1613,7 @@ void Game::drawWorldMap(UI&u){
         if(rtag.size()) u.text(rtag,lx+lw-16,ry+23,15.5f,isGps?GOLD():!found?CYAN():locked?RED():GREEN(),BLACK_I,2);
     }
     if(maxScroll>0){
-        char scb[40]; snprintf(scb,sizeof scb,"LIEUX %d–%d / %d  (UP / DOWN)",scroll+1,std::min(N,scroll+vis),N);
+        char scb[40]; snprintf(scb,sizeof scb,"LIEUX %d–%d / %d  (HAUT / BAS)",scroll+1,std::min(N,scroll+vis),N);
         u.text(scb,lx+lw/2,ly0+vis*rowSt+12,14.5f,W(.55f),BOLD_I,1);
     }
 
@@ -1873,7 +1907,8 @@ void Game::drawMeet(UI&u){
         u.text(m.brief,rx+22,ry+64,18.5f,W(.78f),MEDIUM);
 
         u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod),rx+rw-24,ry+34,18,UG_CYAN(.92f),BOLD_I,2);
-        u.text(moneyText(m.cash)+"   +"+std::to_string(m.rep)+" REP",rx+rw-24,ry+68,24,GOLD(),BLACK_I,2);
+        const int rewCash=done?missionRematchCash(m):m.cash, rewRep=done?missionRematchRep(m):m.rep;
+        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",rx+rw-24,ry+68,22,done?UG_CYAN():GOLD(),BLACK_I,2);
     }
 
     // Bottom buttons
@@ -1945,8 +1980,9 @@ void Game::drawMissions(UI&u){
         u.box(M+2,y+6,8,h-12,rgb(cr.hex,1),2);
         u.text(std::to_string(i+1)+".  "+m.title+(done?"   [TERMINÉE]":""),M+28,y+32,26,done?GREEN():W(),BLACK_I);
         u.text(std::string(m.brief),M+28,y+58,19,W(.74f),MEDIUM);
-        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod)+"  ·  "+cr.name,M+W2-310,y+34,20,UG_CYAN(),BOLD_I,2);
-        u.text(moneyText(m.cash)+"   +"+std::to_string(m.rep)+" REP",M+W2-24,y+46,26,GOLD(),BLACK_I,2);
+        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod)+"  ·  "+cr.name,M+W2-340,y+34,20,UG_CYAN(),BOLD_I,2);
+        const int rewCash=done?missionRematchCash(m):m.cash, rewRep=done?missionRematchRep(m):m.rep;
+        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",M+W2-24,y+46,done?22:26,done?UG_CYAN():GOLD(),BLACK_I,2);
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);

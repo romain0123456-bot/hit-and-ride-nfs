@@ -1,6 +1,9 @@
 #include "assets.h"
 #ifdef __APPLE__
 #import <Foundation/Foundation.h>
+#endif
+#if defined(__APPLE__) || defined(__linux__)
+#include <cstdlib>
 #include <mutex>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -39,6 +42,19 @@ Model loadModel(const std::string&path){
 std::string cacheOf(const std::string&root){
 #ifdef __APPLE__
     static std::string d; static std::once_flag once; std::call_once(once,[&]{ d=root+"/assets/cache"; if(root.find(".app/Contents/")!=std::string::npos&&access((d+"/.prepared").c_str(),R_OK)){ d=std::string([NSSearchPathForDirectoriesInDomains(NSCachesDirectory,NSUserDomainMask,YES).firstObject UTF8String])+"/Hit and Ride"; mkdir(d.c_str(),0755); } }); return d;
+#elif defined(__linux__)
+    static std::string d; static std::once_flag once;
+    std::call_once(once,[&]{
+        d=root+"/assets/cache";
+        if(access((d+"/.prepared").c_str(),R_OK)!=0&&access(d.c_str(),W_OK)!=0&&access((root+"/assets").c_str(),W_OK)!=0){
+            const char*xdg=getenv("XDG_CACHE_HOME"), *home=getenv("HOME");
+            std::string base=xdg&&xdg[0]?std::string(xdg):(home&&home[0]?std::string(home)+"/.cache":"/tmp");
+            mkdir(base.c_str(),0755);
+            d=base+"/hit-and-ride";
+            mkdir(d.c_str(),0755);
+        }
+    });
+    return d;
 #else
     return root+"/assets/cache";
 #endif
