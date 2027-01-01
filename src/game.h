@@ -66,9 +66,11 @@ struct Game {
     Look lookOf(int b) const;
     bool styleDirty() const;
     int styleBasketCost() const;
+    bool dynoDirty() const;
     void styleBeginDraft();
     void styleCancelDraft();
     bool styleBuyDraft();
+    bool dynoApplyDraft();
     void checkMagazineCover();
     int nextMission() const;
     bool unlockStyle(int tab,int option);

@@ -607,16 +607,17 @@ void Game::drawShed(UI&u){
             u.text(eNames[k],tx+44,py+26,18,W(in),BLACK_I);
             u.text("<  "+eVals[k]+"  >",tx+pw-14,py+26,18,rgb(eHex[k],in),BOLD_I,2);
         }
-        // Live Dyno Test Bench Graph (Right side panel showing Stock vs Prepared HP & Torque curves + Bench Deltas)
-        const float dx=u.W-530, dy=482, dw=458, dh=348;
-        ugFrame(u,dx,dy,dw,dh,in,11,UG_CYAN(.9f),UG_DARK(.92f));
+        // Live Dyno Test Bench Graph (Right side panel showing Stock vs Prepared/Preview HP & Torque curves + Tradeoff hint)
+        const float dx=u.W-530, dy=452, dw=458, dh=418;
+        const bool dDirty=dynoDirty();
+        ugFrame(u,dx,dy,dw,dh,in,11,dDirty?GOLD(.95f):UG_CYAN(.9f),UG_DARK(.92f));
         const BikeSpec BS=tunedBike(bike,Tuning{},crew);
         const BikeSpec BT=tunedBike(bike,tu,crew);
         const float pScale=std::clamp(BT.power/std::max(1.f,BS.power),.85f,1.45f);
-        char dynoHdr[80];
-        snprintf(dynoHdr,sizeof dynoHdr,"BANC DYNO  ·  %.0f / %d TR/MIN",bikeRpm(bike,revs),bikeRedline(bike));
-        u.text(dynoHdr,dx+18,dy+30,20,UG_CYAN(in),BLACK_I,0,1);
-        const float gx=dx+24, gy=dy+48, gw=dw-48, gh=172;
+        char dynoHdr[96];
+        snprintf(dynoHdr,sizeof dynoHdr,"%s  ·  %.0f / %d TR/MIN",dDirty?"APERÇU DYNO":"BANC DYNO",bikeRpm(bike,revs),bikeRedline(bike));
+        u.text(dynoHdr,dx+18,dy+30,20,dDirty?GOLD(in):UG_CYAN(in),BLACK_I,0,1);
+        const float gx=dx+24, gy=dy+48, gw=dw-48, gh=160;
         u.box(gx,gy,gw,gh,rgb(0x030810,.95f),6);
         for(int g=1;g<=4;g++){
             u.line({simd_make_float2(gx,gy+gh*g/5.f),simd_make_float2(gx+gw,gy+gh*g/5.f)},1.f,W(.10f*in));
@@ -635,22 +636,38 @@ void Game::drawShed(UI&u){
         }
         if(fabsf(pScale-1.f)>.015f) u.line(hp0Pts,2.0f,W(.30f*in));
         u.line(tqPts,3.0f,GOLD(.90f*in));
-        u.line(hpPts,3.6f,UG_CYAN(.98f*in));
+        u.line(hpPts,3.6f,dDirty?GREEN(.98f*in):UG_CYAN(.98f*in));
         const float revX=gx+std::clamp(revs,0.f,1.f)*gw;
         u.line({simd_make_float2(revX,gy),simd_make_float2(revX,gy+gh)},2.2f,RED(.85f*in));
-        u.text("PUISSANCE",dx+24,dy+242,15,UG_CYAN(in),BOLD);
-        u.text("COUPLE",dx+126,dy+242,15,GOLD(in),BOLD);
-        if(fabsf(pScale-1.f)>.015f) u.text("ORIGINE",dx+208,dy+242,15,W(.50f*in),BOLD);
-        u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+242,14.5f,rgb(eHex[1],in),BOLD_I,2);
-        // Stock vs Prepared deterministic bench comparison readout
-        u.box(dx+18,dy+254,dw-36,78,rgb(0x050C17,.88f),6);
-        u.box(dx+18,dy+254,dw-36,78,UG_STEEL(.75f*in),6,0,1.f);
-        u.text("COMPARATIF ORIGINE  ->  PRÉPA",dx+28,dy+275,14.5f,GOLD(.95f*in),BLACK_I,0,1);
+        u.text("PUISSANCE",dx+24,dy+230,15,dDirty?GREEN(in):UG_CYAN(in),BOLD);
+        u.text("COUPLE",dx+126,dy+230,15,GOLD(in),BOLD);
+        if(fabsf(pScale-1.f)>.015f) u.text("ORIGINE",dx+208,dy+230,15,W(.50f*in),BOLD);
+        u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+230,14.5f,rgb(eHex[1],in),BOLD_I,2);
+        // Stock vs Prepared / Preview deterministic bench comparison readout
+        u.box(dx+18,dy+242,dw-36,78,rgb(0x050C17,.88f),6);
+        u.box(dx+18,dy+242,dw-36,78,dDirty?GOLD(.85f*in):UG_STEEL(.75f*in),6,0,1.f);
+        u.text(dDirty?"ORIGINE  ->  APERÇU DYNO (NON SAUVÉ)":"COMPARATIF ORIGINE  ->  PRÉPA",dx+28,dy+263,14.5f,GOLD(.95f*in),BLACK_I,0,1);
         char cmp1[96], cmp2[96];
         snprintf(cmp1,sizeof cmp1,"0-100 : %.2fs -> %.2fs   ·   R80 : +%.0f -> +%.0f",B0.sprint0100,F.sprint0100,B0.roll80,F.roll80);
         snprintf(cmp2,sizeof cmp2,"100-0 : %.1fm -> %.1fm   ·   R100 : %.1fm -> %.1fm",B0.stop100,F.stop100,B0.cornerR,F.cornerR);
-        u.text(cmp1,dx+28,dy+299,15.5f,W(.92f*in),BOLD_I);
-        u.text(cmp2,dx+28,dy+322,15.5f,UG_CYAN(.92f*in),BOLD_I);
+        u.text(cmp1,dx+28,dy+287,15.5f,W(.92f*in),BOLD_I);
+        u.text(cmp2,dx+28,dy+310,15.5f,UG_CYAN(.92f*in),BOLD_I);
+        // Clear mechanical tradeoff hint for the focused row
+        u.box(dx+18,dy+328,dw-36,76,rgb(0x071222,.92f),6);
+        u.box(dx+18,dy+328,dw-36,76,UG_CYAN(.45f*in),6,0,1.f);
+        u.text("EFFET MÉCANIQUE",dx+28,dy+348,13.5f,UG_CYAN(.95f*in),BLACK_I,0,1.5f);
+        const std::string hint=dynoRowHint(garageRow,tu);
+        const size_t cutAt=hint.size()>46?hint.rfind(' ',46):std::string::npos;
+        if(cutAt!=std::string::npos){
+            const std::string l1=hint.substr(0,cutAt), l2=hint.substr(cutAt+1);
+            const float f1=14.5f*std::min(1.f,(dw-56.f)/std::max(1.f,u.width(l1,14.5f,MEDIUM)));
+            const float f2=14.5f*std::min(1.f,(dw-56.f)/std::max(1.f,u.width(l2,14.5f,MEDIUM)));
+            u.text(l1,dx+28,dy+371,f1,W(.92f*in),MEDIUM);
+            u.text(l2,dx+28,dy+393,f2,W(.85f*in),MEDIUM);
+        } else {
+            const float f1=14.5f*std::min(1.f,(dw-56.f)/std::max(1.f,u.width(hint,14.5f,MEDIUM)));
+            u.text(hint,dx+28,dy+376,f1,W(.92f*in),MEDIUM);
+        }
     } else {
         y=516; const float vw=670, vh=54;
         struct VRow { const char* name; std::string val; uint32_t hex; };
@@ -716,7 +733,7 @@ void Game::drawShed(UI&u){
     }
     {
         const float rw=290, rx=u.W-72-rw; bool on=over(rx,y,rw,56);
-        const bool dirty=styleDirty();
+        const bool dirty=styleDirty(), dDirty=dynoDirty();
         const int basket=styleBasketCost();
         if(dirty&&owned&&(shopKind==0||shopKind==2)&&shopKind==garageTab){
             const bool afford=cash()>=basket&&garageUnlocked();
@@ -724,6 +741,11 @@ void Game::drawShed(UI&u){
             ugFrame(u,rx,y,rw,56,in,9,afford?GREEN(1):RED(.75f),afford?(on?rgb(0x12784A,.95f):UG_SEL(1)):UG_DARK(1));
             std::string lbl=basket>0?("ACHETER  "+moneyText(basket)):"APPLIQUER (GRATUIT)";
             u.text(lbl,rx+rw/2,y+38,22,afford?W(in):GOLD(in),BLACK_I,1);
+        } else if(dDirty&&owned&&shopKind==1&&garageTab==1){
+            const bool ok=garageUnlocked();
+            if(on&&click&&wipe<0) dynoApplyDraft();
+            ugFrame(u,rx,y,rw,56,in,9,ok?GREEN(1):RED(.75f),ok?(on?rgb(0x12784A,.95f):UG_SEL(1)):UG_DARK(1));
+            u.text("APPLIQUER DYNO",rx+rw/2,y+38,22,ok?W(in):GOLD(in),BLACK_I,1);
         } else if(owned||shopKind!=0){
             if(on&&click&&wipe<0){ styleCancelDraft(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE; lastOwnedBike=bike; save.n["bike"]=float(bike); save.store(); go([&]{ ride(); }); }
             ugFrame(u,rx,y,rw,56,in,9,on?GREEN(1):UG_CYAN(1),on?rgb(0x12784A,.95f):UG_SEL(1));
@@ -739,10 +761,10 @@ void Game::drawShed(UI&u){
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
     const char* lightTag=shedLight==1?"JOUR":shedLight==2?"NUIT":"LUMIÈRE";
-    const bool dirtyF=styleDirty();
+    const bool dirtyF=styleDirty()||dynoDirty();
     if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"ENTER","APERÇU"},{"< >","MOTO"},{"T",lightTag},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==0||garageTab==2) ugFooter(u,{{"ENTER",owned?"APERÇU":"ACHETER"},{"B",dirtyF?"ACHETER":"PANIER"},{"T",lightTag},{"R","ROULER"},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else ugFooter(u,{{"ENTER","MODIFIER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==0||garageTab==2) ugFooter(u,{{"ENTER",owned?"APERÇU":"ACHETER"},{"B",styleDirty()?"ACHETER":"PANIER"},{"T",lightTag},{"R","ROULER"},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else ugFooter(u,{{"ENTER","MODIFIER"},{"B",dynoDirty()?"APPLIQUER":"DYNO"},{"< >","MOTO"},{"T",lightTag},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 }
 

@@ -264,6 +264,31 @@ const char* exhaustModeName(int m){
     static const char* const N[EXHAUST_MODE_COUNT]={"STOCK (SOBRE)","POPS & BANGS","ANTI-LAG (RAFALE)"};
     return N[std::clamp(m,0,EXHAUST_MODE_COUNT-1)];
 }
+const char* dynoRowHint(int row, const Tuning& t){
+    if(row==UP_ENGINE) return "MOTEUR : +puissance haut régime, V.Max en hausse & timbre d'échappement plus expressif.";
+    if(row==UP_TURBO)  return "TURBO / NOS : +1 bouteille NOS (max 4), boost plus fort & recharge accélérée.";
+    if(row==UP_BRAKES) return "FREINS : distance 100->0 raccourcie sur sec & pluie, freinages plus tardifs.";
+    if(row==UP_TIRES)  return "PNEUS : +angle en courbe, freinage sec/pluie amélioré (tunnels toujours secs).";
+    if(row==UP_WEIGHT) return "ALLÈGEMENT : 0-100 & reprises plus vifs, changements d'angle plus rapides.";
+    if(row==UP_COUNT){
+        if(t.gearRatio<-.15f) return "BOÎTE COURTE : 0-100 & reprises +vives (Drag/Ville) · V.Max autoroute réduite.";
+        if(t.gearRatio>.15f)  return "BOÎTE LONGUE : V.Max Autoroute A8 en hausse · accélérations plus progressives.";
+        return "BOÎTE ÉQUILIBRÉE : compromis polyvalent Ville, Promenade & Autoroute A8.";
+    }
+    if(row==UP_COUNT+1){
+        if(t.suspStiff<-.15f) return "SUSP. SOUPLE : wheelings & bosses plus faciles · stabilité haute vitesse réduite.";
+        if(t.suspStiff>.15f)  return "SUSP. FERME : précision en courbe rapide & freinage · wheelings moins vifs.";
+        return "SUSP. STREET : compromis confort urbain et tenue en virage rapide.";
+    }
+    if(row==UP_COUNT+2){
+        if(t.boostMap==0) return "CARTO ÉCO / COUPLE : motricité douce sous la pluie & sorties de virages propres.";
+        if(t.boostMap==2) return "CARTO RACE : souffle turbo & pointe max — plus exigeant sur chaussée mouillée.";
+        return "CARTO STREET : équilibre relances rapides et contrôle sur sec comme sous pluie.";
+    }
+    if(t.exhaustMode==0) return "ÉCHAPPEMENT STOCK : sonorité propre et discrète sans crépitements.";
+    if(t.exhaustMode==2) return "ANTI-LAG : maintien de pression turbo au lâcher de gaz & rafales à l'échappement.";
+    return "POPS & BANGS : crépitements sportifs à la décélération et aux rétrogradages.";
+}
 const std::vector<AccentSpec>& accentList(){
     static const std::vector<AccentSpec> L={
         {"BLANC PUR",    v3(.92f,.94f,.98f), 0xEDF4FF},
