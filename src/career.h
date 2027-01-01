@@ -124,7 +124,7 @@ const char* crewRankName(float crewRep);
 int crewRankLevel(float crewRep);
 
 // ---------------------------------------------------------------- Azuria Bay Story Mode 7-chapter guided progression
-int storyStageOf(int missionsDone, int crewId, bool fueledOnce=true, bool visitedMeet=true, bool dragWon=true, bool visitedVillage=true);
+int storyStageOf(int missionsDone, int crewId, bool fueledOnce=true, bool visitedMeet=true, bool dragWon=true);
 const char* storyChapterTitle(int stage);
 const char* storyObjectiveText(int stage);
 
@@ -142,6 +142,7 @@ struct MissionSpec {
     float startS;                             // starting position along road (metres)
     int rivals;                               // number of opponents (1..7)
     const char* brief;
+    const char* route="";                     // the loop through the town it is driven on (niceRoutes)
 };
 const std::vector<MissionSpec>& missionList();
 int missionRematchCash(const MissionSpec& m); // reduced rematch purse when replaying an already-cleared mission

@@ -155,6 +155,8 @@ struct CityGrid {
     bool fastRoadPose(float& x, float& z, float y, float& yaw) const;    // the middle of the fast road one is on
     // Where free roam begins
     void startPose(float& x, float& z, float& yaw) const;
+    // Real town only: a closed loop through the real streets, for races. Empty or unknown = the long lap of the map
+    std::vector<float2> raceLoop(const std::string& route) const;
     // A place on Earth, for the real town
     static float2 placeAt(double lat, double lon);
 

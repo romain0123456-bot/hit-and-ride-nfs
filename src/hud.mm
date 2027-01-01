@@ -119,11 +119,11 @@ void Game::drawHome(UI&u){
     const auto&L=trackList();
     struct MRow { const char* label; std::string val; };
     const MRow rows[9]={
-        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURIA · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
-        {"BALADE LIBRE",             "LE VRAI NICE, RUE PAR RUE"},
+        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURA BAY · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
+        {"BALADE LIBRE",             "AZURA BAY, RUE PAR RUE"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
-        {"CARTE DU MONDE & GPS",     cityGrid().real?"NICE 1:1":"AZURIA BAY + A8 + VILLAGE"},
+        {"CARTE DU MONDE & GPS",     "AZURA BAY"},
         {"MISSIONS CARRIÈRE",        std::to_string(doneM)+" / "+std::to_string(missionList().size())},
         {"GANGS DE MOTARDS",         hasCrew?cr->name:"AUCUN GANG"},
         {"OPTIONS & RÉGLAGES",       cycleModeName(cycleMode)},
@@ -211,7 +211,7 @@ void Game::drawFreeRide(UI&u){
         else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
         u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
         u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
-        const char*sub=(i==0)?"AZURIA BAY + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":L[size_t(i)].id=="nice"?"LA VRAIE VILLE, ÉCHELLE 1:1":"MONTAGNE TOUGE";
+        const char*sub=(i==0)?"CIRCUIT + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":L[size_t(i)].id=="nice"?"LA VILLE DE LA CARRIÈRE, 1:1":"MONTAGNE TOUGE";
         u.text(sub,cx+16,cy+ch-12,16,W(.78f),BOLD_I);
     }
 
@@ -346,7 +346,7 @@ void Game::drawMeet(UI&u){
     ugFrame(u,x,y,w,h,1,14,rgb(0xFF42E8,1),UG_BG(1));
     u.box(x+12,y+4,w-24,6,rgb(0xFF42E8,1),3);
 
-    u.text("PORT D'AZURIA  ·  QUAI DES YACHTS  ·  RASSEMBLEMENT UNDERGROUND",x+44,y+52,19,rgb(0xFF70F0,1),BOLD_I,0,2.5f);
+    u.text("PORT LYMPIA  ·  QUAI DES YACHTS  ·  RASSEMBLEMENT UNDERGROUND",x+44,y+52,19,rgb(0xFF70F0,1),BOLD_I,0,2.5f);
     u.text("BIKE MEET DU PORT",x+44,y+112,56,W(),BLACK_I);
     u.text("5 MOTOS CUSTOM SOUS LES NÉONS  ·  CHOISIS UN DÉFI ET LANCE LE DÉPART",x+44,y+148,20,UG_CYAN(.92f),BOLD_I);
 
@@ -381,7 +381,7 @@ void Game::drawMeet(UI&u){
         const bool sel=(row==4), ov=over(rx,ry,rw,rh);
         if(ov){
             row=4;
-            if(click&&wipe<0){ click=false; sound.play(Sound::CHIME,.9f); launchChrono(0,false); return; }
+            if(click&&wipe<0){ click=false; sound.play(Sound::CHIME,.9f); launchChrono(townTrack(),false); return; }
         }
         if(sel) ugFrame(u,rx,ry,rw,rh,1,10,GOLD(1),UG_SEL(1));
         else { u.box(rx,ry,rw,rh,UG_DARK(.80f),10); u.box(rx,ry,rw,rh,UG_STEEL(1),10,0,1.2f); }
@@ -389,8 +389,8 @@ void Game::drawMeet(UI&u){
         u.box(rx+22,ry+10,172,22,GOLD(.95f),4);
         u.text("CHRONO · 4 SECT.",rx+108,ry+26,13.5f,K(),BLACK_I,1);
         const int bestM=std::clamp(int(save.get("chrono_medal_city",0.f)),0,3);
-        const float pb=save.get("chrono_best_city",0.f);
-        u.text(std::string("CHRONO EXPRESS · AZURIA BAY")+(bestM>0?"   ["+std::string(chronoMedalName(bestM))+"]":""),rx+208,ry+30,25,bestM>=3?GOLD():W(),BLACK_I);
+        const float pb=save.get("chrono_best_nice",0.f);
+        u.text(std::string("CHRONO EXPRESS · AZURA BAY")+(bestM>0?"   ["+std::string(chronoMedalName(bestM))+"]":""),rx+208,ry+30,25,bestM>=3?GOLD():W(),BLACK_I);
         u.text("Contre-la-montre 3 600 m à checkpoints : vise Or / Argent / Bronze & bats ton record !",rx+22,ry+60,18,W(.78f),MEDIUM);
         u.text(pb>0.f?("RECORD  "+clockText(pb)):"AUCUN RECORD",rx+rw-24,ry+32,18,UG_CYAN(.92f),BOLD_I,2);
         u.text(bestM>=3?"PRIME RECORD / REVANCHE":"JUSQU'À $3,000   +500 REP",rx+rw-24,ry+64,21,GOLD(),BLACK_I,2);
@@ -400,7 +400,7 @@ void Game::drawMeet(UI&u){
     const float bw=340, bh=54, by=y+h-72;
     const float bx1=u.W/2-bw-14, bx2=u.W/2+14;
     bool ov1=over(bx1,by,bw,bh), ov2=over(bx2,by,bw,bh);
-    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); if(row==4) launchChrono(0,false); else launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
+    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); if(row==4) launchChrono(townTrack(),false); else launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
     if(ov2&&click){ click=false; panel=NOTHING; sound.play(Sound::CLICK); return; }
     ugFrame(u,bx1,by,bw,bh,1,9,rgb(0xFF42E8,1),ov1?rgb(0xFF42E8,.90f):UG_SEL(1));
     u.text("LANCER CE DÉFI",bx1+bw/2,by+36,22,W(),BLACK_I,1);

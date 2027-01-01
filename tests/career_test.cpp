@@ -31,6 +31,7 @@ struct CareerTest {
         g.save.n["fueled_once"]=1;
         g.save.n["visited_meet"]=1;
         g.save.n["cash"]=5000;
+        renderer.w->trk.def=trackList()[size_t(townTrack())];
         for(int i=0;i<6;++i){
             CHECK(g.nextMission()==i);
             const auto& m=missionList()[i];
@@ -120,7 +121,7 @@ struct CareerTest {
             CHECK(c.cash()==500&&c.storyStage()==0&&c.missionsDoneCount()==0);
 
             // Mission 1 clears on podium (2nd place) on starter Nineteen 500 -> unlocks Chapter 2 (gang).
-            renderer.w->trk.def=trackList()[0];
+            renderer.w->trk.def=trackList()[size_t(townTrack())];
             c.runningMission=c.activeMission=0;
             c.race.mode=ML[0].mode;
             c.race.styleScore=0.f; c.race.nearMisses=0; c.race.perfectShifts=0;
@@ -171,7 +172,6 @@ struct CareerTest {
 
             // Complete all remaining missions through m20 (Finale).
             c.save.n["visited_meet"]=1.f;
-            c.save.n["visited_village"]=1.f;
             for(int i=2;i<int(ML.size());++i){
                 for(const auto& td:trackList()) if(td.id==ML[size_t(i)].trackId){ renderer.w->trk.def=td; break; }
                 c.runningMission=c.activeMission=i;

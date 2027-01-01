@@ -17,6 +17,7 @@ enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SP
 #include <future>
 std::map<std::string,float> countRides(const std::string&folder); std::map<std::string,float> countRides(const std::vector<std::string>&files);
 
+inline int townTrack(){ const auto&T=trackList(); for(size_t i=0;i<T.size();i++) if(T[i].id=="nice") return int(i); return 0; }     // the town of the career
 struct Game {
     enum Page { LOADING, HOME, SHED, RIDE, PAUSED, RESULT }; enum { ME, COMPUTER, PERSON };
     Renderer&R; std::string root, home; float keepRides=1; bool wait=false, quit=false; int demo=ME;
@@ -84,7 +85,7 @@ struct Game {
     bool visitedMeet() const { return save.get("visited_meet",0.f)>.5f; }
     bool dragWon() const { return save.get("drag_won",0.f)>.5f; }
     bool visitedVillage() const { return save.get("visited_village",0.f)>.5f; }
-    int storyStage() const { return storyStageOf(missionsDoneCount(), crew, fueledOnce(), visitedMeet(), dragWon(), visitedVillage()); }
+    int storyStage() const { return storyStageOf(missionsDoneCount(), crew, fueledOnce(), visitedMeet(), dragWon()); }
     int cash() const { return int(save.get("cash",500)); }
     int totalRep() const { return int(save.get("rep",0)); }
     float crewRep(int c) const { return c>=0?save.get("crew_rep_"+std::to_string(c),0):0; }

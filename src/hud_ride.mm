@@ -73,8 +73,7 @@ void Game::drawGpsHud(UI&u,float a){
         const int st=storyStage();
         const std::string ch=storyChapterTitle(st);
         std::string ob=storyObjectiveText(st);
-        if(st==5&&dragWon()&&!visitedVillage()) ob="Prends l’autoroute A8 jusqu’à Bayview Village.";
-        else if(st==3||(st==4&&visitedMeet())||(st==5&&dragWon()&&visitedVillage())||st==6){
+        if(st==3||(st==4&&visitedMeet())||(st==5&&dragWon())||st==6){
             ob=activeMission>=0&&activeMission<int(missionList().size())
                 ? std::string("Prochaine course · ")+missionList()[size_t(activeMission)].title
                 : "Toutes les courses sont terminées !";
@@ -195,7 +194,7 @@ void Game::drawModeHud(UI&u,float a){
     const bool city=(R.w->trk.def.biome==CITY);
     const std::string street=city?(cityGrid().onFastRoad(me.x,me.z,me.y)?std::string("VOIE PIERRE MATHIS"):cityGrid().streetName(me.x,me.z)):"", quarter=city?cityGrid().districtName(me.x,me.z):"";
     const std::string place=city?(street.empty()?quarter:street):R.w->trk.def.name;
-    streetBand(u,place+(R.w->trk.def.id=="nice"?" - NICE":""),a);
+    streetBand(u,place+(R.w->trk.def.id=="nice"?" - AZURA BAY":""),a);
     const std::string under=race.mode==MODE_ROAM?dayClockText():std::string(modeName(race.mode))+"  ·  "+dayClockText(); const float uw=u.width(under,18,BOLD_I,1)+28;
     u.box(u.W/2-uw/2,101,uw,23,GLASS(.75f*a),6); u.text(under,u.W/2,118,18,W(.90f*a),BOLD_I,1,1);
 
