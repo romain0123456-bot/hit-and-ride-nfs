@@ -10,7 +10,7 @@ void UI::init(id<MTLDevice> d,const std::string&root){
     t=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm_sRGB width:1024 height:640 mipmapped:NO]; t.textureType=MTLTextureType2DArray; t.arrayLength=12; pics=[d newTextureWithDescriptor:t];
     for(auto&b:buf) b=[d newBufferWithLength:sizeof(UIV)*60000 options:0];
 }
-void UI::begin(int ow,int oh){ H=1080; k=oh/H; W=ow/k; v.clear(); seen.clear(); }
+void UI::begin(int ow,int oh){ H=1080; k=oh/H; W=ow/k; v.clear(); seen.clear(); dashBegin=dashEnd={}; }
 void UI::setPic(int s,const std::string&file){ int w,h,c; uint8_t*p=stbi_load(file.c_str(),&w,&h,&c,4); if(!p) return; if(w==1024&&h==640) [pics replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0 slice:s withBytes:p bytesPerRow:w*4 bytesPerImage:0]; stbi_image_free(p); }
 void UI::quad(const float2*p,const float2*uv,float4 c0,float4 c1,float4 box,float4 kind,bool down){ const int o[6]={0,1,2,2,1,3}; for(int i:o){ UIV q; q.pos=p[i]; q.uv=uv[i]; q.col=(down?i>=2:i&1)?c1:c0; q.box=box; q.kind=kind; v.push_back(q); } }
 void UI::box(float x,float y,float w,float h,float4 c,float r,float soft,float border,float skew){

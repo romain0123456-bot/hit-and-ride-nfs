@@ -9,7 +9,7 @@ static const char*const FACE[FONTS]={"BlackItalic","BoldItalic","SemiBold","Medi
 void UI::init(id<MTLDevice> d,const std::string&root){
     dev=d; fonts=root+"/assets/fonts"; atlas=d->newTexture(MTLPixelFormatR8Unorm,2048,2048); pics=d->newTexture(MTLPixelFormatRGBA8Unorm_sRGB,1024,640,false,12); for(auto&b:buf) b=d->newBuffer(nullptr,sizeof(UIV)*60000,sizeof(UIV),BufferDynamic);
 }
-void UI::begin(int ow,int oh){ H=1080; k=oh/H; W=ow/k; v.clear(); seen.clear(); }
+void UI::begin(int ow,int oh){ H=1080; k=oh/H; W=ow/k; v.clear(); seen.clear(); dashBegin=dashEnd={}; }
 void UI::setPic(int s,const std::string&file){ int w,h,c; uint8_t*p=stbi_load(file.c_str(),&w,&h,&c,4); if(!p) return; if(w==1024&&h==640) pics->replaceRegion(0,0,w,h,s,p,w*4); stbi_image_free(p); }
 void UI::quad(const float2*p,const float2*uv,float4 c0,float4 c1,float4 box,float4 kind,bool down){ const int o[6]={0,1,2,2,1,3}; for(int i:o){ UIV q; q.pos=p[i]; q.uv=uv[i]; q.col=(down?i>=2:i&1)?c1:c0; q.box=box; q.kind=kind; v.push_back(q); } }
 void UI::box(float x,float y,float w,float h,float4 c,float r,float soft,float border,float skew){
