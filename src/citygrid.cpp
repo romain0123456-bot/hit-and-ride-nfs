@@ -598,9 +598,9 @@ float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int
     int bZone = 0;
     float2 bClosest = p;
 
-    for (int ei = 0; ei < int(edges.size()); ei++) {
+    auto testEdge = [&](int ei) {
         const RoadEdge& e = edges[size_t(ei)];
-        if (x < e.minX - best || x > e.maxX + best || z < e.minZ - best || z > e.maxZ + best) continue;
+        if (x < e.minX - best || x > e.maxX + best || z < e.minZ - best || z > e.maxZ + best) return;
         for (size_t k = 0; k + 1 < e.pts.size(); k++) {
             float2 cl;
             float d = segDist(p, e.pts[k], e.pts[k + 1], cl);
@@ -608,6 +608,23 @@ float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int
                 best = d; bHalf = e.halfW; bEdge = ei; bZone = e.zone; bClosest = cl;
             }
         }
+    };
+
+    // Fast exact spatial lookup: every edge within (halfW + 46 m) of any point in this cell
+    // is already registered in cellEdges[] in increasing edge-index order.
+    const float cellW = (GRID_X1 - GRID_X0) / float(GRID_X);
+    const float cellH = (GRID_Z1 - GRID_Z0) / float(GRID_Z);
+    const int ix = int(floorf((x - GRID_X0) / cellW));
+    const int iz = int(floorf((z - GRID_Z0) / cellH));
+    bool exact = false;
+    if (ix >= 0 && ix < GRID_X && iz >= 0 && iz < GRID_Z) {
+        const auto& list = cellEdges[iz * GRID_X + ix];
+        for (int ei : list) testEdge(ei);
+        if (best <= 46.f) exact = true;
+    }
+    if (!exact) {
+        best = 1e9f; bHalf = 7.8f; bEdge = 0; bZone = 0; bClosest = p;
+        for (int ei = 0; ei < int(edges.size()); ei++) testEdge(ei);
     }
     if (outHalf) *outHalf = bHalf;
     if (outEdge) *outEdge = bEdge;
