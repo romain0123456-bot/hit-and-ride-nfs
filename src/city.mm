@@ -130,6 +130,50 @@ static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w
             if(here-lastLight>16){ lastLight=here; float3 k=v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),10),make_float4(k*28,0),make_float4(0,-1,0,-1)}); } } }
     if(busy && R(90,6)<.38f){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); } }
 }
+// Shared walk cycle. The support foot moves backwards at walking speed,
+// the other foot swings forward. The same proportions are used at rest.
+enum class Posture { Walk, Stand, Sit };
+static void pedestrian(Geo& g,float3 p,float3 f,Posture pose,u8x4 shirt,float phase=0){
+    constexpr u8x4 skin={202,142,101,255}, denim={46,62,81,255}, hair={64,41,31,255};
+    constexpr u8x4 cotton={0,210,0,0}, shoe={236,230,212,255};
+    const bool walk=pose==Posture::Walk, sit=pose==Posture::Sit;
+    const auto cloth=walk?u8x4{0,180,0,200}:cotton;
+    auto up=v3(0,1,0), right=cross(up,f);
+    float hip=sit?.54f:walk?.895f-.023f*cosf(12.56637f*phase):.90f;
+    float sway=walk?sinf(6.283185f*phase)*.027f:0;
+    auto base=p+up*hip+right*sway;
+    auto ring=[&](float3 c,float r,float end,float h,u8x4 col,u8x4 mat){
+        tube(g,{c,c+up*h},r,end,9,col,mat);
+    };
+    ring(base-up*.065f,.146f,.134f,.15f,denim,cotton);
+    ring(base+up*.038f,.156f,.194f,.424f,shirt,cloth);
+    ring(base+up*.462f,.194f,.069f,.072f,shirt,cloth);
+    ring(base+up*.52f,.062f,.068f,.12f,skin,cotton);
+    auto chin=base+up*.596f+f*.023f;
+    ring(chin,.073f,.115f,.17f,skin,cotton);
+    ring(chin-f*.02f+up*.13f,.117f,.114f,.085f,hair,cotton);
+    ring(chin-f*.02f+up*.215f,.114f,0,.048f,hair,cotton);
+    for(float side:{-1.f,1.f}){
+        float t=walk?fmodf(phase+(side>0?.5f:0.f),1.f):.25f;
+        float swing=std::max(0.f,(t-.5f)*2);
+        float z=Stroll::stride*(.25f-t+swing*swing*(3-2*swing));
+        auto ankle=p+right*(.102f*side)+f*(sit?.40f:z)+up*(.095f+.135f*sinf(swing*3.141593f));
+        auto joint=base+right*(.089f*side);
+        auto leg=ankle-joint;
+        auto knee=(ankle+joint)*.5f+normalize(f*dot(-leg,up)+up*dot(leg,f))*
+                  sqrtf(std::max(.0001f,.423f*.423f-dot(leg,leg)*.25f));
+        tube(g,{joint,knee,ankle},.098f,.048f,7,denim,cotton);
+        box(g,ankle+f*.062f-up*.043f,v3(.116f,.098f,.239f),yawOf(along(f)),shoe,cotton);
+        auto arm=right*side;
+        auto shoulder=base+arm*.178f+up*.414f;
+        auto elbow=shoulder+arm*.06f-up*.29f-f*(z*.45f);
+        auto hand=elbow+f*(sit?.265f:.067f-z*.51f)-up*(sit?.032f:.244f);
+        tube(g,{shoulder+up*.036f,(shoulder+elbow)*.5f},.081f,.073f,7,shirt,cloth);
+        tube(g,{(shoulder+elbow)*.5f,elbow,hand},.057f,.038f,6,skin,cotton);
+        ring(hand-up*.055f,.036f,.047f,.09f,skin,cotton);
+    }
+}
+
 // Recessed arch with a glass fanlight and a raised stone archivolt.
 static void arcade(Geo& g,float3 foot,float3 n,float r,float spring,u8x4 stone){
     const auto t=along(n), up=v3(0,1,0);
@@ -830,6 +874,17 @@ void buildCity(const Track&T,CityGeo&O){
                     }
                 }
 
+                if(isProm && s+12<=e.len){
+                    int seed=ei*197+int(s);
+                    const float3 shirts[]={v3(.85f,.20f,.078f),v3(.07f,.45f,.48f),v3(.89f,.85f,.74f),
+                                           v3(.94f,.57f,.09f),v3(.11f,.2f,.37f)};
+                    float speed=1.12f+.36f*R(seed,3), start=Stroll::lap*R(seed,7);
+                    int count=R(seed,8)<.45f?2:1;
+                    for(int j=0;j<count;j++)
+                        O.walkers.push_back({espC+sea*1.4f+v3(0,.115f,0),fwd,shirts[(seed+j)%5],
+                                             speed,start+j*Stroll::half});
+                }
+
                 // 5.7 Riviera Blue Pergola every ~96 m on Promenade des Anglais
                 if(isProm && int(s)%96 < 24){
                     float3 pg = v3(px, py, pz) + sea*7.4f;
@@ -1058,6 +1113,11 @@ void buildCity(const Track&T,CityGeo&O){
         shopfront(O.bPlain[b],O.bNeon[b],O.lamps,p,n,20.05f,sp,true,lastLight,k*20.f);
         addBuildingSolid(p,n,20.05f,14);
         ++bldCount;
+    }
+    if(!O.walkers.empty()){
+        O.steps.resize(Stroll::frames);
+        for(int i=0;i<Stroll::frames;i++)
+            pedestrian(O.steps[i],v3(0,0,0),v3(0,0,1),Posture::Walk,DARK,float(i)/Stroll::frames);
     }
     tramBody(O.tram);
     for(int line=0;line<2;line++){
