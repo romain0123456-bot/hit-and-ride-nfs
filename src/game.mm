@@ -149,8 +149,16 @@ void Game::start(){
     looks.clear();
     for(size_t i=0;i<riderList().size();i++){
         const auto&w=riderList()[i];
-        float3 nc=(w.crew>=0&&w.crew<CREW_COUNT)?crewList()[size_t(w.crew)].colour*.55f:v3(0,0,0);
-        looks.push_back({w.paint,w.suit,w.trim,nc,0});
+        const bool isCop=(int(i)==COP());
+        float3 nc=(!isCop&&w.crew>=0&&w.crew<CREW_COUNT)?crewList()[size_t(w.crew)].colour*.92f:v3(0,0,0);
+        Look lk={w.paint,w.suit,w.trim,nc,0};
+        if(!isCop&&i>0){
+            lk.finish=(i%3==1)?3:2; // metallic & pearlescent rival street bikes
+            lk.vinylCol=(w.crew>=0)?((w.crew*2+1)%int(accentList().size())):1;
+            lk.rimCol=(i%2==0)?lk.vinylCol:0;
+            lk.rimNeon=(i%3==0)?1:0;
+        }
+        looks.push_back(lk);
     }
     // Reinforcements share the patrol uniform; slot 2 (Heat 3 Interceptor) wears dark-navy stealth livery.
     for(int i=1;i<Pursuit::units+Pursuit::blockers;++i){
@@ -975,7 +983,7 @@ void Game::dress(){
     race.mine=bike; race.playerTune=tuningOf(bike); race.playerCrew=crew;
     looks[0]=lookOf(bike);
     const auto& w=riderList()[1];
-    looks[1]={w.paint,w.suit,w.trim,crewList()[w.crew].colour*.55f,0};
+    looks[1]={w.paint,w.suit,w.trim,crewList()[w.crew].colour*.92f,0,2,0,(w.crew*2+1)%int(accentList().size()),(w.crew*2+1)%int(accentList().size()),0,0,1};
 }
 void Game::shed(int kind){
     runningMission=-1; page=SHED; pageT=0; race.roam=false; shopKind=kind; panel=NOTHING;

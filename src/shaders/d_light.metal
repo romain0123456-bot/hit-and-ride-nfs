@@ -16,12 +16,12 @@ static float3 lit(float3 L,float3 col,float3 N,float3 V,float3 diff,float3 F0,fl
 // reflections of what is already on the screen: walk along the mirror ray until it goes behind something.
 // On a rough surface the ray is tipped a little differently at every pixel, and the picture it finds is a blurred one: long soft streaks.
 static float4 mirror(float3 w,float3 R,float dist,float nz,float rough,constant Frame&f,depth2d<float> Z,texture2d<float> last,texture2d<float> s1,texture2d<float> s2) {
-    float st=.16f+dist*.024f, t=0; int K=f.weather.x<.42f?10:14; for(int i=0;i<K;i++){
+    float st=.14f+dist*.020f, t=0; int K=f.weather.x<.42f?12:18; for(int i=0;i<K;i++){
         t+=st; float3 q=w+R*(t-st*.6f*nz); float4 c=f.viewProj*float4(q,1); if(c.w<.12f) break; float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>1)) break; float z=Z.read(uint2(uv*f.inres.xy)), dz=c.w-(z>0?.1f/z:1e6f);
-        if(dz>0){ if(dz>st*1.6f+.6f){ st*=1.36f; continue; } float lo=t-st,hi=t; for(int k=0;k<4;k++){ float m=(lo+hi)/2; float4 e=f.viewProj*float4(w+R*m,1); float2 u=e.xy/e.w*float2(.5,-.5)+.5; float zz=Z.read(uint2(saturate(u)*(f.inres.xy-1))); if(e.w>(zz>0?.1f/zz:1e6f)) hi=m; else lo=m; }
-            float4 p=f.prevViewProjNJ*float4(w+R*hi,1); float2 h=p.xy/p.w*float2(.5,-.5)+.5, e=smoothstep(0.f,.08f,h)*smoothstep(1.f,.92f,h); float b=saturate((rough-.06f)*9)*saturate(hi/3); float3 c0=last.sample(smpC,h).rgb; if(b>0) c0=b<.5f?mix(c0,s1.sample(smpC,h).rgb,b*2):mix(s1.sample(smpC,h).rgb,s2.sample(smpC,h).rgb,b*2-1); return float4(c0,e.x*e.y*saturate(1.7f-i/9.f)); }
-        st*=1.36f; }
-    if(rough<.30f){ float4 c=f.viewProj*float4(R,0), p=f.prevViewProjNJ*float4(R,0); if(c.w>.01f&&p.w>.01f){ float2 uv=c.xy/c.w*float2(.5,-.5)+.5, h=p.xy/p.w*float2(.5,-.5)+.5, e=smoothstep(0.f,.05f,h)*smoothstep(1.f,.95f,h); if(all(uv>0)&&all(uv<1)&&all(e>0)){ float z=Z.read(uint2(uv*f.inres.xy)), far=z>0?.1f/z:1e6f; return float4(min(last.sample(smpC,h).rgb,8.f),e.x*e.y*smoothstep(28.f,60.f,far)*smoothstep(.30f,.12f,rough)); } } }
+        if(dz>0){ if(dz>st*1.65f+.65f){ st*=1.28f; continue; } float lo=t-st,hi=t; for(int k=0;k<4;k++){ float m=(lo+hi)/2; float4 e=f.viewProj*float4(w+R*m,1); float2 u=e.xy/e.w*float2(.5,-.5)+.5; float zz=Z.read(uint2(saturate(u)*(f.inres.xy-1))); if(e.w>(zz>0?.1f/zz:1e6f)) hi=m; else lo=m; }
+            float4 p=f.prevViewProjNJ*float4(w+R*hi,1); float2 h=p.xy/p.w*float2(.5,-.5)+.5, e=smoothstep(0.f,.08f,h)*smoothstep(1.f,.92f,h); float b=saturate((rough-.045f)*8.5f)*saturate(hi/3.2f); float3 c0=last.sample(smpC,h).rgb; if(b>0) c0=b<.5f?mix(c0,s1.sample(smpC,h).rgb,b*2):mix(s1.sample(smpC,h).rgb,s2.sample(smpC,h).rgb,b*2-1); return float4(c0,e.x*e.y*saturate(1.85f-i/11.f)); }
+        st*=1.28f; }
+    if(rough<.32f){ float4 c=f.viewProj*float4(R,0), p=f.prevViewProjNJ*float4(R,0); if(c.w>.01f&&p.w>.01f){ float2 uv=c.xy/c.w*float2(.5,-.5)+.5, h=p.xy/p.w*float2(.5,-.5)+.5, e=smoothstep(0.f,.05f,h)*smoothstep(1.f,.95f,h); if(all(uv>0)&&all(uv<1)&&all(e>0)){ float z=Z.read(uint2(uv*f.inres.xy)), far=z>0?.1f/z:1e6f; return float4(min(last.sample(smpC,h).rgb,10.f),e.x*e.y*smoothstep(24.f,56.f,far)*smoothstep(.32f,.10f,rough)); } } }
     return 0;
 }
 // air: thin haze everywhere, mist lying in the valleys. Walk along the view ray and ask at every step whether the sun reaches that spot.
@@ -122,20 +122,23 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
     float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(E,R,rough,rot);
     if(f.skyZ.w>.001f) spec=mix(min(spec,float3(1.65f)), dynSkyAt(R,f)*mix(1.1f,.65f,rough), f.skyZ.w*.85f);
     if(!sea&&rough<.30f&&N.y>.8f) spec=mix(spec,skySeen(R,6,f,sky,E,Ed),smoothstep(.30f,.12f,rough)); else if(!sea&&sh<1) spec*=mix(1.f,.6f+.4f*sh,smoothstep(.5f,.1f,rough)*(1-night));
-    float reach=mix(125.f,310.f,f.weather.x);
-    if(rough<.55f&&(sea||N.y>.80f)&&(dist<reach||(sea&&dist<3000))){ float3 Rm=R; if(!sea&&rough>.07f){ float x1=min(fract(nz*7.13f+.37f),.80f), an=nz*6.283f*5, tn=a*sqrt(x1/(1-x1)); float3 tx=normalize(cross(N,float3(1,0,0))), ty=cross(N,tx), Hh=normalize(N+(tx*cos(an)+ty*sin(an))*tn); Rm=reflect(-V,Hh); if(Rm.y<.02f) Rm=R; } float4 m=mirror(w+N*.012f,Rm,dist,nz,rough,f,Z,last,soft1,soft2); spec=mix(spec,m.rgb,m.a*smoothstep(.55f,.42f,rough)*(sea?1.f:(1.f-sstep(reach*.70f,reach,dist)))); }
-    c+=spec*envBRDF(F0,rough,nv)*so; if(coat>0){ float3 cs_=envSpec(E,reflect(-V,N),.03f,rot); if(f.skyZ.w>.001f) cs_=mix(cs_,dynSkyAt(reflect(-V,N),f),f.skyZ.w*.85f); c=c*(1-Fc)+cs_*Fc*so; }
+    float reach=mix(145.f,360.f,f.weather.x);
+    if(rough<.58f&&(sea||N.y>.80f)&&(dist<reach||(sea&&dist<3000))){ float3 Rm=R; if(!sea&&rough>.055f){ float x1=min(fract(nz*7.13f+.37f),.80f), an=nz*6.283f*5, tn=a*sqrt(x1/(1-x1)); float3 tx=normalize(cross(N,float3(1,0,0))), ty=cross(N,tx), Hh=normalize(N+(tx*cos(an)+ty*sin(an))*tn); Rm=reflect(-V,Hh); if(Rm.y<.02f) Rm=R; } float4 m=mirror(w+N*.012f,Rm,dist,nz,rough,f,Z,last,soft1,soft2); spec=mix(spec,m.rgb,m.a*smoothstep(.58f,.38f,rough)*(sea?1.f:(1.f-sstep(reach*.72f,reach,dist)))); }
+    float wetBoost=(!sea&&N.y>.85f)?mix(1.f,1.42f,smoothstep(.30f,.04f,rough)*f.look.x):1.f;
+    c+=spec*envBRDF(F0,rough,nv)*so*wetBoost; if(coat>0){ float3 cr=reflect(-V,N); float3 cs_=envSpec(E,cr,.03f,rot); if(f.skyZ.w>.001f) cs_=mix(cs_,dynSkyAt(cr,f),f.skyZ.w*.85f); if(!sea&&N.y>.85f&&rough<.14f) cs_=mix(cs_,spec,.72f); c=c*(1-Fc)+cs_*Fc*so; }
     // lamps that stand still (looked up in a grid) and lamps that move
     const float lampAmt = smoothstep(.14f, .64f, night);
     if(lampAmt>0||nMoving>0){
         auto one=[&](Light l){ float3 d=l.posR.xyz-w; float r2=dot(d,d), R2=l.posR.w*l.posR.w; if(r2>=R2) return float3(0); float3 e=d*rsqrt(r2); float at=1-r2/R2; at=at*at/(r2+.6f); if(l.dir.w>.6f){ float k=smoothstep(l.dir.w,1.f,dot(-e,l.dir.xyz)); at*=k*k*(1+3*k*k)*r2/(r2+260)*1.12f; } else if(l.dir.w>-1) at*=smoothstep(l.dir.w,mix(l.dir.w,1.f,.45f),dot(-e,l.dir.xyz)); if(at<=0) return float3(0); float3 streak=float3(0.f);
-        if(N.y>.90f&&a<.145f&&nv<.62f){
+        if(N.y>.88f&&a<.18f&&nv<.68f&&!(l.dir.w>.6f&&l.posR.w>25.f)){
             float3 reflected=reflect(-V,N);
             float lateral=e.x*reflected.z-e.z*reflected.x;
             float offset=e.y-reflected.y;
-            float width=.00075f+.021f*a;
-            float band=1.f/(1.f+lateral*lateral/width+offset*offset*12.f);
-            streak=l.col.rgb*(at*band*band*(1.f-sstep(.012f,.145f,a))*(1.f-sstep(.16f,.62f,nv))*.54f);
+            float width=.00085f+.024f*a;
+            float band=1.f/(1.f+lateral*lateral/width+offset*offset*10.f);
+            bool isUnder=(l.dir.y<-.7f&&l.posR.w<8.f);
+            float wetGain=isUnder?(.72f*f.look.x):(.62f*smoothstep(1.2f,3.5f,l.posR.y-w.y));
+            streak=l.col.rgb*(min(at,.45f)*band*band*(1.f-sstep(.010f,.18f,a))*(1.f-sstep(.14f,.68f,nv))*wetGain);
         }
         return streak+lit(e,l.col.rgb*at,N,V,diff,F0,max(a,.006f),nv,coat*.5f)+(trans>0?l.col.rgb*at*alb*.08f:float3(0)); };
         if(lampAmt>0){ int2 cl=int2((w.xz-f.map.xy)/16); if(all(cl>=0)&&all(cl<512)){ LampCell q=cells[cl.y*512+cl.x]; for(int i=0;i<12&&q.id[i]!=65535;i++){ float3 k=one(lamps[q.id[i]])*mix(.35f,1.f,ao)*lampAmt; if(max(k.r,k.b)>1e-4f) for(int j=0;j<3;j++) if(f.lampSh[j]==float(q.id[i])&&dist<90){ float4 p=f.shadow[j]*float4(w+N*.025f,1); float2 uv=p.xy/p.w*float2(.5,-.5)+.5; if(p.w>.3f&&all(uv>.01f)&&all(uv<.99f)){ float s=0; for(int t=0;t<6;t++){ float r=sqrt((t+nz)/6)*3.2f/1536, an=t*2.39996f+nz*6.283f; s+=S.sample_compare(smpSh,uv+float2(cos(an),sin(an))*r,j,p.z/p.w*1.008f); } k*=s/6; } } c+=k; } } }

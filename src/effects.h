@@ -65,18 +65,27 @@ struct Effects {
             const float3 back=at-forward*(.78f+extension);
             const bool covered=T.def.biome==CITY?cityShelter(b.x,b.z):T.roofed(b.s);
             float v=b.speed, wet=((rainOn||T.def.wet>.7f)&&!covered&&!b.air)?1.f:0.f, dirt=b.off;
-            // Knee-down / footpeg sparks on extreme cornering lean!
-            if(fabsf(b.lean)>.56f&&v>18.f&&dirt<.25f&&!b.air){
-                const float pegAmt=std::clamp((fabsf(b.lean)-.56f)/.28f,0.f,1.f);
-                if(R()<dt*(24.f+48.f*pegAmt)){
-                    const float sg=b.lean>0?1.f:-1.f;
-                    Puff sp={}; sp.kind=2; sp.p=at+r*(sg*.42f)-f*.18f+v3(0,.06f,0);
-                    sp.v=f*(v*.38f)+r*(sg*(.6f+1.8f*R()))+v3(0,.55f+1.8f*R(),0);
-                    sp.life=.12f+.22f*R(); sp.s0=.010f+.008f*R(); sp.grav=9.8f; sp.drag=.9f;
-                    sp.col=v3(1.f,.56f+.28f*R(),.14f)*(20+18*R()); sp.seed=R(); add(sp);
+            // Knee-down / footpeg & controlled-drift sparks on deep lean or aggressive slide!
+            const float slideNow=(i==0)?std::max(g.rearSlide,g.powerSlide):0.f;
+            if((fabsf(b.lean)>.44f||slideNow>.38f)&&v>15.f&&dirt<.25f&&!b.air){
+                const float pegAmt=std::max(std::clamp((fabsf(b.lean)-.44f)/.30f,0.f,1.f), slideNow*.85f);
+                if(R()<dt*(28.f+64.f*pegAmt)){
+                    const float sg=(fabsf(b.lean)>.08f)?(b.lean>0?1.f:-1.f):(Q()<0?-1.f:1.f);
+                    Puff sp={}; sp.kind=2; sp.p=at+r*(sg*.38f)-f*.24f+v3(0,.07f,0);
+                    sp.v=f*(v*.34f)+r*(sg*(.7f+2.1f*R()))+v3(0,.55f+1.9f*R(),0);
+                    sp.life=.14f+.26f*R(); sp.s0=.011f+.009f*R(); sp.grav=9.8f; sp.drag=.85f;
+                    sp.col=v3(1.f,.58f+.28f*R(),.14f)*(24+22*R()); sp.seed=R(); add(sp);
                 }
             }
-            float slideSmoke=(i==0)?std::max(g.rearSlide,g.powerSlide):0.f;
+            // Trailing incandescent embers during Nitro boost!
+            if(b.nitro>.05f&&v>14.f&&R()<dt*32.f){
+                float3 exP, exD; exhaustNozzle(b,int(i),(i==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD);
+                Puff sp={}; sp.kind=2; sp.p=exP+exD*(.08f+.12f*R());
+                sp.v=f*(v*.45f)+exD*(4.5f+5.5f*R())+v3(Q()*.9f,.10f+.65f*R(),Q()*.9f);
+                sp.life=.12f+.18f*R(); sp.s0=.008f+.006f*R(); sp.grav=5.5f; sp.drag=1.6f;
+                sp.col=v3(1.f,.64f,.18f)*(22+18*R()); sp.seed=R(); add(sp);
+            }
+            float slideSmoke=slideNow;
             // Persistent black rubber skidmarks on tarmac (drifts, burnouts & hard braking!)
             if(i==0&&!b.air&&dirt<.20f){
                 const float markAmt=std::max(burnNow*1.15f, std::max(slideSmoke, std::clamp((b.brake-.76f)*4.2f,0.f,1.f)*sstep(6.f,14.f,v)));
@@ -106,26 +115,26 @@ struct Effects {
                 continue;
             }
             float burn=std::max(std::clamp((b.brake-.75f)*4,0.f,1.f)*(1-wet), slideSmoke*(1-.50f*wet))*(1-dirt)*std::clamp((v-6)/12,0.f,1.f);
-            const float sprayLod=1.f-.82f*sstep(22.f,80.f,length(at-eye));
-            float rate=wet*sprayLod*std::min(1.f,v/18)*(rainOn?64.f:44.f)+dirt*std::min(1.f,v/12)*42+burn*36; owed[i]+=rate*dt; int k=int(owed[i]); owed[i]-=k; if(!k) continue; float3 L=lightAt(w,back+v3(0,.7f,0)); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):T.def.biome==ALPINE?v3(.40f,.38f,.34f):T.def.biome==CITY?v3(.4f,.4f,.4f):v3(.46f,.36f,.24f); for(int j=0;j<k;j++){ float u=R(); Puff q={}; q.p=back+r*(Q()*.09f)+f*(u*v*dt)+v3(0,.10f,0); q.rot=R()*6.3f; q.spin=Q()*1.5f; q.seed=R()*9;
+            const float sprayLod=1.f-.80f*sstep(24.f,88.f,length(at-eye));
+            const float3 bikeNeon=(i==0)?plNeon:(b.who>=0&&b.who<int(riderList().size())&&b.who!=COP()&&riderList()[size_t(b.who)].crew>=0?crewList()[size_t(riderList()[size_t(b.who)].crew)].colour*.85f:v3(0,0,0));
+            float rate=wet*sprayLod*std::min(1.f,v/16)*(rainOn?82.f:56.f)+dirt*std::min(1.f,v/12)*42+burn*42; owed[i]+=rate*dt; int k=int(owed[i]); owed[i]-=k; if(!k) continue; float3 L=lightAt(w,back+v3(0,.7f,0)); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):T.def.biome==ALPINE?v3(.40f,.38f,.34f):T.def.biome==CITY?v3(.4f,.4f,.4f):v3(.46f,.36f,.24f); for(int j=0;j<k;j++){ float u=R(); Puff q={}; q.p=back+r*(Q()*.09f)+f*(u*v*dt)+v3(0,.10f,0); q.rot=R()*6.3f; q.spin=Q()*1.5f; q.seed=R()*9;
                 if(wet>0&&burn<.35f){
-                    // Two low fans of water and finer, slower mist. Count both
-                    // against the same particle allowance as the old plume.
+                    // Two low fans of water and finer, slower mist illuminated by bike underglow & street lamps.
                     const float rush=sstep(5.f,48.f,v), side=Q()<0?-1.f:1.f;
-                    const bool fan=R()<.54f;
+                    const bool fan=R()<.56f;
                     q.p=back-forward*(v*dt*u)+r*(side*.065f)+normal*.075f;
-                    q.v=forward*(v*(.34f+.28f*R()))+r*(side*(fan?1.4f+3.1f*rush:.5f+1.6f*rush))
-                        +normal*(fan?.6f+1.2f*R():1.3f+2.f*rush*R());
-                    q.life=fan?.19f+.11f*R():.39f+.23f*R();
-                    q.s0=fan?.046f:.095f;
-                    q.s1=fan?.20f+.26f*rush:.54f+.97f*rush;
-                    q.a=(fan?.27f:.105f)*(.54f+.66f*rush);
-                    q.grav=fan?8.7f:3.6f; q.drag=fan?1.15f:2.4f;
-                    q.col=L*(fan?2.45f:1.55f)+(i==0?plNeon*.17f:v3(0,0,0));
-                    q.col+=v3(.18f,.008f,.002f)*b.brake;
+                    q.v=forward*(v*(.32f+.28f*R()))+r*(side*(fan?1.45f+3.2f*rush:.55f+1.7f*rush))
+                        +normal*(fan?.65f+1.3f*R():1.4f+2.2f*rush*R());
+                    q.life=fan?.21f+.12f*R():.44f+.26f*R();
+                    q.s0=fan?.050f:.105f;
+                    q.s1=fan?.24f+.30f*rush:.62f+1.12f*rush;
+                    q.a=(fan?.31f:.125f)*(.58f+.68f*rush);
+                    q.grav=fan?8.4f:3.2f; q.drag=fan?1.12f:2.25f;
+                    q.col=L*(fan?2.65f:1.70f)+bikeNeon*(fan?.28f:.18f);
+                    q.col+=v3(.22f,.010f,.003f)*b.brake;
                 }
                 else if(dirt>0){ q.v=f*(v*(.35f+.25f*R()))+r*(Q()*1.6f)+v3(0,.7f+1.2f*R(),0); q.life=.9f+.9f*R(); q.s0=.18f; q.s1=1.5f+1.4f*R(); q.a=.20f*dirt; q.grav=.2f; q.drag=1.9f; q.col=L*soil*2.0f; }
-                else if(burn>0){ q.v=f*(v*(.28f+.20f*R()))+r*(Q()*.9f)+v3(0,.65f+.65f*R(),0); q.life=.90f+.70f*R(); q.s0=.16f; q.s1=1.45f+R(); q.a=.20f*burn; q.grav=-.34f; q.drag=2.0f; q.col=L*.95f+v3(.07f,.07f,.07f)+(i==0?plNeon*.28f:v3(0,0,0)); } else continue; add(q); } } }
+                else if(burn>0){ q.v=f*(v*(.28f+.20f*R()))+r*(Q()*.9f)+v3(0,.65f+.65f*R(),0); q.life=.90f+.70f*R(); q.s0=.16f; q.s1=1.45f+R(); q.a=.22f*burn; q.grav=-.34f; q.drag=2.0f; q.col=L*.95f+v3(.07f,.07f,.07f)+bikeNeon*.32f; } else continue; add(q); } } }
     // a bike sliding on its side: sparks from the metal, dust or spray; the rider rolling beside it
     void slide(const Race&g,const World&w,int i,float dt){ const Body&b=g.b[i]; const Track&T=w.trk; if(b.state>LIE) return; float3 at=v3(b.x,b.y,b.z), v=v3(b.bvx,0,b.bvz), f=v3(sinf(b.yaw),0,cosf(b.yaw)), L=lightAt(w,at+v3(0,.7f,0)); float sp=b.speed; bool soft=b.off>.4f, wet=T.def.wet>.7f&&!T.roofed(b.s); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):v3(.44f,.38f,.30f);
         owed[i]+=(sp>3?(soft?0:sp*9)+30:0)*dt; int k=int(owed[i]); owed[i]-=k; for(int j=0;j<k;j++){ float3 p=at+f*(Q()*.75f)+v3(Q()*.12f,.05f,Q()*.12f); if(!soft&&R()<sp*9/(sp*9+30)){ Puff q={}; q.kind=2; q.p=p; q.v=v*(.45f+.5f*R())+v3(Q()*2.4f,.6f+2.6f*R(),Q()*2.4f); q.life=.16f+.42f*R(); q.s0=.009f+.010f*R(); q.grav=9.8f; q.drag=.9f; q.col=v3(1,.50f+.25f*R(),.14f)*(16+22*R()); q.seed=R(); add(q); } else puff(p,v*.4f+v3(Q(),.7f+R(),Q()),wet?L*1.1f:soft?L*soil*2.f:L*.85f,wet?.10f:soft?.26f:.13f,1.3f+R()); }
@@ -165,18 +174,18 @@ struct Effects {
             const float sLen=hypotf(sx,sy);
             const float rot=(sLen>1e-3f)?atan2f(sy,sx):0.f;
             const float flick=.86f+.28f*R();
-            const float jetLen=(b.nitro>0?.48f:(pFlash>.85f?.38f:.26f))*std::clamp(flameA,.25f,1.15f)*flick;
-            const float coreLen=jetLen*.56f;
-            const float outerR=(.052f+.026f*std::min(1.f,flameA))*flick;
-            const float coreR =(.028f+.014f*std::min(1.f,flameA))*flick;
-            const float outerStretch=std::clamp((jetLen*.52f*std::max(.32f,sLen))/std::max(outerR,1e-3f),1.15f,7.5f);
-            const float coreStretch =std::clamp((coreLen*.52f*std::max(.32f,sLen))/std::max(coreR,1e-3f),1.15f,6.5f);
+            const float jetLen=(b.nitro>0?.56f:(pFlash>.85f?.42f:.28f))*std::clamp(flameA,.25f,1.18f)*flick;
+            const float coreLen=jetLen*.58f;
+            const float outerR=(.058f+.028f*std::min(1.f,flameA))*flick;
+            const float coreR =(.032f+.016f*std::min(1.f,flameA))*flick;
+            const float outerStretch=std::clamp((jetLen*.52f*std::max(.32f,sLen))/std::max(outerR,1e-3f),1.15f,8.2f);
+            const float coreStretch =std::clamp((coreLen*.52f*std::max(.32f,sLen))/std::max(coreR,1e-3f),1.15f,7.2f);
             // 1. Outer tapered supersonic flame plume anchored cleanly at the muffler exit (misc.w > 1.5 -> flame cone shader)
-            o.push_back({make_float4(noz+exD*(jetLen*.46f),outerR),make_float4(c1*(2.1f*flameA),.95f),simd_make_float4(rot,2,outerStretch,2.1f+fmodf(t*3.7f,4.f))});
+            o.push_back({make_float4(noz+exD*(jetLen*.46f),outerR),make_float4(c1*(2.5f*flameA),.96f),simd_make_float4(rot,2,outerStretch,2.1f+fmodf(t*3.7f,4.f))});
             // 2. Incandescent blue-white inner Mach core
-            o.push_back({make_float4(noz+exD*(coreLen*.42f),coreR),make_float4(c0*(3.4f*flameA),1.f),simd_make_float4(rot,2,coreStretch,3.3f+fmodf(t*5.1f,4.f))});
+            o.push_back({make_float4(noz+exD*(coreLen*.42f),coreR),make_float4(c0*(4.1f*flameA),1.f),simd_make_float4(rot,2,coreStretch,3.3f+fmodf(t*5.1f,4.f))});
             // 3. Compact incandescent glow right inside the exhaust mouth (zero oversized halo)
-            o.push_back({make_float4(noz+exD*.03f,.068f*flick),make_float4((c0*.65f+c1*.35f)*(1.65f*flameA),.85f),simd_make_float4(0,1,1,0)});
+            o.push_back({make_float4(noz+exD*.03f,.074f*flick),make_float4((c0*.68f+c1*.32f)*(2.1f*flameA),.90f),simd_make_float4(0,1,1,0)});
         } }
     void sparks(float3 p,float3 v,int n){ for(int i=0;i<n;i++){ Puff q={}; q.kind=2; q.p=p+v3(Q()*.15f,R()*.2f,Q()*.15f); q.v=v*(.4f+.5f*R())+v3(Q()*3.2f,1.0f+3.5f*R(),Q()*3.2f); q.life=.25f+.55f*R(); q.s0=.014f+.012f*R(); q.grav=9.8f; q.drag=.6f; q.col=v3(1,.52f+.2f*R(),.16f)*(22+20*R()); q.seed=R(); add(q); } }
 };

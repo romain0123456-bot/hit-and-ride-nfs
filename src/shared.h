@@ -182,12 +182,12 @@ FN float4 glassDrops(float2 uv,float aspect,float travel,float wind,float rain,f
 // paths, patched asphalt and aggregate break up long specular streaks.
 FN float3 roadWater(float wet,float3 large,float3 small,float run,float tracks,
                     float gutter,float repairs,float slope){
-    float damp=clamp(wet*(.92f+.32f*large.y+.13f*small.x),0.f,1.f);
-    float basin=.49f+.54f*large.y+.32f*large.x+.19f*small.z+.14f*run;
-    basin+=.15f*gutter-.20f*tracks-.13f*repairs;
-    float pool=sstep(.49f,.72f,basin+.7f*(wet-.8f))*sstep(.36f,.81f,wet);
-    pool*=1.f-sstep(.0012f,.013f,slope);
-    float film=clamp(damp*(.76f+.17f*tracks+.11f*run)+pool*.25f,0.f,1.f);
+    float damp=clamp(wet*(.96f+.30f*large.y+.14f*small.x),0.f,1.f);
+    float basin=.53f+.56f*large.y+.34f*large.x+.20f*small.z+.16f*run;
+    basin+=.18f*gutter-.18f*tracks-.12f*repairs;
+    float pool=sstep(.44f,.66f,basin+.72f*(wet-.78f))*sstep(.30f,.74f,wet);
+    pool*=1.f-sstep(.0015f,.015f,slope);
+    float film=clamp(damp*(.82f+.16f*tracks+.10f*run)+pool*.28f,0.f,1.f);
     return float3(damp,pool,film);
 }
 #endif

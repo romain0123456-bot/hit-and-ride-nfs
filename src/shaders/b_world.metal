@@ -146,15 +146,16 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
             float gutter=sstep(H-1.6f,H-.42f,a);
             float3 water=roadWater(wet,e2,e1,run2,worn,gutter,patch,1.f-N.y);
             float damp=water.x, pool=water.y, film=water.z;
-            r.a*=1.f-(.55f-.23f*paint)*damp;
-            float roughFilm=clamp(.27f+.14f*grit+.06f*run2-.065f*paint,.14f,.39f);
-            r.r=mix(mix(r.r,roughFilm,film),.049f+.017f*e1.y,pool);
-            r.ao=mix(r.ao,1.f,.68f*damp);
-            r.dn*=mix(1.f-.55f*film,.035f,pool);
-            if(!covered&&f.weather.w>.02f&&pool>.025f&&dist<38.f){
-                float fade=1.f-sstep(7.f,22.f+16.f*f.weather.x,dist);
+            r.a*=1.f-(.62f-.24f*paint)*damp;
+            float roughFilm=clamp(.22f+.13f*grit+.055f*run2-.065f*paint,.11f,.34f);
+            r.r=mix(mix(r.r,roughFilm,film),.022f+.012f*e1.y,pool);
+            r.ao=mix(r.ao,1.f,.74f*damp);
+            r.dn*=mix(1.f-.60f*film,.016f,pool);
+            coat=max(coat,pool*.55f*damp);
+            if(!covered&&f.weather.w>.02f&&pool>.02f&&dist<44.f){
+                float fade=1.f-sstep(8.f,24.f+18.f*f.weather.x,dist);
                 float2 q=rings(w.xz,f.eye.w)*f.weather.w*pool*fade;
-                r.dn+=float3(q.x,0,q.y)*.105f;
+                r.dn+=float3(q.x,0,q.y)*.135f;
             }
         }
         { float in=smoothstep(f.roof.x-1.5f,f.roof.x+7,s)*smoothstep(f.roof.y+1.5f,f.roof.y-7,s); r.ao*=mix(1.f,f.roof.z,in); }
