@@ -83,7 +83,7 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     static const float BM_PWR[3]={.96f,1.f,1.07f}, BM_PUL[3]={1.06f,1.f,1.04f}, BM_DRG[3]={1.01f,1.f,.975f};
     B.finalDrive=1.f+.12f*gr;
     B.power *= PWR[eng] * BM_PWR[bm] * (crew==CREW_APEX ? 1.03f : 1.f);
-    B.drag  *= DRG[eng] * BM_DRG[bm];
+    B.drag  *= DRG[eng] * BM_DRG[bm] * (1.f - .17f * std::max(0.f, gr));
     B.brake *= BRK[brk] * TBRK[tir];
     B.lean   = std::min(1.18f, B.lean * LNK[tir] * (1.f + .04f*su));
     B.agile *= AGL[tir] * (1.f + .07f*su) * (1.f - .03f*float(sw));         // longer swingarm trades slight agility for drag stability
