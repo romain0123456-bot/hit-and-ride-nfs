@@ -2,6 +2,7 @@
 // Included at the end of city.mm, whose walls, lamps and shop fronts it uses.
 #pragma once
 #include "nicemap.h"
+#include "niceways.h"
 
 namespace nicetown {
 constexpr int FAR_N=32, NEAR_N=64; constexpr float FAR_M=256, NEAR_M=128;                       // blocks: walls and roofs are seen from anywhere, details only from nearby
@@ -38,6 +39,8 @@ static void barriersAt(const CityGrid& G,CityGeo& O){
         box(g,c+v3(0,.42f,0),v3(2*s.hx,.84f,.5f),yaw,{176,172,164,255},{0,225,0,0}); const int n=std::max(2,int(2*s.hx/.8f)); for(int i=0;i<n;i++) box(g,c+rt*((i+.5f)/n*2-1)*s.hx+v3(0,1.15f,0),v3(2*s.hx/n,.34f,.10f),yaw,i&1?u8x4{214,34,26,255}:u8x4{238,236,230,255},{0,120,40,0});
         for(float k:{-1.f,1.f}) box(g,c+rt*(k*(s.hx-.3f))+v3(0,.95f,0),v3(.12f,1.0f,.12f),yaw,STEEL,SM); }
 }
+// is there a fast road here, less than so high above the ground or cut into it
+static bool underRoad(const CityGrid& G,float x,float z,float high){ const NiceWays*F=niceWays(); NiceWays::Hit h; if(!F||!F->near(x,z,1.2f)) return false; const float y=G.elevation(x,z); if(!F->find(x,z,1e4f,0,1e9f,h)) return true; return h.h-y<high&&h.h>y-3; }
 static void lampsAlong(const CityGrid& G,CityGeo& O){
     std::vector<Light> none; Grown kind[4]; const float REACH[3]={.7f,1.5f,2.2f};
     for(int k=0;k<4;k++){ if(k<3) lamp(kind[k].lod[0],none,v3(0,0,0),v3(0,0,1),REACH[k],v3(1,.72f,.42f),1); else for(int l=0;l<3;l++) globeLamp(kind[k].lod[l],l); const float U[3]={30,90,380}; for(int l=0;l<3;l++) kind[k].upto[l]=U[l]; }
@@ -47,7 +50,7 @@ static void lampsAlong(const CityGrid& G,CityGeo& O){
         const float step=e.pedestrian?24.f:e.isMain?30.f:34.f; int k=ei&1;
         for(float s=std::max(7.f,m.trimA+3);s<e.len-std::max(6.f,m.trimB+2);s+=step,k++) for(int side:{1,-1}){
             const float sd=(k&1)?float(side):-float(side); float x,z,yaw; G.edgePose(ei,s,1,sd*(e.halfW+.85f),x,z,yaw); const float2 q=simd_make_float2(x,z);
-            if(G.real->inHouse(x,z)||(!e.pedestrian&&G.real->tarmac(x,z)<.45f)||G.elevation(x,z)<.8f) continue;       // try the other pavement
+            if(G.real->inHouse(x,z)||(!e.pedestrian&&G.real->tarmac(x,z)<.45f)||G.elevation(x,z)<.8f||underRoad(G,x,z,9.5f)) continue;       // try the other pavement
             const float3 f=v3(sinf(yaw),0,cosf(yaw)),in=v3(-f.z*sd,0,f.x*sd),p=v3(x,G.elevation(x,z)+.15f,z); const int type=e.seafront?3:e.pedestrian?0:e.halfW<2.9f?1:2; Geo scrap; (void)q;
             if(type==3) promLamp(scrap,O.lamps,p,in,PROM,430); else lamp(scrap,O.lamps,p,in,REACH[type],WARM,e.pedestrian?230:e.isMain?470:360);
             kind[type].at.push_back({simd_make_float4(p.x,p.y,p.z,1),simd_make_float4(atan2f(in.x,in.z),0,0,.5f)});
@@ -114,14 +117,15 @@ static void plants(const CityGrid& G,CityGeo& O){
         auto&plane=tree[3].lod[l]; if(l<2) tube(plane,{v3(0,-.4f,0),v3(.05f,3.2f,0),v3(0,5.6f,.1f)},.23f,.15f,l?5:8,{156,146,122,255},rough); { const u8x4 c={92,108,52,255}; if(l<2) for(int i=0;i<(l?4:7);i++){ const float a=i*2.4f; crown(plane,l,v3(cosf(a)*1.5f,6.1f+.9f*(i%3),sinf(a)*1.5f),2.1f,1.8f,c,i*23+9); } else blob(plane,v3(0,7,0),3.4f,2.9f,5,4,c,3); }
         palmTree(tree[2].lod[l],l); }
     const float U[4][3]={{26,80,420},{30,90,520},{28,100,700},{30,90,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
-    for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3) continue;
+    for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3||underRoad(G,t.x,t.z,11)) continue;
         if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(1,.06f,.42f),v3(.05f,.55f,1),v3(.42f,.10f,1),v3(.05f,1,.55f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m
             const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); O.lamps.push_back({make_float4(p+v3(1.5f,0,.8f),13),make_float4(SHOW[int(h01(int(floorf(t.x/90)),int(floorf(t.z/90))+9)*3.99f)]*230,0),make_float4(0,1,0,-1)}); } } const float r=h01(int(i),71),s=t.kind==2?.84f+.36f*r:t.kind==3?.82f+.3f*r:.62f+.72f*r; tree[t.kind].at.push_back({simd_make_float4(t.x,G.elevation(t.x,t.z)+.1f,t.z,s),simd_make_float4(h01(int(i),72)*6.2831853f,0,0,r)}); }
 }
 #include "nicesights.h"
+#include "nicebridges.h"
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); fastRoads(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }

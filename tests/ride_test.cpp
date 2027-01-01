@@ -3,6 +3,7 @@
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "nicemap.h"
+#include "niceways.h"
 #include "tram.h"
 #include "promenade.h"
 #include "save.h"
@@ -1855,9 +1856,32 @@ static void realNiceTest(){
     enterCity("city");
 }
 
+// the fast roads of the real Nice: from the street up the ramps, over the town, through the tunnel, and under all of it
+static void testFastRoads(){
+    const NiceWays* F=niceWays(); CHECK(F!=nullptr); if(!F) return;
+    enterCity("nice"); const CityGrid& G=cityGrid(); float2 n; float pen; int steps=0,stuck=0,lost=0,holes=0; float worst=0;
+    for(const auto& w:F->ways) for(int way:{1,-1}){
+        const size_t N=w.at.size(); const auto& start=way>0?w.at[0]:w.at[N-1]; float y=(way>0?w.openA:w.openB)?G.elevation(start.p.x,start.p.z):start.p.y;
+        for(size_t k=0;k+1<N;k++) for(float u=0;u<1;u+=.1f){
+            const size_t i=way>0?k:N-1-k; const float3 p=w.at[i].p+(w.at[way>0?i+1:i-1].p-w.at[i].p)*u; const float next=G.surface(p.x,p.z,y); steps++;
+            worst=std::max(worst,fabsf(next-y)); lost+=fabsf(next-p.y)>.6f; y=next; float x=p.x,z=p.z; const bool hit=G.collide(x,z,y,.65f,n,pen); stuck+=hit&&pen>.05f;
+        }
+    }
+    // the parapets and the tunnel walls hold, and whoever rides under the viaduct stays on the street
+    int walls=0,below=0,drop=0;
+    for(const auto& w:F->ways) for(size_t i=1;i+1<w.at.size();i++){
+        const auto&q=w.at[i]; const float2 d=simd_normalize(simd_make_float2(w.at[i+1].p.x-w.at[i-1].p.x,w.at[i+1].p.z-w.at[i-1].p.z));
+        for(float s:{-1.f,1.f}) if(F->parapet(w,i,s)){ float x=q.p.x,z=q.p.z,y=q.p.y; walls++; bool kept=true; for(int k=0;k<60&&kept;k++){ x+=d.y*s*.12f; z-=d.x*s*.12f; G.collide(x,z,y,.65f,n,pen); kept=F->on(x,z,y); y=G.surface(x,z,y); } holes+=!kept&&q.p.y-q.ground>2.5f; }          // ride straight at it
+        NiceWays::Hit low; if(q.p.y-q.ground>4.5f&&!F->find(q.p.x,q.p.z,q.ground,2,2,low)){ below++; drop+=fabsf(G.surface(q.p.x,q.p.z,q.ground)-G.elevation(q.p.x,q.p.z))>.3f; }
+    }
+    printf("fast roads: %d steps, biggest step %.2f m, %d lost, %d stuck, %d of %d walls with a hole, %d of %d places below wrong\n",steps,worst,lost,stuck,holes,walls,drop,below);
+    CHECK(steps>50000); CHECK(worst<.3f); CHECK(lost==0); CHECK(stuck==0);
+    CHECK(holes==0); CHECK(below>500); CHECK(drop==0);
+}
+
 int main(){
     motorcycleAudio();
-    realNiceTest();
+    realNiceTest(); testFastRoads(); enterCity("city");
     promenadeTest();
     niceStreetsTest();
     tramTest();

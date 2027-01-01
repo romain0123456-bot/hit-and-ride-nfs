@@ -167,7 +167,7 @@ void Game::drawGpsHud(UI&u,float a){
 void Game::drawModeHud(UI&u,float a){
     const Body&me=race.b[0];
     const bool city=(R.w->trk.def.biome==CITY);
-    const std::string street=city?cityGrid().streetName(me.x,me.z):"", quarter=city?cityGrid().districtName(me.x,me.z):"";
+    const std::string street=city?(cityGrid().onFastRoad(me.x,me.z,me.y)?std::string("VOIE PIERRE MATHIS"):cityGrid().streetName(me.x,me.z)):"", quarter=city?cityGrid().districtName(me.x,me.z):"";
     const std::string distTxt=city?(street.empty()||street==quarter?quarter:street+"  ·  "+quarter):R.w->trk.def.name;
     const std::string topTxt=std::string(modeName(race.mode))+"  ·  "+distTxt+"  ·  "+dayClockText();
     const float tw=u.width(topTxt,22,BOLD_I,1)+48;

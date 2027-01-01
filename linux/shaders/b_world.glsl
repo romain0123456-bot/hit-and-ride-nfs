@@ -95,7 +95,7 @@ Mat groundMat(float3 w,float3 N,float4 inf,float dist,texture2D Nz,texture2D Cn)
             if(rk>.01f){ Mat ro=grey(cliff(w,dwx,dwy,N,.115f,dist,lb),.66f,float3(1.28,1.18,1.05)); ro.a*=.84f+.30f*macro+.25f*fine; m=mixm(m,ro,rk); }
             if(pb>.01f){ float st=vnoise(w.x*4.3f,w.z*4.3f)*.6f+vnoise(w.x*9.7f,w.z*9.7f)*.4f, wetS=smoothstep(1.1f,.15f,w.y+med*.2f); m.a=mix(m.a,float3(.50,.485,.45)*(.62f+.62f*st)*mix(1.f,.42f,wetS),pb); m.r=mix(m.r,mix(.9f,.3f,wetS),pb); }
         }
-        float wt=saturate(FRAME.look.x*(.45f+.7f*(n1.r*.6f+.5f)))*(1.f-hillM), pd=smoothstep(.64f,.88f,wt+fine*.14f); m.a*=1-.40f*wt; m.r=mix(m.r,mix(.32f,.05f,pd),wt); m.dn*=1-mix(.40f,.94f,pd)*wt; if(FRAME.weather.w>.02f&&dist<30&&pd>.02f&&(real||!cityShelter(w.x,w.z))){ float2 q=FRAME.weather.w*rings(w.xz,FRAME.eye.w)*pd*smoothstep(30.f,12.f,dist); m.dn+=float3(q.x,0,q.y)*.20f; } }
+        float wt=saturate(FRAME.look.x*(.45f+.7f*(n1.r*.6f+.5f)))*(1.f-hillM), pd=smoothstep(.64f,.88f,wt+fine*.14f), flat_=smoothstep(.93f,.99f,N.y); wt*=mix(.5f,1.f,flat_); pd*=flat_; m.a*=1-.40f*wt; m.r=mix(m.r,mix(.32f,.05f,pd),wt); m.dn*=1-mix(.40f,.94f,pd)*wt; if(FRAME.weather.w>.02f&&dist<30&&pd>.02f&&(real||!cityShelter(w.x,w.z))){ float2 q=FRAME.weather.w*rings(w.xz,FRAME.eye.w)*pd*smoothstep(30.f,12.f,dist); m.dn+=float3(q.x,0,q.y)*.20f; } }
     m.dn*=1.15f; m.ao*=saturate(.72f+.36f*inf.a); return m;
 }
 #endif
@@ -117,8 +117,8 @@ GB groundOut(float3 w,float3 N,Mat m,float2 vel){ N=normalize(N+m.dn); return GB
 GB terrain_fs(TO v){
     float2 uv=mapUV(v.w.xz); float3 N=landN(TEX(8),uv); return groundOut(v.w,N,groundMat(v.w,N,texture(sampler2D(TEX(9),smpT),uv),distance(v.w,FRAME.eye.xyz),TEX(10),TEX(11)),motion(v.w,v.w));
 }
-layout(location=0) in float3 i_w; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ TO v; v.pos=gl_FragCoord; v.w=i_w; GB r=terrain_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float3 i_w; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
+void main(){ TO v; v.pos=gl_FragCoord; v.w=i_w; GB r=terrain_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
 #endif
 
 // ================= the road: its own strip of mesh; uv = metres round the lap, metres right of the centre
@@ -225,8 +225,8 @@ GB road_fs(RO v){
         r.r=clamp(r.r,.018f,1.f); if(tar>.999f) m=r; else m=mixm(m,r,tar); }
     N=normalize(N+(tar>.5f?.8f:1.f)*m.dn*smoothstep(420.f,60.f,dist)); return GB(float4(sqrt(saturate(m.a)),m.ao),float4(N,clamp(m.r,.018f,1.f)),float4(0,coat,0,0),motion(w,w));
 }
-layout(location=0) in float3 i_w; layout(location=1) in float3 i_n; layout(location=2) in float3 i_t; layout(location=3) in float2 i_uv; layout(location=4) in float4 i_col; layout(location=5) in float2 i_crossing; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ RO v; v.pos=gl_FragCoord; v.w=i_w; v.n=i_n; v.t=i_t; v.uv=i_uv; v.col=i_col; v.crossing=i_crossing; GB r=road_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float3 i_w; layout(location=1) in float3 i_n; layout(location=2) in float3 i_t; layout(location=3) in float2 i_uv; layout(location=4) in float4 i_col; layout(location=5) in float2 i_crossing; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
+void main(){ RO v; v.pos=gl_FragCoord; v.w=i_w; v.n=i_n; v.t=i_t; v.uv=i_uv; v.col=i_col; v.crossing=i_crossing; GB r=road_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
 #endif
 
 // ================= sea
@@ -251,8 +251,8 @@ GB water_fs(TO v){
     float3 c=mix(shallowC,deepC,saturate(deep/8.5f)); c=mix(c,float3(.78,.82,.84),foam*.82f);
     return GB(float4(sqrt(c),1),float4(N,mix(clamp(.055f+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w));
 }
-layout(location=0) in float3 i_w; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ TO v; v.pos=gl_FragCoord; v.w=i_w; GB r=water_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float3 i_w; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
+void main(){ TO v; v.pos=gl_FragCoord; v.w=i_w; GB r=water_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
 #endif
 
 // ================= grass, planted by the GPU every frame, only where the camera looks
@@ -295,13 +295,13 @@ void main(){ GO o=grass_vs(uint(gl_VertexIndex),uint(gl_InstanceIndex)); gl_Posi
 #endif
 #ifdef E_grass_fs
 GB grass_fs(GO v){   return GB(float4(sqrt(v.c),mix(.30f,1.f,v.k)),float4(normalize(v.n),.55f),float4(0,0,.75f,0),motion(v.w,v.w)); }
-layout(location=0) in float3 i_w; layout(location=1) in float3 i_n; layout(location=2) in float3 i_c; layout(location=3) in float i_k; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ GO v; v.pos=gl_FragCoord; v.w=i_w; v.n=i_n; v.c=i_c; v.k=i_k; GB r=grass_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float3 i_w; layout(location=1) in float3 i_n; layout(location=2) in float3 i_c; layout(location=3) in float i_k; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
+void main(){ GO v; v.pos=gl_FragCoord; v.w=i_w; v.n=i_n; v.c=i_c; v.k=i_k; GB r=grass_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
 #endif
 
 // ================= sky
 #ifdef E_sky_fs
 GB sky_fs(FS v){   float2 nd=float2(v.uv.x*2-1,1-v.uv.y*2); float4 h=mul(FRAME.invViewProj,float4(nd,1e-5,1)); float3 d=normalize(h.xyz/h.w-FRAME.eye.xyz); float3 a=FRAME.eye.xyz+d*1e5, b=FRAME.prevEye.xyz+d*1e5; return GB((float4(0)),float4(0,1,0,1),float4(0,0,0,1),motion(a,b)); }
-layout(location=0) in float2 i_uv; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ FS v; v.pos=gl_FragCoord; v.uv=i_uv; GB r=sky_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float2 i_uv; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
+void main(){ FS v; v.pos=gl_FragCoord; v.uv=i_uv; GB r=sky_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
 #endif

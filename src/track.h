@@ -31,7 +31,7 @@ struct Track {
     Proj project(float x,float z,int hint) const;        // hint < 0 searches the whole lap
     float map(float x,float z) const;                    // landscape only
     float roadDist(float x,float z) const;
-    float ground(float x,float z,const Proj&q) const;    // what a wheel stands on
+    float ground(float x,float z,const Proj&q,float from=-1e9f) const;    // what a wheel stands on; from = the height it is at, where roads cross above one another
     float ground(float x,float z) const { float r=roadDist(x,z); return r<20?ground(x,z,project(x,z,-1)):map(x,z)+detail(x,z,r,def.half+VERGE); }
     int wrap(int i) const { i%=n; return i<0?i+n:i; }
     float wrapS(float s) const { s=fmodf(s,len); return s<0?s+len:s; }

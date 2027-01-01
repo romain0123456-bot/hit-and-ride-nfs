@@ -1,5 +1,6 @@
 // Sat-Nav radar minimap and full-screen interactive open-world city map with 2D GPS routing.
 #include "hud_common.h"
+#include "niceways.h"
 
 // ================================================================ MINIMAP (Connected Azuria Bay + Autoroute A8 + Drag 1000m + Route 99 + Bayview Village + Live GPS!)
 struct CityMapRect {
@@ -25,6 +26,7 @@ static const std::vector<MapStreet>& mapStreets(const CityGrid& G){
             while(!todo.empty()){ const auto [a,b]=todo.back(); todo.pop_back(); const float2 d=e.pts[b]-e.pts[a]; const float l=std::max(1e-3f,simd_length(d)); float far=3.5f; size_t at=0; for(size_t i=a+1;i<b;i++){ const float2 q=e.pts[i]-e.pts[a]; const float h=fabsf(q.x*d.y-q.y*d.x)/l; if(h>far){ far=h; at=i; } } if(at){ keep[at]=1; todo.push_back({a,at}); todo.push_back({at,b}); } }
             for(size_t i=0;i<e.pts.size();i++) if(keep[i]) m.pts.push_back(e.pts[i]); out.push_back(std::move(m));
         }
+        if(const NiceWays*F=G.real?niceWays():nullptr) for(const auto& w:F->ways){ MapStreet m; m.rank=w.ramp||w.turn?1:3; const size_t N=w.at.size(); for(size_t i=0;i<N;i+=5) m.pts.push_back(simd_make_float2(w.at[i].p.x,w.at[i].p.z)); m.pts.push_back(simd_make_float2(w.at[N-1].p.x,w.at[N-1].p.z)); out.push_back(std::move(m)); }
         std::stable_sort(out.begin(),out.end(),[](const MapStreet&a,const MapStreet&b){ return a.rank<b.rank; }); return out;
     }();
     return L;
@@ -78,6 +80,11 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
                 float2 a=toRadar(e.pts[k].x,e.pts[k].y), b=toRadar(e.pts[k+1].x,e.pts[k+1].y), ca, cb;
                 if(clipSeg(a,b,ca,cb)) u.line({ca,cb},lw,col);
             }
+        }
+        // the fast roads over the town, in orange
+        if(const NiceWays*F=G.real?niceWays():nullptr) for(const auto& w:F->ways) for(size_t k=0;k+1<w.at.size();k+=3){
+            const auto& p=w.at[k].p; const auto& q=w.at[std::min(k+3,w.at.size()-1)].p; if(fabsf(p.x-me.x)>spanW*.6f||fabsf(p.z-me.z)>spanW*.6f) continue; float2 ca,cb;
+            if(clipSeg(toRadar(p.x,p.z),toRadar(q.x,q.z),ca,cb)) u.line({ca,cb},w.ramp?3.4f:5.f,rgb(0xFF9A30,.92f));
         }
         // Bold glowing Dijkstra GPS Route Path straight from player to destination!
         if(race.mode==MODE_ROAM&&gpsPoi>=0&&gpsPoi<int(PL.size())){
@@ -269,7 +276,7 @@ void Game::drawWorldMap(UI&u){
     // Full Organic Polyline Road Network: Azuria Bay + Drag 1000m (Crimson) + Autoroute Nord A8 (Emerald) + Basse Corniche (Cyan) + Bayview Village (Gold)
     if(G.real) for(const auto& way:mapStreets(G)){
         std::vector<float2> line; line.reserve(way.pts.size()); for(const auto& q:way.pts) line.push_back(MR.pt(q.x,q.y));
-        u.line(line,way.rank>1?5.0f:way.rank?3.0f:1.6f,way.rank>1?rgb(0xE8FAFF,.94f):W(way.rank?.74f:.34f));
+        u.line(line,way.rank>1?5.0f:way.rank?3.0f:1.6f,way.rank>2?rgb(0xFF9A30,.96f):way.rank>1?rgb(0xE8FAFF,.94f):W(way.rank?.74f:.34f));
     } else for(int ei=0;ei<int(G.edges.size());ei++){
         const auto& e=G.edges[size_t(ei)];
         if(e.pts.size()<2) continue;

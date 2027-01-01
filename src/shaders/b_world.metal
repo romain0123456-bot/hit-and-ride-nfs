@@ -95,7 +95,7 @@ static Mat groundMat(float3 w,float3 N,float4 inf,float dist,constant Frame&f,ar
             if(rk>.01f){ Mat ro=grey(cliff(T,w,N,.115f,dist,lb),.66f,float3(1.28,1.18,1.05)); ro.a*=.84f+.30f*macro+.25f*fine; m=mixm(m,ro,rk); }
             if(pb>.01f){ float st=vnoise(w.x*4.3f,w.z*4.3f)*.6f+vnoise(w.x*9.7f,w.z*9.7f)*.4f, wetS=smoothstep(1.1f,.15f,w.y+med*.2f); m.a=mix(m.a,float3(.50,.485,.45)*(.62f+.62f*st)*mix(1.f,.42f,wetS),pb); m.r=mix(m.r,mix(.9f,.3f,wetS),pb); }
         }
-        float wt=saturate(f.look.x*(.45f+.7f*(n1.r*.6f+.5f)))*(1.f-hillM), pd=smoothstep(.64f,.88f,wt+fine*.14f); m.a*=1-.40f*wt; m.r=mix(m.r,mix(.32f,.05f,pd),wt); m.dn*=1-mix(.40f,.94f,pd)*wt; if(f.weather.w>.02f&&dist<30&&pd>.02f&&(real||!cityShelter(w.x,w.z))){ float2 q=f.weather.w*rings(w.xz,f.eye.w)*pd*smoothstep(30.f,12.f,dist); m.dn+=float3(q.x,0,q.y)*.20f; } }
+        float wt=saturate(f.look.x*(.45f+.7f*(n1.r*.6f+.5f)))*(1.f-hillM), pd=smoothstep(.64f,.88f,wt+fine*.14f), flat_=smoothstep(.93f,.99f,N.y); wt*=mix(.5f,1.f,flat_); pd*=flat_; m.a*=1-.40f*wt; m.r=mix(m.r,mix(.32f,.05f,pd),wt); m.dn*=1-mix(.40f,.94f,pd)*wt; if(f.weather.w>.02f&&dist<30&&pd>.02f&&(real||!cityShelter(w.x,w.z))){ float2 q=f.weather.w*rings(w.xz,f.eye.w)*pd*smoothstep(30.f,12.f,dist); m.dn+=float3(q.x,0,q.y)*.20f; } }
     m.dn*=1.15f; m.ao*=saturate(.72f+.36f*inf.a); return m;
 }
 

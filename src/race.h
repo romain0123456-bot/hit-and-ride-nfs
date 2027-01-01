@@ -239,7 +239,7 @@ struct Race {
     void step(const Input&player);
     Input autopilot(int i,float lane,float vmax,float keen=.97f) const;
     void place(Body&k,float s,float d,float speed) const;
-    void placeAt(Body&k,float x,float z,float yaw,float speed) const;
+    void placeAt(Body&k,float x,float z,float yaw,float speed,float from=-1e9f) const;      // from = the height to look for a road at
     float3 focus(int i) const;
     float gap(float a,float b) const { float g=a-b, L=trk->len; if(g>L/2) g-=L; if(g<-L/2) g+=L; return g; }
     void fall(int i,int by,float3 push,float keepBike=.72f,float keepRider=.78f); bool strike(int i,int kind);

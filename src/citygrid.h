@@ -146,6 +146,12 @@ struct CityGrid {
     float kerb(float x, float z) const;
     // The same for the land mesh, which has to stay hidden under tarmac and pavements
     float landOffset(float x, float z) const;
+    // The real town has roads above and below one another. What carries a wheel at height y, kerbs included; roughness and walls for whoever is at that height
+    float surface(float x, float z, float y) const;
+    float roughness(float x, float z, float y) const;
+    bool collide(float& x, float& z, float y, float radius, float2& outNormal, float& outPen) const;
+    bool onFastRoad(float x, float z, float y) const;
+    bool fastRoadPose(float& x, float& z, float y, float& yaw) const;    // the middle of the fast road one is on
     // Where free roam begins
     void startPose(float& x, float& z, float& yaw) const;
     // A place on Earth, for the real town

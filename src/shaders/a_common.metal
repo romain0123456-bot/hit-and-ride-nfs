@@ -8,7 +8,7 @@ constexpr sampler smpSh(filter::linear,address::clamp_to_edge,compare_func::grea
 constant bool LEAFY [[function_constant(0)]];          // things with holes in their picture (leaves, signs) are drawn separately: solid things are much cheaper
 
 // what every surface writes down before any light is worked out
-struct GB { float4 albedo [[color(0)]]; float4 normal [[color(1)]]; float4 mat [[color(2)]]; float2 vel [[color(3)]]; };   // colour + occlusion; normal + roughness; metal, coat, see-through, type (.5 water, 1 lamp)
+struct GB { float4 albedo [[color(0)]]; float4 normal [[color(1)]]; float4 mat [[color(2)]]; float2 vel [[color(3)]]; float4 em [[color(4)]]; };   // em stays 0: it wipes out the glow of whatever lies behind. Colour + occlusion; normal + roughness; metal, coat, see-through, type (.5 water, 1 lamp)
 struct VO { float4 pos [[position]]; float3 w, pw, n, b; float2 uv; float4 col, mr; };
 struct TO { float4 pos [[position]]; float3 w; };
 struct ShO { float4 pos [[position]]; float2 uv; };

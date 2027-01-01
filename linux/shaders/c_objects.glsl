@@ -226,8 +226,8 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
     if(FRAME.art.x==1) c=ob.kind==1||ob.kind==3||((ob.tex&8)==0&&ob.tint2.z>.5f)?float3(1,.09f,0):(float3(0));
     return GB(float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,type),motion(v.w,v.pw));
 }
-layout(location=0) in float3 i_w; layout(location=1) in float3 i_pw; layout(location=2) in float3 i_n; layout(location=3) in float3 i_b; layout(location=4) in float2 i_uv; layout(location=5) in float4 i_col; layout(location=6) in float4 i_mr; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ VO v; v.pos=gl_FragCoord; v.w=i_w; v.pw=i_pw; v.n=i_n; v.b=i_b; v.uv=i_uv; v.col=i_col; v.mr=i_mr; GB r=mesh_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float3 i_w; layout(location=1) in float3 i_pw; layout(location=2) in float3 i_n; layout(location=3) in float3 i_b; layout(location=4) in float2 i_uv; layout(location=5) in float4 i_col; layout(location=6) in float4 i_mr; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
+void main(){ VO v; v.pos=gl_FragCoord; v.w=i_w; v.pw=i_pw; v.n=i_n; v.b=i_b; v.uv=i_uv; v.col=i_col; v.mr=i_mr; GB r=mesh_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
 #endif
 
 // ================= smoke, dust, sparks and the glow round lamps; drawn after the lighting

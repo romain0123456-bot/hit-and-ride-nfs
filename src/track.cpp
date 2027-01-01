@@ -1,6 +1,6 @@
 #include "track.h"
 #include "citygrid.h"
-#include "nicemap.h"
+#include "niceways.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -181,11 +181,12 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
                 cg.streetDistances(ORG+(x+.5f)*CELL,ORG+(z+.5f)*CELL,CELL,tile,dist.data()+z*M+x,M);
             }
         });
+        const NiceWays*ways=real?niceWays():nullptr;
         par(M,[&](int b){ for(int a=0;a<M;a++){
             size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
             if(real){
                 static constexpr float COVER[4]={0,2.5f,-2.5f,-1.1f};   // paved, green, pebbles, rock: the shaders read it as soil
-                h[o]=cg.elevation(X,Z)+cg.landOffset(X,Z); soil[o]=COVER[cg.real->ground(X,Z)&3]; continue;
+                h[o]=cg.elevation(X,Z)+cg.landOffset(X,Z); if(ways) h[o]=ways->carve(X,Z,h[o]); soil[o]=COVER[cg.real->ground(X,Z)&3]; continue;
             }
             // Beyond the northern streets reuse the cached 4 m terrain instead
             // of evaluating the mountain noise again at every 2 m vertex.
@@ -263,8 +264,9 @@ Track::Proj Track::project(float x,float z,int hint) const {
     float2 e=q-p[b]; float al=simd_dot(e,t[b]); int k=al<0?wrap(b-1):b; if(al<0) al+=ds; float u=std::clamp(al/ds,0.f,1.f); int j=wrap(k+1); float2 tn=simd_normalize(lerp2(t[k],t[j],u)); e=q-lerp2(p[k],p[j],u);
     return {k,(k+u)*ds,simd_dot(e,rightOf(tn))};
 }
-float Track::ground(float x,float z,const Proj&q) const {
+float Track::ground(float x,float z,const Proj&q,float from) const {
     if(def.biome==CITY){
+        if(from>-1e8f) return streets().surface(x,z,from)+.036f;
         return streets().elevation(x,z)+0.036f+streets().kerb(x,z);
     }
     const float F=def.half+VERGE, a=fabsf(q.d), u=q.s/ds-q.i; int j=wrap(q.i+1); float r=lerpf(y[q.i],y[j],u)+lerpf(bank[q.i],bank[j],u)*std::clamp(q.d,-7.f,7.f);

@@ -69,6 +69,19 @@ float CityGrid::landOffset(float x, float z) const {
     if (d > 0.f) up -= .14f * (1.f - sstep(-1.6f, -.3f, real->walkway(x, z)));
     return lerpf(-.35f, up, sstep(1.6f, 3.f, d));
 }
+// ---------------------------------------------------------------- the fast roads above and below the town
+float CityGrid::surface(float x, float z, float y) const { const float land = elevation(x, z) + kerb(x, z); const NiceWays* w = real ? niceWays() : nullptr; return w ? w->stand(x, z, y, land) : land; }
+bool CityGrid::onFastRoad(float x, float z, float y) const { const NiceWays* w = real ? niceWays() : nullptr; return w && w->on(x, z, y); }
+float CityGrid::roughness(float x, float z, float y) const { return onFastRoad(x, z, y) ? 0.f : roughness(x, z); }
+bool CityGrid::collide(float& x, float& z, float y, float radius, float2& n, float& pen) const {
+    const NiceWays* w = real ? niceWays() : nullptr; if (!w) return collide(x, z, radius, n, pen);
+    bool aloft; float2 m; float p; const bool hit = w->collide(x, z, y, radius, m, p, aloft); if (aloft) { n = m; pen = p; return hit; }
+    const bool town = collide(x, z, radius, n, pen); if (hit && (!town || p > pen)) { n = m; pen = p; } return hit || town;
+}
+bool CityGrid::fastRoadPose(float& x, float& z, float y, float& yaw) const {
+    const NiceWays* w = real ? niceWays() : nullptr; NiceWays::Hit h; if (!w || !w->on(x, z, y, &h)) return false;
+    x -= h.dir.y * h.side; z += h.dir.x * h.side; yaw = atan2f(h.dir.x, h.dir.y); return true;
+}
 float2 CityGrid::placeAt(double lat, double lon) { return NiceMap::world(lon, lat); }
 void CityGrid::startPose(float& x, float& z, float& yaw) const {
     if (!real) { edgePose(2, 160.f, 1, 2.8f, x, z, yaw); return; }
@@ -134,5 +147,15 @@ void buildNiceRoadMesh(const CityGrid& G, std::vector<Vtx>& verts, std::vector<u
             for (uint32_t q : {0u, 1u, 2u, 1u, 3u, 2u}) idx.push_back(o + q);
         }
         if (int(idx.size()) > from) chunks.push_back({bound, from, int(idx.size()) - from, 700.f});
+    }
+    // the fast roads, each on its own height; a ramp lies a finger lower than the road it leaves
+    if (const NiceWays* F = niceWays()) for (const auto& w : F->ways) for (size_t i0 = 0; i0 + 1 < w.at.size(); i0 += 32) {
+        const size_t i1 = std::min(w.at.size() - 1, i0 + 32); const uint32_t base = uint32_t(verts.size()); const int from = int(idx.size()); float3 lo = w.at[i0].p, hi = lo;
+        for (size_t i = i0; i <= i1; i++) {
+            const auto& q = w.at[i]; const float3 t = simd_normalize(w.at[std::min(w.at.size() - 1, i + 1)].p - w.at[i ? i - 1 : 0].p), r = simd_normalize(simd_make_float3(t.z, 0, -t.x)), n = simd_cross(t, r); lo = simd_min(lo, q.p); hi = simd_max(hi, q.p);
+            for (float s : {-1.f, 1.f}) { const float3 p = q.p + r * (s * q.half); Vtx v{}; v.p = {p.x, p.y + (w.ramp ? .015f : .036f), p.z}; v.n = {n.x, n.y, n.z}; v.uv = {q.s + 12.f, s * q.half}; v.col = {B(q.half * 16), 128, uint8_t(w.turn ? NiceMap::JUNCTION << 4 : (std::min(w.lanes, 7) | 8)), 0}; v.jn = {B((t.x + 1) * 127.5f), B((t.z + 1) * 127.5f), 255, 255}; verts.push_back(v); }
+            if (i < i1) { const uint32_t k = base + uint32_t(i - i0) * 2; for (uint32_t j : {0u, 2u, 1u, 1u, 2u, 3u}) idx.push_back(k + j); }
+        }
+        const float3 c = (lo + hi) * .5f; chunks.push_back({simd_make_float4(c, simd_distance(lo, hi) * .5f + 8.f), from, int(idx.size()) - from, 3000.f});
     }
 }

@@ -8,6 +8,7 @@
 #include "citygrid.h"
 #define NICEMAP_CODE
 #include "nicemap.h"
+#include "niceways.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
