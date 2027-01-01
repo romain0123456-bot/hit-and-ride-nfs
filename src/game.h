@@ -49,6 +49,9 @@ struct Game {
     float returnS=-1.f;                       // resume position in Azuria Bay when exiting a Shop/Pub/Meet
     float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
     int garageTab=0, garageRow=0, shedLight=0, missionScroll=0, lastCashGain=0, lastRepGain=0, lastStyleRep=0;
+    bool styleDraftOn=false;
+    int styleDraftBike=-1, styleDraftPaint=0;
+    Tuning styleDraftTune{};
     float shedYaw=0.f, shedPitch=0.f, shedZoom=0.f;
     float shedPreviewHour() const { return shedLight==1?13.0f:(shedLight==2?23.2f:dayTime); }
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
@@ -58,7 +61,13 @@ struct Game {
     void resume(){ cut=true; }
     int paintNow(int b) const;
     Tuning tuningOf(int b) const;
+    Look lookFor(int b, const Tuning& tu, int paintIdx) const;
     Look lookOf(int b) const;
+    bool styleDirty() const;
+    int styleBasketCost() const;
+    void styleBeginDraft();
+    void styleCancelDraft();
+    bool styleBuyDraft();
     void checkMagazineCover();
     int nextMission() const;
     bool unlockStyle(int tab,int option);

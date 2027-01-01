@@ -190,6 +190,58 @@ struct CareerTest {
         CHECK(std::string(partName(UP_TIRES))=="PNEUS & SUSP.");
         CHECK(std::string(partName(UP_WEIGHT))=="ALLÈGEMENT");
         CHECK(std::string(stageName(0))=="ORIGINE"&&std::string(stageName(3))=="EXTRÊME");
+
+        // S4.23: Aesthetic preview, cancel, insufficient-funds guard, basket purchase & per-bike reload.
+        {
+            Game s(renderer,"");
+            s.bike=STARTER_BIKE;
+            s.crew=CREW_APEX;
+            s.shopKind=0;
+            s.save.n["cash"]=2000;
+            const int origPaint=s.paintNow(STARTER_BIKE);
+            s.styleBeginDraft();
+            CHECK(!s.styleDirty()&&s.styleBasketCost()==0);
+            // Preview paint ($150) + finish ($500) + vinyl ($450) = $1,100 without spending cash.
+            s.styleDraftPaint=(origPaint+2)%int(paintList().size());
+            s.styleDraftTune.finish=2;
+            s.styleDraftTune.vinyl=1;
+            CHECK(s.styleDirty()&&s.styleBasketCost()==1100&&s.cash()==2000);
+            // Cancel restores saved state with zero spend.
+            s.styleCancelDraft();
+            CHECK(!s.styleDirty()&&s.paintNow(STARTER_BIKE)==origPaint&&s.tuningOf(STARTER_BIKE).finish==0&&s.cash()==2000);
+
+            // Preview again with insufficient funds: purchase must fail cleanly with zero partial charge.
+            s.save.n["cash"]=800;
+            s.styleBeginDraft();
+            s.styleDraftPaint=(origPaint+2)%int(paintList().size());
+            s.styleDraftTune.finish=2;
+            s.styleDraftTune.vinyl=1;
+            CHECK(!s.styleBuyDraft()&&s.cash()==800&&s.paintNow(STARTER_BIKE)==origPaint&&s.tuningOf(STARTER_BIKE).finish==0);
+
+            // Fund cash and buy the preview basket once.
+            s.save.n["cash"]=2000;
+            CHECK(s.styleBuyDraft()&&s.cash()==900&&!s.styleDirty());
+            CHECK(s.paintNow(STARTER_BIKE)==(origPaint+2)%int(paintList().size()));
+            CHECK(s.tuningOf(STARTER_BIKE).finish==2&&s.tuningOf(STARTER_BIKE).vinyl==1);
+            // Re-customising already-purchased paint/finish/vinyl on the same bike is now free ($0).
+            s.styleDraftPaint=(origPaint+4)%int(paintList().size());
+            s.styleDraftTune.finish=3;
+            CHECK(s.styleDirty()&&s.styleBasketCost()==0&&s.styleBuyDraft()&&s.cash()==900);
+            // Changes stay isolated per bike and survive save/reload.
+            CHECK(s.tuningOf(0).finish==0&&s.tuningOf(0).vinyl==0);
+            namespace fs=std::filesystem;
+            const fs::path tmpDir=fs::temp_directory_path()/("hr-style-test-"+std::to_string(getpid()));
+            fs::create_directories(tmpDir);
+            const std::string sp=(tmpDir/"style.txt").string();
+            s.save.file=sp;
+            CHECK(s.save.store());
+            Game r2(renderer,"");
+            r2.save.load(sp);
+            CHECK(r2.paintNow(STARTER_BIKE)==(origPaint+4)%int(paintList().size()));
+            CHECK(r2.tuningOf(STARTER_BIKE).finish==3&&r2.tuningOf(STARTER_BIKE).vinyl==1&&r2.cash()==900);
+            CHECK(r2.tuningOf(0).finish==0);
+            fs::remove_all(tmpDir);
+        }
     }
 };
 int main(){

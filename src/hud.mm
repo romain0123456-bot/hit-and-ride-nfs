@@ -21,7 +21,7 @@ static const char* named(const char*k){
     const bool ps=PAD>1, ride=PAGE==Game::RIDE;
     if(is("ENTER")) return ps?"#x":"A"; if(is("ESC")) return ps?"#o":"B"; if(is("BACKSPACE")) return ps?"#s":"X";
     if(is("< >")) return ride?"STICK G":"CROIX"; if(is("UP DOWN")) return "CROIX"; if(is("UP")) return !ride?"CROIX HAUT":ps?"R2":"RT";
-    if(is("DOWN")) return ps?"L2":"LT"; if(is("SPACE")||is("B")) return ps?"#o":"B"; if(is("SHIFT")) return ps?"L1":"LB";
+    if(is("DOWN")) return ps?"L2":"LT"; if(is("B")&&PAGE==Game::SHED) return ps?"OPTIONS":"MENU"; if(is("SPACE")||is("B")) return ps?"#o":"B"; if(is("SHIFT")) return ps?"L1":"LB";
     if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "CROIX HAUT";
     if(is("N")) return ps?"#x":"A"; if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
     if(is("T")&&PAGE==Game::SHED) return PAD==3?"CREATE":ps?"SHARE":"VIEW";
@@ -445,12 +445,15 @@ void Game::drawFreeRide(UI&u){
 void Game::drawShed(UI&u){
     if(panel==MAGAZINE){ drawMagazine(u); return; }
     const float in=smooth01(pageT/.6f), sl=(1-in)*-60, f=smooth01(since/.28f);
-    const BikeSpec&B=bikeList()[size_t(bike)]; const Tuning tu=tuningOf(bike);
+    const BikeSpec&B=bikeList()[size_t(bike)];
+    const bool hasDraft=(styleDraftOn&&styleDraftBike==bike);
+    const Tuning tu=hasDraft?styleDraftTune:tuningOf(bike);
+    const int curPaint=hasDraft?styleDraftPaint:paintNow(bike);
     const BikeBench B0=benchBike(bike,Tuning{},crew);
     const BikeBench F=benchBike(bike,tu,crew);
     Tuning previewT=tu; if(garageTab==1&&garageRow<UP_COUNT&&tu.level[garageRow]<3) previewT.level[garageRow]++;
     const BikeBench FP=benchBike(bike,previewT,crew);
-    const float stars=starRatingOf(tu, paintNow(bike));
+    const float stars=starRatingOf(tu, curPaint);
     u.fade(0,0,u.W*.64f,u.H,UG_DARK(.90f*in),K(0)); u.fade(0,u.H*.68f,u.W,u.H*.32f,K(0),UG_DARK(.90f*in),true);
     const char* shopBanner=shopKind==0?"ATELIER MASSÉNA  ·  PEINTURE, VINYLES & LOOK":shopKind==1?"GARAGE JEAN-MÉDECIN  ·  PERFORMANCE & BANC DYNO":shopKind==2?"NEON & CUSTOM CIMIEZ  ·  NÉONS, JANTES & MAG":"APERÇU · ACHATS DANS LES ATELIERS EN VILLE";
     const float4 shopAccent=shopKind==0?rgb(0xFF4FBF,in):shopKind==1?UG_CYAN(in):shopKind==2?rgb(0x9D4CFF,in):UG_CYAN(in);
@@ -513,7 +516,7 @@ void Game::drawShed(UI&u){
 
     // Active Shop Content (y = 508 .. 895)
     if(garageTab==0){
-        const auto&P=paintList(); const auto&AC=accentList(); const int now=paintNow(bike);
+        const auto&P=paintList(); const auto&AC=accentList(); const int now=curPaint;
         // Quick paint swatches strip + 6 customisation rows (Paint, Finish, Vinyl, Accent, Rims, Drag Swingarm)
         ugFrame(u,tx,508,670,96,in,10,shopAccent,UG_BG(1));
         u.text("TEINTE DE BASE (12 COULEURS)  ·  "+std::string(P[size_t(now)].name),tx+18,532,18,shopAccent,BOLD_I,0,1.5f);
@@ -521,8 +524,8 @@ void Game::drawShed(UI&u){
             float px=tx+20+i*53, py=568, s=i==now?38:30;
             float3 c=P[size_t(i)].paint; float m=std::max(c.x,std::max(c.y,c.z)); c*=std::max(1.f,.055f/m);
             if(over(px-4,py-22,46,44)&&click&&wipe<0){
-                if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
-                else if(i!=now&&unlockStyle(0,0)){ save.n["paint_"+B.id]=float(i); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
+                if(!styleDraftOn||styleDraftBike!=bike) styleBeginDraft();
+                styleDraftPaint=i; sound.play(Sound::CLICK);
             }
             if(i==now) u.box(px-4,py-s/2-4,s+8,s+8,W(in),4);
             u.box(px,py-s/2,s,s,make_float4(c,in),3);
@@ -704,9 +707,17 @@ void Game::drawShed(UI&u){
         x+=w+10;
     }
     {
-        const float rw=270, rx=u.W-72-rw; bool on=over(rx,y,rw,56);
-        if(owned||shopKind!=0){
-            if(on&&click&&wipe<0){ if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE; lastOwnedBike=bike; save.n["bike"]=float(bike); save.store(); go([&]{ ride(); }); }
+        const float rw=290, rx=u.W-72-rw; bool on=over(rx,y,rw,56);
+        const bool dirty=styleDirty();
+        const int basket=styleBasketCost();
+        if(dirty&&owned&&(shopKind==0||shopKind==2)&&shopKind==garageTab){
+            const bool afford=cash()>=basket&&garageUnlocked();
+            if(on&&click&&wipe<0) styleBuyDraft();
+            ugFrame(u,rx,y,rw,56,in,9,afford?GREEN(1):RED(.75f),afford?(on?rgb(0x12784A,.95f):UG_SEL(1)):UG_DARK(1));
+            std::string lbl=basket>0?("ACHETER  "+moneyText(basket)):"APPLIQUER (GRATUIT)";
+            u.text(lbl,rx+rw/2,y+38,22,afford?W(in):GOLD(in),BLACK_I,1);
+        } else if(owned||shopKind!=0){
+            if(on&&click&&wipe<0){ styleCancelDraft(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE; lastOwnedBike=bike; save.n["bike"]=float(bike); save.store(); go([&]{ ride(); }); }
             ugFrame(u,rx,y,rw,56,in,9,on?GREEN(1):UG_CYAN(1),on?rgb(0x12784A,.95f):UG_SEL(1));
             u.text(returnS>=0.f?"RETOUR EN VILLE >":"ROULER >",rx+rw/2,y+38,26,W(in),BLACK_I,1);
         } else {
@@ -720,10 +731,10 @@ void Game::drawShed(UI&u){
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
     const char* lightTag=shedLight==1?"JOUR":shedLight==2?"NUIT":"LUMIÈRE";
-    if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==0) ugFooter(u,{{"ENTER",owned?"CHANGER":"ACHETER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==1) ugFooter(u,{{"ENTER","MODIFIER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else ugFooter(u,{{"ENTER","CHANGER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    const bool dirtyF=styleDirty();
+    if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"ENTER","APERÇU"},{"< >","MOTO"},{"T",lightTag},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==0||garageTab==2) ugFooter(u,{{"ENTER",owned?"APERÇU":"ACHETER"},{"B",dirtyF?"ACHETER":"PANIER"},{"T",lightTag},{"R","ROULER"},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else ugFooter(u,{{"ENTER","MODIFIER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 }
 
