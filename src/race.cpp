@@ -35,17 +35,22 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     driftScore=0; driftTarget=10000.f;
     shiftLock=clutchLock=0; highestGear=1;
     shiftBoost=0; shiftMsgT=0; shiftQuality=0; dragLaunch=false;
+    chronoSector=0; chronoGold=chronoSilver=chronoBronze=0; chronoSectorDelta=0; chronoSectorT=0;
     outrunRival=-1; nearRival=-1; outrunResult=0; outrunGap=0; outrunTarget=250.f; outrunBase=0;
     if(mode==MODE_CIRCUIT){ laps=distOrLaps>=1.f?int(distOrLaps):tr.def.laps; targetDist=0; }
     else if(mode==MODE_SPRINT){ laps=0; targetDist=distOrLaps>400.f?distOrLaps:std::min(tr.len*.58f,3600.f); }
     else if(mode==MODE_DRAG){ laps=0; targetDist=openDrag()?(distOrLaps>350.f?std::min(distOrLaps,970.f):970.f):(distOrLaps>350.f?distOrLaps:1000.f); }
     else if(mode==MODE_OUTRUN){ laps=0; targetDist=0; outrunTarget=distOrLaps>60.f?distOrLaps:250.f; }
     else if(mode==MODE_DRIFT){ laps=0; targetDist=2200.f; driftTarget=distOrLaps>1000.f?distOrLaps:10000.f; }
+    else if(mode==MODE_CHRONO){
+        const ChronoTargets ct=chronoTargetsFor(tr.def.id, distOrLaps);
+        laps=0; targetDist=ct.dist; chronoGold=ct.gold; chronoSilver=ct.silver; chronoBronze=ct.bronze;
+    }
     else { laps=0; targetDist=0; }
 
     riders=std::clamp(riders,1,int(riderList().size()));
     b.assign(riders,{}); mind.assign(riders,{}); doll.assign(riders,{}); rivalNav.assign(riders,{});
-    const int cop=(riders>COP()&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT)?COP():-1;
+    const int cop=(riders>COP()&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT&&mode!=MODE_CHRONO)?COP():-1;
     const int grid=cop>0?cop:riders;
     for(int i=0;i<riders;i++){
         b[i].who=i; b[i].bike=i?riderList()[i].bike:mine; b[i].weapon=FIST; b[i].hp=1; b[i].safe=0;
@@ -90,8 +95,8 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         }
     }
     if(mode==MODE_OUTRUN&&outrunRival>0) outrunBase=0;          // rival starts 10 m ahead; player must reach +250 m
-    // Traffic setup (6 outer-lane cars on 1000m Drag strip; 8 in Drift)
-    const int nCars=openDrag()?std::min(cars,6):(mode==MODE_DRAG?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
+    // Traffic setup (6 outer-lane cars on 1000m Drag strip; 8 in Drift; 10 in Chrono)
+    const int nCars=openDrag()?std::min(cars,6):(mode==MODE_DRAG||mode==MODE_CHRONO?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
     car.assign(nCars,{}); carNav.assign(nCars,{});
     const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
     for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
@@ -176,6 +181,23 @@ void Race::count(int i,float s){
     if(openDrag()) k.prog=std::max(0.f, k.x-(CityGrid::DRAG_X0+16.f));
     else k.prog+=gap(s,k.s);
     k.s=s; if(k.done||clock<0||i>=COP()) return;
+    if(mode==MODE_CHRONO){
+        if(targetDist>0){
+            while(chronoSector<CHRONO_SECTORS-1&&k.prog>=targetDist*float(chronoSector+1)/float(CHRONO_SECTORS)){
+                const float gateDist=targetDist*float(chronoSector+1)/float(CHRONO_SECTORS);
+                const float at=std::max(0.f,clock-(k.prog-gateDist)/std::max(1.f,k.speed));
+                const float goldSplit=chronoGold*float(chronoSector+1)/float(CHRONO_SECTORS);
+                chronoSectorDelta=at-goldSplit; chronoSectorT=2.8f; chronoSector++;
+                events.push_back({SPLIT,i,at});
+            }
+            if(k.prog>=targetDist){
+                const float at=std::max(0.f,clock-(k.prog-targetDist)/std::max(1.f,k.speed));
+                k.done=at; chronoSector=CHRONO_SECTORS;
+                events.push_back({FINISH,i,at});
+            }
+        }
+        return;
+    }
     if(mode==MODE_SPRINT||mode==MODE_DRAG||mode==MODE_DRIFT){
         if(targetDist>0&&k.prog>=targetDist){
             if(i==0&&driftChain>0.f) bankDrift();
@@ -250,7 +272,7 @@ void Race::move(int i,Input in){
     if(i==0&&help&&!k.done&&mode!=MODE_DRAG&&!open){ float lim=T.val(T.vmax,k.s+v*.10f)*1.01f, over=v-lim; if(over>0){ in.brake=std::max(in.brake,std::clamp(over*.30f,0.f,1.f)); if(over>.8f) in.throttle=0; else in.throttle=std::min(in.throttle,.4f); } }
     // Balanced arcade rubber-banding in Circuit & Sprint (exciting pack duels, never unfair!)
     float boost=1;
-    if(i&&i<COP()&&!k.done&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT) boost=1+.21f*std::clamp((b[0].prog-k.prog)/260,0.f,1.f)-.18f*std::clamp((k.prog-b[0].prog-55)/380,0.f,1.f);
+    if(i&&i<COP()&&!k.done&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT&&mode!=MODE_CHRONO) boost=1+.21f*std::clamp((b[0].prog-k.prog)/260,0.f,1.f)-.18f*std::clamp((k.prog-b[0].prog-55)/380,0.f,1.f);
     if(setup) boost=std::min(boost,1.08f); // do not stack the full catch-up bonus with engine upgrades
     if(i>=COP()) boost=1.17f+.05f*pursuit.heat;
     const auto& box=transmission(B.engine);
@@ -869,6 +891,7 @@ void Race::updateOutrun(){
 void Race::step(const Input&p){
     const size_t firstEvent=events.size();
     if(passTime>0&&(passTime-=DT)<=0) breakPassChain();
+    if(chronoSectorT>0) chronoSectorT=std::max(0.f,chronoSectorT-DT);
     float was=clock; t+=DT; clock+=DT; tick++;
     for(int k=1;k<=3;k++) if(was<-k&&clock>=-k) events.push_back({COUNT,-1,float(k)});
     if(was<0&&clock>=0){ clock=0; events.push_back({GO,-1,1}); }
@@ -909,6 +932,11 @@ void Race::rank(){
     }
     if(mode==MODE_DRIFT){
         b[0].place=(driftScore+driftChain*driftMul>=driftTarget)?1:2;
+        return;
+    }
+    if(mode==MODE_CHRONO){
+        const int m=chronoMedalNow();
+        b[0].place=(m==3)?1:(m==2)?2:(m==1)?3:4;
         return;
     }
     for(int i=0;i<n;i++){ int pl=1; for(int j=0;j<n;j++) if(j!=i){ const Body&x=b[j],&y=b[i]; bool ahead=x.done&&y.done?x.done<y.done:x.done?true:y.done?false:x.prog>y.prog||(x.prog==y.prog&&j<i); pl+=ahead; } b[i].place=pl; }

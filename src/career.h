@@ -8,9 +8,17 @@
 #include <cmath>
 
 // ---------------------------------------------------------------- game modes (no Road Rash combat)
-enum RaceMode { MODE_ROAM=0, MODE_CIRCUIT=1, MODE_SPRINT=2, MODE_DRAG=3, MODE_OUTRUN=4, MODE_DRIFT=5, MODE_COUNT=6 };
+enum RaceMode { MODE_ROAM=0, MODE_CIRCUIT=1, MODE_SPRINT=2, MODE_DRAG=3, MODE_OUTRUN=4, MODE_DRIFT=5, MODE_CHRONO=6, MODE_COUNT=7 };
 const char* modeName(int mode);
 const char* modeDesc(int mode);
+
+// Replayable Checkpoint Time-Trial (Chrono) targets & medal rewards
+struct ChronoTargets { float dist, gold, silver, bronze; };
+ChronoTargets chronoTargetsFor(const std::string& trackId, float distOverride=0.f);
+int chronoMedalFor(float finishTime, const ChronoTargets& ct); // 3=Or, 2=Argent, 1=Bronze, 0=Hors temps
+const char* chronoMedalName(int medal);
+int chronoTierCash(int medal); // incremental first-clear cash for tier 1..3
+int chronoTierRep(int medal);  // incremental first-clear REP for tier 1..3
 
 // ---------------------------------------------------------------- time of day & live accelerated 24h cycle (morning, day, evening, night)
 enum TimeOfDay { TOD_NIGHT=0, TOD_SUNSET=1, TOD_DAY=2, TOD_MORNING=3, TOD_COUNT=4 };

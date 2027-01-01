@@ -1270,7 +1270,44 @@ static void roadworkTest(){
     CHECK(signaled&&clearedInOpen&&r1.car[0].v>10.f);
 }
 
+static void chronoTest(){
+    // S6.32: Replayable Checkpoint Time-Trial (MODE_CHRONO) — 4 sectors, 3 SPLIT events + FINISH,
+    // deterministic Gold/Silver/Bronze medal grading, solo with traffic and zero police.
+    Track tr=road();
+    tr.def=trackList()[1]; // coast
+    // Verify traffic budget (capped at 10) and solo / no-police setup.
+    {
+        Race rt; rt.startMode(tr,MODE_CHRONO,1,0.f,16,42,1600.f,0.f);
+        CHECK(rt.car.size()==10&&rt.b.size()==1);
+    }
+    Race r;
+    r.mine=1; // ICEPICK 1000
+    r.startMode(tr,MODE_CHRONO,1,0.f,0,42,1600.f,100.f);
+    CHECK(r.mode==MODE_CHRONO&&!r.roam&&r.b.size()==1&&r.car.empty());
+    CHECK(r.targetDist==1600.f&&r.chronoGold>0&&r.chronoSilver>r.chronoGold&&r.chronoBronze>r.chronoSilver);
+    const ChronoTargets ct{r.targetDist,r.chronoGold,r.chronoSilver,r.chronoBronze};
+    CHECK(chronoMedalFor(r.chronoGold-.5f,ct)==3);
+    CHECK(chronoMedalFor((r.chronoGold+r.chronoSilver)*.5f,ct)==2);
+    CHECK(chronoMedalFor((r.chronoSilver+r.chronoBronze)*.5f,ct)==1);
+    CHECK(chronoMedalFor(r.chronoBronze+5.f,ct)==0);
+    // Run the bike via autopilot through all 4 checkpoints to the finish.
+    int splits=0, finishes=0;
+    for(int step=0;step<8000&&!r.b[0].done;++step){
+        r.events.clear();
+        Input in=r.autopilot(0,99,70.f,1.f);
+        r.step(in);
+        for(const auto& e:r.events){
+            if(e.kind==SPLIT&&e.rider==0) splits++;
+            if(e.kind==FINISH&&e.rider==0) finishes++;
+        }
+    }
+    CHECK(splits==Race::CHRONO_SECTORS-1&&finishes==1);
+    CHECK(r.chronoSector==Race::CHRONO_SECTORS&&r.b[0].done>0.f);
+    CHECK(r.chronoMedalNow()==chronoMedalFor(r.b[0].done,ct));
+}
+
 int main(){
+    chronoTest();
     gearAndOutrunTest();
     rivalStyleTest();
     roadworkTest();

@@ -258,7 +258,7 @@ float Race::roadworkAhead() const {
 void Race::prepareRivals(int mission){
     const auto& missions=missionList();
     if(mission<0||mission>=int(missions.size())||missions[mission].mode!=mode||
-       mode==MODE_ROAM||mode==MODE_DRIFT||fieldSize()<2) return;
+       mode==MODE_ROAM||mode==MODE_DRIFT||mode==MODE_CHRONO||fieldSize()<2) return;
     // Match the mission groups in career.cpp, not the current save. Replaying
     // the opening race should never pit a stock bike against the final grid.
     const int tier=mission>=12?3:mission>=6?2:mission>=1?1:0;
