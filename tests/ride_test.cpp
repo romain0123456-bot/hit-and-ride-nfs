@@ -1755,6 +1755,10 @@ static void promenadeTest(){
         prev=p;
     }
     for(bool active:seen) CHECK(active);
+    for(int style=0;style<Stroll::styles;style++){
+        w.style=style;
+        CHECK(w.sample(4.f).frame/Stroll::frames==style);
+    }
 }
 
 static void motorcycleAudio(){

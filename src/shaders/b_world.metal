@@ -136,6 +136,33 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
             float stop=incoming?1.f-sstep(.19f-alongAA,.19f+alongAA,fabs(approach-SIGNAL_STOP)):0.f;
             whi=max(whi,max(bars,stop)*(1.f-sstep(56.f,120.f,dist)));
         }
+        if(biome==CITY && dist<64.f){
+            // Fine aggregate and irregular paint loss. Fade at grazing angles.
+            float nearRoad=1.f-smoothstep(12.f,64.f,dist);
+            float stone=vnoise(w.x*18.f,w.z*18.f)-.5f;
+            float micro=nearRoad*(1.f-smoothstep(.018f,.10f,max(length(dx),length(dy))));
+            r.a*=1.f+.51f*stone*micro;
+            r.r=clamp(r.r+stone*micro*.21f,.24f,.98f);
+            wear*=1.f-.52f*micro*smoothstep(.08f,.42f,stone+.16f*e1.g);
+            // Roadside drainage channel, cast iron covers and transverse slots.
+            float curb=H-a;
+            float channel=smoothstep(-.23f,-.19f,curb)*(1.f-smoothstep(.16f,.21f,curb));
+            float along=abs(fract((s+(d<0.f?9.f:0.f))/27.f)-.5f)*27.f;
+            float grate=channel*(1.f-smoothstep(.39f,.46f,along));
+            float slots=smoothstep(.18f,.31f,abs(fract(s*10.f)-.5f))*
+                        (1.f-smoothstep(.12f,.17f,abs(curb)))*(1.f-smoothstep(.015f,.075f,alongAA));
+            r.a=mix(r.a,float3(.17f,.158f,.143f)*(.95f+.16f*e1.g),channel*nearRoad);
+            r.a=mix(r.a,float3(.055f,.060f,.061f)*(1.f-.85f*slots),grate*nearRoad);
+            r.r=mix(r.r,.42f,grate*nearRoad);
+            // Recessed utility covers off the racing line, staggered between sides.
+            float2 cover=float2(fract((s+(d<0.f?17.f:0.f))/43.f)*43.f-21.5f,curb-1.10f);
+            float rad=length(cover);
+            float cap=nearRoad*(1.f-smoothstep(.32f,.36f,rad));
+            float rim=smoothstep(.26f,.28f,rad)*(1.f-smoothstep(.29f,.31f,rad));
+            float hatch=abs(fract((cover.x+cover.y)*13.f)-.5f);
+            r.a=mix(r.a,float3(.059f,.062f,.064f)*(.9f+.65f*hatch*micro-.72f*rim),cap);
+            r.r=mix(r.r,.44f,cap);
+        }
         float paint=max(yel,whi)*wear; r.a=mix(r.a,yel>whi?float3(.66,.36,.035):float3(.66,.645,.60),paint*.93f); r.r=mix(r.r,.50f,paint); r.dn*=1-.4f*paint;
         float sl=s<f.roadc.y*.5f?s:s-f.roadc.y; if(fabs(sl)<1.6f&&a<H-.4f){ float2 q=floor(float2(sl+1.6f,d+H)/.4f); float ck=fmod(q.x+q.y,2.f); r.a=mix(r.a,ck>.5f?float3(.70):float3(.018),smoothstep(1.6f,1.57f,fabs(sl))*saturate(wear+.2f)); r.r=.5f; }
         float dirt=smoothstep(H-1.1f,H+.1f,a+e2.r*.8f+e1.g*.25f); r.a=mix(r.a,r.a*.5f+(biome==DESERT?float3(.27,.140,.066):biome==ALPINE?float3(.075,.070,.060):biome==CITY?float3(.075,.072,.068):float3(.105,.078,.050)),dirt*(biome==DESERT?.88f:.7f)); r.r=mix(r.r,.95f,dirt);
