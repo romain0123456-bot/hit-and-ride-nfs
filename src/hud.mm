@@ -994,7 +994,9 @@ void Game::drawGpsHud(UI&u,float a){
 
         const float twTop=u.width(topLine,22,BLACK_I,0.8f);
         const float twSub=u.width(subLine,16,BOLD_I,0.8f);
-        const float gw=std::clamp(std::max(twTop,twSub)+118.f, 430.f, 760.f);
+        // Fit cleanly between top-left rank/story and top-right clock/pursuit even in 4:3 or narrow windows.
+        const float maxGw=std::min(760.f, std::max(320.f, u.W - 880.f));
+        const float gw=std::clamp(std::max(twTop,twSub)+118.f, std::min(430.f,maxGw), maxGw);
         const float gh=72.f, gx=u.W/2-gw/2, gy=76.f;
         const float4 acc=gr.turnAround?GOLD(a):rgb(p.hex,a);
 
@@ -1023,8 +1025,9 @@ void Game::drawGpsHud(UI&u,float a){
             u.line({simd_make_float2(acx-10,acy-5), simd_make_float2(acx,acy-16), simd_make_float2(acx+10,acy-5)}, 4.5f, arCol);
         }
         float topSz=22.f; if(twTop>gw-104.f) topSz*=(gw-104.f)/twTop;
+        float subSz=16.f; if(twSub>gw-104.f) subSz*=(gw-104.f)/twSub;
         u.text(topLine, gx+84.f, gy+34.f, topSz, gr.turnAround?GOLD(a):W(a), BLACK_I, 0, 0.8f);
-        u.text(subLine, gx+84.f, gy+58.f, 16.f,  acc, BOLD_I, 0, 0.8f);
+        u.text(subLine, gx+84.f, gy+58.f, subSz, acc, BOLD_I, 0, 0.8f);
 
         // Clean 3D-projected HUD Waypoint Pin over the active GPS destination (zero light/bloom artifacts!)
         float2 pinAt; float pinFar=0.f;
@@ -1161,10 +1164,10 @@ void Game::drawModeHud(UI&u,float a){
 }
 
 void Game::drawAhead(UI&u){
-    const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*430, y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"FREINE",x,y+98,46,RED(a),BLACK_I,1,1); }
+    const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*std::min(430.f,u.W*.22f), y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"FREINE",x,y+98,46,RED(a),BLACK_I,1,1); }
     if(cop&&me.state!=AWAY&&!race.busted){
-        // Below the race timer, leaving the GPS, Outrun and horizon clear.
-        const float x=u.W-408, y=206, w=332;
+        // Below the race timer & combo bar, leaving the GPS, Outrun and horizon clear even on narrow screens.
+        const float x=u.W-408, y=race.passChain>0?214.f:206.f, w=332;
         const int heat=std::max(1,race.pursuit.heat);
         const float arrest=race.arrestProgress(), escape=race.pursuit.escape;
         u.box(x,y,w,82,K(.80f),6);
@@ -2015,15 +2018,15 @@ void Game::drawMissions(UI&u){
 void Game::drawSettings(UI&u){
     const float M=72, w=std::min(960.f,u.W*.58f); u.fade(0,0,u.W*.74f,u.H,UG_DARK(.94f),K(0)); u.fade(0,u.H-190,u.W,190,K(0),UG_DARK(.85f),true);
     ugLogo(u,M,20,340,1); u.box(M,154,64,5,UG_CYAN(),2); u.text("OPTIONS · CYCLE 24H & BOÎTE DE VITESSES",M+78,163,22,W(.92f),BOLD_I,0,2.5f);
-    const auto L=options(); const int N=int(L.size()); const float y0=182, st=62, h=53;
-    ugFrame(u,M-14,y0-12,w+28,N*st+18,1,12,UG_CYAN(.7f),UG_BG(.7f));
+    const auto L=options(); const int N=int(L.size()); const float y0=180, st=54, h=47;
+    ugFrame(u,M-14,y0-10,w+28,N*st+14,1,12,UG_CYAN(.7f),UG_BG(.7f));
     for(int i=0;i<N;i++){
         const float y=y0+i*st; if(!typing&&over(M,y,w,h)){ if(click){ row=i; change(i,1); } } const bool on=i==row, write=on&&typing;
         if(on) ugFrame(u,M,y,w,h,1,8,UG_CYAN(1),UG_SEL(1));
         else { u.box(M,y,w,h,UG_DARK(.78f),8); u.box(M,y,w,h,UG_STEEL(1),8,0,1.2f); }
-        u.text(L[size_t(i)].name,M+24,y+25,21,W(.95f),BLACK_I,0,1); u.text(L[size_t(i)].note,M+24,y+44,16,W(.70f),MEDIUM);
-        if(!write) u.text((i>1&&i<N-1&&on?"<  ":"")+L[size_t(i)].value+(i>1&&i<N-1&&on?"  >":""),M+w-24,y+35,22,i==N-1?GREEN():i==2?GOLD():(on?W():UG_CYAN()),BOLD_I,2,1);
-        else { const std::string&d=draft; const float tw=std::max(60.f,u.width(d,30,BOLD_I,1)), x=M+w-36-tw; u.box(x-16,y+6,tw+36,h-12,UG_DARK(.9f),5); u.text(d,x,y+38,30,W(),BOLD_I,0,1); const float cx=x+u.width(d.substr(0,size_t(caret)),30,BOLD_I,1)+(caret?1:0); if(sinf(t*7)>-.35f) u.box(cx,y+11,4,h-22,UG_CYAN(),1); }
+        u.text(L[size_t(i)].name,M+24,y+22,20,W(.95f),BLACK_I,0,1); u.text(L[size_t(i)].note,M+24,y+40,15,W(.70f),MEDIUM);
+        if(!write) u.text((i>1&&i<N-1&&on?"<  ":"")+L[size_t(i)].value+(i>1&&i<N-1&&on?"  >":""),M+w-24,y+31,21,i==N-1?GREEN():i==2?GOLD():(on?W():UG_CYAN()),BOLD_I,2,1);
+        else { const std::string&d=draft; const float tw=std::max(60.f,u.width(d,28,BOLD_I,1)), x=M+w-36-tw; u.box(x-16,y+5,tw+36,h-10,UG_DARK(.9f),5); u.text(d,x,y+34,28,W(),BOLD_I,0,1); const float cx=x+u.width(d.substr(0,size_t(caret)),28,BOLD_I,1)+(caret?1:0); if(sinf(t*7)>-.35f) u.box(cx,y+9,4,h-18,UG_CYAN(),1); }
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);

@@ -373,7 +373,8 @@ void Game::setRadio(int idx, bool announce){
         if(announce) sound.play(Sound::CLICK,.8f);
         return;
     }
-    sound.musicOn=1; save.n["music"]=1; save.store();
+    const float volMusic=std::clamp(save.get("vol_music",4.f),0.f,4.f)*.25f;
+    sound.musicOn=volMusic; save.n["music"]=1; save.store();
     if(loadedRadio==radioIdx){ if(announce) sound.play(Sound::CLICK,.8f); return; }
     loadedRadio=radioIdx;
     const int myJob=++radioJob; const std::string sid=st.songId, dir=cacheOf(root), assetsDir=root+"/assets";
@@ -474,7 +475,10 @@ void Game::start(){
     manualGear=save.get("manual_gear",0)>.5f;
     race.fuel=std::clamp(save.get("fuel",1.f),0.f,1.f);
     radioIdx=std::clamp(int(save.get("radio",0)),0,int(radioList().size())-1);
-    sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?1.f:0.f;
+    const float volFx=std::clamp(save.get("vol_fx",4.f),0.f,4.f)*.25f;
+    const float volMusic=std::clamp(save.get("vol_music",4.f),0.f,4.f)*.25f;
+    sound.fxOn=volFx;
+    sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?volMusic:0.f;
     if(!wait) sound.start();
     looks.clear();
     for(size_t i=0;i<riderList().size();i++){
@@ -654,8 +658,13 @@ void Game::update(float dt,const Keys&k){
     // Global live FM Radio controls (J/K always switch radio; Q/E also switch radio outside Manual/Drag riding & Garage)
     if(!typing){
         if(hit(K_M)){
-            if(sound.musicOn>.5f){ sound.musicOn=0; save.n["music"]=0; save.store(); say("RADIO COUPÉE",1.6f); }
-            else { if(radioIdx==RADIO_OFF_IDX()) setRadio(0,true); else { sound.musicOn=1; save.n["music"]=1; save.store(); radioToastT=3.2f; } }
+            if(sound.musicOn>.05f){ sound.musicOn=0; save.n["music"]=0; save.store(); say("RADIO COUPÉE",1.6f); }
+            else {
+                if(save.get("vol_music",4.f)<.5f) save.n["vol_music"]=4.f;
+                const float vm=std::clamp(save.get("vol_music",4.f),0.f,4.f)*.25f;
+                if(radioIdx==RADIO_OFF_IDX()) setRadio(0,true);
+                else { sound.musicOn=vm; save.n["music"]=1; save.store(); radioToastT=3.2f; }
+            }
         }
         const bool qeIsShift=(page==RIDE&&race.usesManualGears());
         if(hit(K_J)||hit(K_K)){ setRadio(radioIdx+(hit(K_K)?1:-1),true); }
@@ -1158,6 +1167,8 @@ std::vector<Game::Option> Game::options() const {
         {"HEURE DU JOUR",dayClockText(),"Sauter instantanément : Matin, Jour, Soir ou Nuit (touche T)"},
         {"CYCLE & MÉTÉO",cycleModeName(cycleMode),"Fixe · Cycle 24h accéléré · Nuit Néon Pluvieuse (asphalte miroir)"},
         {"RADIO FM",std::string(rs.freq)+" "+rs.name,"Garder la radio en roulant (J / K ou flèches manette)"},
+        {"VOLUME MOTEUR",HOW[std::clamp(int(roundf(save.get("vol_fx",4.f))),0,4)],"Volume des moteurs, échappements, trafic et ambiance littorale"},
+        {"VOLUME RADIO",HOW[std::clamp(int(roundf(save.get("vol_music",4.f))),0,4)],"Volume indépendant de la radio FM et de la musique"},
         {"BOÎTE DE VITESSES",manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE","Vitesses X/Z (ou R1/Carré) · Embrayage Shift pour wheeling"},
         {"CAMÉRA",save.get("cam")>.5f?"1ÈRE PERSONNE":"3ÈME PERSONNE","Modifiable aussi en roulant (touche C)"},
         {"TRAFIC",MUCH[std::clamp(int(save.get("traffic",2)),0,2)],"Densité de circulation pour frôlements NOS & duels"},
@@ -1173,13 +1184,15 @@ void Game::change(int r,int dir){
     if(r==2){ setTod(tod+(dir<0?TOD_COUNT-1:1)); return; }
     if(r==3){ setCycleMode(cycleMode+(dir<0?2:1)); return; }
     if(r==4){ setRadio(radioIdx+(dir<0?-1:1),true); return; }
-    if(r==5){ setManualGear(!manualGear); return; }
-    if(r==6) save.n["cam"]=save.get("cam")>.5f?0:1;
-    if(r==7) save.n["traffic"]=float((int(save.get("traffic",2))+(dir<0?2:1))%3);
-    if(r==8) flip("help",0);
-    if(r==9){ save.n["haptic"]=float((int(save.get("haptic",3))+(dir<0?4:1))%5); shake[0]=.8f; shake[1]=.8f; }
-    if(r==10) flip("triggers",1);
-    if(r==11){ saveGame(true); return; }
+    if(r==5){ const int v=(std::clamp(int(roundf(save.get("vol_fx",4.f))),0,4)+(dir<0?4:1))%5; save.n["vol_fx"]=float(v); sound.fxOn=v*.25f; save.store(); return; }
+    if(r==6){ const int v=(std::clamp(int(roundf(save.get("vol_music",4.f))),0,4)+(dir<0?4:1))%5; save.n["vol_music"]=float(v); sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?v*.25f:0.f; save.store(); return; }
+    if(r==7){ setManualGear(!manualGear); return; }
+    if(r==8) save.n["cam"]=save.get("cam")>.5f?0:1;
+    if(r==9) save.n["traffic"]=float((int(save.get("traffic",2))+(dir<0?2:1))%3);
+    if(r==10) flip("help",0);
+    if(r==11){ save.n["haptic"]=float((int(save.get("haptic",3))+(dir<0?4:1))%5); shake[0]=.8f; shake[1]=.8f; }
+    if(r==12) flip("triggers",1);
+    if(r==13){ saveGame(true); return; }
     save.store();
 }
 void Game::rename(){ setMe(myName,myNumber); save.s["name"]=myName; save.s["number"]=myNumber; save.store(); R.models.names(R.dev,R.q,root); cut=true; }

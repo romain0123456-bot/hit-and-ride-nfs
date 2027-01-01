@@ -1303,6 +1303,19 @@ int main(){
         CHECK(route.distance==direct.distance&&route.turnDir==direct.turnDir&&route.nextCue==direct.nextCue);
     }
     CHECK(gps.to(0,p.wx+45.f,p.wz,0).turnDir==3);
+    // S7.36: GPS route same-frame cache hit & tunnel routing coherence (Voie Mathis -> Bayview Village).
+    {
+        const float mx=-120.f, mz=mathisZ(mx);
+        const auto& r0=gps.to(14,mx,mz,1.5707963f);
+        const float dist0=r0.distance;
+        CHECK(r0.pts.size()>=4&&dist0>1800.f&&dist0<5000.f);
+        // Same pose across minimap + guidance card reuses cached route directly.
+        const auto& rSame=gps.to(14,mx,mz,1.5707963f);
+        CHECK(&rSame==&r0&&rSame.distance==dist0);
+        // Advancing east through the Voie Mathis tunnel reduces routed distance cleanly.
+        const auto& rMoved=gps.to(14,mx+180.f,mathisZ(mx+180.f),1.5707963f);
+        CHECK(rMoved.distance<dist0-100.f);
+    }
     for(int tile=0;tile<120;++tile){
         float buf[16*20]={};
         const float x0=float((tile*811)%7700-3850), z0=float((tile*73)%1800-900);
