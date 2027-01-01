@@ -131,14 +131,15 @@ FN float reliefLight(float4 heights,float4 weights,float y,float softness){
 // Return scattered radiance and transmission so the disc can slip behind it.
 FN float4 cloudLayer(float3 n,float lee,float3 horizon,float3 zenith,float3 key,
                      float alignment,float elevation,float night,float rain){
-    float density=n.x*.65f+n.y*.25f+n.z*.10f+rain*.17f;
-    float cover=sstep(.49f,.65f,density)*sstep(.008f,.16f,elevation);
-    float rim=clamp(.45f+3.1f*(n.x-lee),0.f,1.f);
+    float density=n.x*.65f+n.y*.25f+n.z*.10f+rain*.20f;
+    float cover=sstep(.54f-.08f*rain,.70f-.06f*rain,density)*sstep(.010f,.18f,elevation);
+    float rim=clamp(.48f+3.2f*(n.x-lee),0.f,1.f);
     float light=sstep(.68f,.998f,alignment);
-    float3 base=mix(horizon,zenith,.45f)*(.66f-.32f*rain);
-    float3 edge=key*(.052f+.095f*light)*(.18f+.82f*rim)*(1.f-.8f*night);
-    float3 cloud=base+edge*(1.f-.55f*sstep(.62f,.85f,density));
-    return float4(cloud*cover,1.f-cover*.94f);
+    float3 dayWhite=mix(horizon*1.12f+float3(.22f,.24f,.26f),float3(.96f,.97f,.99f),.62f);
+    float3 base=mix(dayWhite*(1.f-.42f*rain),mix(horizon,zenith,.55f)*(.52f-.22f*rain),sstep(.20f,.75f,night));
+    float3 edge=key*(.055f+.095f*light)*(.22f+.78f*rim)*(1.f-.82f*night);
+    float3 cloud=base+edge*(1.f-.50f*sstep(.65f,.88f,density));
+    return float4(cloud*cover,1.f-cover*(.72f+.22f*rain));
 }
 
 // Rounded beads have a bright rim, a refracted core and a thinning wake.

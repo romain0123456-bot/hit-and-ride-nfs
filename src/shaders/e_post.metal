@@ -25,18 +25,18 @@ fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], textu
     }
     auto Mv=[&](float2 q){ return M.read(uint2(saturate(q)*ir)).xy; }; float nz=ign(v.pos.xy,f.jitter.z);
     float2 radDir=(uv-.5f); float spdVfx=saturate(f.art.y), nosVfx=saturate(f.art.z);
-    float2 vel=Mv(uv)*.16f + radDir*(spdVfx*.018f + nosVfx*.032f)*dot(radDir,radDir)*4.f;
-    float len=length(vel*sz), cap=sz.y*(.014f + nosVfx*.014f); if(len>cap) vel*=cap/len; len=min(len,cap);
-    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*.16f/len*1.25f-.12f + (spdVfx+nosVfx)*.45f); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
+    float2 vel=Mv(uv)*.14f + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
+    float len=length(vel*sz), cap=sz.y*(.011f + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
+    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*.14f/len*1.25f-.12f + (spdVfx*.28f+nosVfx*.45f)); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
     if(lens.z+lens.w>.001f){
         float3 glint=float3(.64f,.82f,1.f)+min(c,float3(3.f))*.55f;
         c=c*(1.f-lens.w)+glint*lens.z;
     }
-    // Stylized radial Chromatic Aberration at high speed & Nitro boost!
-    float ca=(spdVfx*.0032f + nosVfx*.0095f)*smoothstep(.12f,.72f,length(radDir));
-    if(ca>.0004f){ float2 co=radDir*ca; c.r=mix(c.r,C.sample(smpC,saturate(uv+co)).r,.82f); c.b=mix(c.b,C.sample(smpC,saturate(uv-co)).b,.82f); }
-    { float2 px=1/sz; float3 A=squash(C.sample(smpC,uv+float2(0,-px.y)).rgb),B=squash(C.sample(smpC,uv+float2(0,px.y)).rgb),L=squash(C.sample(smpC,uv+float2(-px.x,0)).rgb),Q=squash(C.sample(smpC,uv+float2(px.x,0)).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.19f*saturate(1.2f-len*.1f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
-    c+=Bl.sample(smpC,uv).rgb*(.036f+nosVfx*.024f); if(f.look.w>0) c=mix(c,Bl3.sample(smpC,uv).rgb,f.look.w); float2 q=uv-.5; c*=1-(.55f+nosVfx*.20f)*dot(q,q)*1.25f; c=film(c*f.look.z*eye.x); { float l=lum(c); c=mix(float3(l),c,1.10f+nosVfx*.08f); c*=mix(float3(1.0f,.99f,.985f),float3(1.02f,1.0f,.965f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.22f); }
+    // Clean photographic optics: razor-sharp at cruise/high speed, subtle chromatic punch on Nitro boost
+    float ca=(spdVfx*.0006f + nosVfx*.0048f)*smoothstep(.18f,.78f,length(radDir));
+    if(ca>.0003f){ float2 co=radDir*ca; c.r=mix(c.r,C.sample(smpC,saturate(uv+co)).r,.75f); c.b=mix(c.b,C.sample(smpC,saturate(uv-co)).b,.75f); }
+    { float2 px=1/sz; float3 A=squash(C.sample(smpC,uv+float2(0,-px.y)).rgb),B=squash(C.sample(smpC,uv+float2(0,px.y)).rgb),L=squash(C.sample(smpC,uv+float2(-px.x,0)).rgb),Q=squash(C.sample(smpC,uv+float2(px.x,0)).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.23f*saturate(1.25f-len*.08f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
+    c+=Bl.sample(smpC,uv).rgb*(.040f+nosVfx*.026f); if(f.look.w>0) c=mix(c,Bl3.sample(smpC,uv).rgb,f.look.w); float2 q=uv-.5; c*=1-(.42f+nosVfx*.18f)*dot(q,q)*1.25f; c=film(c*f.look.z*eye.x); { float l=lum(c); c=mix(float3(l),c,1.12f+nosVfx*.08f); c*=mix(float3(.99f,.995f,1.01f),float3(1.02f,1.0f,.97f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.26f); }
     float gr=h01(int(v.pos.x)+int(f.jitter.z)*37,int(v.pos.y)+int(f.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.012f,0.f); return float4(c*c,1);
 }
 

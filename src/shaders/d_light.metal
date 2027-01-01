@@ -31,10 +31,11 @@ static float3 dynSkyAt(float3 vd, constant Frame&f){
     float sd = saturate(dot(vd, f.sunSky.xyz)*.5f + .5f);
     float low = smoothstep(.72f, .0f, max(vd.y, 0.f));
     g += f.sunCol.rgb * (pow(sd, 5.5f) * low * 0.055f * (1.f - f.sunCol.w));
-    if(f.skyH.w > .02f && vd.y > .04f){
+    float starClear = 1.f - smoothstep(.18f, .55f, f.weather.w);
+    if(f.skyH.w * starClear > .02f && vd.y > .04f){
         float2 su = floor(dirUV(vd, 0.f) * float2(1400.f, 700.f));
         float st = h01(int(su.x), int(su.y));
-        if(st > .9965f) g += float3(.92f,.95f,1.f) * ((st - .9965f) * 320.f) * f.skyH.w * smoothstep(.04f, .25f, vd.y);
+        if(st > .9965f) g += float3(.92f,.95f,1.f) * ((st - .9965f) * 320.f) * f.skyH.w * starClear * smoothstep(.04f, .25f, vd.y);
     }
     return g;
 }
@@ -47,7 +48,7 @@ static float3 skySeen(float3 vd,float most,constant Frame&f,texture2d<float> sky
     { const float gold=saturate((f.grade.r-f.grade.b)*1.35f)*warm, l=lum(s), k=.55f; if(l>k&&gold>0){ const float q=(k+(l-k)/(1+(l-k)*.62f))/l; s=mix(s,s*q*mix(float3(1),float3(1.14f,.86f,.58f),smoothstep(k,3.f,l)),gold); } }
     s=mix(s,fogColour(vd,f.sun.w,E,Ed),smoothstep(.05f,-.02f,vd.y)*.7f);
     if(f.skyZ.w > .001f) s = mix(s, dynSkyAt(vd, f), f.skyZ.w);
-    if(f.sunCol.w>.5f) s+=float3(.085,.058,.052)*exp(-max(vd.y,0.f)*4.5f)*smoothstep(.45f,.95f,f.sunCol.w);
+    if(f.sunCol.w>.5f) s+=float3(.028,.022,.026)*exp(-max(vd.y,0.f)*5.2f)*smoothstep(.45f,.95f,f.sunCol.w);
     return s;
 }
 kernel void air_walk(uint2 g [[thread_position_in_grid]], constant Frame&f [[buffer(0)]], texture2d<float,access::write> out [[texture(0)]], depth2d<float> Z [[texture(1)]], texture2d<float> hill [[texture(2)]], texture2d<float> land [[texture(3)]], texture2d<float> Nz [[texture(4)]], texture2d<float> E [[texture(5)]], texture2d<float> Ed [[texture(6)]]) {
@@ -144,5 +145,19 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
         if(lampAmt>0){ int2 cl=int2((w.xz-f.map.xy)/16); if(all(cl>=0)&&all(cl<512)){ LampCell q=cells[cl.y*512+cl.x]; for(int i=0;i<12&&q.id[i]!=65535;i++){ float3 k=one(lamps[q.id[i]])*mix(.35f,1.f,ao)*lampAmt; if(max(k.r,k.b)>1e-4f) for(int j=0;j<3;j++) if(f.lampSh[j]==float(q.id[i])&&dist<90){ float4 p=f.shadow[j]*float4(w+N*.025f,1); float2 uv=p.xy/p.w*float2(.5,-.5)+.5; if(p.w>.3f&&all(uv>.01f)&&all(uv<.99f)){ float s=0; for(int t=0;t<6;t++){ float r=sqrt((t+nz)/6)*3.2f/1536, an=t*2.39996f+nz*6.283f; s+=S.sample_compare(smpSh,uv+float2(cos(an),sin(an))*r,j,p.z/p.w*1.008f); } k*=s/6; } } c+=k; } } }
         for(int i=0;i<nMoving;i++) c+=one(moving[i]); }
     if(lamp) c=alb*(.35f+m4.y*mix(4.5f,42.f,lampAmt)); if(night>.12f) c+=Em.read(px).rgb*smoothstep(.12f,.62f,night);
+    // Distant Riviera hillside villa & seafront lights along Mont Boron / Cap de Nice at night!
+    if(f.roadc.z==CITY&&night>.22f&&!sea&&!lamp&&dist>140.f&&w.y>10.f&&w.y<155.f&&N.y>.22f){
+        float2 gc=floor(w.xz/13.f), lc=fract(w.xz/13.f)-.5f;
+        float h1=h01(int(gc.x)*17+31,int(gc.y)*29+7);
+        float density=smoothstep(145.f,28.f,w.y)*.28f+.05f;
+        if(h1<density){
+            float2 off=(float2(h01(int(gc.x)+5,int(gc.y)*3),h01(int(gc.x)*7,int(gc.y)+11))-.5f)*.55f;
+            float r=length(lc-off);
+            float dotL=smoothstep(.16f,.03f,r);
+            float tw=.82f+.18f*sin(f.eye.w*(1.8f+h1*8.f)+h1*40.f);
+            float3 lcol=h1<density*.68f?float3(1.f,.74f,.34f):h1<density*.90f?float3(1.f,.88f,.66f):float3(.78f,.90f,1.f);
+            c+=lcol*(dotL*tw*4.8f*smoothstep(.22f,.72f,night)*smoothstep(140.f,260.f,dist));
+        }
+    }
     if(dist>25) c=c*air.a+air.rgb+glow*(1-air.a); return float4(c,1);
 }

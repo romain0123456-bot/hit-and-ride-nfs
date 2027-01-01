@@ -175,8 +175,8 @@ fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2
     float3 N=normalize(float3(-g.x,1,-g.y));
     float deep=max(0.f,-landH(H,p,f,0)), n=Nz.sample(smpR,p/5.3f+t*.011f).r, n2=Nz.sample(smpR,p/1.7f-t*.02f).g, sw=.5f+.5f*sin(t*.7f+p.y*.03f+Nz.sample(smpR,p/90).r*14);
     float foam=smoothstep(1.9f+sw*1.3f,.15f,deep+(n-.5f)*2.2f)*smoothstep(.36f,.62f,n2*.6f+n*.45f)*smoothstep(9.f,2.f,deep)*calm; foam=max(foam,smoothstep(.40f,.62f,length(g)*.9f+n*.35f-.18f)*.30f*(calm>.7f));
-    float3 shallowC = (f.roadc.z==CITY) ? float3(.042,.235,.285) : float3(.024,.085,.090);
-    float3 deepC    = (f.roadc.z==CITY) ? float3(.006,.048,.125) : float3(.0045,.020,.032);
+    float3 shallowC = (f.roadc.z==CITY) ? float3(.048,.295,.375) : float3(.024,.085,.090);
+    float3 deepC    = (f.roadc.z==CITY) ? float3(.007,.065,.175) : float3(.0045,.020,.032);
     float3 c=mix(shallowC,deepC,saturate(deep/8.5f)); c=mix(c,float3(.78,.82,.84),foam*.82f);
     return {float4(sqrt(c),1),float4(N,mix(clamp(.055f+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w,f)};
 }
