@@ -89,6 +89,7 @@ const char* neonModeName(int m);
 const char* swingarmName(int s);
 const char* boostMapName(int m);
 const char* exhaustModeName(int m);
+const char* dynoRowHint(int row, const Tuning& t); // clear French tradeoff explanation for Garage Perf & Dyno rows 0..8
 
 struct AccentSpec { const char* name; float3 col; uint32_t hex; };
 const std::vector<AccentSpec>& accentList();

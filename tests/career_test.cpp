@@ -403,6 +403,44 @@ struct CareerTest {
             CHECK(gp.freeRideNav(pressPad(PAD_START)));                // Instant launch via Options/Start
             CHECK(!gp.freeRideNav(pressPad(PAD_B))&&gp.panel==Game::NOTHING);
         }
+
+        // S4.24: Live Dyno tuning preview, cancel without saving, apply & reload persistence, and tradeoff hints.
+        {
+            Game d(renderer,"");
+            d.bike=STARTER_BIKE; d.crew=CREW_APEX; d.shopKind=1;
+            d.styleBeginDraft();
+            CHECK(!d.dynoDirty());
+            // Preview short vs long gearing in live draft without mutating saved tuning.
+            d.styleDraftTune.gearRatio=-1.f;
+            d.styleDraftTune.suspStiff=0.5f;
+            d.styleDraftTune.boostMap=2;
+            d.styleDraftTune.exhaustMode=2;
+            CHECK(d.dynoDirty()&&fabsf(d.tuningOf(STARTER_BIKE).gearRatio)<.01f);
+            const BikeBench bShort=benchBike(STARTER_BIKE,d.styleDraftTune,d.crew);
+            Tuning tLong=d.styleDraftTune; tLong.gearRatio=1.f;
+            const BikeBench bLong=benchBike(STARTER_BIKE,tLong,d.crew);
+            CHECK(bShort.sprint0100<bLong.sprint0100&&bShort.roll80>bLong.roll80&&bLong.topKmh>bShort.topKmh);
+            // Cancel restores clean state with zero save mutation.
+            d.styleCancelDraft();
+            CHECK(!d.dynoDirty()&&fabsf(d.tuningOf(STARTER_BIKE).gearRatio)<.01f);
+            // Apply in Performance Shop persists and survives save/reload.
+            d.styleBeginDraft();
+            d.styleDraftTune.gearRatio=.75f; d.styleDraftTune.suspStiff=-.5f;
+            d.styleDraftTune.boostMap=0; d.styleDraftTune.exhaustMode=2;
+            CHECK(d.dynoApplyDraft()&&!d.dynoDirty());
+            CHECK(fabsf(d.tuningOf(STARTER_BIKE).gearRatio-.75f)<.01f&&d.tuningOf(STARTER_BIKE).boostMap==0);
+            namespace fs=std::filesystem;
+            const fs::path tmpDir=fs::temp_directory_path()/("hr-dyno-test-"+std::to_string(getpid()));
+            fs::create_directories(tmpDir);
+            const std::string sp=(tmpDir/"dyno.txt").string();
+            d.save.file=sp; CHECK(d.save.store());
+            Game d2(renderer,""); d2.save.load(sp);
+            const Tuning rT=d2.tuningOf(STARTER_BIKE);
+            CHECK(fabsf(rT.gearRatio-.75f)<.01f&&fabsf(rT.suspStiff+.5f)<.01f&&rT.boostMap==0&&rT.exhaustMode==2);
+            fs::remove_all(tmpDir);
+            // All 9 Performance/Dyno rows provide clear non-empty French tradeoff hints.
+            for(int row=0;row<UP_COUNT+4;++row) CHECK(std::string(dynoRowHint(row,rT)).size()>20);
+        }
     }
 };
 int main(){
