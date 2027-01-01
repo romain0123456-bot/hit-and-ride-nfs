@@ -1085,12 +1085,34 @@ void Game::drawModeHud(UI&u,float a){
 
     drawGpsHud(u,a);
 
-    // Sprint / Drag / Street X Drift Progress bar (below top pill)
-    if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT)&&race.targetDist>0){
+    // Sprint / Drag / Street X Drift / Chrono Progress bar (below top pill)
+    if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT||race.mode==MODE_CHRONO)&&race.targetDist>0){
         const float pct=std::clamp(me.prog/race.targetDist,0.f,1.f), bw=360, bx=u.W/2-bw/2, by=76;
-        char rem[64]; snprintf(rem,sizeof rem,"%.0f M RESTANTS",std::max(0.f,race.targetDist-me.prog));
-        u.box(bx,by,bw,12,K(.62f*a),3); u.box(bx,by,bw*pct,12,race.mode==MODE_DRIFT?rgb(0xFF4FBF,a):CYAN(a),3);
+        char rem[72];
+        if(race.mode==MODE_CHRONO) snprintf(rem,sizeof rem,"CHECKPOINT %d/%d  ·  %.0f M",std::min(race.chronoSector+1,Race::CHRONO_SECTORS),Race::CHRONO_SECTORS,std::max(0.f,race.targetDist-me.prog));
+        else snprintf(rem,sizeof rem,"%.0f M RESTANTS",std::max(0.f,race.targetDist-me.prog));
+        u.box(bx,by,bw,12,K(.62f*a),3);
+        const float4 barCol=race.mode==MODE_DRIFT?rgb(0xFF4FBF,a):race.mode==MODE_CHRONO?GOLD(a):CYAN(a);
+        u.box(bx,by,bw*pct,12,barCol,3);
+        if(race.mode==MODE_CHRONO){
+            for(int k=1;k<Race::CHRONO_SECTORS;++k) u.box(bx+bw*float(k)/float(Race::CHRONO_SECTORS)-1.f,by-2,2,16,W(.85f*a),1);
+        }
         shade(u,rem,u.W/2,by+36,23,W(.94f*a),BOLD_I,1);
+    }
+
+    // Live Chrono target medal badge & sector delta
+    if(race.mode==MODE_CHRONO){
+        const float curT=std::max(0.f,race.clock);
+        const int liveM=chronoMedalFor(curT>0.f?curT:0.01f,{race.targetDist,race.chronoGold,race.chronoSilver,race.chronoBronze});
+        const float nextLim=liveM>=3?race.chronoGold:liveM==2?race.chronoSilver:race.chronoBronze;
+        const char* nextNm=liveM>=3?"OR":liveM==2?"ARGENT":"BRONZE";
+        const float4 col=liveM>=3?GOLD(a):liveM==2?W(a):liveM==1?rgb(0xE08A3C,a):RED(a);
+        char cb[88];
+        snprintf(cb,sizeof cb,"%s < %s   ·   TEMPS %s",nextNm,clockText(nextLim).c_str(),clockText(curT).c_str());
+        const float pw=u.width(cb,26,BLACK_I)+44;
+        u.box(u.W/2-pw/2,126,pw,40,K(.76f*a),7,0,0,-.12f);
+        u.box(u.W/2-pw/2,126,pw,40,col,7,0,2.f,-.12f);
+        u.text(cb,u.W/2,155,26,col,BLACK_I,1);
     }
 
     // Keep the combo by the instruments in roam so it never covers the GPS.
@@ -1159,7 +1181,7 @@ void Game::drawModeHud(UI&u,float a){
     }
     // Persistent compact FM Radio indicator bottom-left above minimap, or full Radio Tuner when switching stations
     const bool navigating=race.mode==MODE_ROAM&&R.w->trk.def.biome==CITY&&gpsPoi>=0;
-    if(radioToastT>0&&!navigating&&race.mode!=MODE_DRIFT) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
+    if(radioToastT>0&&!navigating&&race.mode!=MODE_DRIFT&&race.mode!=MODE_CHRONO) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
     else drawRadio(u,178,u.H-330,a*.85f,true);
 }
 
@@ -1345,7 +1367,7 @@ void Game::drawHud(UI&u){
     // Top-right clock + Cash/Style
     { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
-      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":race.mode==MODE_CHRONO?"CHRONO":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.passChain>0){
           char label[80];
@@ -1903,7 +1925,7 @@ void Game::drawMeet(UI&u){
     static const char* MEET_TAGS[4]={"PORT · OUTRUN","PLACE MASSÉNA","PROMENADE · SOIR","LIGNE DROITE · 1000M"};
     const auto&ML=missionList();
 
-    const float w=1040, h=700, x=u.W/2-w/2, y=u.H/2-h/2-10;
+    const float w=1040, h=764, x=u.W/2-w/2, y=u.H/2-h/2-10;
     ugFrame(u,x,y,w,h,1,14,rgb(0xFF42E8,1),UG_BG(1));
     u.box(x+12,y+4,w-24,6,rgb(0xFF42E8,1),3);
 
@@ -1911,7 +1933,7 @@ void Game::drawMeet(UI&u){
     u.text("BIKE MEET DU PORT",x+44,y+112,56,W(),BLACK_I);
     u.text("5 MOTOS CUSTOM SOUS LES NÉONS  ·  CHOISIS UN DÉFI ET LANCE LE DÉPART",x+44,y+148,20,UG_CYAN(.92f),BOLD_I);
 
-    const float rx=x+44, rw=w-88, ry0=y+182, rh=92, rst=104;
+    const float rx=x+44, rw=w-88, ry0=y+178, rh=86, rst=96;
     for(int i=0;i<4;i++){
         const int mi=MEET_MIS[i];
         if(mi<0||mi>=int(ML.size())) continue;
@@ -1927,21 +1949,41 @@ void Game::drawMeet(UI&u){
         else { u.box(rx,ry,rw,rh,UG_DARK(.80f),10); u.box(rx,ry,rw,rh,UG_STEEL(1),10,0,1.2f); }
         u.box(rx+2,ry+8,8,rh-16,rgb(cr.hex,1),2);
 
-        u.box(rx+22,ry+12,172,22,rgb(cr.hex,.92f),4);
-        u.text(MEET_TAGS[i],rx+108,ry+28,13.5f,K(),BLACK_I,1);
-        u.text(std::string(m.title)+(done?"   [TERMINÉE]":""),rx+208,ry+32,26,done?GREEN():W(),BLACK_I);
-        u.text(m.brief,rx+22,ry+64,18.5f,W(.78f),MEDIUM);
+        u.box(rx+22,ry+10,172,22,rgb(cr.hex,.92f),4);
+        u.text(MEET_TAGS[i],rx+108,ry+26,13.5f,K(),BLACK_I,1);
+        u.text(std::string(m.title)+(done?"   [TERMINÉE]":""),rx+208,ry+30,25,done?GREEN():W(),BLACK_I);
+        u.text(m.brief,rx+22,ry+60,18,W(.78f),MEDIUM);
 
-        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod),rx+rw-24,ry+34,18,UG_CYAN(.92f),BOLD_I,2);
+        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod),rx+rw-24,ry+32,18,UG_CYAN(.92f),BOLD_I,2);
         const int rewCash=done?missionRematchCash(m):m.cash, rewRep=done?missionRematchRep(m):m.rep;
-        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",rx+rw-24,ry+68,22,done?UG_CYAN():GOLD(),BLACK_I,2);
+        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",rx+rw-24,ry+64,21,done?UG_CYAN():GOLD(),BLACK_I,2);
+    }
+    // 5th replayable challenge: Chrono Checkpoints (Azuria Bay -> A8)
+    {
+        const float ry=ry0+4*rst;
+        const bool sel=(row==4), ov=over(rx,ry,rw,rh);
+        if(ov){
+            row=4;
+            if(click&&wipe<0){ click=false; sound.play(Sound::CHIME,.9f); launchChrono(0,false); return; }
+        }
+        if(sel) ugFrame(u,rx,ry,rw,rh,1,10,GOLD(1),UG_SEL(1));
+        else { u.box(rx,ry,rw,rh,UG_DARK(.80f),10); u.box(rx,ry,rw,rh,UG_STEEL(1),10,0,1.2f); }
+        u.box(rx+2,ry+8,8,rh-16,GOLD(1),2);
+        u.box(rx+22,ry+10,172,22,GOLD(.95f),4);
+        u.text("CHRONO · 4 SECT.",rx+108,ry+26,13.5f,K(),BLACK_I,1);
+        const int bestM=std::clamp(int(save.get("chrono_medal_city",0.f)),0,3);
+        const float pb=save.get("chrono_best_city",0.f);
+        u.text(std::string("CHRONO EXPRESS · AZURIA BAY")+(bestM>0?"   ["+std::string(chronoMedalName(bestM))+"]":""),rx+208,ry+30,25,bestM>=3?GOLD():W(),BLACK_I);
+        u.text("Contre-la-montre 3 600 m à checkpoints : vise Or / Argent / Bronze & bats ton record !",rx+22,ry+60,18,W(.78f),MEDIUM);
+        u.text(pb>0.f?("RECORD  "+clockText(pb)):"AUCUN RECORD",rx+rw-24,ry+32,18,UG_CYAN(.92f),BOLD_I,2);
+        u.text(bestM>=3?"PRIME RECORD / REVANCHE":"JUSQU'À $3,000   +500 REP",rx+rw-24,ry+64,21,GOLD(),BLACK_I,2);
     }
 
     // Bottom buttons
-    const float bw=340, bh=54, by=y+h-76;
+    const float bw=340, bh=54, by=y+h-72;
     const float bx1=u.W/2-bw-14, bx2=u.W/2+14;
     bool ov1=over(bx1,by,bw,bh), ov2=over(bx2,by,bw,bh);
-    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
+    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); if(row==4) launchChrono(0,false); else launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
     if(ov2&&click){ click=false; panel=NOTHING; sound.play(Sound::CLICK); return; }
     ugFrame(u,bx1,by,bw,bh,1,9,rgb(0xFF42E8,1),ov1?rgb(0xFF42E8,.90f):UG_SEL(1));
     u.text("LANCER CE DÉFI",bx1+bw/2,by+36,22,W(),BLACK_I,1);
@@ -2090,6 +2132,22 @@ void Game::drawResult(UI&u){
         char score[80];
         snprintf(score,sizeof score,"%.0f / %.0f POINTS",race.driftScore,race.driftTarget);
         u.text(score,x+4,286,32,W(in),BOLD_I);
+    } else if(race.mode==MODE_CHRONO){
+        const int m=lastChronoMedal;
+        const float4 mCol=m>=3?GOLD(in):m==2?W(in):m==1?rgb(0xE08A3C,in):RED(in);
+        const std::string title=m>=3?"MÉDAILLE D'OR !":m==2?"MÉDAILLE D'ARGENT !":m==1?"MÉDAILLE DE BRONZE !":"HORS TEMPS";
+        u.text(title,x,234,74,mCol,BLACK_I);
+        std::string line="TEMPS  "+clockText(b.done);
+        if(lastChronoNewBest) line+="   ·   NOUVEAU RECORD !";
+        u.text(line,x+4,284,32,lastChronoNewBest?UG_CYAN(in):W(in),BOLD_I);
+        const float cx=u.W-520, cy=136;
+        ugFrame(u,cx,cy,450,280,in,12,mCol,UG_BG(.88f));
+        u.text("BARÈME CHRONO",cx+28,cy+44,24,UG_CYAN(in),BLACK_I,0,1.5f);
+        u.text("OR",cx+28,cy+96,26,GOLD(in),BLACK_I); u.text(clockText(race.chronoGold),cx+422,cy+96,28,GOLD(in),BLACK_I,2);
+        u.text("ARGENT",cx+28,cy+142,26,W(in),BLACK_I); u.text(clockText(race.chronoSilver),cx+422,cy+142,28,W(in),BLACK_I,2);
+        u.text("BRONZE",cx+28,cy+188,26,rgb(0xE08A3C,in),BLACK_I); u.text(clockText(race.chronoBronze),cx+422,cy+188,28,rgb(0xE08A3C,in),BLACK_I,2);
+        const float pb=save.get("chrono_best_"+T.def.id,0.f);
+        u.text("RECORD PERSO",cx+28,cy+244,22,UG_CYAN(in),BOLD_I); u.text(pb>0.f?clockText(pb):"--:--.--",cx+422,cy+244,26,UG_CYAN(in),BLACK_I,2);
     } else {
         const std::string p=std::to_string(b.place);
         float w=u.text(p,x-6,276,176,b.place<=3?UG_CYAN(in):W(in),BLACK_I,0,-3);

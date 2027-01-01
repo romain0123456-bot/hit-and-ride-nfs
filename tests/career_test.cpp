@@ -286,6 +286,73 @@ struct CareerTest {
             v.setAudioVolume(true,1);
             CHECK(v.sound.musicOn.load()==0.f&&v.save.get("vol_music")==3.f);
         }
+
+        // S6.32: Replayable Checkpoint Chrono — Gold/Silver/Bronze first-clear rewards, rematch cap,
+        // personal best persistence, and clean abandon recovery.
+        {
+            Game ch(renderer,"");
+            ch.bike=STARTER_BIKE;
+            ch.crew=CREW_APEX;
+            ch.save.n["cash"]=1000;
+            renderer.w->trk.def=trackList()[0]; // "city"
+            const ChronoTargets ct=chronoTargetsFor("city");
+            ch.race.mode=MODE_CHRONO;
+            ch.race.targetDist=ct.dist;
+            ch.race.chronoGold=ct.gold; ch.race.chronoSilver=ct.silver; ch.race.chronoBronze=ct.bronze;
+            ch.race.b.assign(1,{});
+            ch.race.nearMisses=0;
+
+            // Abandon mid-Chrono (b[0].done == 0): zero reward, zero PB/medal mutation, clean recovery.
+            ch.race.clock=25.f;
+            ch.race.b[0].done=0.f;
+            ch.gone();
+            ch.grantRewards(false,4,false);
+            CHECK(ch.cash()==1000&&ch.totalRep()==0&&ch.lastChronoMedal==0&&!ch.lastChronoNewBest);
+            CHECK(ch.save.get("chrono_best_city",0.f)==0.f&&ch.save.get("chrono_medal_city",0.f)==0.f);
+
+            // First clear with Bronze -> pays Bronze tier ($600 / 100 REP) & records PB.
+            ch.race.b[0].done=ct.bronze-1.f;
+            ch.grantRewards(true,3,false);
+            CHECK(ch.lastChronoMedal==1&&ch.lastChronoNewBest);
+            CHECK(ch.cash()==1000+chronoTierCash(1)&&ch.totalRep()==chronoTierRep(1));
+            CHECK(fabsf(ch.save.get("chrono_best_city")-(ct.bronze-1.f))<.01f&&ch.save.get("chrono_medal_city")==1.f);
+
+            // Replay slower Bronze -> rematch purse only ($250 / 40 REP), PB unchanged, no duplicate tier payout.
+            const int cashB=ch.cash(), repB=ch.totalRep();
+            ch.race.b[0].done=ct.bronze-.2f;
+            ch.grantRewards(true,3,false);
+            CHECK(ch.lastChronoMedal==1&&!ch.lastChronoNewBest);
+            CHECK(ch.cash()==cashB+250&&ch.totalRep()==repB+40);
+            CHECK(fabsf(ch.save.get("chrono_best_city")-(ct.bronze-1.f))<.01f);
+
+            // Upgrade directly to Gold -> pays ONLY Silver + Gold incremental delta ($900 + $1,500 = $2,400 / 400 REP) & updates PB.
+            const int cashPreG=ch.cash(), repPreG=ch.totalRep();
+            ch.race.b[0].done=ct.gold-2.f;
+            ch.grantRewards(true,1,false);
+            CHECK(ch.lastChronoMedal==3&&ch.lastChronoNewBest);
+            CHECK(ch.cash()==cashPreG+chronoTierCash(2)+chronoTierCash(3));
+            CHECK(ch.totalRep()==repPreG+chronoTierRep(2)+chronoTierRep(3));
+            CHECK(ch.save.get("chrono_medal_city")==3.f&&fabsf(ch.save.get("chrono_best_city")-(ct.gold-2.f))<.01f);
+
+            // Beat Gold PB again -> pays rematch + new-record bonus ($400 / 65 REP), never duplicating Gold tier.
+            const int cashPrePB=ch.cash(), repPrePB=ch.totalRep();
+            ch.race.b[0].done=ct.gold-3.5f;
+            ch.grantRewards(true,1,false);
+            CHECK(ch.lastChronoMedal==3&&ch.lastChronoNewBest);
+            CHECK(ch.cash()==cashPrePB+400&&ch.totalRep()==repPrePB+65);
+
+            // Persist & reload cleanly.
+            namespace fs=std::filesystem;
+            const fs::path tmpDir=fs::temp_directory_path()/("hr-chrono-test-"+std::to_string(getpid()));
+            fs::create_directories(tmpDir);
+            const std::string sp=(tmpDir/"chrono.txt").string();
+            ch.save.file=sp;
+            CHECK(ch.save.store());
+            Game ch2(renderer,"");
+            ch2.save.load(sp);
+            CHECK(ch2.save.get("chrono_medal_city")==3.f&&fabsf(ch2.save.get("chrono_best_city")-(ct.gold-3.5f))<.01f);
+            fs::remove_all(tmpDir);
+        }
     }
 };
 int main(){

@@ -165,6 +165,16 @@ struct Race {
     float shiftLock=0, clutchLock=0;
     int highestGear=1;
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
+    // Replayable Checkpoint Time-Trial (Chrono) state
+    static constexpr int CHRONO_SECTORS=4;
+    int chronoSector=0;
+    float chronoGold=0, chronoSilver=0, chronoBronze=0;
+    float chronoSectorDelta=0, chronoSectorT=0;
+    int chronoMedalNow() const {
+        if(mode!=MODE_CHRONO||b.empty()) return 0;
+        const float refT=b[0].done>0?b[0].done:clock;
+        return chronoMedalFor(refT,{targetDist,chronoGold,chronoSilver,chronoBronze});
+    }
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
     bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }

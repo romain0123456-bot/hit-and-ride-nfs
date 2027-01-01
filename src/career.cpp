@@ -3,7 +3,7 @@
 #include "math.h"
 
 const char* modeName(int mode){
-    static const char* const N[MODE_COUNT]={"BALADE LIBRE","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT"};
+    static const char* const N[MODE_COUNT]={"BALADE LIBRE","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT","CHRONO"};
     return N[std::clamp(mode,0,MODE_COUNT-1)];
 }
 const char* modeDesc(int mode){
@@ -13,9 +13,41 @@ const char* modeDesc(int mode){
         "Sprint point-à-point rapide entre quartiers. Le premier à la ligne gagne.",
         "Drag 1000 m sur la ligne droite officielle d'Azuria Bay : boîte manuelle & trafic !",
         "Duel 1v1 en ville (appel de phares H) : prends 250 m d'avance pour gagner.",
-        "Street X / Drift : enchaîne les glisses contrôlées & frôlements de murs pour scorer !"
+        "Street X / Drift : enchaîne les glisses contrôlées & frôlements de murs pour scorer !",
+        "Contre-la-montre à checkpoints : enchaîne les 4 secteurs et vise la médaille d'Or !"
     };
     return D[std::clamp(mode,0,MODE_COUNT-1)];
+}
+
+ChronoTargets chronoTargetsFor(const std::string& trackId, float distOverride){
+    float dist=3600.f, goldSpeedMs=46.f; // ~165 km/h average for Gold on fast coastal/city corridors
+    if(trackId=="coast"){ dist=3600.f; goldSpeedMs=47.f; }
+    else if(trackId=="desert"){ dist=3600.f; goldSpeedMs=44.f; }
+    else if(trackId=="alpine"){ dist=3200.f; goldSpeedMs=41.f; }
+    if(distOverride>400.f) dist=distOverride;
+    const float gold=roundf((dist/goldSpeedMs)*10.f)/10.f;
+    const float silver=roundf((gold*1.12f)*10.f)/10.f;
+    const float bronze=roundf((gold*1.26f)*10.f)/10.f;
+    return {dist,gold,silver,bronze};
+}
+int chronoMedalFor(float finishTime, const ChronoTargets& ct){
+    if(finishTime<=0.f) return 0;
+    if(finishTime<=ct.gold) return 3;
+    if(finishTime<=ct.silver) return 2;
+    if(finishTime<=ct.bronze) return 1;
+    return 0;
+}
+const char* chronoMedalName(int medal){
+    static const char* const N[4]={"HORS TEMPS","BRONZE","ARGENT","OR"};
+    return N[std::clamp(medal,0,3)];
+}
+int chronoTierCash(int medal){
+    static const int C[4]={0,600,900,1500};
+    return C[std::clamp(medal,0,3)];
+}
+int chronoTierRep(int medal){
+    static const int R[4]={0,100,150,250};
+    return R[std::clamp(medal,0,3)];
 }
 
 const char* todName(int tod){

@@ -533,6 +533,17 @@ void Game::launchMission(int idx){
     else { launchPending=true; ask(pick,tod,false); say("CHARGEMENT : "+std::string(m.title),3.0f); }
 }
 
+void Game::launchChrono(int trackIdx, bool freeMode){
+    const int nTracks=int(trackList().size());
+    pick=std::clamp(trackIdx,0,std::max(0,nTracks-1));
+    freeBike=freeMode; runningMission=-1; gpsPoi=-1;
+    gameMode=MODE_CHRONO; roam=false; returnS=-1.f; hasReturnPos=false;
+    save.n["mode"]=float(MODE_CHRONO); save.n["roam"]=0.f; save.store();
+    panel=NOTHING; top=false;
+    if(loaded==pick) go([&]{ ride(); });
+    else { launchPending=true; ask(pick,tod,false); say("CHARGEMENT : CHRONO "+trackList()[size_t(pick)].name,2.6f); }
+}
+
 void Game::ride(){
     if(!freeBike){
         if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
@@ -540,6 +551,7 @@ void Game::ride(){
     }
     page=RIDE; pageT=0; panel=NOTHING; nearPoi=-1; launchPending=false; dress();
     lastCashGain=0; lastRepGain=lastStyleRep=0; lastMissionWon=false; lastRankUp.clear(); lastDistrict.clear();
+    lastChronoMedal=0; lastChronoNewBest=false; lastChronoPrevBest=0.f;
     int useMode=gameMode; float distOrLaps=0, atS=0; int nRiders=int(riderList().size());
     if(runningMission>=0&&runningMission<int(missionList().size())){
         const MissionSpec&m=missionList()[size_t(runningMission)];
@@ -549,8 +561,8 @@ void Game::ride(){
         nRiders=5;                                       // player + 4 roaming crew riders around the city!
         if(returnS>=0.f&&R.w->trk.def.biome==CITY&&!hasReturnPos){ atS=returnS; returnS=-1.f; }
     } else if(useMode==MODE_DRAG||useMode==MODE_OUTRUN){ nRiders=2; }
-    else if(useMode==MODE_DRIFT){ nRiders=1; }
-    const float waitT=(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT)?4.2f:5.4f);
+    else if(useMode==MODE_DRIFT||useMode==MODE_CHRONO){ nRiders=1; }
+    const float waitT=(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT||useMode==MODE_CHRONO)?4.2f:5.4f);
     race.manualGear=manualGear;
     race.fuelEnabled=(demo==ME&&!wait&&!freeBike);
     // The tank stays untouched in exhibition modes. Race::move gates consumption.
@@ -586,7 +598,56 @@ void Game::setHelp(bool on){ race.help=on; save.n["help"]=on; save.store(); }
 
 void Game::grantRewards(bool won, int place, bool isOutrun){
     lastCashGain=0; lastRepGain=0; lastStyleRep=0; lastMissionWon=false; lastRankUp.clear();
+    lastChronoMedal=0; lastChronoNewBest=false; lastChronoPrevBest=0.f;
+    if(race.mode==MODE_CHRONO&&!race.b.empty()){
+        const float fin=race.b[0].done;
+        lastChronoMedal=chronoMedalFor(fin,{race.targetDist,race.chronoGold,race.chronoSilver,race.chronoBronze});
+    }
     if(freeBike||replay||demo!=ME) return;
+    if(race.mode==MODE_CHRONO){
+        if(race.b.empty()||race.b[0].done<=0.f) return;
+        const std::string id=R.w->trk.def.id;
+        const float fin=race.b[0].done;
+        const std::string bestKey="chrono_best_"+id, medKey="chrono_medal_"+id;
+        const float prevBest=save.get(bestKey,0.f);
+        lastChronoPrevBest=prevBest;
+        if(prevBest<=0.f||fin<prevBest){
+            save.n[bestKey]=fin;
+            lastChronoNewBest=true;
+        }
+        const int prevMedal=std::clamp(int(save.get(medKey,0.f)),0,3);
+        int baseCash=0, baseRep=0;
+        if(lastChronoMedal>prevMedal){
+            for(int t=prevMedal+1;t<=lastChronoMedal;++t){
+                baseCash+=chronoTierCash(t);
+                baseRep+=chronoTierRep(t);
+            }
+            save.n[medKey]=float(lastChronoMedal);
+            lastRankUp=std::string("MÉDAILLE ")+chronoMedalName(lastChronoMedal)+" DÉBLOQUÉE !";
+        } else if(lastChronoMedal>=1){
+            baseCash=250+(lastChronoNewBest?150:0);
+            baseRep=40+(lastChronoNewBest?25:0);
+            if(lastChronoNewBest) lastRankUp="NOUVEAU RECORD PERSONNEL !";
+        }
+        baseCash+=race.nearMisses*45;
+        if(crew==CREW_REDLINE) baseCash=int(roundf(baseCash*1.15f));
+        if(crew==CREW_PHANTOMS) baseRep=int(roundf(baseRep*1.20f));
+        if(baseCash>0) save.n["cash"]=float(cash()+baseCash);
+        if(baseRep>0){
+            save.n["rep"]=float(totalRep()+baseRep);
+            if(crew>=0&&crew<CREW_COUNT){
+                const float prevCrewRep=crewRep(crew);
+                const int prevRank=crewRankLevel(prevCrewRep);
+                save.n["crew_rep_"+std::to_string(crew)]=prevCrewRep+float(baseRep);
+                if(crewRankLevel(prevCrewRep+float(baseRep))>prevRank)
+                    lastRankUp=std::string(crewList()[size_t(crew)].name)+" -> "+crewRankName(prevCrewRep+float(baseRep));
+            }
+        }
+        lastCashGain=baseCash; lastRepGain=baseRep;
+        save.n["fuel"]=race.fuel;
+        save.store();
+        return;
+    }
     int baseCash=0, baseRep=0;
     bool missionMatch=false;
     if(race.mode==MODE_DRAG&&won) save.n["drag_won"]=1.f;
@@ -901,10 +962,19 @@ void Game::happened(const Event&e){
     if(race.roam&&(e.kind==LAP||e.kind==SPLIT)){ if(e.kind==LAP){ best0=best0>0?std::min(best0,e.power):e.power; say("TOUR DE VILLE  "+clockText(e.power),2.6f); save.store(); } return; }
     if(e.kind==FELL){ slowT=.55f; }
     if(e.kind==BUSTED){ save.store(); bustAt=race.clock; page=RESULT; pageT=0; lastShot=-1; slowT=0; toastT=0; if(tape) tail=170; return; }
-    if(e.kind==SPLIT){ int k=std::clamp(race.b[0].sect-1,0,1); split[k]=e.power; std::string key="s"+std::to_string(k)+"_"+id; if(save.n.count(key)&&best0>0){ delta=e.power-save.n[key]; haveDelta=true; deltaT=3.5f; } }
+    if(e.kind==SPLIT){
+        if(race.mode==MODE_CHRONO){
+            sound.play(Sound::CHIME,.7f);
+            char sb[72];
+            snprintf(sb,sizeof sb,"CHECKPOINT %d/%d  ·  %+.2f S VS OR",race.chronoSector,Race::CHRONO_SECTORS-1,race.chronoSectorDelta);
+            say(sb,2.4f,race.chronoSectorDelta<=0.f);
+            return;
+        }
+        int k=std::clamp(race.b[0].sect-1,0,1); split[k]=e.power; std::string key="s"+std::to_string(k)+"_"+id; if(save.n.count(key)&&best0>0){ delta=e.power-save.n[key]; haveDelta=true; deltaT=3.5f; }
+    }
     if(e.kind==LAP){ lapList.push_back(e.power); haveDelta=best0>0; delta=e.power-best0; deltaT=4.5f; if(best0<=0||e.power<best0){ bool first=best0<=0; best0=e.power; record=true; save.n["best_"+id]=e.power; for(int k=0;k<2;k++) save.n["s"+std::to_string(k)+"_"+id]=split[k]; save.store(); say((first?"PREMIER TOUR  ":"RECORD DU TOUR  ")+clockText(e.power),3.2f,!first); sound.play(Sound::CHIME); } else if(race.b[0].lap<race.laps) say(race.b[0].lap==race.laps-1?"DERNIER TOUR":"TOUR "+std::to_string(race.b[0].lap+1)); }
     if(e.kind==FINISH){
-        const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.mode==MODE_DRIFT)?(race.driftScore>=race.driftTarget):(race.b[0].place==1);
+        const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.mode==MODE_DRIFT)?(race.driftScore>=race.driftTarget):(race.mode==MODE_CHRONO)?(race.chronoMedalNow()>=1):(race.b[0].place==1);
         if(demo==ME&&!replay) grantRewards(won,race.b[0].place,race.mode==MODE_OUTRUN);
         page=RESULT; pageT=0; lastShot=-1; slowT=0; toastT=0; if(tape) tail=170;
         std::string key="place_"+id; if(!save.n.count(key)||race.b[0].place<save.n[key]) save.n[key]=float(race.b[0].place); save.store();
@@ -1095,7 +1165,7 @@ void Game::homeAction(int r, int dir){
         // COURSE RAPIDE — choisir mode, circuit & moto (ou gauche/droite pour changer le mode)
         if(dir!=0){
             gameMode=(gameMode+MODE_COUNT+dir)%MODE_COUNT;
-            if(gameMode==MODE_ROAM) gameMode=(dir>0)?MODE_CIRCUIT:MODE_DRIFT;
+            if(gameMode==MODE_ROAM) gameMode=(dir>0)?MODE_CIRCUIT:MODE_CHRONO;
             roam=false;
             save.n["mode"]=float(gameMode); save.n["roam"]=0.f; save.store();
             sound.play(Sound::CLICK);
@@ -1264,9 +1334,13 @@ void Game::panelKeys(const Keys&k){
     if(panel==MEET){
         static const int MEET_MIS[4]={4, 3, 1, 6}; // Duel du Port (m05), Départ Place Masséna (m04), Soirée Promenade (m02), Drag 1000m (m07)
         if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); return; }
-        if(hit(K_UP,13)){ row=(row+3)%4; sound.play(Sound::CLICK); }
-        if(hit(K_DOWN,1)){ row=(row+1)%4; sound.play(Sound::CLICK); }
-        if(hit(K_ENTER,K_SPACE)){ sound.play(Sound::CHIME,.9f); launchMission(MEET_MIS[std::clamp(row,0,3)]); }
+        if(hit(K_UP,13)){ row=(row+4)%5; sound.play(Sound::CLICK); }
+        if(hit(K_DOWN,1)){ row=(row+1)%5; sound.play(Sound::CLICK); }
+        if(hit(K_ENTER,K_SPACE)){
+            sound.play(Sound::CHIME,.9f);
+            if(row==4) launchChrono(0,false);
+            else launchMission(MEET_MIS[std::clamp(row,0,3)]);
+        }
         return;
     }
     if(hit(K_ESC)||(panel==STATS&&hit(K_ENTER,K_SPACE))){ panel=NOTHING; sound.play(Sound::CLICK); return; }
