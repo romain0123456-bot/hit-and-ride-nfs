@@ -1032,6 +1032,31 @@ static void gearAndOutrunTest(){
         CHECK(roll[0]>roll[1]&&roll[1]>roll[2]);
         CHECK(drag970[0]<drag970[2]);
         CHECK(vmax[0]<vmax[1]&&vmax[2]>vmax[1]+8.f);
+
+        // S4.25: Verify benchBike() matches real simulation and reflects every upgrade axis cleanly.
+        const BikeBench stock=benchBike(id,Tuning{});
+        CHECK(fabsf(stock.sprint0100-t100[1])<.35f);
+        CHECK(fabsf(stock.roll80-roll[1])<2.5f);
+        CHECK(fabsf(stock.topKmh-vmax[1])<2.5f);
+        Tuning eng3; eng3.level[UP_ENGINE]=3;
+        Tuning brk3; brk3.level[UP_BRAKES]=3;
+        Tuning tir3; tir3.level[UP_TIRES]=3;
+        Tuning wgt3; wgt3.level[UP_WEIGHT]=3;
+        Tuning shortG; shortG.gearRatio=-1.f;
+        Tuning longG;  longG.gearRatio=+1.f;
+        const BikeBench bEng=benchBike(id,eng3), bBrk=benchBike(id,brk3), bTir=benchBike(id,tir3), bWgt=benchBike(id,wgt3);
+        const BikeBench bShort=benchBike(id,shortG), bLong=benchBike(id,longG);
+        CHECK(bEng.topKmh>stock.topKmh+15.f);
+        CHECK(bBrk.stop100<stock.stop100-4.f);
+        CHECK(bTir.cornerR<stock.cornerR-4.f&&bTir.stop100<stock.stop100-1.5f);
+        CHECK(bWgt.sprint0100<stock.sprint0100-.25f);
+        CHECK(bShort.sprint0100<stock.sprint0100&&bShort.roll80>stock.roll80&&bLong.topKmh>stock.topKmh+8.f);
+        Tuning full; for(int p=0;p<UP_COUNT;++p) full.level[p]=3;
+        const BikeBench bFull=benchBike(id,full);
+        printf("BENCH %-12s | stock %5.1f km/h %4.2fs R80 +%4.1f stop %4.1fm R100 %4.1fm | full3 %5.1f km/h %4.2fs +%4.1f %4.1fm %4.1fm\n",
+               bikeList()[id].name.c_str(),
+               stock.topKmh,stock.sprint0100,stock.roll80,stock.stop100,stock.cornerR,
+               bFull.topKmh,bFull.sprint0100,bFull.roll80,bFull.stop100,bFull.cornerR);
     }
 
     // 2. Outrun in open city: a 90-degree turn onto a cross street cannot create a fake lead;

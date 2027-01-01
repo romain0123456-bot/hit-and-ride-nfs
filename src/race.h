@@ -45,6 +45,16 @@ struct Transmission {
 };
 const Transmission& transmission(int engine);
 BikeSpec tunedBike(int idx, const Tuning& t, int crew=-1);
+struct BikeBench {
+    float topKmh;     // true aero/gearbox top speed (km/h)
+    float sprint0100; // 0 -> 100 km/h geared acceleration (s)
+    float roll80;     // 80 km/h in 3rd gear, +1 s roll-on speed gain (km/h)
+    float stop100;    // 100 -> 0 km/h dry braking distance (m)
+    float cornerR;    // minimum steady cornering radius at 100 km/h (m)
+    float agile;      // effective agility index
+    float nosBottles; // 1..4 NOS bottles
+};
+BikeBench benchBike(int idx, const Tuning& t, int crew=-1);
 struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; std::string back, number; int crew=0; };      // the people in the race: 0 is the player, the last one is the police
 const std::vector<Who>& riderList(); void setMe(const std::string&name,const std::string&number); inline int COP(){ return int(riderList().size())-1; }
 struct Paint { std::string name; float3 paint, suit, trim; }; const std::vector<Paint>& paintList(); int paintOf(int bike);      // paintOf = the colour a bike comes in
