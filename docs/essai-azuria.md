@@ -77,7 +77,7 @@ Relâche le stick et les gaz pour redresser la moto ou pousse franchement le sti
 
 Prends le même grand virage et la même zone de freinage à 100 km/h sur la Nineteen 500 puis l’Icepick 1000, en passant les pneus de série aux niveaux 2 puis 3 sans changer les freins. Le rayon de courbe doit se resserrer à chaque niveau et la distance d’arrêt diminuer légèrement sans égaler un kit freins niveau 3.
 
-Passe ensuite en **Nuit Néon Pluvieuse**. Hors tunnel, la moto prend moins d’angle, élargit sa trajectoire et freine plus long ; les pneus 2 et 3 restent clairement perceptibles sous la pluie, et la galerie Mathis retrouve un freinage sec. En mode Drift, les pneus niveau 3 gardent une glisse contrôlable sans offrir de points gratuits par rapport à l’origine.
+Passe ensuite en **Nuit Néon Pluvieuse** ou laisse tourner le **cycle 24h accéléré** pour observer une averse progressive (montée de pluie, brume, reflets et séchage lent de la chaussée après la fin des gouttes). Hors tunnel, la moto prend moins d’angle, élargit sa trajectoire et freine plus long ; les pneus 2 et 3 restent clairement perceptibles sous la pluie, et la galerie Mathis retrouve une visière dégagée et un freinage sec. En mode Drift, les pneus niveau 3 gardent une glisse contrôlable sans offrir de points gratuits par rapport à l’origine.
 
 ## Équilibre sur une roue
 

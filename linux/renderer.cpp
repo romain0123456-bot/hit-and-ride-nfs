@@ -146,7 +146,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     const float3 sunColV = liveCycle ? dl.sunCol : D.sun;
     const float nightNow = liveCycle ? dl.night : D.night;
     const float wetNow = std::max(liveCycle ? dl.wet : D.wet, std::min(.96f,std::max(vw.rain,vw.storm)*1.08f));
-    const float hazeNow = liveCycle ? dl.haze : D.haze;
+    const float hazeNow = (liveCycle ? dl.haze : D.haze) * (1.f + .38f * vw.rain + .17f * vw.storm);
     const float expNow = liveCycle ? dl.exposure : D.exposure;
     const float keyNow = liveCycle ? dl.key : D.key;
     const float4 gradeNow = liveCycle ? dl.grade : D.grade;

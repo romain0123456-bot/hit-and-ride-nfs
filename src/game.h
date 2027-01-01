@@ -38,6 +38,7 @@ struct Game {
     float dayTime=11.5f;                      // continuous 0..24h accelerated Mediterranean cycle
     bool autoCycle=true;                      // true when cycleMode==1 (live Matin -> Jour -> Soir -> Nuit)
     int  cycleMode=1;                         // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE
+    ProgressiveWeather weatherCycle;          // smooth dry -> rain -> drying synchronization
     int crew=-1, radioIdx=0, loadedRadio=-1, activeMission=-1, runningMission=-1;
     int homeRow=0, lastOwnedBike=STARTER_BIKE, freeRow=0, freeBikeIdx=STARTER_BIKE, magTier=0;
     bool manualGear=false, freeBike=false, freeIsRace=false, lowFuelWarned=false;
