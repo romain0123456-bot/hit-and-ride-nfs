@@ -1675,6 +1675,11 @@ static void niceStreetsTest(){
         CHECK(!road.isMain && road.halfW<6.f);
     }
     CHECK(segments==2);
+    // Inside the port apron by less than a bike radius, off the through road.
+    float px=939.007f, pz=-478.04f, pen=0;
+    float2 normal{};
+    CHECK(grid.collide(px,pz,.65f,normal,pen) && pen>.5f);
+    CHECK(grid.distFromOpenZone(px,pz)<-.64f);
     // The market should be reachable in both directions from the quay.
     for(float x:{80.f,655.f}){
         float z=x<100?-425.f:-458.f;

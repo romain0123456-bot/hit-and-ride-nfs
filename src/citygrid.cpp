@@ -829,6 +829,19 @@ bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, floa
         }
 
         if (bestExcess > 0.f) {
+            // The nearest point in the full plaza may still be the bike's
+            // current position. Project its centre into the radius-inset plaza.
+            if(bestLimit==0.f){
+                float best=1e9f;
+                for(auto zone:openZones){
+                    zone.hx=std::max(0.f,zone.hx-radius);
+                    zone.hz=std::max(0.f,zone.hz-radius);
+                    float2 safe;
+                    float d=openZoneDist(x,z,zone,&safe);
+                    if(d<best){ best=d; bestAnchor=safe; }
+                }
+                bestExcess=best;
+            }
             float2 toCenter = bestAnchor - p;
             float len = simd_length(toCenter);
             float2 nrm = (len > 1e-5f) ? (toCenter / len) : f2(0.f, 1.f);
@@ -1008,8 +1021,12 @@ CityGrid::GpsRoute CityGrid::route(float x0, float z0, float yaw, float x1, floa
             for (int eid : nodes[size_t(u)].adj) {
                 const RoadEdge& ed = edges[size_t(eid)];
                 int v = (ed.a == u) ? ed.b : ed.a;
-                if (!vis[size_t(v)] && dist[size_t(u)] + ed.len < dist[size_t(v)]) {
-                    dist[size_t(v)] = dist[size_t(u)] + ed.len;
+                // Prefer boulevards for through trips. The three shared market
+                // streets remain accessible. Report actual metres from the polyline.
+                const bool market=ed.zone==0 && !ed.raisedCurb && !ed.isMain;
+                const float cost=ed.len*(market?1.65f:1.f);
+                if (!vis[size_t(v)] && dist[size_t(u)] + cost < dist[size_t(v)]) {
+                    dist[size_t(v)] = dist[size_t(u)] + cost;
                     prev[size_t(v)] = u;
                     prevEdge[size_t(v)] = eid;
                 }
