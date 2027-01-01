@@ -276,14 +276,14 @@ struct CareerTest {
             const auto opts=v.options();
             CHECK(opts.size()==14&&std::string(opts[5].name)=="VOLUME MOTEUR"&&std::string(opts[6].name)=="VOLUME RADIO");
             // Step Engine volume down to 75% without touching Radio volume.
-            v.change(5,-1);
+            v.setAudioVolume(false,-1);
             CHECK(fabsf(v.sound.fxOn.load()-.75f)<.01f&&fabsf(v.sound.musicOn.load()-1.f)<.01f);
             // Step Radio volume down to 50% without touching Engine volume.
-            v.change(6,-1); v.change(6,-1);
+            v.setAudioVolume(true,-1); v.setAudioVolume(true,-1);
             CHECK(fabsf(v.sound.fxOn.load()-.75f)<.01f&&fabsf(v.sound.musicOn.load()-.50f)<.01f);
             // When Radio is OFF, changing Radio volume must keep musicOn muted at 0.
             v.radioIdx=RADIO_OFF_IDX();
-            v.change(6,1);
+            v.setAudioVolume(true,1);
             CHECK(v.sound.musicOn.load()==0.f&&v.save.get("vol_music")==3.f);
         }
     }

@@ -1178,14 +1178,22 @@ std::vector<Game::Option> Game::options() const {
         {"SAUVEGARDER CARRIÈRE","SAUVER","Enregistrer progression, crédits, motos, gang et tuning"}
     };
 }
+void Game::setAudioVolume(bool isMusic, int dir){
+    const char* key=isMusic?"vol_music":"vol_fx";
+    const int v=(std::clamp(int(roundf(save.get(key,4.f))),0,4)+(dir<0?4:1))%5;
+    save.n[key]=float(v);
+    if(isMusic) sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?v*.25f:0.f;
+    else sound.fxOn=v*.25f;
+    save.store();
+}
 void Game::change(int r,int dir){
     auto flip=[&](const char*k,float d){ save.n[k]=save.get(k,d)>.5f?0:1; }; sound.play(Sound::CLICK);
     if(r<2){ typing=true; draft=r?myNumber:myName; caret=int(draft.size()); return; }
     if(r==2){ setTod(tod+(dir<0?TOD_COUNT-1:1)); return; }
     if(r==3){ setCycleMode(cycleMode+(dir<0?2:1)); return; }
     if(r==4){ setRadio(radioIdx+(dir<0?-1:1),true); return; }
-    if(r==5){ const int v=(std::clamp(int(roundf(save.get("vol_fx",4.f))),0,4)+(dir<0?4:1))%5; save.n["vol_fx"]=float(v); sound.fxOn=v*.25f; save.store(); return; }
-    if(r==6){ const int v=(std::clamp(int(roundf(save.get("vol_music",4.f))),0,4)+(dir<0?4:1))%5; save.n["vol_music"]=float(v); sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?v*.25f:0.f; save.store(); return; }
+    if(r==5){ setAudioVolume(false,dir); return; }
+    if(r==6){ setAudioVolume(true,dir); return; }
     if(r==7){ setManualGear(!manualGear); return; }
     if(r==8) save.n["cam"]=save.get("cam")>.5f?0:1;
     if(r==9) save.n["traffic"]=float((int(save.get("traffic",2))+(dir<0?2:1))%3);

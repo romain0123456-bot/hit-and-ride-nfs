@@ -90,6 +90,7 @@ struct Game {
     void refuelAtStation(bool roadside=false);
     void saveGame(bool announce=true);
     void setRadio(int idx, bool announce=true);
+    void setAudioVolume(bool isMusic, int dir);
     void setTod(int t_);
     void setAutoCycle(bool on);
     void setCycleMode(int m);
