@@ -594,11 +594,20 @@ static void tramStreet(Geo& g,Geo& signs,int line){
 
 #include "nicecity.h"
 
+// the steps every walker shares, drawn once per gait
+static void walkingSteps(CityGeo&O){
+    if(O.walkers.empty()) return;
+    O.steps.resize(Stroll::styles*Stroll::frames);
+    for(int style=0;style<Stroll::styles;style++) for(int i=0;i<Stroll::frames;i++)
+        pedestrian(O.steps[style*Stroll::frames+i],v3(0,0,0),v3(0,0,1),
+                   Posture::Walk,DARK,float(i)/Stroll::frames,style);
+}
+
 void buildCity(const Track&T,CityGeo&O){
     const CityGrid& G=*T.town;
     const int C=(T.n+99)/100, BC=20, BN=BC*BC;
     for(auto*v:{&O.plain,&O.signs,&O.front,&O.neon}) v->assign(C,{});
-    if(G.real){ nicetown::build(G,O); return; }
+    if(G.real){ nicetown::build(G,O); walkingSteps(O); return; }
     for(auto*v:{&O.bPlain,&O.bFront,&O.bNeon}) v->assign(BN,{});
     const int sd0=T.def.seed;
     const float3 SOD=v3(1,.66f,.36f), COOL=v3(1,.82f,.58f);
@@ -1384,12 +1393,7 @@ void buildCity(const Track&T,CityGeo&O){
         addBuildingSolid(p,n,20.05f,14);
         ++bldCount;
     }
-    if(!O.walkers.empty()){
-        O.steps.resize(Stroll::styles*Stroll::frames);
-        for(int style=0;style<Stroll::styles;style++) for(int i=0;i<Stroll::frames;i++)
-            pedestrian(O.steps[style*Stroll::frames+i],v3(0,0,0),v3(0,0,1),
-                       Posture::Walk,DARK,float(i)/Stroll::frames,style);
-    }
+    walkingSteps(O);
     tramBody(O.tram);
     for(int line=0;line<2;line++){
         auto run=niceTram(line);

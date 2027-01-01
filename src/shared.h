@@ -199,6 +199,53 @@ FN float3 massenaFloor(float2 w,float dist){
     float2 g=float2(w.x*.9455f+w.y*.3256f,w.y*.9455f-w.x*.3256f)/2.1f, c=floor(g), e=fabs(fract(g)-.5f); float odd=fract((c.x+c.y)*.5f)*2.f, far=sstep(90.f,260.f,dist), joint=sstep(.480f,.492f,max(e.x,e.y))*(1.f-sstep(12.f,36.f,dist));
     return mix(mix(float3(.315f,.300f,.275f),float3(.088f,.086f,.086f),odd),float3(.215f,.208f,.196f),far)*(1.f-.45f*joint)*(.93f+.14f*h01(int(c.x),int(c.y)));
 }
+FN float cover(float d,float dotSize){ return clamp(.5f-d/max(dotSize,.004f),0.f,1.f); }        // d = metres outside the edge
+// The mouldings of a Nice house front: window surrounds, hoods and pediments, string courses, pilasters, drafted stone.
+// q = metres from the middle of the bay and from the floor; hw,y0,y1 = the window. x = cream stone over the paint, y = shade, z = leans to the sky (+) or the street (-)
+FN float3 niceMoulding(float2 q,float hw,float y0,float y1,int level,int levels,float bay,float tall,int bayId,int seed,float dotSize){
+    float cx=fabs(q.x), kind=h01(seed,311), wide=hw+.25f, lo=y1+.19f, hi=min(y1+.33f,tall-.04f), stone=0.f, shade=1.f, lean=0.f;
+    stone=cover(max(cx-hw,max(y0-q.y,q.y-y1))-.13f,dotSize);
+    if(level<2||kind<.5f){
+        float hood=cover(max(cx-wide,max(lo-q.y,q.y-hi)),dotSize); stone=max(stone,hood); lean+=.35f*hood*(q.y>(lo+hi)*.5f?1.f:-.6f);
+        shade*=1.f-.38f*cover(max(cx-wide,max(lo-.13f-q.y,q.y-lo)),dotSize);
+    }
+    if(level==1&&kind>.42f&&hi+.30f<tall){
+        float u=min(cx/wide,1.f), top=hi+(kind>.75f||(bayId&1)==0?.34f*(1.f-u):.30f*sqrt(1.f-u*u)), in_=cover(max(hi-q.y,q.y-top),dotSize);
+        stone=max(stone,in_); shade*=1.f-.30f*in_*cover(q.y-top+.09f,dotSize);
+    }
+    if(level==0||level==levels-1||kind<.35f){ float s=cover(q.y-.16f,dotSize); stone=max(stone,s); lean+=.30f*s*(q.y>.09f?1.f:-.6f); }
+    shade*=1.f-.28f*cover(tall-.10f-q.y,dotSize);
+    if(kind>.66f){ float s=cover(bay*.5f-cx-.15f,dotSize); stone=max(stone,s); }
+    if(level==0&&kind>.25f&&kind<.66f){ float j=fabs(fract(q.y/.42f)-.5f)*.42f; shade*=1.f-.35f*cover(j-.016f,dotSize)*(1.f-stone); }
+    return float3(stone,shade,lean);
+}
+// The ground floor of a house without a shop. q = metres from the middle of the bay and from the pavement.
+// x = what it is (0 paint, 1 cream stone, 2 grey plinth, 3 door, 4 dark glass, 5 iron, 6 glass with the hall lit behind it), y = shade
+FN float2 niceGround(float2 q,float bay,float gh,int bayId,int seed,float dotSize){
+    float h=h01(bayId+seed*19,321), cx=fabs(q.x), shade=1.f; bool door=h<.20f, garage=h>.90f&&bay>2.4f;
+    float hw=door?min(.72f,bay*.34f):garage?min(1.25f,bay*.44f):min(.50f,bay*.25f), lo=door||garage?0.f:1.15f, hi=min(door?2.95f:garage?2.35f:2.55f,gh-.55f);
+    float out_=max(cx-hw,max(lo-q.y,q.y-hi));
+    if(out_<0.f){
+        float top=min(.5f,max(0.f,(hi-q.y)*2.5f)); shade=.62f+.38f*clamp(min(hw-cx,top)/.12f,0.f,1.f);
+        if(door){ if(q.y>2.2f) return float2(fabs(q.y-2.24f)<.04f||cx<.025f?5.f:6.f,shade); float p=fabs(fract(q.y/.73f)-.5f); return float2(3.f,shade*(cx<.015f?.35f:p>.42f||cx>hw-.12f||cx<.12f?1.f:.74f)); }
+        if(garage) return float2(3.f,shade*mix(.70f+.30f*clamp(fabs(fract(q.y/.11f)-.5f)*6.f,0.f,1.f),.9f,clamp(dotSize/.08f,0.f,1.f)));
+        if(h>.55f) return float2(3.f,shade*mix(.62f+.38f*clamp(fract(q.y/.075f)*2.f,0.f,1.f),.85f,clamp(dotSize/.06f,0.f,1.f))*(cx<.015f?.4f:1.f));
+        if(fabs(fract(q.x/.13f)-.5f)*.13f<.011f||fabs(fract(q.y/.60f)-.5f)*.60f<.012f) return float2(5.f,1.f);
+        return float2(4.f,shade);
+    }
+    if(out_<.14f||q.y>gh-.20f) return float2(1.f,1.f);
+    float j=min(fabs(fract(q.y/.46f)-.5f),.5f); j=(.5f-j)*.46f; shade=1.f-.34f*cover(j-.014f,dotSize)*(h01(seed,323)<.6f?1.f:0.f);
+    return float2(q.y<.62f?2.f:0.f,shade);
+}
+// A church wall: one tall pointed window to a bay in tiers of 11 m, between buttresses. x = what it is (0 wall, 1 pale stone, 2 stained glass), y = shade
+FN float2 niceChurch(float2 q,float bay,int tiers){
+    float cx=fabs(q.x), tier=floor(q.y/11.f), y=q.y-tier*11.f, hw=min(.85f,bay*.24f), lo=3.1f, spring=7.2f;
+    if(bay*.5f-cx<.30f) return float2(1.f,1.f); if(bay*.5f-cx<.42f) return float2(0.f,.62f);
+    if(y<.34f||q.y<.9f) return float2(1.f,.92f); if(tier<0.f||tier>=float(tiers)||y<lo-.25f) return float2(0.f,1.f);
+    float u=max(0.f,(y-spring)/1.9f), in_=hw*(1.f-u*u); if(u>1.12f) return float2(0.f,1.f);
+    if(cx>in_+.20f||y<lo) return float2(y<lo&&cx<hw+.25f?1.f:0.f,1.f); if(cx>in_||u>1.f) return float2(1.f,1.f);
+    return float2(cx<.04f||fabs(fract(y/1.02f)-.5f)>.47f?1.f:2.f,cx>in_-.10f?.5f:.8f);
+}
 // A house front after dark: projectors at the foot of the wall throw columns of light up between the windows,
 // and tubes of light run along the cornice and over the shops. p = metres along and up the wall, dot = metres covered by one dot of the picture.
 FN float3 nightFront(float2 p,float bay,float shopTop,float roof,int seed,float dotSize,float3 paint){

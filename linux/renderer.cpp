@@ -225,10 +225,11 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     auto plants=[&](id<MTLRenderCommandEncoder> e,std::initializer_list<int> ds_,bool sh){ for(size_t k=0;k<fl.kind.size();k++){ auto&P=fl.kind[k]; e->setVertexBytes(&P.info,sizeof(ImpInfo),1); for(int d:ds_){ int di=int(k)*FloraSet::DRAWS+d, l=int(wo.floraDraws[di].list)%6; e->setVertexBuffer(floraI,size_t(FloraSet::offset(int(k),l))*sizeof(Inst),3); if(d==4||d>=7){ e->drawPrimitives(MTLPrimitiveTypeTriangle,floraA,di*32); continue; } int lod=d<2?0:1; bool leaf=d&1; if(d>=5) leaf=d==6; const Mesh&m=leaf?P.leaf[lod]:P.wood[lod]; if(!m.count) continue; e->setVertexBuffer(m.vb,0,2); if(!sh){ float lf=leaf; e->setFragmentBytes(&lf,4,1); e->setFragmentTexture(m.base,0); } e->drawIndexedPrimitives(MTLPrimitiveTypeTriangle,MTLIndexTypeUInt32,m.ib,0,floraA,di*32); } } };
     auto carWheel=[&](const Auto&a,const CarWheel&w){ Obj x=a.o; float4x4 W=translate(w.at); x.model=MUL(a.o.model,MUL(W,rot(a.wheel,v3(1,0,0)))); x.prev=MUL(a.o.prev,MUL(W,rot(a.wheel0,v3(1,0,0)))); return x; };
     auto carShade=[&](id<MTLRenderCommandEncoder> e,const Auto&a){ e->setVertexBytes(&a.o,sizeof(Obj),1); for(auto&p:a.m->body) if(!p.lamp) mesh(e,p.m[a.lod?2:1]); mesh(e,a.m->far); };
+    auto walkerAt=[&](const Stroll&w,float t){ auto p=w.sample(t); for(const auto&b:B) if(b.state!=AWAY) Stroll::dodge(p,v3(b.x,b.y,b.z)); return p; };
     auto walkerShadows=[&](id<MTLRenderCommandEncoder> e,float3 center,float radius){
         for(const auto& w:props.walkers){
             if(simd_distance(w.center,center)>radius+10) continue;
-            const auto pose=w.sample(now);
+            const auto pose=walkerAt(w,now);
             Obj person=plain;
             person.model=person.prev=pose.model;
             e->setVertexBytes(&person,sizeof(Obj),1);
@@ -273,11 +274,11 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         for(int k=0;k<3;k++) e->setFragmentTexture(white,k); { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; use(pMeshL); obj(x); e->setFragmentTexture(props.signs,0); for(auto s:seen_) mesh(e,s->signs); }
         for(const auto& w:props.walkers){
             if(dist(w.center)>100 || !inView(w.center,11)) continue;
-            const auto pose=w.sample(now);
+            const auto pose=walkerAt(w,now);
             Obj person=plain;
             person.kind=6;
             person.model=pose.model;
-            person.prev=hold?person.model:w.sample(prev.eye.w).model;
+            person.prev=hold?person.model:walkerAt(w,prev.eye.w).model;
             person.tint=make_float4(w.shirt,1);
             use(pMesh); obj(person); mesh(e,props.steps[pose.frame]);
         }

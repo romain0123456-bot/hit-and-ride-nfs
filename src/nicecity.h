@@ -17,7 +17,7 @@ static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     static const float3 MODERN[5]={v3(.88f,.84f,.76f),v3(.82f,.78f,.70f),v3(.90f,.88f,.84f),v3(.84f,.74f,.60f),v3(.78f,.76f,.74f)};
     if(tall){ s.tint=MODERN[int(R(7)*4.99f)]; s.ww=.60f; s.bay=3.1f; s.shutters=false; s.mat=2; }
     if(d==2&&H>12){ s.tint=v3(.80f,.30f,.20f); s.shutters=true; }                                 // Place Masséna is Pompeian red all round
-    if(h.nature==1){ s.tint=v3(.88f,.78f,.58f); s.nf=0; s.gk=0; s.shutters=false; }
+    if(h.nature==1){ s.tint=v3(.88f,.78f,.58f); s.nf=0; s.gk=0; s.shutters=false; s.style=4; s.bay=4.6f; }   // a church: lit by projectors after dark
     else if(h.nature==3||h.use==4){ s.tint=v3(.70f,.69f,.66f); s.style=1; s.gk=0; s.shutters=false; s.mat=2; }
     if(isNegresco(h)){ s.tint=v3(1.f,.97f,.90f); s.style=0; s.mat=3; s.shutters=false; s.bay=3.3f; s.ww=.42f; s.wh=.66f; }
     return s;
@@ -79,7 +79,7 @@ static void houses(const CityGrid& G,CityGeo& O){
     for(size_t hi=0;hi<M.houses.size();hi++){
         const auto& h=M.houses[hi]; const int seed=int(hi)*7+3; Spec s=specOf(G,h,seed); const size_t fb=size_t(farBlock(h.c)); Geo&F=O.bFront[fb],&P=O.bPlain[fb];
         const int quarter=G.districtId(h.c.x,h.c.y)-20; const bool busy=(quarter>=1&&quarter<=4)||quarter==6||(quarter>=9&&quarter<=13); float base=1e9f; bool shop=false; for(int i=0;i<h.sides;i++){ const auto& w=M.sides[size_t(h.side0+i)]; const float2 m=(w.a+w.b)*.5f; if(w.street) base=std::min(base,M.height(m.x,m.y)+.15f); shop|=(w.street==1||(w.street&&busy))&&!w.hidden; } if(base>1e8f) base=h.lo+.15f; base=std::min(base,h.top-2.3f);
-        const float H=h.top-base; const int want=s.nf; s.gh=H<7?std::min(2.9f,H-.3f):shop?4.1f:3.3f; s.nf=want==0?0:std::max(H<4?0:1,int(roundf((H-s.gh-.4f)/3.05f))); if(h.floors>1&&abs(h.floors-1-s.nf)<=2&&(H-s.gh)/(h.floors-1)>2.5f) s.nf=h.floors-1; if(s.nf>0) s.fh=std::clamp((H-s.gh-.35f)/s.nf,2.5f,5.f); if(H<4) s.nf=0; if(!shop||h.use==2) s.gk=0;
+        const float H=h.top-base; const int want=s.nf; s.gh=H<7?std::min(2.9f,H-.3f):shop?4.1f:3.3f; s.nf=want==0?0:std::max(H<4?0:1,int(roundf((H-s.gh-.4f)/3.05f))); if(h.floors>1&&abs(h.floors-1-s.nf)<=2&&(H-s.gh)/(h.floors-1)>2.5f) s.nf=h.floors-1; if(s.nf>0) s.fh=std::clamp((H-s.gh-.35f)/s.nf,2.5f,5.f); if(H<4) s.nf=0; if(!shop||h.use==2) s.gk=0; if(s.style==4) s.nf=std::max(1,int((H-1.5f)/11));
         const bool tiled=h.rise>0, palace=isNegresco(h); const float y1=palace?h.lo+19.2f:h.top+(tiled?0:.45f); if(palace){ s.gh=5.2f; s.nf=4; s.fh=3.35f; s.gk=0; negrescoRoof(M,h,O,y1); } const float cut=h.near?.42f:.30f; s.lit=cut;
         for(int i=0;i<h.sides;i++){
             const auto& w=M.sides[size_t(h.side0+i)]; if(w.hidden) continue; const float len=simd_distance(w.a,w.b); if(len<.25f) continue; const float3 a=v3(w.a.x,0,w.a.y),b=v3(w.b.x,0,w.b.y); Spec z=s; z.unit=std::clamp(int(roundf(6.4f/s.bay)),1,15); int bays=baysOf(len,z); if(len<2.1f){ z.nf=0; z.gk=0; bays=1; } else if(len<9){ bays=std::max(1,int(roundf(len/s.bay))); z.unit=std::clamp(bays,1,15); }
@@ -121,7 +121,7 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "nicesights.h"
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); figures(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }
