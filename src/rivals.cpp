@@ -777,22 +777,44 @@ void Race::resolveCarCollisions(){
 int Race::closestPatrol() const {
     int nearest=-1;
     float best=1e20f;
+    const float3 p=focus(0);
     for(int i=COP();i<int(b.size())&&!isBlocker(i);++i){
         if(b[i].state!=RIDING) continue;
-        const float dx=b[i].x-b[0].x, dz=b[i].z-b[0].z;
+        const float dx=b[i].x-p.x, dz=b[i].z-p.z;
         const float d=dx*dx+dz*dz;
         if(d<best){ best=d; nearest=i; }
     }
     return nearest;
 }
 
+bool Race::patrolSeesPlayer(int i) const {
+    if(i<COP()||i>=int(b.size())||isBlocker(i)||b[i].state!=RIDING) return false;
+    const float3 p=focus(0);
+    const Body& c=b[i];
+    const float d=hypotf(p.x-c.x,p.z-c.z);
+    if(d>120.f+15.f*pursuit.heat) return false;
+    if(!openCity()||d<12.f) return true;
+    // Different tunnel shelter status breaks visual contact beyond portal range.
+    if(cityShelter(p.x,p.z)!=cityShelter(c.x,c.z)&&d>28.f) return false;
+    const CityGrid& G=cityGrid();
+    const int samples=std::clamp(int(d/10.f),2,14);
+    for(int s=1;s<samples;++s){
+        const float u=float(s)/float(samples);
+        float sx=c.x+(p.x-c.x)*u, sz=c.z+(p.z-c.z)*u, pen=0.f;
+        float2 bn;
+        if(G.collide(sx,sz,.2f,bn,pen)) return false;
+    }
+    return true;
+}
+
 Input Race::pursueCity(int i){
     const Body& c=b[i];
     const Body& me=b[0];
+    const float3 p=focus(0);
     const int slot=i-COP();
-    float tx=me.x,tz=me.z;
+    float tx=p.x,tz=p.z;
     int& cursor=pursuit.cursor[slot];
-    if(pursuit.written>0){
+    if(pursuit.written>0&&me.state==RIDING){
         const int end=pursuit.written-1;
         cursor=std::clamp(cursor,std::max(0,pursuit.written-Pursuit::capacity),end);
         auto dist=[&](int n){
@@ -807,7 +829,7 @@ Input Race::pursueCity(int i){
             tx=aim.x; tz=aim.z;
         }
     }
-    const float d=hypotf(me.x-c.x,me.z-c.z);
+    const float d=hypotf(p.x-c.x,p.z-c.z);
     const float err=remainderf(atan2f(tx-c.x,tz-c.z)-c.yaw,6.2831853f);
     Input in{};
     in.steer=std::clamp(err*2.35f,-1.f,1.f);
@@ -950,8 +972,14 @@ void Race::police(){
     const int nearest=closestPatrol();
     const float3 p=focus(0);
     const float d=nearest<0?1e6f:hypotf(p.x-b[nearest].x,p.z-b[nearest].z);
-    const bool lost=d>120.f+15.f*pursuit.heat;
-    pursuit.escape=std::clamp(pursuit.escape+DT*(lost?.2f:-.55f),0.f,1.f);
+    const bool far=d>120.f+15.f*pursuit.heat;
+    bool inSight=false;
+    for(int i=COP();i<int(b.size())&&!isBlocker(i);++i)
+        if(patrolSeesPlayer(i)){ inSight=true; break; }
+    pursuit.sightLost=!inSight;
+    const bool lost=far||!inSight;
+    const float escRate=far?.2f:(!inSight?.15f:-.55f);
+    pursuit.escape=std::clamp(pursuit.escape+DT*escRate,0.f,1.f);
     if(pursuit.escape>=1){
         events.push_back({ESCAPED,0,float(pursuit.heat)});
         clear();
