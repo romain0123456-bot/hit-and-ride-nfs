@@ -790,6 +790,7 @@ void Game::update(float dt,const Keys&k){
         if((hit(K_LEFT,0)||hit(K_RIGHT,2))&&item==6&&race.mode!=MODE_DRAG){ setManualGear(!manualGear); sound.play(Sound::CLICK); }
         const int clicked=click?pauseRow(mouse):-1;
         if(clicked>=0) item=clicked;
+        if(hit(K_TAB)){ page=RIDE; open(WORLDMAP); return; }
         if(hit(K_ESC)) page=RIDE;
         else if(hit(K_ENTER,K_SPACE)||clicked>=0){
             if(item==0) page=RIDE;
@@ -997,7 +998,7 @@ void Game::watch(float dt){
     // Low fuel alert & automatic Bayview Village arrival discovery via Autoroute A8 / Basse Corniche
     if(race.fuelEnabled&&race.lowFuel&&!lowFuelWarned){
         lowFuelWarned=true; sound.play(Sound::BEEP,.85f);
-        say(race.outOfFuel?"PANNE D'ESSENCE !  APPUIE SUR R (DÉPANNAGE) OU STATION !":"RÉSERVE D'ESSENCE (<18%) !  FILE À UNE STATION-SERVICE",3.2f,true);
+        say(race.outOfFuel?(pad>0?"PANNE D'ESSENCE !  CROIX BAS (DÉPANNAGE) OU STATION !":"PANNE D'ESSENCE !  APPUIE SUR R (DÉPANNAGE) OU STATION !"):"RÉSERVE D'ESSENCE (<18%) !  FILE À UNE STATION-SERVICE",3.2f,true);
     }
     if(T.def.biome==CITY&&race.mode==MODE_ROAM&&b.state==RIDING&&cityGrid().inVillage(b.x,b.z)&&!visitedVillage()&&!freeBike&&demo==ME&&!wait){
         save.n["visited_village"]=1.f; save.n["cash"]=float(cash()+1000); save.store();
@@ -1212,6 +1213,7 @@ void Game::homePage(const Keys&k,float dt){
     auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; };
     if(panel){ panelKeys(k); return; }
     if(hit(K_TAB)){ open(WORLDMAP); return; }
+    if(hit(K_B)){ freeBike=false; go([&]{ shed(-1); }); return; }
     if(hit(K_V)){ open(STATS); return; }
     if(hit(K_T)){ setTod(tod+1); sound.play(Sound::CLICK); say(dayClockText(),2.0f); return; }
     if(hit(K_UP,13)){ homeRow=(homeRow+ROWS-1)%ROWS; sound.play(Sound::CLICK); }
@@ -1250,16 +1252,21 @@ void Game::close(){ if(closed) return; closed=true; ++radioJob; ++worldJob; fini
 std::vector<Game::Option> Game::options() const {
     static const char*const MUCH[3]={"FAIBLE","MOYEN","DENSE"}; static const char*const HOW[5]={"OFF","25 %","50 %","75 %","100 %"}; auto on=[&](const char*k,float d){ return std::string(save.get(k,d)>.5f?"ON":"OFF"); };
     const RadioStation&rs=radioList()[size_t(radioIdx)];
+    const bool ps=(pad>1);
+    const char* manVal=pad>0?(ps?"MANUELLE (R1/CARRÉ)":"MANUELLE (RB/X)"):"MANUELLE (X/Z)";
+    const char* manNote=pad>0?(ps?"Vitesses R1 / Carré · Embrayage L1 pour wheeling":"Vitesses RB / X · Embrayage LB pour wheeling"):"Vitesses X/Z (ou R1/Carré) · Embrayage Shift pour wheeling";
+    const char* camNote=pad>0?(ps?"Modifiable en roulant (Triangle)":"Modifiable en roulant (Y)"):"Modifiable aussi en roulant (touche C)";
+    const char* radNote=pad>0?(ps?"Changer de station en roulant (Croix G/D) ou menus (L1/R1)":"Changer de station en roulant (Croix G/D) ou menus (LB/RB)"):"Garder la radio en roulant (J / K ou flèches manette)";
     return {
         {"NOM",myName,"Affiché dans le dos, les classements et résultats"},
         {"NUMÉRO",myNumber,"Affiché sur votre combinaison et coque arrière"},
-        {"HEURE DU JOUR",dayClockText(),"Sauter instantanément : Matin, Jour, Soir ou Nuit (touche T)"},
+        {"HEURE DU JOUR",dayClockText(),"Sauter instantanément : Matin, Jour, Soir ou Nuit"},
         {"CYCLE & MÉTÉO",cycleModeName(cycleMode),"Fixe · Cycle 24h accéléré · Nuit Néon Pluvieuse (asphalte miroir)"},
-        {"RADIO FM",std::string(rs.freq)+" "+rs.name,"Garder la radio en roulant (J / K ou flèches manette)"},
+        {"RADIO FM",std::string(rs.freq)+" "+rs.name,radNote},
         {"VOLUME MOTEUR",HOW[std::clamp(int(roundf(save.get("vol_fx",4.f))),0,4)],"Volume des moteurs, échappements, trafic et ambiance littorale"},
         {"VOLUME RADIO",HOW[std::clamp(int(roundf(save.get("vol_music",4.f))),0,4)],"Volume indépendant de la radio FM et de la musique"},
-        {"BOÎTE DE VITESSES",manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE","Vitesses X/Z (ou R1/Carré) · Embrayage Shift pour wheeling"},
-        {"CAMÉRA",save.get("cam")>.5f?"1ÈRE PERSONNE":"3ÈME PERSONNE","Modifiable aussi en roulant (touche C)"},
+        {"BOÎTE DE VITESSES",manualGear?manVal:"AUTOMATIQUE",manNote},
+        {"CAMÉRA",save.get("cam")>.5f?"1ÈRE PERSONNE":"3ÈME PERSONNE",camNote},
         {"TRAFIC",MUCH[std::clamp(int(save.get("traffic",2)),0,2)],"Densité de circulation pour frôlements NOS & duels"},
         {"AIDE AU FREINAGE",on("help",0),"Ralentit automatiquement avant les virages serrés"},
         {"VIBRATIONS",HOW[std::clamp(int(save.get("haptic",3)),0,4)],"Retour moteur, route et passages de rapports"},
@@ -1300,30 +1307,40 @@ void Game::spell(const Keys&k){
     if(draft!=was) sound.play(Sound::CLICK,.6f); if(hit(K_ESC)){ typing=false; sound.play(Sound::CLICK); } else if(hit(K_ENTER)){ while(draft.size()&&draft.back()==' ') draft.pop_back(); while(draft.size()&&draft[0]==' ') draft.erase(0,1); if(draft.size()) (num?myNumber:myName)=draft; typing=false; rename(); sound.play(Sound::CHIME,.6f); }
 }
 
+bool Game::freeRideNav(const Keys&k){
+    auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; };
+    const int nTracks=int(trackList().size()), nBikes=BIKES();
+    const int rows=freeIsRace?5:4;
+    const int rMode=freeIsRace?1:-1, rTod=freeIsRace?2:1, rBike=freeIsRace?3:2, rGo=rows-1;
+    if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); return false; }
+    if(hit(K_UP,13)){ freeRow=(freeRow+rows-1)%rows; sound.play(Sound::CLICK); }
+    if(hit(K_DOWN,1)){ freeRow=(freeRow+1)%rows; sound.play(Sound::CLICK); }
+    if(hit(K_LEFT,0)){
+        if(freeRow==0) pick=(pick+nTracks-1)%nTracks;
+        else if(freeRow==rMode){ gameMode=(gameMode+MODE_COUNT-1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CHRONO; }
+        else if(freeRow==rTod) setTod(tod+TOD_COUNT-1);
+        else if(freeRow==rBike) freeBikeIdx=(freeBikeIdx+nBikes-1)%nBikes;
+        sound.play(Sound::CLICK);
+    }
+    if(hit(K_RIGHT,2)){
+        if(freeRow==0) pick=(pick+1)%nTracks;
+        else if(freeRow==rMode){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; }
+        else if(freeRow==rTod) setTod(tod+1);
+        else if(freeRow==rBike) freeBikeIdx=(freeBikeIdx+1)%nBikes;
+        sound.play(Sound::CLICK);
+    }
+    if(hit(K_ENTER,K_SPACE)){
+        if(freeRow==rGo||hit(K_SPACE)) return true;
+        freeRow=(freeRow+1)%rows; sound.play(Sound::CLICK);
+    }
+    return false;
+}
+
 void Game::panelKeys(const Keys&k){
     auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; }; if(typing){ spell(k); return; }
     if(panel==LEAVE){ if(hit(K_LEFT,0)||hit(K_RIGHT,2)||hit(K_UP,13)||hit(K_DOWN,1)){ row=!row; sound.play(Sound::CLICK); } if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); } else if(hit(K_ENTER,K_SPACE)){ if(row){ close(); quit=true; } else { panel=NOTHING; sound.play(Sound::CLICK); } } return; }
     if(panel==FREERIDE){
-        const int nTracks=int(trackList().size()), nBikes=BIKES();
-        if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); return; }
-        if(hit(K_UP,13)){ freeRow=(freeRow+3)%4; sound.play(Sound::CLICK); }
-        if(hit(K_DOWN,1)){ freeRow=(freeRow+1)%4; sound.play(Sound::CLICK); }
-        if(hit(K_LEFT,0)){
-            if(freeRow==0) pick=(pick+nTracks-1)%nTracks;
-            else if(freeRow==1) setTod(tod+TOD_COUNT-1);
-            else if(freeRow==2) freeBikeIdx=(freeBikeIdx+nBikes-1)%nBikes;
-            sound.play(Sound::CLICK);
-        }
-        if(hit(K_RIGHT,2)){
-            if(freeRow==0) pick=(pick+1)%nTracks;
-            else if(freeRow==1) setTod(tod+1);
-            else if(freeRow==2) freeBikeIdx=(freeBikeIdx+1)%nBikes;
-            sound.play(Sound::CLICK);
-        }
-        if(hit(K_ENTER,K_SPACE)){
-            if(freeRow==3||hit(K_SPACE)) launchFreeRide();
-            else { freeRow=(freeRow+1)%4; sound.play(Sound::CLICK); }
-        }
+        if(freeRideNav(k)) launchFreeRide();
         return;
     }
     if(panel==WORLDMAP){
@@ -1491,8 +1508,11 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                     }
                 }
             } else {
-                // NEON, RIM LIGHTS, NOS FLAMES & MAGAZINE SHOWCASE (5 rows)
-                const int VROWS=5;
+                // NEON, RIM LIGHTS, NOS FLAMES & MAGAZINE SHOWCASE (5 rows + Magazine cover row when unlocked)
+                int earned=0;
+                while(earned<int(magCovers().size())&&save.get("mag_"+std::to_string(magCovers()[earned].stars))>0) ++earned;
+                const int VROWS=earned>0?6:5;
+                if(garageRow>=VROWS) garageRow=VROWS-1;
                 if(hit(K_UP,13)){ garageRow=(garageRow+VROWS-1)%VROWS; sound.play(Sound::CLICK); }
                 if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%VROWS; sound.play(Sound::CLICK); }
                 if(hit(K_ENTER,K_SPACE)){
@@ -1500,7 +1520,8 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                     else if(garageRow==1) styleDraftTune.neonMode=(styleDraftTune.neonMode+1)%NEON_MODE_COUNT;
                     else if(garageRow==2) styleDraftTune.rimNeon=1-styleDraftTune.rimNeon;
                     else if(garageRow==3){ styleDraftTune.flame=(styleDraftTune.flame+1)%int(flameList().size()); blip=1.0f; }
-                    else { setTod(tod+1); }
+                    else if(garageRow==4){ setTod(tod+1); }
+                    else if(earned>0){ magTier=earned-1; panel=MAGAZINE; sound.play(Sound::CHIME,.8f); return; }
                     sound.play(Sound::CLICK);
                 }
             }

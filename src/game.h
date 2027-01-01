@@ -97,6 +97,7 @@ struct Game {
     void setCycleMode(int m);
     std::string dayClockText() const;
     void setManualGear(bool on);
+    bool freeRideNav(const Keys&k);
     void enterPoi(int poiIdx);
     void autoSetGps();
     float poiS(int poiIdx) const;

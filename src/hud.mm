@@ -9,7 +9,7 @@ static const char*const TH[9]={"","ER","E","E","E","E","E","E","E"};
 static float4 colourOf(int who,float a=1){ float3 c=riderList()[size_t(std::clamp(who,0,int(riderList().size())-1))].paint; float m=std::max(c.x,std::max(c.y,c.z)); c*=std::max(1.f,.42f/std::max(m,.01f)); return make_float4(c,a); }
 static void shade(UI&u,const std::string&s,float x,float y,float size,float4 c,Font f=BLACK_I,int al=0,float track=0){ float d=std::max(2.f,size*.028f); u.text(s,x+d,y+d*1.3f,size,rgb(0,.45f*c.w),f,al,track); u.text(s,x,y,size,c,f,al,track); }
 
-static int PAD=0; static Game::Page PAGE=Game::LOADING;
+static int PAD=0; static Game::Page PAGE=Game::LOADING; static int PANEL=Game::NOTHING;
 static const char* named(const char*k){
     auto is=[&](const char*q){ return !strcmp(k,q); };
     if(!PAD){
@@ -18,12 +18,19 @@ static const char* named(const char*k){
         if(is("UP DOWN")) return "HAUT/BAS";
         return k;
     }
-    const bool ps=PAD>1, ride=PAGE==Game::RIDE;
+    const bool ps=PAD>1, ride=PAGE==Game::RIDE&&PANEL==Game::NOTHING;
     if(is("ENTER")) return ps?"#x":"A"; if(is("ESC")) return ps?"#o":"B"; if(is("BACKSPACE")) return ps?"#s":"X";
     if(is("< >")) return ride?"STICK G":"CROIX"; if(is("UP DOWN")) return "CROIX"; if(is("UP")) return !ride?"CROIX HAUT":ps?"R2":"RT";
-    if(is("DOWN")) return ps?"L2":"LT"; if(is("B")&&PAGE==Game::SHED) return ps?"OPTIONS":"MENU"; if(is("SPACE")||is("B")) return ps?"#o":"B"; if(is("SHIFT")) return ps?"L1":"LB";
+    if(is("DOWN")) return ps?"L2":"LT";
+    if(is("B")&&PAGE==Game::SHED) return ps?"OPTIONS":"MENU";
+    if(is("B")&&PAGE==Game::HOME&&PANEL==Game::NOTHING) return ps?"#s":"X";
+    if(is("SPACE")&&PANEL==Game::FREERIDE) return ps?"OPTIONS":"MENU";
+    if(is("SPACE")||is("B")) return ps?"#o":"B";
+    if(is("SHIFT")) return ps?"L1":"LB";
     if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "CROIX HAUT";
-    if(is("N")) return ps?"#x":"A"; if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
+    if(is("N")) return ps?"#x":"A";
+    if(is("C")&&PANEL==Game::WORLDMAP) return ps?"#s":"X";
+    if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
     if(is("T")&&PAGE==Game::SHED) return PAD==3?"CREATE":ps?"SHARE":"VIEW";
     if(is("J/K")||is("Q/E")) return ride?"CROIX G/D":ps?"L1/R1":"LB/RB";
     if(is("TAB")) return PAGE==Game::SHED?(ps?"#s":"X"):PAD==3?"CREATE":ps?"SHARE":"VIEW";
@@ -43,7 +50,7 @@ bool Game::onScreen(float3 p,float Wd,float2&at,float&far) const { float4x4 V=lo
 
 // ================================================================ master draw
 void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
-    UI&u=R.ui; PAD=pad; PAGE=page; u.begin(R.OW,R.OH); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
+    UI&u=R.ui; PAD=pad; PAGE=page; PANEL=panel; u.begin(R.OW,R.OH); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET));
     if(plain) {}
     else if(page==HOME) drawHome(u);
@@ -155,7 +162,7 @@ static void ugFooter(UI&u,std::initializer_list<std::pair<const char*,const char
     // Right side: Now Playing song + BPM (clickable to switch FM station)
     char rbuf[128];
     if(playing) snprintf(rbuf,sizeof rbuf,"EN LECTURE : '%s' - %.0f BPM",upper(songName(rs.songId)).c_str(),bpm);
-    else snprintf(rbuf,sizeof rbuf,"RADIO COUPÉE  [J / K]");
+    else snprintf(rbuf,sizeof rbuf,"RADIO COUPÉE  [%s]",PAD?(PAD>1?"L1 / R1":"LB / RB"):"J / K");
     const float rw=u.width(rbuf,20,BOLD_I,1)+56, rx=u.W-56-rw;
     const bool ov=canClick&&mouse.x>=rx&&mouse.x<=rx+rw&&mouse.y>=y0+8&&mouse.y<=y0+bh-8;
     if(ov&&click&&radioClicked) *radioClicked=true;
@@ -349,7 +356,7 @@ void Game::drawHome(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
-    ugFooter(u,{{"ENTER","SÉLECTIONNER"},{"ESC","RETOUR"},{"TAB","CARTE GPS"},{"J/K","RADIO"}},rs,playing,sound.songBpm.load(),in,&radClick,!panel,mouse,click);
+    ugFooter(u,{{"ENTER","SÉLECTIONNER"},{"B","GARAGE"},{"TAB","CARTE GPS"},{"J/K","RADIO"}},rs,playing,sound.songBpm.load(),in,&radClick,!panel,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 
     if(panel==LEAVE) drawLeave(u);
@@ -364,26 +371,27 @@ void Game::drawFreeRide(UI&u){
     u.text(freeIsRace?"COURSE RAPIDE  ·  CIRCUIT & MOTO":"BALADE LIBRE  ·  MODE EXPLORATION",u.W-M-230,75,22,UG_CYAN(in),BLACK_I,1,1.5f);
 
     const auto&L=trackList();
+    const int rMode=freeIsRace?1:-1, rTod=freeIsRace?2:1, rBike=freeIsRace?3:2, rGo=freeIsRace?4:3;
     // Section 1: Circuit, Mode (if Course Rapide) & Heure du jour
     const float sx=M, sy=222, sw=u.W-2*M, sh=332;
-    ugFrame(u,sx,sy,sw,sh,in,12,freeRow<=1?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
-    u.text("1. CHOISIR LE CIRCUIT & L'HEURE",sx+26,sy+38,24,freeRow<=1?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
+    ugFrame(u,sx,sy,sw,sh,in,12,freeRow<=rTod?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
+    u.text(freeIsRace?"1. CIRCUIT, MODE & HEURE":"1. CHOISIR LE CIRCUIT & L'HEURE",sx+26,sy+38,24,freeRow<=rTod?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
 
     if(freeIsRace){
         const float mx=sx+sw-720, my=sy+14, mw=320, mh=40;
-        const bool ov=over(mx,my,mw,mh);
-        if(ov&&click){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; sound.play(Sound::CLICK); }
-        ugFrame(u,mx,my,mw,mh,in,8,GOLD(1),UG_DARK(1));
-        u.text("MODE : <  "+std::string(modeName(gameMode))+"  >",mx+mw/2,my+27,20,GOLD(in),BLACK_I,1,1);
+        const bool ov=over(mx,my,mw,mh), sel=(freeRow==rMode);
+        if(ov){ freeRow=rMode; if(click){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; sound.play(Sound::CLICK); } }
+        ugFrame(u,mx,my,mw,mh,in,8,sel?GOLD(1):UG_CYAN(.75f),sel?UG_SEL(1):UG_DARK(1));
+        u.text("MODE : <  "+std::string(modeName(gameMode))+"  >",mx+mw/2,my+27,20,sel?W(in):GOLD(in),BLACK_I,1,1);
     }
 
     // Time of Day pill top-right inside Section 1
     {
         const float tx=sx+sw-380, ty=sy+14, tw=356, th=40;
-        const bool ov=over(tx,ty,tw,th);
-        if(ov){ freeRow=1; if(click){ setTod(tod+1); sound.play(Sound::CLICK); } }
-        ugFrame(u,tx,ty,tw,th,in,8,freeRow==1?GOLD(1):UG_CYAN(.7f),UG_DARK(1));
-        u.text("<  "+dayClockText()+"  >",tx+tw/2,ty+27,20,freeRow==1?GOLD(in):W(in),BLACK_I,1,1);
+        const bool ov=over(tx,ty,tw,th), sel=(freeRow==rTod);
+        if(ov){ freeRow=rTod; if(click){ setTod(tod+1); sound.play(Sound::CLICK); } }
+        ugFrame(u,tx,ty,tw,th,in,8,sel?GOLD(1):UG_CYAN(.7f),sel?UG_SEL(1):UG_DARK(1));
+        u.text("<  "+dayClockText()+"  >",tx+tw/2,ty+27,20,sel?GOLD(in):W(in),BLACK_I,1,1);
     }
 
     const int N=int(L.size()); const float gap=20, cw=(sw-52-(N-1)*gap)/N, ch=228, cy=sy+66;
@@ -393,7 +401,7 @@ void Game::drawFreeRide(UI&u){
         if(ov&&click){ freeRow=0; pick=i; sound.play(Sound::CLICK); }
         u.pic(i,cx,cy,cw,ch,9,simd_make_float4(1,1,1,sel?1.f:.62f));
         u.box(cx,cy,cw,ch,UG_DARK(sel?.25f:.62f),9);
-        if(sel) ugFrame(u,cx-2,cy-2,cw+4,ch+4,in,10,UG_CYAN(1),make_float4(0,0,0,0));
+        if(sel) ugFrame(u,cx-2,cy-2,cw+4,ch+4,in,10,freeRow==0?GOLD(1):UG_CYAN(1),make_float4(0,0,0,0));
         else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
         u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
         u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
@@ -403,16 +411,16 @@ void Game::drawFreeRide(UI&u){
 
     // Section 2: Choisir sa Moto (toutes débloquées en Balade Libre / Course Rapide!)
     const float by=sy+sh+22, bh=340;
-    ugFrame(u,sx,by,sw,bh,in,12,freeRow==2?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
-    u.text("2. CHOISIR SA MOTO (TOUTES DISPONIBLES)",sx+26,by+38,24,freeRow==2?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
+    ugFrame(u,sx,by,sw,bh,in,12,freeRow==rBike?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
+    u.text("2. CHOISIR SA MOTO (TOUTES DISPONIBLES)",sx+26,by+38,24,freeRow==rBike?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
 
     const int NB=BIKES(); const float bgap=16, bw=(sw-52-440-(NB-1)*bgap)/NB, bcy=by+64, bch=180;
     for(int i=0;i<NB;i++){
         const BikeSpec&B=bikeList()[size_t(i)];
         const bool sel=(i==freeBikeIdx); const float bx=sx+26+i*(bw+bgap);
         const bool ov=over(bx,bcy,bw,bch);
-        if(ov&&click){ freeRow=2; freeBikeIdx=i; sound.play(Sound::CLICK); }
-        if(sel) ugFrame(u,bx,bcy,bw,bch,in,10,UG_CYAN(1),UG_SEL(.92f));
+        if(ov&&click){ freeRow=rBike; freeBikeIdx=i; sound.play(Sound::CLICK); }
+        if(sel) ugFrame(u,bx,bcy,bw,bch,in,10,freeRow==rBike?GOLD(1):UG_CYAN(1),UG_SEL(.92f));
         else { u.box(bx,bcy,bw,bch,UG_DARK(.82f),10); u.box(bx,bcy,bw,bch,UG_STEEL(in),10,0,1.5f); }
         u.text(B.name,bx+bw/2,bcy+46,23,sel?W(in):UG_CYAN(in),BLACK_I,1);
         u.text(upper(B.kind),bx+bw/2,bcy+74,16,W(.72f),BOLD_I,1);
@@ -428,7 +436,7 @@ void Game::drawFreeRide(UI&u){
     // Launch CTA Button
     {
         const float lw=380, lh=58, lx=sx+26, ly=by+bh-76;
-        const bool ov=over(lx,ly,lw,lh), sel=(freeRow==3||ov);
+        const bool ov=over(lx,ly,lw,lh), sel=(freeRow==rGo||ov);
         if(ov&&click&&wipe<0){ launchFreeRide(); return; }
         ugFrame(u,lx,ly,lw,lh,in,10,sel?GREEN(1):UG_CYAN(1),sel?rgb(0x12784A,.95f):UG_SEL(1));
         u.text(freeIsRace?"LANCER LA COURSE >":"LANCER LA BALADE >",lx+lw/2,ly+38,26,W(in),BLACK_I,1,1);
@@ -437,7 +445,7 @@ void Game::drawFreeRide(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
-    ugFooter(u,{{"ENTER","CONFIRMER / LANCER"},{"UP DOWN","SECTION"},{"< >","CHANGER"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    ugFooter(u,{{"ENTER","CONFIRMER"},{"SPACE","LANCER"},{"UP DOWN","SECTION"},{"< >","CHANGER"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 }
 
@@ -679,9 +687,9 @@ void Game::drawShed(UI&u){
         u.text(nxt,mx+20,my+114,18,W(.88f*in),MEDIUM);
         if(earned>0){
             const float bx=mx+20, by=my+144, bw=mw-40, bh=50;
-            const bool hov=over(bx,by,bw,bh);
+            const bool hov=over(bx,by,bw,bh), sel=(garageRow==5||hov);
             if(hov&&click&&wipe<0){ magTier=earned-1; panel=MAGAZINE; sound.play(Sound::CHIME,.8f); }
-            ugFrame(u,bx,by,bw,bh,in,8,hov?W(1):GOLD(1),hov?rgb(0x9C6B08,.95f):UG_SEL(1));
+            ugFrame(u,bx,by,bw,bh,in,8,sel?W(1):GOLD(1),sel?rgb(0x9C6B08,.95f):UG_SEL(1));
             u.text("VOIR COUVERTURE MAGAZINE ★",bx+bw/2,by+33,21,W(in),BLACK_I,1);
         } else {
             u.text("Ajoute peinture, vinyle, néons ou jantes pour atteindre 2★",mx+20,my+158,17,UG_CYAN(.85f*in),SEMI);
@@ -1175,8 +1183,13 @@ void Game::drawModeHud(UI&u,float a){
         float fill=std::clamp(me.rpm,0.f,1.f);
         float4 col=(fill>=.80f&&fill<=.965f)?GREEN(a):(fill>.965f?RED(a):CYAN(a));
         u.box(bx,by,bw*fill,bh,col,2,0,0,-.18f);
-        const char* hint=race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE";
-        if(compact) hint=race.clock<0?"BURN · FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT":"X / R1 MONTER  ·  Z / CARRÉ DESCENDRE";
+        const bool ps=(PAD>1);
+        const char* hint=race.clock<0
+            ?(PAD?(ps?"DÉPART ZONE VERTE  ·  (L2 + L1 + R2 PUIS LÂCHE L1 = BURN PNEU)":"DÉPART ZONE VERTE  ·  (LT + LB + RT PUIS LÂCHE LB = BURN PNEU)"):"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)")
+            :(PAD?(ps?"DRAG 1000M BOÎTE MANUELLE  —  R1 MONTER  ·  CARRÉ DESCENDRE":"DRAG 1000M BOÎTE MANUELLE  —  RB MONTER  ·  X DESCENDRE"):"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE");
+        if(compact) hint=race.clock<0
+            ?(PAD?(ps?"BURN · L2 + L1 + R2 PUIS LÂCHE L1":"BURN · LT + LB + RT PUIS LÂCHE LB"):"BURN · FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT")
+            :(PAD?(ps?"R1 MONTER  ·  CARRÉ DESCENDRE":"RB MONTER  ·  X DESCENDRE"):"X / R1 MONTER  ·  Z / CARRÉ DESCENDRE");
         shade(u,hint,mid,by-14,20,W(.92f*a),BOLD_I,1);
         if(race.shiftMsgT>0){
             const char* sm=race.shiftQuality==2?"PASSAGE PARFAIT !":race.shiftQuality==1?"BON PASSAGE":race.shiftQuality==-2?"SURRÉGIME !":"TROP TÔT";
@@ -1600,7 +1613,7 @@ void Game::drawPause(UI&u){
         else if(i==3) val=dayClockText();
         else if(i==4) val=cycleModeName(cycleMode);
         else if(i==5) val=std::string(rs.freq)+" "+rs.name;
-        else if(i==6) val=race.mode==MODE_DRAG?"MANUELLE · DRAG":manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE";
+        else if(i==6) val=race.mode==MODE_DRAG?"MANUELLE · DRAG":manualGear?(PAD?(PAD>1?"MANUELLE (R1/CARRÉ)":"MANUELLE (RB/X)"):"MANUELLE (X/Z)"):"AUTOMATIQUE";
         else if(i==7) val=cam==EYES?"1ÈRE PERSONNE":"3ÈME PERSONNE";
         else if(i==8) val=race.help?"ACTIVÉE":"DÉSACTIVÉE";
         else if(i==9) val="SAUVER";

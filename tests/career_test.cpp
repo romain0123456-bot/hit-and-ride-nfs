@@ -1,4 +1,5 @@
 #include "game.h"
+#include "pad.h"
 #include <cstdlib>
 #include <cstdio>
 #include <filesystem>
@@ -352,6 +353,55 @@ struct CareerTest {
             ch2.save.load(sp);
             CHECK(ch2.save.get("chrono_medal_city")==3.f&&fabsf(ch2.save.get("chrono_best_city")-(ct.gold-3.5f))<.01f);
             fs::remove_all(tmpDir);
+        }
+
+        // S7.34 & S7.38 (Gamepad-only UX): full controller navigation without mouse or keyboard-only dead-ends.
+        {
+            Game gp(renderer,"");
+            gp.pad=DUALSENSE;
+            gp.page=Game::HOME; gp.panel=Game::NOTHING;
+            gp.bike=STARTER_BIKE;
+            gp.manualGear=true;
+            const auto opts=gp.options();
+            CHECK(opts[7].value.find("R1/CARRÉ")!=std::string::npos);
+            CHECK(opts[8].note&&std::string(opts[8].note).find("Triangle")!=std::string::npos);
+
+            // Verify immediate DualSense detection & context-aware button mappings via padApplyState.
+            uint32_t was=0; double again=0; bool held=false;
+            auto pressPad=[&](uint32_t btn){
+                Keys k{}; PadState p{}; p.kind=DUALSENSE; p.down=btn;
+                padApplyState(gp,k,p,1.0,was,again,held);
+                PadState rel{}; rel.kind=DUALSENSE; Keys k0{};
+                padApplyState(gp,k0,rel,1.1,was,again,held);
+                return k;
+            };
+            auto hasKey=[](const Keys& k,int code){ for(int v:k.pressed) if(v==code) return true; return false; };
+            // Connected idle pad sets k.pad immediately on frame 1.
+            { Keys k0{}; PadState idle{}; idle.kind=DUALSENSE; padApplyState(gp,k0,idle,0.5,was,again,held); CHECK(k0.pad==DUALSENSE); }
+            // Home quick shortcuts: PAD_X -> Garage (K_B), PAD_BACK -> WorldMap (K_TAB).
+            CHECK(hasKey(pressPad(PAD_X),K_B));
+            CHECK(hasKey(pressPad(PAD_BACK),K_TAB));
+            // WorldMap: PAD_X -> Clear GPS (K_C), PAD_BACK -> Close (K_TAB).
+            gp.panel=Game::WORLDMAP;
+            CHECK(hasKey(pressPad(PAD_X),K_C));
+            CHECK(hasKey(pressPad(PAD_BACK),K_TAB));
+            // Pause: PAD_BACK -> Quick WorldMap (K_TAB), PAD_START -> Resume (K_ESC).
+            gp.page=Game::PAUSED; gp.panel=Game::NOTHING;
+            CHECK(hasKey(pressPad(PAD_BACK),K_TAB));
+            CHECK(hasKey(pressPad(PAD_START),K_ESC));
+            // Course Rapide (FREERIDE with freeIsRace=true): all 5 rows (Circuit, Mode, Time, Bike, Launch) reachable + PAD_START instant launch.
+            gp.page=Game::HOME; gp.freeIsRace=true; gp.gameMode=MODE_CIRCUIT; gp.open(Game::FREERIDE);
+            CHECK(gp.panel==Game::FREERIDE&&gp.freeRow==0);
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==1); // Mode row
+            CHECK(!gp.freeRideNav(pressPad(PAD_LEFT))&&gp.gameMode==MODE_CHRONO); // Wraps to Chrono!
+            CHECK(!gp.freeRideNav(pressPad(PAD_RIGHT))&&gp.gameMode==MODE_CIRCUIT);
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==2); // Time row
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==3); // Bike row
+            const int b0=gp.freeBikeIdx;
+            CHECK(!gp.freeRideNav(pressPad(PAD_RIGHT))&&gp.freeBikeIdx==(b0+1)%BIKES());
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==4); // Launch CTA row
+            CHECK(gp.freeRideNav(pressPad(PAD_START)));                // Instant launch via Options/Start
+            CHECK(!gp.freeRideNav(pressPad(PAD_B))&&gp.panel==Game::NOTHING);
         }
     }
 };
