@@ -149,7 +149,7 @@ GB road_fs(RO v){
         if(real){          // relief a low sun can read: tracks pressed in by the traffic, soft waves between them, stones near the camera
             const float u=clamp((lane-.72f)/.42f,-1.f,1.f); r.dn-=rt*(leftRight*u*(1.f-fabs(u))*.30f)*smoothstep(90.f,40.f,dist);
             r.dn+=float3(e1.r,0.f,e1.g)*.050f+float3(e2.g,0.f,e2.b)*.030f;
-            if(dist<16.f&&FRAME.weather.x>=.42f){ const float e=.018f, fade=smoothstep(16.f,5.f,dist)*(1.f-smoothstep(.006f,.022f,max(length(dx),length(dy)))); if(fade>.02f){ const float2 p=w.xz*26.f; const float h0=vnoise(p.x,p.y); r.dn+=float3(h0-vnoise(p.x+e*26.f,p.y),0.f,h0-vnoise(p.x,p.y+e*26.f))*(.55f*fade); } }
+            if(dist<16.f&&FRAME.weather.x>=.42f){ const float e=.018f, fade=smoothstep(16.f,5.f,dist)*(1.f-smoothstep(.006f,.022f,max(length(dx),length(dy)))); if(fade>.02f){ const float2 p=w.xz*26.f; const float h0=vnoise(p.x,p.y); r.dn+=float3(h0-vnoise(p.x+e*26.f,p.y),0.f,h0-vnoise(p.x,p.y+e*26.f))*(.34f*fade); } }
         } r.a*=1-.20f*worn; r.r-=.12f*worn;                                        // wheel tracks polished by traffic
         r.a*=1-.26f*smoothstep(.45f,.0f,lane)*saturate(.55f+e3.b);                                                                                  // oil down the middle of each lane
         float mend=smoothstep(.26f,.40f,textureGrad(sampler2D(TEX(10),smpR),float2(s/190,floor(d/(H*.67f)+.5f)*.37f+.2f),float2(gx.x/190,0),float2(gy.x/190,0)).r*2-1); r.a*=1-(real?.06f:.11f)*mend; r.r-=.03f*mend;     // repairs

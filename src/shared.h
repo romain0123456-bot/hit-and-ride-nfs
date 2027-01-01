@@ -159,7 +159,7 @@ FN float3 mood(float3 c,float l,float sunY,float night){
     c*=mix(float3(1.f),float3(1.01f,1.01f,1.03f),day*dark)*mix(float3(1.f),float3(1.02f,1.005f,.975f),day*high);
     c*=mix(float3(1.f),float3(.98f,.94f,1.10f),low*dark)*mix(float3(1.f),float3(1.06f,1.005f,.90f),low*high);
     c+=float3(.010f,.014f,.021f)*(day*dark);
-    return mix(c,c*c*(3.f-2.f*c),mix(.26f,.12f,day));
+    return mix(c,c*c*(3.f-2.f*c),mix(.26f,.19f,day));
 }
 
 // Light that the air itself throws back from one lamp along a view ray, worked out in one go: no steps, so no grain.

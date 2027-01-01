@@ -78,7 +78,7 @@ kernel void air_walk(uint2 g [[thread_position_in_grid]], constant Frame&f [[buf
     if(slant>.01f&&f.weather.x>=.42f){
         const float way=min(dist,75.f); const float4 a0=f.shadow[1]*float4(f.eye.xyz,1), a1=f.shadow[1]*float4(vd*way,0); float open=0;
         for(int i=0;i<8;i++){ const float3 q=a0.xyz+a1.xyz*((i+.25f+.5f*nz)/8.f); open+=(fabs(q.x)<.97f&&fabs(q.y)<.97f)?S.sample_compare(smpSh,q.xy*float2(.5f,-.5f)+.5f,1,q.z+.0008f):1.f; }
-        sum+=f.sunCol.rgb*(slant*open*way*(.00010f+.0021f*pow(sd,6.f))/8.f);
+        sum+=f.sunCol.rgb*(slant*open*way*(.00006f+.0023f*pow(sd,8.f))/8.f);
     }
     const float thick=(.00024f+.00046f*f.weather.w+.00008f*f.look.x);          // how much the air shows of a beam: a little on a dry night, a lot in rain
     for(int i=0;i<nBeams;i++) sum+=lampAir(beams[i],f.eye.xyz,vd,dist)*thick;
@@ -129,7 +129,7 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
     if(sea){ const float fr=.02f+.98f*pow(1.f-saturate(dot(V,normalize(L+V))),5.f); c+=f.sunCol.rgb*(night<.99f?sh:1.f)*min(seaGlitter(N,V,L,dist,w.xz,f.eye.w)*fr/(4.f*max(nv,.10f)),2.2f)*(1.f-.85f*f.weather.w)*(1.f-.55f*sstep(.35f,.70f,L.y)*(1.f-night)); }
     // the sunlit ground throws light back up: it brightens whatever looks down or sideways
     if(night<.65f&&!sea){ const float b=floor(f.roadc.z); const float3 soil=b==DESERT?float3(.44,.25,.13):b==ALPINE?mix(float3(.09,.10,.05),float3(.62,.66,.74),smoothstep(118.f,150.f,w.y)):b==CITY?float3(.26,.22,.16):float3(.17,.14,.08); const float open=hillLight; c+=diff*f.sunCol.rgb*soil*L.y*(.5f-.5f*N.y)*(.20f+.55f*open)*ao*(1.f-smoothstep(.35f,.65f,night)); }
-    if(trans>0){ const float back_=saturate(.25f-.85f*dot(N,L)), glare=pow(saturate(dot(vd,L)),4.f); c+=f.sunCol.rgb*(trans>.3f?mix(sh,hillLight*(1.f-step(.99f,night)),.40f):sh)*alb*mix(float3(1.f),float3(1.30f,1.18f,.48f),smoothstep(.5f,.65f,trans))*trans*(.05f+.34f*back_+1.40f*glare)*ao; }                     // light coming through leaves and grass
+    if(trans>0){ const float back_=saturate(.25f-.85f*dot(N,L)), glare=pow(saturate(dot(vd,L)),4.f); c+=f.sunCol.rgb*(trans>.3f?mix(sh,hillLight*(1.f-step(.99f,night)),.55f):sh)*alb*mix(float3(1.f),float3(1.30f,1.18f,.48f),smoothstep(.5f,.65f,trans))*trans*(.05f+.34f*back_+(trans>.3f?2.8f:1.1f)*glare)*ao; }                     // light coming through leaves and grass
     // sky and, on wet or polished flat things, the scene itself
     float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(E,R,rough,rot);
     if(f.skyZ.w>.001f) spec=mix(min(spec,float3(1.65f)), dynSkyAt(R,f)*mix(1.1f,.65f,rough), f.skyZ.w*.85f);
