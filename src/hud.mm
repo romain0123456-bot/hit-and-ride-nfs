@@ -1147,15 +1147,20 @@ void Game::drawModeHud(UI&u,float a){
         char gbuf[64]; snprintf(gbuf,sizeof gbuf,"%s  %+.0f M  /  %.0f M",norm>=0?"EN TÊTE":"POURSUITE",race.outrunGap,race.outrunTarget);
         shade(u,gbuf,u.W/2,by+52,28,norm>=0?CYAN(a):RED(a),BLACK_I,1);
     }
-    // Free Roam Outrun challenge prompt when near a roaming gang rider (if not at a Shop/Pub)
-    else if(race.mode==MODE_ROAM&&nearPoi<0&&race.nearRival>0&&race.nearRival<int(race.b.size())){
-        const std::string rname=riderList()[size_t(race.b[race.nearRival].who)].name;
-        const std::string prompt="APPEL DE PHARES · DÉFIER "+rname+" ($1,200)";
-        const float pw=keyWidth(u,"H",prompt,26);
-        const float by=u.H-(shown==EYES?440:152);
-        u.box(u.W/2-pw/2-22,by,pw+44,62,K(.78f*a),8,0,0,-.12f);
-        u.box(u.W/2-pw/2-22,by,pw+44,62,CYAN(.80f*a),8,0,2,-.12f);
-        keyCap(u,"H",prompt,u.W/2-pw/2,by+43,a,26);
+    // Free Roam Outrun challenge prompt when near a roaming gang rider (or active spontaneous invite!)
+    else if(race.mode==MODE_ROAM&&nearPoi<0){
+        const int cand=race.nearRival>0?race.nearRival:race.rivalInvite;
+        if(cand>0&&cand<int(race.b.size())){
+            const Who& rw=riderList()[size_t(race.b[cand].who)];
+            const std::string gang=crewList()[size_t(std::clamp(rw.crew,0,CREW_COUNT-1))].name;
+            const bool inv=(race.rivalInvite==cand&&race.rivalInviteT>0.f);
+            const std::string prompt=(inv?"DÉFI SPONTANÉ · ":"DÉFIER ")+rw.name+" ("+gang+")  ·  $1,200";
+            const float pw=keyWidth(u,"H",prompt,24);
+            const float by=u.H-(shown==EYES?440:152);
+            u.box(u.W/2-pw/2-22,by,pw+44,62,K(.82f*a),8,0,0,-.12f);
+            u.box(u.W/2-pw/2-22,by,pw+44,62,inv?GOLD(.90f*a):CYAN(.80f*a),8,0,2,-.12f);
+            keyCap(u,"H",prompt,u.W/2-pw/2,by+43,a,24);
+        }
     }
 
     // Drag Mode Manual Shift RPM Bar & Perfect Shift callout
@@ -1221,6 +1226,14 @@ void Game::drawAhead(UI&u){
         u.box(x,y,w,38,K(.84f),6);
         u.box(x,y,w,38,GOLD(.82f),6,0,1.5f);
         u.text(warning,x+w*.5f,y+26,16.5f,GOLD(1),BLACK_I,1);
+    } else if(const float incGap=race.incidentAhead(); incGap>=0.f&&me.state==RIDING){
+        const float x=u.W-408, y=206, w=332;
+        char warning[64];
+        if(incGap>5.f) snprintf(warning,sizeof warning,"PANNE %.0f M  ·  DÉPASSE À GAUCHE",incGap);
+        else snprintf(warning,sizeof warning,"VÉHICULE EN PANNE  ·  VOIE DROITE");
+        u.box(x,y,w,38,K(.84f),6);
+        u.box(x,y,w,38,UG_FIRE(.86f),6,0,1.5f);
+        u.text(warning,x+w*.5f,y+26,16.5f,UG_FIRE(1),BLACK_I,1);
     }
     if(wrongT>.7f){ float w=u.width("CONTRESENS",70,BLACK_I)+90; u.box(u.W/2-w/2,u.H*.40f,w,108,O(.95f),7,0,0,-.18f); u.text("CONTRESENS",u.W/2,u.H*.40f+80,70,W(),BLACK_I,1); }
     if(lostT>1.1f||wrongT>2.5f){ float w=keyWidth(u,"R","REMISE EN PISTE",36); u.box(u.W/2-w/2-28,u.H*.60f-50,w+56,78,K(.70f),7); keyCap(u,"R","REMISE EN PISTE",u.W/2-w/2,u.H*.60f,1,36); }

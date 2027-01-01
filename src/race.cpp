@@ -37,6 +37,8 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     shiftBoost=0; shiftMsgT=0; shiftQuality=0; dragLaunch=false;
     chronoSector=0; chronoGold=chronoSilver=chronoBronze=0; chronoSectorDelta=0; chronoSectorT=0;
     outrunRival=-1; nearRival=-1; outrunResult=0; outrunGap=0; outrunTarget=250.f; outrunBase=0;
+    rivalInvite=-1; rivalInviteT=0; rivalInviteCd=0;
+    incident={};
     if(mode==MODE_CIRCUIT){ laps=distOrLaps>=1.f?int(distOrLaps):tr.def.laps; targetDist=0; }
     else if(mode==MODE_SPRINT){ laps=0; targetDist=distOrLaps>400.f?distOrLaps:std::min(tr.len*.58f,3600.f); }
     else if(mode==MODE_DRAG){ laps=0; targetDist=openDrag()?(distOrLaps>350.f?std::min(distOrLaps,970.f):970.f):(distOrLaps>350.f?distOrLaps:1000.f); }
@@ -112,12 +114,14 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         }
     } else if(openCity()){
         initRoadwork();
+        initIncident();
         const size_t activeCars=car.empty()?0:std::clamp<size_t>(size_t(roundf(float(car.size())*trafficDensity(trafficHour))),1,car.size());
         for(size_t i=0;i<car.size();++i){
+            if(incident.active&&int(i)==incident.carIdx) continue;
             if(i<activeCars) spawnGridCar(i,65.f,380.f);
             if(car[i].hint<0){ car[i].x=1e6f; car[i].z=1e6f; car[i].v=0.f; }
         }
-    } else { roadwork={}; for(auto&c:car) enter(c,c.way>0?230:250,AHEAD); }
+    } else { roadwork={}; incident={}; for(auto&c:car) enter(c,c.way>0?230:250,AHEAD); }
     copAt=(cop>0&&(mode==MODE_CIRCUIT||mode==MODE_SPRINT))?PACK.first+45*rnd():0;
     item.clear();
     // Give the player full starting NOS bottles according to garage Turbo/NOS level
@@ -150,6 +154,7 @@ bool Race::challengeOutrun(int rivalIdx, float targetGap){
     if(b[rivalIdx].state!=RIDING||b[0].state!=RIDING) return false;
     outrunRival=rivalIdx; outrunTarget=targetGap; outrunResult=0;
     outrunBase=b[0].prog-b[rivalIdx].prog; outrunGap=0;
+    rivalInvite=-1; rivalInviteT=0; rivalInviteCd=12.f;
     b[0].tanks=std::max(b[0].tanks,1);
     b[rivalIdx].tanks=std::max(b[rivalIdx].tanks,1);
     events.push_back({HORN,0,1}); events.push_back({GO,-1,1});
@@ -854,15 +859,29 @@ void Race::contact(){
 
 void Race::updateOutrun(){
     nearRival=-1;
+    if(rivalInviteCd>0.f) rivalInviteCd=std::max(0.f,rivalInviteCd-DT);
+    if(rivalInviteT>0.f){
+        rivalInviteT=std::max(0.f,rivalInviteT-DT);
+        if(rivalInviteT<=0.f){ rivalInvite=-1; rivalInviteCd=18.f; }
+    }
     if(b.size()<2||b[0].state==AWAY) return;
-    if(mode==MODE_ROAM&&outrunRival<0){
-        float best=openCity()?42.f:36.f;
+    if(mode==MODE_ROAM&&outrunRival<0&&b[0].state==RIDING){
+        float best=openCity()?56.f:40.f;
         for(int i=1;i<int(b.size());i++){
             if(i>=COP()||b[i].state!=RIDING) continue;
             float d=openCity()?hypotf(b[i].x-b[0].x,b[i].z-b[0].z):(fabsf(gap(b[i].s,b[0].s))+fabsf(b[i].d-b[0].d)*1.5f);
             if(d<best){ best=d; nearRival=i; }
         }
-    }
+        if(rivalInvite>0){
+            if(rivalInvite>=COP()||b[rivalInvite].state!=RIDING||pursuit.heat>0||
+               hypotf(b[rivalInvite].x-b[0].x,b[rivalInvite].z-b[0].z)>95.f){
+                rivalInvite=-1; rivalInviteT=0.f; rivalInviteCd=12.f;
+            }
+        } else if(nearRival>0&&pursuit.heat==0&&clock>4.f&&rivalInviteCd<=0.f){
+            rivalInvite=nearRival; rivalInviteT=6.5f;
+            events.push_back({HORN,nearRival,.85f});
+        }
+    } else if(outrunRival>=0||pursuit.heat>0){ rivalInvite=-1; rivalInviteT=0.f; }
     if(outrunRival>=1&&outrunRival<int(b.size())&&outrunResult==0&&clock>0&&!b[0].done){
         if(openCity()){
             float dx=b[0].x-b[outrunRival].x, dz=b[0].z-b[outrunRival].z;
