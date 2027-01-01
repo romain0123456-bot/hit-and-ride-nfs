@@ -2,6 +2,7 @@
 #include "ride.h"
 #include "bike_pose.h"
 #include "citygrid.h"
+#include "tram.h"
 #include "save.h"
 #include "gps_routes.h"
 #include "ride_weather.h"
@@ -1664,6 +1665,28 @@ static void replayCodecTest(){
     }
 }
 
+static void tramTest(){
+    const auto& grid=cityGrid();
+    for(int line=0;line<2;++line){
+        const auto run=niceTram(line);
+        auto pos=[&](float t){return run.position(t-run.phase);};
+        CHECK(length(pos(0)-pos(1))<.001f);
+        CHECK(length(pos(0)-pos(58))<.001f);
+        CHECK(length(pos(29)-pos(0))>115);
+        for(int i=0;i<580;++i){
+            auto p=pos(i*.1f);
+            CHECK(length(pos((i+1)*.1f)-p)<.83f);
+            CHECK(length(p-run.start)>=18.99f && length(p-run.end)>=18.99f);
+        }
+        // Both outer edges of the reservation must stay outside the riding corridor.
+        const auto m=run.at(run.start);
+        for(int i=0;i<=100;++i) for(float side:{-2.3f,4.9f}){
+            auto p=simd_mul(m,simd_make_float4(length(run.end-run.start)*i/100,0,side,1));
+            CHECK(grid.distFromAsphalt(p.x,p.z)>CityGrid::WALK);
+        }
+    }
+}
+
 static void niceStreetsTest(){
     const auto& grid=cityGrid();
     int segments=0;
@@ -1696,6 +1719,7 @@ static void niceStreetsTest(){
 
 int main(){
     niceStreetsTest();
+    tramTest();
     replayCodecTest();
     collideParityTest();
     incidentAndSpontaneousDuelTest();
