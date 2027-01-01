@@ -95,6 +95,7 @@ struct Game {
     int gangMission(int c) const;             // the gang's next race: the first it sponsors that is not won yet, else the first one again
     ContractRun job; bool pubJobs=false;      // the gang job under way, and whether the bar shows its list of jobs
     bool startContract(int i); void dropContract(const char* why); void stepContract(); void contractEvent(const Event&e); void payContract();
+    bool paintUnlocked(int i) const; std::string gangGifts(int c,float had,float now);     // what the ranks crossed from had to now bring; hands over the bike
     void refuelAtStation(bool roadside=false);
     void saveGame(bool announce=true);
     void setRadio(int idx, bool announce=true);

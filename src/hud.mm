@@ -307,6 +307,8 @@ void Game::drawPub(UI&u){
     const float rep=crewRep(cid);
     u.text("TON RANG",M,base-26,17,W(.60f),BOLD,0,2);
     u.text(std::string(crewRankName(rep))+"   ("+std::to_string(int(rep))+" REP DE GANG)",M+110,base-26,21,rgb(c.hex,1),BLACK_I);
+    const int level=crewRankLevel(rep);
+    u.text(level<GIFT_JACKET?"PROCHAIN CADEAU : LE BLOUSON À 300 REP":level<GIFT_PAINT?"PROCHAIN CADEAU : LA PEINTURE À 800 REP":level<GIFT_BIKE?"PROCHAIN CADEAU : LA MOTO À 2800 REP":"BLOUSON, PEINTURE ET MOTO DU GANG OBTENUS",M,base+8,17,W(.80f),BOLD_I);
 
     const bool needM1=(crew<0&&missionsDoneCount()<1&&demo==ME&&!wait);
     const bool member=(crew==cid);

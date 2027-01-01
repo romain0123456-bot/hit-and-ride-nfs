@@ -133,6 +133,18 @@ struct CareerTest {
             CHECK(c.startContract(job("tournee")));
             for(int k=0;k<3;k++){ CHECK(c.job.on()&&c.gpsPoi>=0); const CityPoi&q=cityPoiList()[size_t(c.gpsPoi)]; c.race.b[0].x=q.wx; c.race.b[0].z=q.wz; c.stepContract(); }
             CHECK(!c.job.on()&&c.cash()==had+2100);
+
+            // Rank gifts: the jacket at 300 REP, the paint at 800, the bike at 2800, handed over once.
+            c.save.n["crew_rep_"+std::to_string(CREW_APEX)]=0;
+            CHECK(!c.paintUnlocked(GANG_PAINT+CREW_APEX)&&c.paintUnlocked(0));
+            CHECK(c.gangGifts(CREW_APEX,0,100).empty());
+            CHECK(c.gangGifts(CREW_APEX,100,350).find("BLOUSON")!=std::string::npos);
+            c.save.n["crew_rep_"+std::to_string(CREW_APEX)]=800; CHECK(c.paintUnlocked(GANG_PAINT+CREW_APEX));
+            const std::string cruiser=bikeList()[size_t(gangStyle(CREW_APEX).bike)].id;
+            CHECK(c.save.get("own_"+cruiser)<.5f&&c.gangGifts(CREW_APEX,800,2900).find("MOTO")!=std::string::npos);
+            CHECK(c.save.get("own_"+cruiser)>.5f&&c.save.get("paint_"+cruiser)==float(GANG_PAINT+CREW_APEX));
+            CHECK(c.gangGifts(CREW_APEX,2900,3000).empty());
+            CHECK(int(paintList().size())==GANG_PAINT+CREW_COUNT);
         }
 
         // S6.30 & S6.33: Full career economy simulation (losses, upgrades, 2nd bike, endgame, rematch anti-duplication & reload).

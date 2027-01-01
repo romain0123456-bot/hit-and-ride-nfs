@@ -1062,7 +1062,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                         else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(price)+" POUR CETTE MOTO",2.0f); }
                     } else {
                         // Free live 3D preview before buying; confirm with B / Acheter button or cancel with ESC.
-                        if(garageRow==0) styleDraftPaint=(styleDraftPaint+1)%int(paintList().size());
+                        if(garageRow==0) do styleDraftPaint=(styleDraftPaint+1)%int(paintList().size()); while(!paintUnlocked(styleDraftPaint));
                         else if(garageRow==1) styleDraftTune.finish=(styleDraftTune.finish+1)%FINISH_COUNT;
                         else if(garageRow==2) styleDraftTune.vinyl=(styleDraftTune.vinyl+1)%VINYL_COUNT;
                         else if(garageRow==3) styleDraftTune.vinylCol=(styleDraftTune.vinylCol+1)%int(accentList().size());

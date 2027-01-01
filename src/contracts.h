@@ -25,6 +25,19 @@ inline const std::vector<ContractSpec>& contractList(){
     };
     return L;
 }
+// What a gang hands a member as they rise (levels of crewRankLevel): its jacket at RUNNER, its paint at STREET, its bike at CAPTAIN.
+constexpr int GIFT_JACKET=1, GIFT_PAINT=2, GIFT_BIKE=4;
+constexpr int GANG_PAINT=12;             // the first gang paint in paintList(), then one per gang in CrewId order
+struct GangStyle { int bike; float3 suit, trim; };
+inline const GangStyle& gangStyle(int crew){
+    static const GangStyle S[4]={
+        {2, v3(.010f,.075f,.150f), v3(.02f,.68f,.95f)},    // AZURA BAY MC: cruiser
+        {0, v3(.150f,.006f,.018f), v3(.86f,.54f,.08f)},    // RIVIERA KINGS: naked
+        {3, v3(.240f,.060f,.003f), v3(.03f,.03f,.03f)},    // ASPHALT RATZ: scrambler
+        {1, v3(.012f,.130f,.028f), v3(.42f,.06f,.86f)},    // VIPER SYNDICATE: sport
+    };
+    return S[std::clamp(crew,0,3)];
+}
 struct ContractRun {
     int id=-1, stop=0, passes0=0;
     float from=0, limit=0, done=0, last=0;       // on the race clock

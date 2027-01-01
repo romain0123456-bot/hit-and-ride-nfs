@@ -25,7 +25,9 @@ Tuning Game::tuningOf(int b) const {
 Look Game::lookFor(int b, const Tuning& tu, int paintIdx) const {
     const Paint& p=paintList()[size_t(std::clamp(paintIdx,0,int(paintList().size())-1))];
     (void)b;
-    return {p.paint,p.suit,p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load()};
+    // a member who has made RUNNER rides in the gang's jacket
+    const bool jacket=crew>=0&&crew<CREW_COUNT&&crewRankLevel(crewRep(crew))>=GIFT_JACKET;
+    return {p.paint,jacket?gangStyle(crew).suit:p.suit,jacket?gangStyle(crew).trim:p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load()};
 }
 Look Game::lookOf(int b) const {
     return lookFor(b, tuningOf(b), paintNow(b));
@@ -237,6 +239,22 @@ int Game::gangMission(int c) const {
     for(int i=0;i<int(L.size());i++) if(L[size_t(i)].crew==c){ if(!missionDone(i)) return i; if(first<0) first=i; }
     return first;
 }
+// ---------------------------------------------------------------- what rank brings
+bool Game::paintUnlocked(int i) const { return i<GANG_PAINT||crewRankLevel(crewRep(i-GANG_PAINT))>=GIFT_PAINT; }
+std::string Game::gangGifts(int c,float had,float now){
+    const int from=crewRankLevel(had), to=crewRankLevel(now); std::string got;
+    auto crossed=[&](int level){ return from<level&&to>=level; };
+    if(crossed(GIFT_JACKET)) got+="  ·  BLOUSON DU GANG";
+    if(crossed(GIFT_PAINT)) got+="  ·  PEINTURE DU GANG AU GARAGE";
+    const std::string flag="gift_"+std::to_string(c);
+    if(to>=GIFT_BIKE&&save.get(flag)<.5f){
+        const std::string id=bikeList()[size_t(gangStyle(c).bike)].id;
+        save.n[flag]=1; save.n["own_"+id]=1; save.n["paint_"+id]=float(GANG_PAINT+c);
+        got+="  ·  MOTO DU GANG AU GARAGE";
+    }
+    return got;
+}
+
 // ---------------------------------------------------------------- the gang's jobs
 static int poiNamed(const char* id){ const auto&P=cityPoiList(); for(int i=0;i<int(P.size());i++) if(std::string(P[size_t(i)].id)==id) return i; return -1; }
 
@@ -280,6 +298,8 @@ void Game::payContract(){
     g.save.store();
     std::string line="CONTRAT RÉUSSI  ·  +$"+std::to_string(pay)+"  +"+std::to_string(rep)+" REP";
     if(crewRankLevel(had+float(rep))>crewRankLevel(had)) line+=std::string("  ·  RANG ")+crewRankName(had+float(rep));
+    line+=g.gangGifts(c.crew,had,had+float(rep));
+    g.save.store(); if(!g.looks.empty()) g.looks[0]=g.lookOf(g.bike);
     g.job={}; g.gpsPoi=-1; g.autoSetGps();
     g.sound.play(Sound::CHIME,1.f); g.say(line,4.f,true);
 }
@@ -497,7 +517,7 @@ void Game::grantRewards(bool won, int place, bool isOutrun){
                 const int prevRank=crewRankLevel(prevCrewRep);
                 save.n["crew_rep_"+std::to_string(crew)]=prevCrewRep+float(baseRep);
                 if(crewRankLevel(prevCrewRep+float(baseRep))>prevRank)
-                    lastRankUp=std::string(crewList()[size_t(crew)].name)+" -> "+crewRankName(prevCrewRep+float(baseRep));
+                    lastRankUp=std::string(crewList()[size_t(crew)].name)+" -> "+crewRankName(prevCrewRep+float(baseRep))+gangGifts(crew,prevCrewRep,prevCrewRep+float(baseRep));
             }
         }
         lastCashGain=baseCash; lastRepGain=baseRep;
@@ -553,7 +573,7 @@ void Game::grantRewards(bool won, int place, bool isOutrun){
         const int prevRank=crewRankLevel(prevCrewRep);
         save.n["crew_rep_"+std::to_string(crew)]=prevCrewRep+float(baseRep);
         const int newRank=crewRankLevel(prevCrewRep+float(baseRep));
-        if(newRank>prevRank) lastRankUp=std::string(crewList()[size_t(crew)].name)+" -> "+crewRankName(prevCrewRep+float(baseRep));
+        if(newRank>prevRank) lastRankUp=std::string(crewList()[size_t(crew)].name)+" -> "+crewRankName(prevCrewRep+float(baseRep))+gangGifts(crew,prevCrewRep,prevCrewRep+float(baseRep));
     }
     lastCashGain=baseCash; lastRepGain=baseRep;
     save.n["fuel"]=race.fuel;

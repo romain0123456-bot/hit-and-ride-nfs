@@ -189,7 +189,12 @@ const std::vector<Paint>& paintList(){
         {"HOT MAGENTA",  v3(.76f,.030f,.34f),  v3(.48f,.022f,.22f),  v3(.85f,.82f,.86f)},
         {"CYBER CYAN",   v3(.020f,.54f,.76f),  v3(.015f,.32f,.48f),  v3(.92f,.96f,.98f)},
         {"GOLD CHROME",  v3(.84f,.54f,.045f),  v3(.48f,.30f,.025f),  v3(.04f,.04f,.05f)},
-        {"GUNMETAL",     v3(.14f,.16f,.19f),   v3(.09f,.10f,.12f),   v3(.90f,.24f,.04f)}
+        {"GUNMETAL",     v3(.14f,.16f,.19f),   v3(.09f,.10f,.12f),   v3(.90f,.24f,.04f)},
+        // the gangs' own, unlocked by rank (GANG_PAINT in contracts.h)
+        {"AZURA BAY MC",   v3(.005f,.35f,.70f),  v3(.010f,.075f,.150f), v3(.92f,.96f,.98f)},
+        {"RIVIERA KINGS",  v3(.24f,.006f,.020f), v3(.150f,.006f,.018f), v3(.86f,.54f,.08f)},
+        {"ASPHALT RATZ",   v3(.87f,.17f,.004f),  v3(.240f,.060f,.003f), v3(.03f,.03f,.03f)},
+        {"VIPER SYNDICATE",v3(.045f,.59f,.042f), v3(.012f,.130f,.028f), v3(.42f,.06f,.86f)}
     };
     return L; }
 int paintOf(int bike){ static const int d[5]={9,6,7,3,1}; return bike>=0&&bike<5?d[bike]:0; }

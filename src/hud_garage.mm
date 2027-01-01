@@ -79,11 +79,14 @@ void Game::drawShed(UI&u){
         const auto&P=paintList(); const auto&AC=accentList(); const int now=curPaint;
         // Quick paint swatches strip + 6 customisation rows (Paint, Finish, Vinyl, Accent, Rims, Drag Swingarm)
         ugFrame(u,tx,508,670,96,in,10,shopAccent,UG_BG(1));
-        u.text("TEINTE DE BASE (12 COULEURS)  ·  "+std::string(P[size_t(now)].name),tx+18,532,18,shopAccent,BOLD_I,0,1.5f);
-        for(int i=0;i<int(P.size());i++){
-            float px=tx+20+i*53, py=568, s=i==now?38:30;
+        std::vector<int> mine; for(int i=0;i<int(P.size());i++) if(paintUnlocked(i)||i==now) mine.push_back(i);          // a gang's paint shows once earned
+        const float step=std::min(53.f,640.f/float(mine.size()));
+        u.text("TEINTE DE BASE ("+std::to_string(mine.size())+" COULEURS)  ·  "+std::string(P[size_t(now)].name),tx+18,532,18,shopAccent,BOLD_I,0,1.5f);
+        for(int k=0;k<int(mine.size());k++){
+            const int i=mine[size_t(k)];
+            float px=tx+20+k*step, py=568, s=(i==now?38:30)*step/53.f;
             float3 c=P[size_t(i)].paint; float m=std::max(c.x,std::max(c.y,c.z)); c*=std::max(1.f,.055f/m);
-            if(over(px-4,py-22,46,44)&&click&&wipe<0){
+            if(over(px-4,py-22,step-7,44)&&click&&wipe<0){
                 if(!styleDraftOn||styleDraftBike!=bike) styleBeginDraft();
                 styleDraftPaint=i; sound.play(Sound::CLICK);
             }
