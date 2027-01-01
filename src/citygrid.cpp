@@ -328,9 +328,9 @@ CityGrid::CityGrid() {
     addEdge(nOperaRue,nSaleyaW,0,5.4f,"RUE SAINT-FRANÇOIS DE PAULE",false,false,false,2,4);
     addEdge(nSaleyaW,nMarket,0,4.8f,"COURS SALEYA",false,false,false,-3,8);
     addEdge(nMarket,nSaleyaE,0,4.8f,"COURS SALEYA",false,false,false,-2,6);
-    addEdge(nSaleyaE,nQuaiUS,0,5.2f,"RUE DES PONCHETTES",false,true,false,8,5);
-    addEdge(nMassena,nCathedrale,0,6.3f,"BOULEVARD JEAN JAURÈS",false,true,true,17,10);
-    addEdge(nCathedrale,nGaribaldiS,0,6.3f,"BOULEVARD JEAN JAURÈS",false,true,true,-5,6);
+    addEdge(nSaleyaE,nQuaiUS,0,5.2f,"RUE DES PONCHETTES",false,true,false,-3,5);
+    addEdge(nMassena,nCathedrale,0,6.3f,"BOULEVARD JEAN JAURÈS",false,true,true,39,10);
+    addEdge(nCathedrale,nGaribaldiS,0,6.3f,"BOULEVARD JEAN JAURÈS",false,true,true,-24,6);
 
     // ==================== DRIVABLE OPEN PLAZAS & GAS STATION FORECOURTS (100% accessible by bike!) ====================
     openZones.push_back(makeOpen(MASSENA_X, MASSENA_Z, MASSENA_HX, MASSENA_HZ, 0.f, 5.8f));   // Place Masséna plaza
