@@ -162,7 +162,7 @@ void niceDay(DayLight& dl){
     to(dl.fill, 1.75f);
     to(dl.fillCol, 0.74f);
     to(dl.exposure, 1.05f);
-    to(dl.key, 0.47f);
+    to(dl.key, 0.45f);
     to(dl.haze, 0.62f);
 }
 

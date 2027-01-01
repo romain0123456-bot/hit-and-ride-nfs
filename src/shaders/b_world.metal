@@ -119,21 +119,36 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
     float3 e1=Nz.sample(smpR,w.xz/2.3f).rgb*2-1, e2=Nz.sample(smpR,w.xz/23).rgb*2-1, e3=Nz.sample(smpR,float2(s/31,d/19)).rgb*2-1;
     float edge=real?(part>=2?-1.f:H+2.f):biome==CITY?H+.60f:H+e2.g*.30f+e1.r*.20f-.12f, tar=smoothstep(edge+.05f+dist*.0006f,edge-.05f-dist*.0006f,a); Mat m;
     if(tar<.999f){ float2 uv=mapUV(w.xz,f); float4 inf=I.sample(smpT,uv); inf.r=min(inf.r,a/RD_MAX); inf.g=.5f; inf.b=.5f; m=groundMat(w,N,inf,dist,f,T,Nz,Cn); if(real){ float2 g=part==3?w.xz/float2(1.25f,.83f):float2(w.x*.8f+w.z*.6f,w.z*.8f-w.x*.6f)/float2(.9f,.6f); g.x+=.5f*fmod(floor(g.y),2.f); float2 e=fabs(fract(g)-.5f); float fade=smoothstep(34.f,10.f,dist), jo=1.f-fade*.42f*smoothstep(.478f,.492f,max(e.x,e.y)), tone=.90f+.20f*h01(int(floor(g.x)),int(floor(g.y)))*fade;
-            const bool stone=part==3&&a<.30f&&(N.y<.5f||fwidth(d)>2e-5f*dist); if(stone){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.43,.41,.375)*(.84f+.26f*e1.g)*mix(.6f,1.f,j); m.r=.60f; m.dn*=.4f; } else if(part==3) m.a*=jo*tone; else { m.a=mix(m.a,float3(.40,.345,.28)*lum(m.a)*2.7f,.75f)*jo*tone; m.r=min(m.r,.70f); if(onMassena(w.x,w.z)){ m.a=massenaFloor(w.xz,dist)*(.86f+.2f*e1.g); } } if(!stone&&onPromenade(w.x,w.z)){ m.a=promFloor(w.xz,e1,e2); m.r=.78f; m.dn*=.5f; } }
+            const bool stone=part==3&&a<.30f&&(N.y<.5f||fwidth(d)>2e-5f*dist); if(stone){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.43,.41,.375)*(.84f+.26f*e1.g)*mix(.6f,1.f,j); m.r=.60f; m.dn*=.4f; } else if(part==3) m.a*=jo*tone; else { m.a=mix(m.a,float3(.40,.345,.28)*lum(m.a)*2.7f,.75f)*jo*tone; m.r=min(m.r,.70f); if(onMassena(w.x,w.z)){ m.a=massenaFloor(w.xz,dist)*(.86f+.2f*e1.g); } } if(!stone&&onPromenade(w.x,w.z)){ m.a=promFloor(w.xz,e1,e2); m.r=.78f; m.dn*=.5f; }
+            if(f.weather.w>.02f&&N.y>.9f){ const float film=saturate(f.weather.w*(.80f+.35f*e2.g)), lie=smoothstep(.10f,.42f,e2.r+.25f*e1.b)*film; m.a*=1.f-.42f*film; m.r=mix(mix(m.r,.26f,film),.05f,lie); m.dn*=1.f-.9f*lie; } }
         else if(biome==CITY&&a<H+.92f){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.38,.36,.32)*(.80f+.3f*e1.g)*mix(.5f,1.f,j); m.r=.62f; m.dn*=.4f; } }
     if(tar>.001f){
         Mat r=photo(T,0,w.xz,dx,dy,.46f,dist*.40f,lb,0); float grain=lum(r.a)/max(lum(T[0].sample(smpR,w.xz*.46f,level(6)).rgb),.01f); grain=mix(clamp(grain,.48f,1.74f),1.f,smoothstep(32.f,86.f,dist));
         float grit=(grain-1.f)*(1.f-smoothstep(9.f,44.f,dist));
-        float run=Nz.sample(smpR,float2(s/97,d/2.1f)).g*2-1, run2=Nz.sample(smpR,float2(s/37,d/.62f)).b*2-1; r.a=float3(.118,.115,.112)*mix(1.f,grain,.85f)*(1+.30f*run+.17f*run2+.12f*e2.r); r.a*=mix(float3(.78f,.82f,.89f),float3(1.f,.94f,.87f),saturate(.48f+e2.z*.64f));
+        float run=Nz.sample(smpR,float2(s/97,d/2.1f)).g*2-1, run2=Nz.sample(smpR,float2(s/37,d/.62f)).b*2-1; r.a=(real?float3(.158f,.149f,.137f):float3(.118f,.115f,.112f))*mix(1.f,grain,.85f)*(1+(real?.13f:.30f)*run+(real?.09f:.17f)*run2+.12f*e2.r); r.a*=mix(float3(.78f,.82f,.89f),float3(1.f,.94f,.87f),saturate(.48f+e2.z*.64f));
         r.r=clamp(.79f-.10f*run2+.13f*grit+.12f*(r.r-.5f),.54f,.98f);
         r.dn*=1.f+.26f*grit; r.ao*=.89f;
-        float lane=fabs(a-H*.34f), worn=smoothstep(.36f,.0f,fabs(lane-.72f)); r.a*=1-.20f*worn; r.r-=.12f*worn;                                        // wheel tracks polished by traffic
+        float lane=fabs(a-H*.34f), leftRight=sign(a-H*.34f)*sign(d), row=sign(d);
+        if(real&&part==0){ const float n=max(float(lanes),1.f), wide=min(3.25f,2.f*H/n), q=(d+wide*n*.5f)/wide; row=floor(q); lane=(q-row-.5f)*wide; leftRight=sign(lane); lane=fabs(lane); }          // the measured town: tracks follow the real lanes
+        float worn=smoothstep(.36f,.0f,fabs(lane-.72f));
+        if(real){          // relief a low sun can read: tracks pressed in by the traffic, soft waves between them, stones near the camera
+            const float u=clamp((lane-.72f)/.42f,-1.f,1.f); r.dn-=rt*(leftRight*u*(1.f-fabs(u))*.30f)*smoothstep(90.f,40.f,dist);
+            r.dn+=float3(e1.r,0.f,e1.g)*.050f+float3(e2.g,0.f,e2.b)*.030f;
+            if(dist<16.f&&f.weather.x>=.42f){ const float e=.018f, fade=smoothstep(16.f,5.f,dist)*(1.f-smoothstep(.006f,.022f,max(length(dx),length(dy)))); if(fade>.02f){ const float2 p=w.xz*26.f; const float h0=vnoise(p.x,p.y); r.dn+=float3(h0-vnoise(p.x+e*26.f,p.y),0.f,h0-vnoise(p.x,p.y+e*26.f))*(.55f*fade); } }
+        } r.a*=1-.20f*worn; r.r-=.12f*worn;                                        // wheel tracks polished by traffic
         r.a*=1-.26f*smoothstep(.45f,.0f,lane)*saturate(.55f+e3.b);                                                                                  // oil down the middle of each lane
-        float patch=smoothstep(.26f,.40f,Nz.sample(smpR,float2(s/190,floor(d/(H*.67f)+.5f)*.37f+.2f)).r*2-1); r.a*=1-.11f*patch; r.r-=.03f*patch;     // repairs
+        float patch=smoothstep(.26f,.40f,Nz.sample(smpR,float2(s/190,floor(d/(H*.67f)+.5f)*.37f+.2f)).r*2-1); r.a*=1-(real?.06f:.11f)*patch; r.r-=.03f*patch;     // repairs
         float sn=d+(Nz.sample(smpR,float2(s/23,.31f+floor(s/171)*.17f)).g-.5f)*3.4f-(h01(int(floor(s/171)),7)-.5f)*H*1.5f, seal=smoothstep(.040f+dist*.0009f,.022f,fabs(sn))*step(.42f,h01(int(floor(s/171)),3))*smoothstep(0.f,6.f,fmod(s,171.f))*smoothstep(171.f,165.f,fmod(s,171.f)); r.a=mix(r.a,float3(.017),seal*.9f); r.r=mix(r.r,.38f,seal); r.dn*=1-.7f*seal;   // cracks somebody sealed with tar
-        float2 cp=w.xz/9.7f+e1.rg*.035f; float cr=fabs(Nz.sample(smpR,cp*float2(1,.6f)).g-.5f), crack=smoothstep(.012f,.003f,cr)*smoothstep(.05f,.45f,e2.b)*(1-patch)*smoothstep(55.f,18.f,dist); r.a*=1-.75f*crack; r.r=mix(r.r,.45f,crack*.6f);
+        float2 cp=w.xz/9.7f+e1.rg*.035f; float cr=fabs(Nz.sample(smpR,cp*float2(1,.6f)).g-.5f), crack=smoothstep(.012f,.003f,cr)*smoothstep(.05f,.45f,e2.b)*(1-patch)*smoothstep(55.f,18.f,dist); if(real) crack*=.45f; r.a*=1-.75f*crack; r.r=mix(r.r,.45f,crack*.6f);
         float rub=(real?0.f:v.col.r)*smoothstep(1.5f,.2f,fabs(d-(v.col.g*2-1)*H))*saturate(.65f+.7f*Nz.sample(smpR,float2(s/140,d/1.3f)).b); r.a*=1-.45f*rub; r.r-=.12f*rub;   // rubber laid down where everybody brakes
-        float aa=max(fwidth(d),.004f), wear=saturate(.86f+.55f*e1.b+.30f*e2.r), yel=0, whi=smoothstep(.065f+aa,.065f-aa,fabs(a-(H-.38f)));
+        const float aa=max(fwidth(d),.004f);
+        if(real&&part==0){          // rubber: two dark lines where cars stop for the lights, here and there a long mark elsewhere; drops of oil
+            const float app=min(v.crossing.x,v.crossing.y), id=h01(int(row)+40,int(s/46.f)); const bool comes=v.crossing.x<v.crossing.y?d<0.f:d>0.f; const float along=fract(s/46.f);
+            const float stopz=comes?smoothstep(44.f,27.f,app)*smoothstep(18.f,21.f,app)*step(.25f,id):0.f, loose=step(.80f,id)*smoothstep(.10f,.22f,along)*smoothstep(.72f,.34f,along);
+            const float mark=max(stopz,loose*.8f)*smoothstep(.125f+aa,.07f-aa*.5f,fabs(lane-.72f+.16f*e3.g+.22f*(along-.4f)*(id-.5f)))*(.62f+.38f*e1.r); r.a*=1.f-.50f*saturate(mark); r.r-=.12f*mark;
+            const float oil=smoothstep(.30f,.52f,e2.b*.8f+e1.g*.45f)*smoothstep(.75f,.1f,lane); r.a*=1.f-.30f*oil; r.r-=.16f*oil;
+        }
+        float wear=saturate(.86f+.55f*e1.b+.30f*e2.r), yel=0, whi=smoothstep(.065f+aa,.065f-aa,fabs(a-(H-.38f)));
         float dash=smoothstep(.0f,.12f,fract(s/12))*smoothstep(.37f,.25f,fract(s/12)); bool twin=!real&&v.col.b>.5f;                                            // solid double line in bends, broken line on straights
         if(biome==ALPINE||biome==CITY) whi=max(whi,smoothstep(.06f+aa,.06f-aa,a)*(twin?1.f:dash)); else yel=twin?smoothstep(.055f+aa,.055f-aa,fabs(a-.13f)):smoothstep(.065f+aa,.065f-aa,a)*dash;
         if(real){                                  // lanes as they are on the street: how many, one-way or not, parked cars beside them
@@ -194,7 +209,7 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
             float3 water=roadWater(wet,e2,e1,run2,worn,gutter,patch,1.f-N.y);
             float damp=water.x, pool=water.y, film=water.z;
             r.a*=1.f-(.62f-.24f*paint)*damp;
-            float roughFilm=clamp(.22f+.13f*grit+.055f*run2-.065f*paint,.11f,.34f);
+            float roughFilm=clamp(.22f+.13f*grit+.055f*run2-.065f*paint,.11f,.34f)*(real?mix(1.f,.58f,smoothstep(.45f,.95f,f.sunCol.w)):1.f);
             r.r=mix(mix(r.r,roughFilm,film),.022f+.012f*e1.y,pool);
             r.ao=mix(r.ao,1.f,.74f*damp);
             r.dn*=mix(1.f-.60f*film,.016f,pool);

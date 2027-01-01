@@ -5,6 +5,8 @@ static float shadowAt(float3 w,float3 N,constant Frame&f,depth2d_array<float> S,
         float grazing=1.f-saturate(dot(N,f.sun.xyz));
         float rad=(i==0?1.58f+.62f*grazing:i==1?1.38f:1.16f)/1536.f;
         int taps=i==0?6:4;
+        if(i<2&&f.weather.x>=.42f){ float near_=0, hit=0, wide=i==0?9.f:3.f; for(int k=0;k<4;k++){ float2 b=float2(k<2?-1.f:1.f,(k&1)==0?-1.f:1.f)*wide*(k==0||k==3?1.f:.45f); b=float2(b.x*cs.x-b.y*cs.y,b.x*cs.y+b.y*cs.x); float zb=S.read(uint2(uv*1536.f+b),uint(i)); if(zb>p.z+.0012f){ near_+=zb-p.z; hit+=1.f; } }          // how far above is the thing in the way?
+            if(hit>0){ float texels=near_/hit*(i==0?240.f:640.f)*.011f/tex; rad=clamp(texels,rad*1536.f,i==0?14.f:4.f)/1536.f; if(texels>4.f) taps=10; } }
         for(int k=0;k<taps;k++){ float r=sqrt((k+.5f)/float(taps)), a=k*2.39996f; float2 o=float2(cos(a),sin(a))*r; o=float2(o.x*cs.x-o.y*cs.y,o.x*cs.y+o.y*cs.x); s+=S.sample_compare(smpSh,uv+o*rad,i,p.z+(i==2?.0012f:.0006f)); } return s/float(taps); }
     return 1;
 }
@@ -17,9 +19,9 @@ static float3 lit(float3 L,float3 col,float3 N,float3 V,float3 diff,float3 F0,fl
 // On a rough surface the ray is tipped a little differently at every pixel, and the picture it finds is a blurred one: long soft streaks.
 static float4 mirror(float3 w,float3 R,float dist,float nz,float rough,constant Frame&f,depth2d<float> Z,texture2d<float> last,texture2d<float> s1,texture2d<float> s2) {
     float st=.14f+dist*.020f, t=0; int K=f.weather.x<.42f?12:18; for(int i=0;i<K;i++){
-        t+=st; float3 q=w+R*(t-st*.6f*nz); float4 c=f.viewProj*float4(q,1); if(c.w<.12f) break; float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>1)) break; float z=Z.read(uint2(uv*f.inres.xy)), dz=c.w-(z>0?.1f/z:1e6f);
+        t+=st; float3 q=w+R*(t-st*.6f*nz); float4 c=f.viewProj*float4(q,1); if(c.w<.12f) break; float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>1)) { if(uv.y<0&&uv.x>0&&uv.x<1&&f.sunCol.w>.3f) return float4(s2.sample(smpC,float2(uv.x,.03f)).rgb,.85f*smoothstep(.3f,.8f,f.sunCol.w)*smoothstep(-.9f,-.05f,uv.y)*smoothstep(0.f,.08f,uv.x)*smoothstep(1.f,.92f,uv.x)); break; } float z=Z.read(uint2(uv*f.inres.xy)), dz=c.w-(z>0?.1f/z:1e6f);
         if(dz>0){ if(dz>st*1.65f+.65f){ st*=1.28f; continue; } float lo=t-st,hi=t; for(int k=0;k<4;k++){ float m=(lo+hi)/2; float4 e=f.viewProj*float4(w+R*m,1); float2 u=e.xy/e.w*float2(.5,-.5)+.5; float zz=Z.read(uint2(saturate(u)*(f.inres.xy-1))); if(e.w>(zz>0?.1f/zz:1e6f)) hi=m; else lo=m; }
-            float4 p=f.prevViewProjNJ*float4(w+R*hi,1); float2 h=p.xy/p.w*float2(.5,-.5)+.5, e=smoothstep(0.f,.08f,h)*smoothstep(1.f,.92f,h); float b=saturate((rough-.045f)*8.5f)*saturate(hi/3.2f); float3 c0=last.sample(smpC,h).rgb; if(b>0) c0=b<.5f?mix(c0,s1.sample(smpC,h).rgb,b*2):mix(s1.sample(smpC,h).rgb,s2.sample(smpC,h).rgb,b*2-1); return float4(c0,e.x*e.y*saturate(1.85f-i/11.f)); }
+            float4 p=f.prevViewProjNJ*float4(w+R*hi,1); float2 h=p.xy/p.w*float2(.5,-.5)+.5, e=smoothstep(0.f,.08f,h)*smoothstep(1.f,.92f,h); if(h.y<.5f) e.y=max(e.y,.85f*smoothstep(.3f,.8f,f.sunCol.w)); float b=saturate((rough-.045f)*8.5f)*saturate(hi/3.2f); float3 c0=last.sample(smpC,h).rgb; if(b>0) c0=b<.5f?mix(c0,s1.sample(smpC,h).rgb,b*2):mix(s1.sample(smpC,h).rgb,s2.sample(smpC,h).rgb,b*2-1); return float4(c0,e.x*e.y*saturate(1.85f-i/11.f)); }
         st*=1.28f; }
     if(rough<.32f){ float4 c=f.viewProj*float4(R,0), p=f.prevViewProjNJ*float4(R,0); if(c.w>.01f&&p.w>.01f){ float2 uv=c.xy/c.w*float2(.5,-.5)+.5, h=p.xy/p.w*float2(.5,-.5)+.5, e=smoothstep(0.f,.05f,h)*smoothstep(1.f,.95f,h); if(all(uv>0)&&all(uv<1)&&all(e>0)){ float z=Z.read(uint2(uv*f.inres.xy)), far=z>0?.1f/z:1e6f; return float4(min(last.sample(smpC,h).rgb,10.f),e.x*e.y*smoothstep(24.f,56.f,far)*smoothstep(.32f,.10f,rough)); } } }
     return 0;
@@ -51,16 +53,15 @@ static float3 skySeen(float3 vd,float most,constant Frame&f,texture2d<float> sky
     if(f.sunCol.w>.5f) s+=float3(.028,.022,.026)*exp(-max(vd.y,0.f)*5.2f)*smoothstep(.45f,.95f,f.sunCol.w);
     return s;
 }
-kernel void air_walk(uint2 g [[thread_position_in_grid]], constant Frame&f [[buffer(0)]], texture2d<float,access::write> out [[texture(0)]], depth2d<float> Z [[texture(1)]], texture2d<float> hill [[texture(2)]], texture2d<float> land [[texture(3)]], texture2d<float> Nz [[texture(4)]], texture2d<float> E [[texture(5)]], texture2d<float> Ed [[texture(6)]]) {
+kernel void air_walk(uint2 g [[thread_position_in_grid]], constant Frame&f [[buffer(0)]], texture2d<float,access::write> out [[texture(0)]], depth2d<float> Z [[texture(1)]], texture2d<float> hill [[texture(2)]], texture2d<float> land [[texture(3)]], texture2d<float> Nz [[texture(4)]], texture2d<float> E [[texture(5)]], texture2d<float> Ed [[texture(6)]], depth2d_array<float> S [[texture(7)]], constant Light*beams [[buffer(1)]], constant int&nBeams [[buffer(2)]]) {
     uint2 px=min(g*2+uint2(int(f.jitter.z)&1,(int(f.jitter.z)>>1)&1),uint2(f.inres.xy)-1); if(any(float2(g*2)>=f.inres.xy)) return; float z=Z.read(px); float2 nd=float2((px.x+.5f)*f.inres.z*2-1,1-(px.y+.5f)*f.inres.w*2); float4 h=f.invViewProj*float4(nd,max(z,1e-6f),1); float3 w=h.xyz/h.w, vd=normalize(w-f.eye.xyz); float dist=z>0?distance(w,f.eye.xyz):vd.y>0?min(5200.f,420/max(vd.y,.02f)):5200.f;
-    if(dist<25){ out.write(float4(0,0,0,1),g); return; }
-    float nz=ign(float2(g)+.5f,f.jitter.z), T=1, prev=0, sd=saturate(dot(vd,f.sunSky.xyz)), gg=.60f, ph=(1-gg*gg)/pow(1+gg*gg-2*gg*sd,1.5f)*.0796f+.035f; float3 S=0, amb=mix(Ed.sample(smpSky,float2(.5f,.02f),level(0)).rgb,fogColour(vd,f.sun.w,E,Ed),.6f), sunc=f.sunCol.rgb*(1-f.sunCol.w);
+    float nz=ign(float2(g)+.5f,f.jitter.z), T=1, prev=0, sd=saturate(dot(vd,f.sunSky.xyz)), gg=.60f, ph=(1-gg*gg)/pow(1+gg*gg-2*gg*sd,1.5f)*.0796f+.035f; float3 sum=0, amb=mix(Ed.sample(smpSky,float2(.5f,.02f),level(0)).rgb,fogColour(vd,f.sun.w,E,Ed),.6f), sunc=f.sunCol.rgb*(1-f.sunCol.w);
     if(f.skyZ.w>.001f) amb=mix(amb, f.skyH.rgb*.85f+f.skyZ.rgb*.25f, f.skyZ.w*.85f);
     // Spend most samples near the ground, where haze outlines the ridges.
-    int K=(f.weather.x<.42f||dist<180.f)?7:11;
+    int K=dist<25.f?0:(f.weather.x<.42f||dist<180.f)?7:11;
     dist=min(dist,5200.f);
     for(int i=0;i<K;i++){ float u=(i+1-.95f*nz)/K, t=dist*u*u*sqrt(u), dt=t-prev; prev=t; float3 q=f.eye.xyz+vd*t; float2 uv=mapUV(q.xz,f); float base=landH(land,q.xz,f,6.5f), low=saturate((base+4-q.y)/60+.12f), nf=Nz.sample(smpR,q.xz/930+q.y*.004f+f.eye.w*.0006f,level(1)).r;
-        float d=((.00014f+.000055f*f.weather.w)*exp(-max(0.f,q.y-18.f)*.0034f)+.0030f*f.sunSky.w*low*low*smoothstep(.36f,.68f,nf)*smoothstep(60.f,380.f,t))*f.look.y; float lit=reliefLight(hill.sample(smpC,uv,level(0)),f.relief,q.y-2.f,4.f); float a=1-exp(-d*dt); S+=T*a*(amb+sunc*ph*lit); T*=1-a; }
+        float d=((.00014f+.000055f*f.weather.w)*exp(-max(0.f,q.y-18.f)*.0034f)+.0030f*f.sunSky.w*low*low*smoothstep(.36f,.68f,nf)*smoothstep(60.f,380.f,t))*f.look.y; float lit=reliefLight(hill.sample(smpC,uv,level(0)),f.relief,q.y-2.f,4.f); float a=1-exp(-d*dt); sum+=T*a*(amb+sunc*ph*lit); T*=1-a; }
     if(z==0.f&&vd.y>.008f&&f.skyZ.w>.001f){
         float2 cloudUV=(vd.xz/(vd.y+.14f))*.163f + f.eye.xz*.000072f
                        +float2(.0016f,.00048f)*f.eye.w;
@@ -69,10 +70,19 @@ kernel void air_walk(uint2 g [[thread_position_in_grid]], constant Frame&f [[buf
         float lee=Nz.sample(smpR,cloudUV+f.sunSky.xz*.019f,level(lod)).r;
         float4 cloud=cloudLayer(billow,lee,f.skyH.rgb,f.skyZ.rgb,f.sunCol.rgb,
                                 sd,vd.y,f.sunCol.w,f.weather.w);
-        S+=T*cloud.rgb;
+        sum+=T*cloud.rgb;
         T*=cloud.a;
     }
-    out.write(float4(S,T),g);
+    // shafts of low sun between the palms: eight looks into the middle shadow picture on the first 75 m
+    const float slant=sstep(.56f,.26f,f.sun.y)*sstep(.03f,.12f,f.sun.y)*(1.f-sstep(.45f,.80f,f.sunCol.w));
+    if(slant>.01f&&f.weather.x>=.42f){
+        const float way=min(dist,75.f); const float4 a0=f.shadow[1]*float4(f.eye.xyz,1), a1=f.shadow[1]*float4(vd*way,0); float open=0;
+        for(int i=0;i<8;i++){ const float3 q=a0.xyz+a1.xyz*((i+.25f+.5f*nz)/8.f); open+=(fabs(q.x)<.97f&&fabs(q.y)<.97f)?S.sample_compare(smpSh,q.xy*float2(.5f,-.5f)+.5f,1,q.z+.0008f):1.f; }
+        sum+=f.sunCol.rgb*(slant*open*way*(.00010f+.0021f*pow(sd,6.f))/8.f);
+    }
+    const float thick=(.00024f+.00046f*f.weather.w+.00008f*f.look.x);          // how much the air shows of a beam: a little on a dry night, a lot in rain
+    for(int i=0;i<nBeams;i++) sum+=lampAir(beams[i],f.eye.xyz,vd,dist)*thick;
+    out.write(float4(sum,T),g);
 }
 static float4 airHere(float2 uv,float z,constant Frame&f,texture2d<float> Air,depth2d<float> Z){      // of the four half-size dots round this one, trust those at the same distance
     float2 p=uv*f.inres.xy*.5f-.5f, b=floor(p), k=p-b; float4 s=0; float W=0; int2 mx=int2(f.inres.xy*.5f)-1; uint2 o=uint2(int(f.jitter.z)&1,(int(f.jitter.z)>>1)&1); float me=z>0?.1f/z:1e5f;
@@ -101,14 +111,14 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
     }
     float4 a4=G0.read(px),n4=G1.read(px),m4=G2.read(px); float3 alb=a4.rgb*a4.rgb, N=normalize(n4.xyz); float rough=n4.w, metal=m4.x, coat=m4.y, trans=m4.z; if(f.art.x==3&&m4.w<=.9f){ alb=float3(.36f); rough=.85f; metal=0; coat=0; trans=0; } if(f.art.x==4) return float4(alb*2.2f/max(f.look.z,.05f),1); bool lamp=m4.w>.9f, sea=m4.w>.4f&&!lamp; if(lamp) coat=0; float dist=distance(w,f.eye.xyz), nv=max(dot(N,V),.04f), nl=saturate(dot(N,L)), nz=ign(v.pos.xy,f.jitter.z);
     // corners and creases get less sky: look around in the depth picture
-    float occ=0, eyeZ=dot(w-f.eye.xyz,f.fwd.xyz), slack=.010f+eyeZ*(.0012f+f.inres.w*1.3f/max(nv,.03f)); if(dist<110&&!sea){ int K=f.weather.x<.42f?5:7; float3 t=normalize(cross(N,fabs(N.y)<.9f?float3(0,1,0):float3(1,0,0))),b=cross(N,t); for(int i=0;i<K;i++){ float u=(i+nz)/K, an=i*2.39996f+nz*6.283f, y=1-u*.92f, s=sqrt(1-y*y), R=(i&1)?.28f:1.15f; float3 q=w+N*.012f+(t*cos(an)*s+b*sin(an)*s+N*y)*R*(.25f+.75f*fract(u*7.3f+nz)); float4 c=f.viewProj*float4(q,1); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>=1)) continue; float zz=Z.read(uint2(uv*f.inres.xy)), dz=c.w-.1f/max(zz,1e-6f); occ+=step(slack,dz)*smoothstep(R*2.2f,R*.6f,dz); } occ*=smoothstep(110.f,60.f,dist)/K; }
+    float occ=0, eyeZ=dot(w-f.eye.xyz,f.fwd.xyz), slack=.010f+eyeZ*(.0012f+f.inres.w*1.3f/max(nv,.03f)); if(dist<110&&!sea){ int K=f.weather.x<.42f?5:7; float3 t=normalize(cross(N,fabs(N.y)<.9f?float3(0,1,0):float3(1,0,0))),b=cross(N,t); for(int i=0;i<K;i++){ float u=(i+nz)/K, an=i*2.39996f+nz*6.283f, y=1-u*.92f, s=sqrt(1-y*y), R=i%3==0?.28f:i%3==1?1.15f:2.7f; float3 q=w+N*.012f+(t*cos(an)*s+b*sin(an)*s+N*y)*R*(.25f+.75f*fract(u*7.3f+nz)); float4 c=f.viewProj*float4(q,1); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>=1)) continue; float zz=Z.read(uint2(uv*f.inres.xy)), dz=c.w-.1f/max(zz,1e-6f); occ+=step(slack,dz)*smoothstep(R*2.2f,R*.6f,dz); } occ*=smoothstep(110.f,60.f,dist)/K; }
     float ao=a4.a*saturate(1-1.15f*occ), sh=0; if(f.art.x==5) return float4(alb*Ed.sample(smpSky,dirUV(float3(0,1,0),rot)).rgb*1.25f,1);
     float hillLight=1.f;
     if(night<.99f){
         hillLight=reliefLight(hill.sample(smpC,mapUV(w.xz,f)),f.relief,w.y+.76f,1.66f);
         sh=hillLight;
-        if(sh>0&&(nl>0||trans>0)) sh*=shadowAt(w,N,f,S,nz*6.283f);
-        if(sh>0&&dist<34&&(nl>0||trans>0)&&!sea){ float len=.10f+dist*.012f; for(int i=1;i<=6;i++){ float3 q=w+N*.006f+L*len*(i-.5f+nz*.5f)/6; float4 c=f.viewProj*float4(q,1); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>=1)) break; float dz=c.w-.1f/max(Z.read(uint2(uv*f.inres.xy)),1e-6f); if(dz>.006f+dist*.0008f+dist*.0045f*(1-nl)*(1-nl)&&dz<.10f+dist*.01f){ sh*=mix(trans>0?.55f:.12f,1.f,smoothstep(15.f,33.f,dist)); break; } } } }
+        if(sh>0&&(nl>0||trans>0)) sh*=shadowAt(w,trans>.3f&&dot(N,L)<0?-N:N,f,S,nz*6.283f);
+        if(sh>0&&dist<34&&(nl>0||trans>0)&&!sea){ float len=.10f+dist*.012f; for(int i=1;i<=6;i++){ float3 q=w+N*.006f+L*len*(i-.5f+nz*.5f)/6; float4 c=f.viewProj*float4(q,1); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(any(uv<0)||any(uv>=1)) break; float dz=c.w-.1f/max(Z.read(uint2(uv*f.inres.xy)),1e-6f); if(dz>.006f+dist*.0008f+dist*.0045f*(1-nl)*(1-nl)&&dz<.10f+dist*.01f){ sh*=mix(trans>.3f?.55f:.12f,1.f,smoothstep(15.f,33.f,dist)); break; } } } }
     float3 F0=mix(sea?float3(.02):float3(.04),alb,metal), diff=alb*(1-metal), sun=f.sunCol.rgb*sh; float a=max(rough*rough,.0035f), Fc=coat>0?(.04f+.96f*pow(1-nv,5.f))*coat:0;
     float3 envD = Ed.sample(smpSky,dirUV(N,rot)).rgb;
     if(f.skyZ.w>.001f){ float3 dynD = mix(f.skyH.rgb*.70f, f.skyZ.rgb*1.25f + f.skyH.rgb*.45f, saturate(N.y*.5f+.5f)) * mix(1.45f, .38f, night); envD = mix(envD, dynD, f.skyZ.w*.88f); }
@@ -116,21 +126,22 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
     float shade=(1.f-sh)*(1.f-night)*sstep(.04f,.58f,N.y+.32f);
     envD*=mix(float3(1.f),float3(.78f,.87f,1.04f),shade);
     float3 c=diff*envD*ao*f.fill.x; { float l=lum(c); c=mix(float3(l),c,f.fill.z); } if(nl>0&&sh>0) c+=lit(L,sun,N,V,diff,F0,a,nv,coat);
+    if(sea){ const float fr=.02f+.98f*pow(1.f-saturate(dot(V,normalize(L+V))),5.f); c+=f.sunCol.rgb*(night<.99f?sh:1.f)*min(seaGlitter(N,V,L,dist,w.xz,f.eye.w)*fr/(4.f*max(nv,.10f)),2.2f)*(1.f-.85f*f.weather.w)*(1.f-.55f*sstep(.35f,.70f,L.y)*(1.f-night)); }
     // the sunlit ground throws light back up: it brightens whatever looks down or sideways
     if(night<.65f&&!sea){ const float b=floor(f.roadc.z); const float3 soil=b==DESERT?float3(.44,.25,.13):b==ALPINE?mix(float3(.09,.10,.05),float3(.62,.66,.74),smoothstep(118.f,150.f,w.y)):b==CITY?float3(.26,.22,.16):float3(.17,.14,.08); const float open=hillLight; c+=diff*f.sunCol.rgb*soil*L.y*(.5f-.5f*N.y)*(.20f+.55f*open)*ao*(1.f-smoothstep(.35f,.65f,night)); }
-    if(trans>0) c+=sun*alb*trans*(.10f+.9f*pow(saturate(dot(vd,L)),3.f))*.55f*ao;                     // light coming through leaves and grass
+    if(trans>0){ const float back_=saturate(.25f-.85f*dot(N,L)), glare=pow(saturate(dot(vd,L)),4.f); c+=f.sunCol.rgb*(trans>.3f?mix(sh,hillLight*(1.f-step(.99f,night)),.40f):sh)*alb*mix(float3(1.f),float3(1.30f,1.18f,.48f),smoothstep(.5f,.65f,trans))*trans*(.05f+.34f*back_+1.40f*glare)*ao; }                     // light coming through leaves and grass
     // sky and, on wet or polished flat things, the scene itself
     float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(E,R,rough,rot);
     if(f.skyZ.w>.001f) spec=mix(min(spec,float3(1.65f)), dynSkyAt(R,f)*mix(1.1f,.65f,rough), f.skyZ.w*.85f);
     if(!sea&&rough<.30f&&N.y>.8f) spec=mix(spec,skySeen(R,6,f,sky,E,Ed),smoothstep(.30f,.12f,rough)); else if(!sea&&sh<1) spec*=mix(1.f,.6f+.4f*sh,smoothstep(.5f,.1f,rough)*(1-night));
     float reach=mix(145.f,360.f,f.weather.x);
     if(rough<.58f&&(sea||N.y>.80f)&&(dist<reach||(sea&&dist<3000))){ float3 Rm=R; if(!sea&&rough>.055f){ float x1=min(fract(nz*7.13f+.37f),.80f), an=nz*6.283f*5, tn=a*sqrt(x1/(1-x1)); float3 tx=normalize(cross(N,float3(1,0,0))), ty=cross(N,tx), Hh=normalize(N+(tx*cos(an)+ty*sin(an))*tn); Rm=reflect(-V,Hh); if(Rm.y<.02f) Rm=R; } float4 m=mirror(w+N*.012f,Rm,dist,nz,rough,f,Z,last,soft1,soft2); spec=mix(spec,m.rgb,m.a*smoothstep(.58f,.38f,rough)*(sea?1.f:(1.f-sstep(reach*.72f,reach,dist)))); }
-    float wetBoost=(!sea&&N.y>.85f)?mix(1.f,1.42f,smoothstep(.30f,.04f,rough)*f.look.x):1.f;
+    float wetBoost=(!sea&&N.y>.85f)?mix(1.f,mix(1.42f,2.2f,night),smoothstep(.34f,.06f,rough)*f.look.x):1.f;
     c+=spec*envBRDF(F0,rough,nv)*so*wetBoost; if(coat>0){ float3 cr=reflect(-V,N); float3 cs_=envSpec(E,cr,.03f,rot); if(f.skyZ.w>.001f) cs_=mix(cs_,dynSkyAt(cr,f),f.skyZ.w*.85f); if(!sea&&N.y>.85f&&rough<.14f) cs_=mix(cs_,spec,.72f); c=c*(1-Fc)+cs_*Fc*so; }
     // lamps that stand still (looked up in a grid) and lamps that move
     const float lampAmt = smoothstep(.14f, .64f, night);
     if(lampAmt>0||nMoving>0){
-        auto one=[&](Light l){ float3 d=l.posR.xyz-w; float r2=dot(d,d), R2=l.posR.w*l.posR.w; if(r2>=R2) return float3(0); float3 e=d*rsqrt(r2); float at=1-r2/R2; at=at*at/(r2+.6f); if(l.dir.w>.6f){ float k=smoothstep(l.dir.w,1.f,dot(-e,l.dir.xyz)); at*=k*k*(1+3*k*k)*r2/(r2+260)*1.12f; } else if(l.dir.w>-1) at*=smoothstep(l.dir.w,mix(l.dir.w,1.f,.45f),dot(-e,l.dir.xyz)); if(at<=0) return float3(0); float3 streak=float3(0.f);
+        auto one=[&](Light l){ float3 d=l.posR.xyz-w; float r2=dot(d,d), R2=l.posR.w*l.posR.w; if(r2>=R2) return float3(0); float3 e=d*rsqrt(r2); float at=1-r2/R2; at=at*at/(r2+.6f); if(l.dir.w>.6f){ float k=smoothstep(l.dir.w,1.f,dot(-e,l.dir.xyz)); at*=k*k*(1+3*k*k)*r2/(r2+110)*1.06f; } else if(l.dir.w>-1) at*=smoothstep(l.dir.w,mix(l.dir.w,1.f,.45f),dot(-e,l.dir.xyz)); if(at<=0) return float3(0); float3 streak=float3(0.f);
         if(N.y>.88f&&a<.18f&&nv<.68f&&!(l.dir.w>.6f&&l.posR.w>25.f)){
             float3 reflected=reflect(-V,N);
             float lateral=e.x*reflected.z-e.z*reflected.x;
@@ -159,5 +170,5 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
             c+=lcol*(dotL*tw*4.8f*smoothstep(.22f,.72f,night)*smoothstep(140.f,260.f,dist));
         }
     }
-    if(dist>25) c=c*air.a+air.rgb+glow*(1-air.a); return float4(c,1);
+    c=c*air.a+air.rgb+glow*(1-air.a); return float4(c,1);
 }

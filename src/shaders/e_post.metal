@@ -27,9 +27,9 @@ fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], textu
     const float night_=fract(f.roadc.z)>.25f?smoothstep(.4f,.95f,f.sunCol.w):0.f;          // the real town after dark: stronger glow, deeper colours
     float2 radDir=(uv-.5f); float spdVfx=saturate(f.art.y), nosVfx=saturate(f.art.z);
     float side=smoothstep(.16f,.52f,length(radDir*float2(1.f,.72f)))*(1.f-f.look.w);
-    float2 vel=Mv(uv)*(.11f+.42f*side) + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
-    float len=length(vel*sz), cap=sz.y*(.008f + .026f*side + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
-    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*(.11f+.42f*side)/len*1.25f-.12f + (spdVfx*.28f+nosVfx*.45f)); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
+    float2 vel=Mv(uv)*(.11f+.27f*side) + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
+    float len=length(vel*sz), cap=sz.y*(.008f + .019f*side + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
+    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*(.11f+.27f*side)/len*1.25f-.12f + (spdVfx*.28f+nosVfx*.45f)); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
     if(lens.z+lens.w>.001f){
         float3 glint=float3(.64f,.82f,1.f)+min(c,float3(3.f))*.55f;
         c=c*(1.f-lens.w)+glint*lens.z;
