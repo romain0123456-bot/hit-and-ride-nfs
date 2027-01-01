@@ -2,10 +2,12 @@
 #pragma once
 #include "nicechateau.h"
 
-// a lamp seen from across the bay: a small glowing stone, which the daylight turns off like any lamp
+// a lamp seen from across the bay: a small glowing stone. mesh_vs (metal 77 on a lamp) shrinks it to nothing by day and from nearby, where the lamp itself is there to see:
+// for that every corner knows the way from the middle (its normal) and how far that is (uv.x)
 static void spark(Geo&g,float3 c,float r,u8x4 col,uint8_t glow){
-    const u8x4 mr={0,60,glow,255}; const float3 U=v3(0,r,0),E=v3(r,0,0),N=v3(0,0,r); const float3 ring[4]={c+E,c+N,c-E,c-N};
+    const u8x4 mr={77,60,glow,255}; const size_t from=g.v.size(); const float3 U=v3(0,r,0),E=v3(r,0,0),N=v3(0,0,r); const float3 ring[4]={c+E,c+N,c-E,c-N};
     for(int i=0;i<4;i++){ const float3 a=ring[i],b=ring[(i+1)&3]; quad(g,a,b,c+U,c+U,col,mr); quad(g,b,a,c-U,c-U,col,mr); }
+    for(size_t i=from;i<g.v.size();i++){ Vtx&v=g.v[i]; const float3 n=(v3(v.p.x,v.p.y,v.p.z)-c)/r; v.n={n.x,n.y,n.z}; v.uv={r,0}; }
 }
 static void hillTop(const CityGrid& G,CityGeo& O){
     using namespace chateau;
