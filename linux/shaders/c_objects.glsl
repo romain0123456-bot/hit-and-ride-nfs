@@ -153,6 +153,31 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
     if((ob.tex&2)!=0&&!own) N=tipped(N,wx,wy,ux,uy,textureGrad(sampler2D(TEX(1),smpR),v.uv,ux*lk,uy*lk).rgb*2-1);
     if(ob.kind==1) leathers(v.b,bw,bx,by,int(v.mr.w*255+.5f),TEX(0),ob,c,N,rough,coat);
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,abs(wx)+abs(wy),normalize(v.n),metal,c,N,rough);
+    // Riviera stone setts (150) and timber (151). World-space joints stay
+    // continuous between city blocks. Fade subpixel grooves before filtering.
+    int surfaceTag=int(v.mr.w*255.f+.5f);
+    if(ob.kind==6 && surfaceTag==150 && N.y>.8f){
+        float2 uv=v.w.xz*float2(1.25f,2.5f);
+        float px=max(max(abs(wx.x)+abs(wy.x),abs(wx.z)+abs(wy.z)),.0001f);
+        uv.x+=.5f*floor(uv.y);
+        float2 tile=floor(uv), q=fract(uv)-.5f;
+        float2 edge=(.5f-abs(q))*float2(.8f,.4f);
+        float d=min(edge.x,edge.y), fade=1.f-smoothstep(.04f,.22f,px);
+        float joint=(1.f-smoothstep(.002f,.009f+px*.6f,d))*fade;
+        float grain=vnoise(v.w.x*6.f,v.w.z*6.f);
+        float variation=vnoise(tile.x*3.f,tile.y*3.f)-.5f;
+        float wet=FRAME.look.x*smoothstep(.14f,.77f,grain+.25f*variation);
+        c*=1.f+.26f*variation*fade+.14f*(grain-.5f)-.36f*joint-.29f*wet;
+        rough=mix(.72f,.24f,wet)+.08f*joint;
+        float2 bevel=edge.x<edge.y?float2(q.x,0):float2(0,q.y);
+        N=normalize(N+float3(bevel.x,0,bevel.y)*joint*.48f);
+    }
+    if(ob.kind==6 && surfaceTag==151){
+        float u=abs(N.x)>abs(N.z)?v.w.z:v.w.x;
+        float grain=vnoise(1.8f*u,42.f*v.w.y+vnoise(u,v.w.y)*4.f);
+        c*=.77f+.46f*grain;
+        rough=.54f+grain*.19f;
+    }
     if(ob.kind==3){ float l=lum(c); c=mix(c,ob.tint.rgb*(.35f+l*3),smoothstep(.02f,.06f,l)*.0f); }
     if(ob.kind==0&&ob.pad!=0&&v.mr.w<.99f) bikeCustom(v.b,N,V,ob.pad,own,c,metal,rough,coat,type);
     if(lens){ const float red=smoothstep(1.6f,3.f,c.r/max(c.g,.01f)); const bool rear=v.mr.z<.17f; if(rear&&(ob.tex&1)==0) c=float3(.45f,.012f,.010f); const float on=rear?((ob.tex&1)!=0?red:1.f)*(.10f*ob.tint2.y+.55f*ob.tint2.x):.30f*ob.tint2.y; metal=0; rough=.05f; coat=1; ao=1; if(on>.02f){ type=1; coat=on; if(rear) c=max(c,float3(.30f,.010f,.008f))*float3(1,.25f,.25f); else c=max(c,.35f*(float3(1))); } if((ob.tint2.z>1.5f&&abs(v.b.x)>.18f)||(ob.tint2.z<-.5f&&v.b.x<-.18f)||(ob.tint2.z>.5f&&ob.tint2.z<=1.5f&&v.b.x>.18f)){ type=1; coat=max(coat,.92f); c=float3(1.f,.52f,.04f); } }          // the lamp of a car: glass, which only glows when it is switched on
