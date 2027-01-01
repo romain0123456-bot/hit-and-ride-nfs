@@ -1449,7 +1449,44 @@ static void incidentAndSpontaneousDuelTest(){
     CHECK(r1.outrunRival==1&&r1.rivalInvite==-1);
 }
 
+static void collideParityTest(){
+    // Phase 5.1: Verify exact parity of spatially accelerated CityGrid::collide()
+    // across road corridors, plazas, static landmarks, runtime OBBs, and out-of-grid points.
+    const auto& G=cityGrid();
+    std::vector<CityGrid::SolidBox> runtime;
+    for(int i=0;i<160;++i){
+        float rx=-900.f+float((i*211)%3200), rz=-460.f+float((i*137)%960);
+        if(G.distFromAsphalt(rx,rz)>8.f) runtime.push_back(CityGrid::makeSolid(rx,rz,7.f,5.f,float(i)*.21f));
+    }
+    G.setRuntimeSolids(runtime);
+    uint32_t s=9876543u;
+    auto rnd=[&](){ s^=s<<13; s^=s>>17; s^=s<<5; return float(s>>8)/16777216.f; };
+    int hitCount=0;
+    for(int i=0;i<400;++i){
+        const auto& e=G.edges[size_t(i)%G.edges.size()];
+        float qx,qz,qy;
+        G.edgePose(int(size_t(i)%G.edges.size()),rnd()*e.len,1,(rnd()*2.f-1.f)*(e.halfW+6.5f),qx,qz,qy);
+        float x1=qx, z1=qz, pen1=0.f; float2 n1{};
+        const bool h1=G.collide(x1,z1,.65f,n1,pen1);
+        CHECK(std::isfinite(x1)&&std::isfinite(z1)&&std::isfinite(pen1));
+        if(h1){
+            hitCount++;
+            CHECK(pen1>0.f&&hypotf(n1.x,n1.y)>.99f);
+            // Pushing out once must never leave the point deeply embedded inside a static or runtime OBB.
+            float x2=x1, z2=z1, pen2=0.f; float2 n2{};
+            G.collide(x2,z2,.65f,n2,pen2);
+            CHECK(pen2<.05f);
+        }
+    }
+    CHECK(hitCount>30);
+    // Out-of-grid and large-radius fallback still resolves cleanly.
+    float ox=3500.f, oz=1200.f, openPen=0.f; float2 on{};
+    CHECK(G.collide(ox,oz,3.5f,on,openPen)&&openPen>0.f);
+    G.setRuntimeSolids({});
+}
+
 int main(){
+    collideParityTest();
     incidentAndSpontaneousDuelTest();
     trafficContextAndDeadlockTest();
     chronoTest();

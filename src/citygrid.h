@@ -102,7 +102,10 @@ struct CityGrid {
     static constexpr float GRID_X1 =  3100.f;
     static constexpr float GRID_Z0 =  -850.f;
     static constexpr float GRID_Z1 =   950.f;
+    static constexpr float SOLID_CELL_PAD = 2.5f;
     std::vector<int> cellEdges[GRID_X * GRID_Z];
+    std::vector<int> cellNodes[GRID_X * GRID_Z];
+    std::vector<int> cellStaticSolids[GRID_X * GRID_Z];
 
     std::vector<RoadNode> nodes;
     std::vector<RoadEdge> edges;
