@@ -104,8 +104,9 @@ static Keys keys; static bool typing=false;          // typing = somebody writes
 - (void)at:(NSEvent*)e{ NSPoint p=[self convertPoint:e.locationInWindow fromView:nil]; float k=1080/self.bounds.size.height; keys.mouse=simd_make_float2(p.x*k,1080-p.y*k); }
 - (void)mouseMoved:(NSEvent*)e{ [self at:e]; } - (void)mouseDragged:(NSEvent*)e{ [self at:e]; } - (void)mouseDown:(NSEvent*)e{ [self at:e]; keys.click=true; }
 @end
+static std::atomic<float> gpuLast{-1.f};          // how long the newest finished picture took, straight from the chip's own thread: the main queue may be held up by a full-screen window
 @interface App : NSObject<NSApplicationDelegate,NSWindowDelegate> @end
-@implementation App{ NSWindow*win; Screen*view; Renderer R; std::unique_ptr<Game> G; double last,fpsT; float gt; RideWriter rec; int fpsN,slow,late; Game::Page was; dispatch_semaphore_t gate; id<NSObject> awake; }
+@implementation App{ NSWindow*win; Screen*view; Renderer R; std::unique_ptr<Game> G; double last,fpsT,lateAt,patience; float gt; RideWriter rec; int fpsN,slow,late; bool probing; Game::Page was; dispatch_semaphore_t gate; id<NSObject> awake; }
 - (void)applicationDidFinishLaunching:(NSNotification*)n{
     NSRect s=[NSScreen mainScreen].visibleFrame; float w=std::min(1600.,s.size.width*.94), h=w*9/16; win=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,w,h) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
     win.collectionBehavior=NSWindowCollectionBehaviorFullScreenPrimary; win.acceptsMouseMovedEvents=YES; view=[Screen new]; view.wantsLayer=YES; win.contentView=view; win.title=@GAME_NAME_1 " " GAME_NAME_2; win.delegate=self; [win center]; [win makeKeyAndOrderFront:nil]; [win makeFirstResponder:view]; [NSApp activateIgnoringOtherApps:YES]; if(!getenv("WINDOW")) [win toggleFullScreen:nil];
@@ -117,10 +118,16 @@ static Keys keys; static bool typing=false;          // typing = somebody writes
 - (void)frame:(CADisplayLink*)dl{ @autoreleasepool{
     [self fit]; if(dispatch_semaphore_wait(gate,dispatch_time(DISPATCH_TIME_NOW,40*NSEC_PER_MSEC))) return; id<CAMetalDrawable> dr=[(CAMetalLayer*)view.layer nextDrawable]; if(!dr){ dispatch_semaphore_signal(gate); return; }
     double now=CACurrentMediaTime(), dt=std::min(now-last,.05); last=now; gt+=dt; for(int k:keys.pressed) if(k==3&&!G->typing) [win toggleFullScreen:nil]; const bool here=win.isKeyWindow&&NSApp.isActive; padToKeys(*G,keys,now,here); G->update(dt,keys); typing=G->typing; padToHands(*G,float(dt),here); if(G->page==Game::RIDE) [NSCursor setHiddenUntilMouseMoves:YES]; keys.pressed.clear(); keys.typed.clear(); keys.click=false; if(G->quit){ [NSApp terminate:nil]; return; } [self record];
-    id<MTLCommandBuffer> cb=[R.q commandBuffer]; G->draw(dr.texture,cb); [cb presentDrawable:dr]; __weak App*me=self; auto sem=gate; [cb addCompletedHandler:^(id<MTLCommandBuffer> c){ float ms=(c.GPUEndTime-c.GPUStartTime)*1000; dispatch_semaphore_signal(sem); dispatch_async(dispatch_get_main_queue(),^{ App*s=me; if(s) s->R.gpuMs+=(ms-s->R.gpuMs)*.14f; }); }]; [cb commit];
+    id<MTLCommandBuffer> cb=[R.q commandBuffer]; G->draw(dr.texture,cb); [cb presentDrawable:dr]; auto sem=gate; [cb addCompletedHandler:^(id<MTLCommandBuffer> c){ const float ms=float((c.GPUEndTime-c.GPUStartTime)*1000); if(ms>0&&ms<1000) gpuLast.store(ms); dispatch_semaphore_signal(sem); }]; [cb commit]; if(const float ms=gpuLast.exchange(-1.f);ms>0) R.gpuMs+=(ms-R.gpuMs)*.14f;
     // keep 60 pictures a second by drawing slightly fewer dots when the scene is heavy
-    // (the chip lowers its clock when it is not busy, so only a time close to the limit, or a missed picture, means "too heavy")
-    if(dt>.021&&gt>2) late=std::min(late+1,6); if(++slow%5==0&&gt>1&&G->page!=Game::LOADING){ if(R.gpuMs>15.7f||late>=2){ R.ss=std::max(R.ssMin,R.ss*std::clamp(sqrtf(15.1f/std::max(R.gpuMs,15.2f)),.90f,.985f)); late=0; } else if(R.gpuMs<14.9f) R.ss=std::min(R.ssMax,R.ss+.006f); if(slow%60==0) late=0; }
+    // The chip lowers its clock when it is not busy, and other programs share it: a time close to the limit alone does not mean "too heavy", missed pictures do.
+    // So while none is missed the picture grows back, and if that turns out too much, it waits longer before the next try.
+    if(patience<=0) patience=3; if(dt>.021&&gt>2){ late=std::min(late+1,6); lateAt=now; }
+    if(++slow%5==0&&gt>1&&G->page!=Game::LOADING){ const double calm=now-lateAt;
+        if(late>=2||(R.gpuMs>15.7f&&calm<.3)){ R.ss=std::max(R.ssMin,R.ss*std::clamp(sqrtf(15.1f/std::max(R.gpuMs,15.2f)),.90f,.985f)); if(probing) patience=std::min(patience*2,24.); probing=false; late=0; }
+        else if(R.gpuMs<14.9f){ R.ss=std::min(R.ssMax,R.ss+.006f); if(calm>6){ patience=3; probing=false; } }
+        else if(calm>patience&&R.ss<R.ssMax){ R.ss=std::min(R.ssMax,R.ss+.004f); probing=true; }
+        if(slow%60==0) late=0; }
     fpsN++; if(now-fpsT>1){ if(getenv("LOG")) fprintf(stderr,"%.0f fps, graphics %.1f ms, drawn at %d x %d for %d x %d, %.0f km/h\n",fpsN/(now-fpsT),R.gpuMs,R.W,R.H,R.OW,R.OH,G->race.b.empty()?0.f:G->race.b[0].speed*3.6f); fpsT=now; fpsN=0; }
 }}
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)a{return YES;}
