@@ -604,6 +604,62 @@ static void viewTest(){
         b.speed=150;
         CHECK(rideFov(b,helmet)<100.f);
     }
+    // S1.12: 3-speed FOV progression (50 / 140 / 240 km/h) & 1st-person horizon lift at speed.
+    {
+        const float spds[3]={50.f/3.6f, 140.f/3.6f, 240.f/3.6f};
+        float chaseFov[3]{}, helmFov[3]{}, gaze[3]{};
+        for(int k=0;k<3;++k){
+            Body q{}; q.speed=spds[k]; q.throttle=.8f;
+            chaseFov[k]=rideFov(q,false);
+            helmFov[k]=rideFov(q,true);
+            gaze[k]=eyesGazeDrop(q.speed);
+        }
+        CHECK(chaseFov[0]<chaseFov[1]&&chaseFov[1]<chaseFov[2]);
+        CHECK(helmFov[0]<helmFov[1]&&helmFov[1]<helmFov[2]);
+        CHECK(gaze[0]>gaze[1]&&gaze[1]>gaze[2]&&gaze[2]>=.85f);
+    }
+    // S1.13: Rider posture IK (hands on grips, feet on pegs) & wheel contact on slopes / wheelie / stoppie across all 5 bikes.
+    for(int id=0;id<BIKES();++id){
+        const Seat& st=bikeList()[id].seat;
+        float3 J[15]{};
+        seatJoints(st,J);
+        for(int k=0;k<15;++k) CHECK(std::isfinite(J[k].x)&&std::isfinite(J[k].y)&&std::isfinite(J[k].z));
+        // Hands stay locked to handlebar grips (within ~7 cm wrist offset); feet sit directly on pegs.
+        for(int side=0;side<2;++side){
+            const float sg=side?1.f:-1.f;
+            const float3 grip=v3(sg*st.grip.x,st.grip.y,st.grip.z)*.01f;
+            const float3 peg=v3(sg*st.peg.x,st.peg.y,st.peg.z)*.01f;
+            CHECK(simd_distance(J[7+side],grip)<.08f);
+            CHECK(simd_distance(J[13+side],peg)<.005f);
+        }
+    }
+    // Wheel ground contact on flat, +10% uphill, and -10% downhill slopes, plus wheelie & stoppie pivot fidelity.
+    const float fZ=0.72f, rZ=-0.72f, rad=0.31f;
+    for(float grade:{0.f, .10f, -.10f}){
+        Body q{}; q.speed=25.f; q.grade=grade; q.y=10.f;
+        const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
+        const float4 fPatch=matrix_multiply(bp.stand,simd_make_float4(0,0,fZ,1));
+        const float4 rPatch=matrix_multiply(bp.stand,simd_make_float4(0,0,rZ,1));
+        const float fRoadY=10.f+fPatch.z*tanf(grade);
+        const float rRoadY=10.f+rPatch.z*tanf(grade);
+        CHECK(fabsf(fPatch.y-fRoadY)<.015f&&fabsf(rPatch.y-rRoadY)<.015f);
+    }
+    {
+        // Wheelie: rear wheel contact stays planted on ground while front lifts cleanly.
+        Body q{}; q.speed=25.f; q.pitch=-.35f; q.y=10.f;
+        const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
+        const float4 fPatch=matrix_multiply(bp.body,simd_make_float4(0,0,fZ,1));
+        const float4 rPatch=matrix_multiply(bp.body,simd_make_float4(0,0,rZ,1));
+        CHECK(bp.lift>.25f&&fabsf(rPatch.y-10.f)<.025f&&fPatch.y>10.40f);
+    }
+    {
+        // Stoppie: front wheel contact stays planted on ground while rear lifts cleanly.
+        Body q{}; q.speed=18.f; q.pitch=.25f; q.y=10.f;
+        const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
+        const float4 fPatch=matrix_multiply(bp.body,simd_make_float4(0,0,fZ,1));
+        const float4 rPatch=matrix_multiply(bp.body,simd_make_float4(0,0,rZ,1));
+        CHECK(bp.stoppie>.15f&&fabsf(fPatch.y-10.f)<.025f&&rPatch.y>10.25f);
+    }
 }
 
 static void slipstreamTest(){
