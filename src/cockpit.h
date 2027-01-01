@@ -5,6 +5,7 @@
 #include "models.h"
 #include "math.h"
 #include "props.h"
+#include <map>
 namespace cockpit {
 static constexpr int MIRROR_W=288, MIRROR_H=168;      // dots of one mirror's picture
 static constexpr float SIDE=.12f, RISE=.045f, WIDE=.33f;          // where a mirror looks: that much outwards and up for each metre back, and half the width of what it shows at one metre
@@ -68,10 +69,19 @@ inline void controls(const Page&P,const BikeModel&B,Geo&g){
     for(float s:{-1.f,1.f}){ const float3 c=stem+v3(s*.118f,.020f,-.030f); lathe(g,c,{R(.027f,-.030f),R(.029f,-.004f),R(.029f,.004f),R(.026f,.008f),R(.019f,.009f)},24,k({120,124,130,255}),{225,84,40,0}); lathe(g,c,{R(.019f,.009f),R(.018f,.013f),R(.011f,.014f),R(.010f,.019f),R(.0f,.019f)},20,k(ALLOY),{240,64,30,0});
         for(int i=0;i<6;i++){ const float a=i*1.0472f; softBox(g,c+v3(cosf(a)*.0235f,.0085f,sinf(a)*.0235f),v3(.0055f,.003f,.0055f),.9f,BLACK,{60,110,0,0},8,5); } }
     softBox(g,stem+v3(0,-.002f,-.026f),v3(.250f,.022f,.056f),.35f,RUBBER,{120,110,20,0},16,8);
-    const float3 c=P.at(1246,842,(stem.z-P.eye.z)*.99f); const u8x4 cup={196,168,96,255}; lathe(g,c,{R(0,-.030f),R(.019f,-.029f),R(.022f,-.024f),R(.022f,.018f)},24,k(cup),{0,52,200,0});
+    const float3 c=P.at(1250,856,(stem.z-P.eye.z)*.99f); const size_t pot=g.v.size(); const u8x4 cup={196,168,96,255}; lathe(g,c,{R(0,-.030f),R(.019f,-.029f),R(.022f,-.024f),R(.022f,.018f)},24,k(cup),{0,52,200,0});
     lathe(g,c,{R(.0235f,.014f),R(.0255f,.016f),R(.0255f,.031f),R(.023f,.034f),R(0,.0345f)},24,k(BLACK),{0,120,20,0}); for(int i=0;i<18;i++){ const float a=i*.349066f; softBox(g,c+v3(cosf(a)*.0255f,.0235f,sinf(a)*.0255f),v3(.0035f,.013f,.0035f),.7f,BLACK,{0,110,20,0},6,4); }
+    const float small=std::min(1.f,.9f*(stem.z-P.eye.z)/(.39f-Page(0).eye.z)); for(size_t i=pot;i<g.v.size();i++){ auto&p=g.v[i].p; p={c.x+(p.x-c.x)*small,c.y+(p.y-c.y)*small,c.z+(p.z-c.z)*small}; }          // the same size on the screen on every bike
     tube(g,{c+v3(-.004f,-.020f,.012f),c+v3(-.030f,-.050f,.018f),stem+v3(.085f,.010f,.012f)},.006f,.006f,8,RUBBER,{160,100,0,0}); tube(g,{c+v3(0,-.030f,0),c+v3(.010f,-.052f,-.002f),c+v3(.030f,-.066f,-.010f)},.0055f,.005f,8,RUBBER,{0,130,0,0});
 }
-inline std::vector<Cockpit> build(id<MTLDevice> dev,const Models&M){          // needs RIG
-    std::vector<Cockpit> o; for(size_t i=0;i<M.bike.size();i++){ const Page P{int(i)}; Geo shell,bars,glass; for(int side=0;side<2;side++) mirror(P,side,shell,glass); windscreen(P,shell,glass); fairing(P,shell); controls(P,M.bike[i],bars); Cockpit c; c.shell=upload(dev,shell); c.bars=upload(dev,bars); c.glass=upload(dev,glass); o.push_back(c); } return o; }
+// The sports bike comes with mirrors (painted grey) and a windscreen nobody can see through: its rider gets a copy of the body without them.
+inline Mesh withoutOwn(id<MTLDevice> dev,const std::string&root,const Mesh&whole){
+    Mesh m; Geo g; if(!readGeo(cacheOf(root)+"/bike-sport-0-0-b.geo",g)) return m; struct P3{ float x,y,z; bool operator<(const P3&o) const { return x!=o.x?x<o.x:y!=o.y?y<o.y:z<o.z; } }; std::map<P3,uint32_t> spot; std::vector<uint32_t> up(g.v.size());
+    for(uint32_t i=0;i<g.v.size();i++) up[i]=spot.insert({{g.v[i].p.x,g.v[i].p.y,g.v[i].p.z},i}).first->second; auto top=[&](uint32_t i){ while(up[i]!=i) i=up[i]=up[up[i]]; return i; };
+    for(size_t i=0;i<g.i.size();i+=3) for(int k=1;k<3;k++){ const uint32_t a=top(g.i[i]), b=top(g.i[i+k]); if(a!=b) up[b]=a; }          // loose pieces
+    std::vector<float3> lo(g.v.size(),v3(9,9,9)), hi(g.v.size(),v3(-9,-9,-9)); for(uint32_t i=0;i<g.v.size();i++){ const float3 p=v3(g.v[i].p.x,g.v[i].p.y,g.v[i].p.z); const uint32_t t=top(i); lo[t]=simd_min(lo[t],p); hi[t]=simd_max(hi[t],p); }
+    std::vector<uint32_t> keep; for(size_t i=0;i<g.i.size();i+=3){ const uint32_t t=top(g.i[i]); const bool mirrors=lo[t].y>.89f&&lo[t].z>.54f&&hi[t].z<.73f&&std::max(lo[t].x,-hi[t].x)>.08f, screen=hi[t].y>1.12f&&lo[t].z>.48f; if(!mirrors&&!screen) keep.insert(keep.end(),{g.i[i],g.i[i+1],g.i[i+2]}); }
+    g.i.swap(keep); m=upload(dev,g); m.base=whole.base; m.nor=whole.nor; m.arm=whole.arm; return m; }
+inline std::vector<Cockpit> build(id<MTLDevice> dev,const Models&M,const std::string&root){          // needs RIG
+    std::vector<Cockpit> o; for(size_t i=0;i<M.bike.size();i++){ const Page P{int(i)}; Geo shell,bars,glass; for(int side=0;side<2;side++) mirror(P,side,shell,glass); windscreen(P,shell,glass); fairing(P,shell); controls(P,M.bike[i],bars); Cockpit c; c.shell=upload(dev,shell); c.bars=upload(dev,bars); c.glass=upload(dev,glass); if(i==1) c.own=withoutOwn(dev,root,M.bike[i].part[0][0]); o.push_back(c); } return o; }
 }
