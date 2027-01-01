@@ -141,6 +141,10 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
         g.dir=rnd()<.5f?1:-1;
         const bool passing=divided(e)&&rnd()<.4f;
         g.lane=laneFor(e,passing);
+        if(roadwork.active&&g.edge==roadwork.edge&&g.dir==roadwork.dir&&fabsf(g.lane-roadwork.closedLane)<2.2f){
+            const float rel=(g.dir>0)?(g.pos-roadwork.pos):(roadwork.pos-g.pos);
+            if(rel>-35.f&&rel<roadwork.len+25.f) continue;
+        }
         float yaw;
         const auto pos=trafficPose(G,g,yaw);
         const float d=simd_distance(pos,player);
@@ -193,6 +197,62 @@ void Race::spawnGridRival(int idx) {
         b[idx].gear = 3;
         return;
     }
+}
+
+void Race::initRoadwork(){
+    roadwork={};
+    if(!openCity()||b.empty()) return;
+    const CityGrid& G=cityGrid();
+    const auto& PL=cityPoiList();
+    struct Cand { int edge, dir; float pos; };
+    std::vector<Cand> cands;
+    for(int ei:G.a8Edges){
+        if(ei<0||ei>=int(G.edges.size())) continue;
+        const auto& e=G.edges[size_t(ei)];
+        if(!divided(e)||e.len<260.f) continue;
+        for(int dir:{1,-1}){
+            const float p0=(dir>0)?(e.len*.42f):(e.len*.58f);
+            const float len=75.f;
+            const float closedL=laneFor(e,false), openL=laneFor(e,true);
+            bool ok=true;
+            for(int k=0;k<=4&&ok;++k){
+                const float s=p0+float(dir)*len*(float(k)/4.f);
+                float xc,zc,yc, xo,zo,yo;
+                G.edgePose(ei,s,dir,closedL,xc,zc,yc);
+                G.edgePose(ei,s,dir,openL,xo,zo,yo);
+                if(cityShelter(xc,zc)||cityShelter(xo,zo)||G.distFromAsphalt(xo,zo)>0.f){ ok=false; break; }
+                if(hypotf(xc-b[0].x,zc-b[0].z)<180.f){ ok=false; break; }
+                for(const auto& poi:PL) if(hypotf(xc-poi.wx,zc-poi.wz)<65.f){ ok=false; break; }
+            }
+            if(ok) cands.push_back({ei,dir,p0});
+        }
+    }
+    if(cands.empty()) return;
+    uint32_t h=seed^0x9E3779B9u; h^=h>>16; h*=0x7FEB352Du; h^=h>>15;
+    const Cand& pick=cands[h%cands.size()];
+    const auto& e=G.edges[size_t(pick.edge)];
+    roadwork.active=true;
+    roadwork.edge=pick.edge;
+    roadwork.dir=pick.dir;
+    roadwork.pos=pick.pos;
+    roadwork.len=75.f;
+    roadwork.closedLane=laneFor(e,false);
+    roadwork.openLane=laneFor(e,true);
+    G.edgePose(pick.edge,pick.pos,pick.dir,roadwork.closedLane,roadwork.x0,roadwork.z0,roadwork.yaw);
+    float y1=0;
+    G.edgePose(pick.edge,pick.pos+float(pick.dir)*roadwork.len,pick.dir,roadwork.closedLane,roadwork.x1,roadwork.z1,y1);
+}
+
+float Race::roadworkAhead() const {
+    if(!roadwork.active||!openCity()||b.empty()) return -1.f;
+    const Body& me=b[0];
+    if(cosf(me.yaw-roadwork.yaw)<.72f) return -1.f;
+    const float sn=sinf(roadwork.yaw), cs=cosf(roadwork.yaw);
+    const float dx=roadwork.x0-me.x, dz=roadwork.z0-me.z;
+    const float ahead=dx*sn+dz*cs;
+    const float side=fabsf(dx*cs-dz*sn);
+    if(side>15.f||ahead<-roadwork.len||ahead>240.f) return -1.f;
+    return std::max(0.f,ahead);
 }
 
 void Race::prepareRivals(int mission){
@@ -570,6 +630,19 @@ void Race::traffic(){
             if(hornPlayer){ g.hornCd=2.4f; events.push_back({HORN,0,1}); }
 
             const float maxDecel=hardBrake?-14.5f:-8.8f;
+            const bool rwOnEdge=!g.segment&&divided(road)&&roadwork.active&&g.edge==roadwork.edge&&g.dir==roadwork.dir;
+            const float rwAhead=rwOnEdge?(g.dir>0?roadwork.pos-g.pos:g.pos-roadwork.pos):1e6f;
+            const bool rwZone=rwOnEdge&&rwAhead<125.f&&rwAhead>-(roadwork.len+18.f);
+            if(rwZone){
+                if(rwAhead<42.f) want=std::min(want,19.f);
+                if(g.lane>(laneFor(road,false)+laneFor(road,true))*.5f&&rwAhead>0.f&&rwAhead<32.f){
+                    // Yield before cones if still trapped in the closed right lane.
+                    const float space=std::max(0.f,rwAhead-halfL-4.f);
+                    want=std::min(want,space<=0.f?0.f:sqrtf(8.f*space));
+                    travelCap=std::min(travelCap,space);
+                    if(space<6.f) hardBrake=true;
+                }
+            }
             float a=std::clamp((want-c.v)*(hardBrake?3.4f:1.8f),maxDecel,2.4f);
             c.v=std::max(0.f,c.v+a*DT);
             c.brake=mix(c.brake,(a<-.65f||hardBrake||c.stop>0||(want<.5f&&c.v<1.2f))?1.f:0.f,ease(16));
@@ -629,9 +702,9 @@ void Race::traffic(){
                         const float move=std::clamp(home-g.lane,-stepMax,stepMax);
                         g.lane+=move; latVel=move/DT;
                     } else if(leftToEnd>60.f&&fromStart>25.f&&c.v>=8.f){
-                        if(g.lane>midLane&&slowAhead&&slotFree(leftLane,0.f)){
-                            g.signalDir=-1; g.targetLane=leftLane; g.signalT=.85f;
-                        } else if(g.lane<midLane&&!slowAhead&&slotFree(rightLane,28.f)){
+                        if(g.lane>midLane&&(slowAhead||rwZone)&&slotFree(leftLane,0.f)){
+                            g.signalDir=-1; g.targetLane=leftLane; g.signalT=rwZone?.45f:.85f;
+                        } else if(g.lane<midLane&&!slowAhead&&!rwZone&&slotFree(rightLane,28.f)){
                             g.signalDir=1; g.targetLane=rightLane; g.signalT=.85f;
                         }
                     }
