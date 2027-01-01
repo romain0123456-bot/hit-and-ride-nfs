@@ -184,6 +184,7 @@ struct Race {
     int closestPatrol() const;
     bool patrolSeesPlayer(int i) const;
     bool isBlocker(int i) const { return i>=COP()+Pursuit::units; }
+    bool isInterceptor(int i) const { return i==COP()+2&&i<int(b.size())&&b[i].who==COP(); }
     float arrestProgress() const {
         return std::clamp(caught/(b[0].state==RIDING?2.8f:PACK.arrest),0.f,1.f);
     }
