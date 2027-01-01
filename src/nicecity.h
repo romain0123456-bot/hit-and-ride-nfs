@@ -128,13 +128,18 @@ static void crown(Geo&g,int l,float3 c,float rx,float ry,u8x4 col,int seed){    
     const u8x4 dark={uint8_t(col.x*.62f),uint8_t(col.y*.62f),uint8_t(col.z*.62f),255};
     blob(g,c,rx*(l==0?.76f:.86f),ry*(l==0?.76f:.86f),l==0?8:6,l==0?5:4,dark,seed); leaves(g,c,rx,ry,l==0?720:130,l==0?.12f:.34f,col,seed);
 }
+// a whole tree from far off: a few dark clumps under a loose coat of leaves, so that it never looks like a ball
+static void farCrown(Geo&g,float3 c,float rx,float ry,int clumps,u8x4 col,int seed){
+    const u8x4 dark={uint8_t(col.x*.55f),uint8_t(col.y*.55f),uint8_t(col.z*.55f),255};
+    for(int i=0;i<clumps;i++){ const float a=i*2.4f+seed; const float3 o=c+v3(cosf(a)*rx*.45f,ry*(.30f*(i%3)-.28f),sinf(a)*rx*.45f); blob(g,o,rx*.50f,ry*.56f,5,3,dark,seed+i*7); leaves(g,o,rx*.64f,ry*.70f,26,.62f,col,seed+i*13); }
+}
 static void plants(const CityGrid& G,CityGeo& O){
     const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0]; const u8x4 bark={104,82,62,255},rough={0,230,0,0};
-    for(int l=0;l<3;l++){         auto&broad=tree[0].lod[l]; if(l<2) tube(broad,{v3(0,-.4f,0),v3(.1f,2.2f,0),v3(0,4,.1f)},.20f,.13f,l?4:7,bark,rough); { const u8x4 c={74,92,46,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(broad,l,v3(cosf(a)*1.25f,4.5f+.75f*(i%3),sinf(a)*1.25f),1.9f,1.6f,c,i*31); } else blob(broad,v3(0,4.9f,0),2.9f,2.5f,5,4,c,3); }
-        auto&pine=tree[1].lod[l]; if(l<2) tube(pine,{v3(0,-.4f,0),v3(.25f,4,0),v3(0,7.4f,.1f)},.24f,.14f,l?4:7,{118,82,56,255},rough); { const u8x4 c={50,70,38,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(pine,l,v3(cosf(a)*1.9f,7.6f+.35f*(i%3),sinf(a)*1.9f),2.3f,1.15f,c,i*17+5); } else blob(pine,v3(0,7.6f,0),3.7f,1.6f,5,4,c,3); }
-        auto&plane=tree[3].lod[l]; if(l<2) tube(plane,{v3(0,-.4f,0),v3(.05f,3.2f,0),v3(0,5.6f,.1f)},.23f,.15f,l?5:8,{156,146,122,255},rough); { const u8x4 c={92,108,52,255}; if(l<2) for(int i=0;i<(l?4:7);i++){ const float a=i*2.4f; crown(plane,l,v3(cosf(a)*1.5f,6.1f+.9f*(i%3),sinf(a)*1.5f),2.1f,1.8f,c,i*23+9); } else blob(plane,v3(0,7,0),3.4f,2.9f,5,4,c,3); }
+    for(int l=0;l<3;l++){         auto&broad=tree[0].lod[l]; tube(broad,{v3(0,-.4f,0),v3(.1f,2.2f,0),v3(0,4,.1f)},.20f,.13f,l?4:7,bark,rough); { const u8x4 c={74,92,46,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(broad,l,v3(cosf(a)*1.25f,4.5f+.75f*(i%3),sinf(a)*1.25f),1.9f,1.6f,c,i*31); } else farCrown(broad,v3(0,5.2f,0),3.0f,2.4f,3,c,3); }
+        auto&pine=tree[1].lod[l]; tube(pine,{v3(0,-.4f,0),v3(.25f,4,0),v3(0,7.4f,.1f)},.24f,.14f,l?4:7,{118,82,56,255},rough); { const u8x4 c={50,70,38,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(pine,l,v3(cosf(a)*1.9f,7.6f+.35f*(i%3),sinf(a)*1.9f),2.3f,1.15f,c,i*17+5); } else farCrown(pine,v3(0,7.9f,0),4.0f,1.5f,4,c,5); }
+        auto&plane=tree[3].lod[l]; tube(plane,{v3(0,-.4f,0),v3(.05f,3.2f,0),v3(0,5.6f,.1f)},.23f,.15f,l?5:8,{156,146,122,255},rough); { const u8x4 c={92,108,52,255}; if(l<2) for(int i=0;i<(l?4:7);i++){ const float a=i*2.4f; crown(plane,l,v3(cosf(a)*1.5f,6.1f+.9f*(i%3),sinf(a)*1.5f),2.1f,1.8f,c,i*23+9); } else farCrown(plane,v3(0,7,0),3.5f,2.9f,4,c,9); }
         palmTree(tree[2].lod[l],l); }
-    const float U[4][3]={{26,80,420},{30,90,520},{28,100,700},{30,90,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
+    const float U[4][3]={{28,84,420},{32,96,520},{28,100,700},{34,104,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
     for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3||underRoad(G,t.x,t.z,11)) continue;
         if(t.kind==2&&seaSide(*G.real,t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // none on the sea side: its trunk must not stop anyone either
         if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(1,.06f,.42f),v3(.05f,.55f,1),v3(.42f,.10f,1),v3(.05f,1,.55f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m

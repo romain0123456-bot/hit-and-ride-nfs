@@ -160,7 +160,7 @@ void niceDay(DayLight& dl){
     to(dl.skyHorizon, v3(0.80f, 1.16f, 1.50f));
     to(dl.skyMix, 0.98f);
     to(dl.fill, 1.75f);
-    to(dl.fillCol, 0.52f);
+    to(dl.fillCol, 0.44f);
     to(dl.exposure, 1.05f);
     to(dl.key, 0.45f);
     to(dl.haze, 0.62f);
