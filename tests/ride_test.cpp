@@ -1090,8 +1090,62 @@ static void gearAndOutrunTest(){
     CHECK(r.outrunRival==-1&&std::any_of(r.events.begin(),r.events.end(),[](const Event& e){ return e.kind==OUTRUN_WIN; }));
 }
 
+static void rivalStyleTest(){
+    // S6.31: Two rivals from distinct gangs on the exact same bike & winding road exhibit measurably
+    // different trajectories (sweeping vs defensive inside line) and NOS timing, without crashing.
+    Track windy=road();
+    windy.def=trackList()[1]; windy.def.half=6.0f; windy.def.wet=0.f;
+    for(int i=0;i<windy.n;++i){
+        const float ph=float(i)/120.f*6.2831853f;
+        const float cv=(i>120&&i<960)?(.011f*sinf(ph)):0.f;
+        windy.curv[i]=cv;
+        windy.line[i]=std::clamp(-cv*260.f,-4.2f,4.2f);
+        windy.vmax[i]=fabsf(cv)>.004f?34.f:56.f;
+    }
+    auto runGang=[&](int whoIdx, float& rmsLine, float& bendSpeed, float& firstNitroT, int& falls){
+        Race r;
+        r.startMode(windy,MODE_CIRCUIT,2,0.f,0,41);
+        r.b[1].who=whoIdx;
+        r.b[1].bike=0; // identical Backtalk 900 for fair style comparison
+        r.b[1].tanks=2;
+        r.mind[1].habit=0.f; r.mind[1].late=0.f; r.mind[1].boostReady=0.f;
+        r.place(r.b[0],200.f,0.f,28.f); r.b[0].prog=200.f;
+        r.place(r.b[1],200.f,0.f,28.f); r.b[1].prog=200.f;
+        r.clock=6.f;
+        double sumD2=0, sumBendV=0; int nD=0, nBend=0;
+        firstNitroT=999.f;
+        for(int step=0;step<1800;++step){
+            Input hold=r.autopilot(0,0.f,28.f,.9f);
+            r.step(hold);
+            // Keep player neck-and-neck so rubber-band dp stays neutral for both gangs.
+            r.b[0].prog=r.b[1].prog;
+            if(r.b[1].nitro>0.f&&firstNitroT>900.f) firstNitroT=step*DT;
+            const float cv=fabsf(windy.val(windy.curv,r.b[1].s));
+            if(cv>.005f){
+                sumD2+=double(r.b[1].d)*double(r.b[1].d); nD++;
+                sumBendV+=double(r.b[1].speed); nBend++;
+            }
+        }
+        rmsLine=nD?sqrtf(float(sumD2/nD)):0.f;
+        bendSpeed=nBend?float(sumBendV/nBend)*3.6f:0.f;
+        falls=r.b[1].falls;
+    };
+    float rmsPh=0, vPh=0, nosPh=0, rmsJk=0, vJk=0, nosJk=0, rmsRl=0, vRl=0, nosRl=0, rmsAp=0, vAp=0, nosAp=0;
+    int fPh=0, fJk=0, fRl=0, fAp=0;
+    runGang(4,rmsPh,vPh,nosPh,fPh);
+    runGang(3,rmsJk,vJk,nosJk,fJk);
+    runGang(2,rmsRl,vRl,nosRl,fRl);
+    runGang(1,rmsAp,vAp,nosAp,fAp);
+    printf("GANGS | PHANTOMS rms=%.2fm bend=%.1f nos=%.2fs | JACKALS rms=%.2fm bend=%.1f nos=%.2fs | REDLINE nos=%.2fs | APEX rms=%.2fm bend=%.1f\n",
+           rmsPh,vPh,nosPh,rmsJk,vJk,nosJk,nosRl,rmsAp,vAp);
+    CHECK(fPh==0&&fJk==0&&fRl==0&&fAp==0);
+    CHECK(rmsPh>rmsJk+.6f&&vPh>vJk+2.5f);
+    CHECK(nosRl<nosJk);
+}
+
 int main(){
     gearAndOutrunTest();
+    rivalStyleTest();
     overtakeTest();
     tireTest();
     stuntTest();

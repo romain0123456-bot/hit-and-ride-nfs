@@ -223,8 +223,31 @@ void Race::prepareRivals(int mission){
     preparation=builds;
 }
 
+struct CrewStyle {
+    float lineGain;       // racing-line amplitude multiplier
+    float habitScale;     // personal lateral drift around ideal line
+    float insideBias;     // defensive inside-corner bias (m along curvature sign)
+    float laneSwitchCost; // inertia against weaving between lanes
+    float carMargin;      // traffic clearance multiplier
+    float bikeRepel;      // lateral clearance from rival bikes
+    float cornerKeen;     // extra pace carried through bends
+    float brakeHit;       // TTC threshold (s) for emergency braking behind traffic
+    float nitroRatio;     // free-ahead vmax / v threshold for firing NOS
+    float nitroMinV;      // minimum speed (m/s) to fire NOS
+};
+static CrewStyle crewStyle(int crew){
+    switch(crew){
+        case CREW_APEX:     return {1.06f, .35f,  .00f, .18f, 1.12f, 1.05f, +.025f, 1.15f, 1.14f, 20.f}; // surgical line, disciplined traffic, exit NOS
+        case CREW_REDLINE:  return {.78f,  .75f,  .00f, .16f, .86f,  .95f,  .000f, .92f,  1.06f, 16.f}; // aggressive straights & early NOS, closer traffic passes
+        case CREW_JACKALS:  return {.50f,  .60f, +.85f, .28f, .95f,  .72f, -.025f, 1.18f, 1.26f, 24.f}; // defensive inside line, physical, patient NOS
+        case CREW_PHANTOMS: return {1.22f, .45f, -.35f, .10f, 1.02f, 1.00f, +.045f, 1.05f, 1.18f, 20.f}; // sweeping wide-entry apex line, nimble weaving, fast bends
+        default:            return {.88f,  .80f,  .00f, .20f, 1.00f, 1.00f,  .000f, 1.10f, 1.22f, 20.f};
+    }
+}
+
 Input Race::rival(int i){
     Body&k=b[i]; Mind&m=mind[i]; const Who&w=riderList()[k.who]; const Track&T=*trk; const float H=T.def.half, v=k.speed; const bool cop=i>=COP();
+    const CrewStyle cs=cop?CrewStyle{.88f,.80f,0.f,.20f,1.f,1.f,0.f,1.10f,1.22f,20.f}:crewStyle(w.crew);
     if(clock<m.late&&!cop) return {};
     if(openCity()&&cop) return pursueCity(i);
     // Look down the actual heading in the city, where s/d can belong to
@@ -330,20 +353,22 @@ Input Race::rival(int i){
         if(clock>3.5f&&v>40.f) in.nitro=boostClear(in);
         return in;
     }
-    // Ten times a second: pick the cleanest, fastest open lane through traffic
+    // Ten times a second: pick the cleanest, fastest open lane through traffic (shaped by gang riding style)
     if((tick+i*5)%12==0){
-        float want=std::clamp(T.val(T.line,k.s+8+v*.50f)*.88f+m.habit*.8f,-H+.8f,H-.8f), best=1e9f, pick=k.d; m.gap=9;
+        const float bendCv=T.val(T.curv,k.s+12.f+v*.35f);
+        const float bendSign=fabsf(bendCv)>.0035f?(bendCv>0.f?1.f:-1.f):0.f;
+        float want=std::clamp(T.val(T.line,k.s+8+v*.50f)*cs.lineGain+m.habit*cs.habitScale+bendSign*cs.insideBias,-H+.8f,H-.8f), best=1e9f, pick=k.d; m.gap=9;
         for(int c=0;c<=12;c++){
-            float d=-H+.75f+(2*H-1.5f)*c/12, cost=fabsf(d-want)*.30f+fabsf(d-k.d)*.20f, block=9;
+            float d=-H+.75f+(2*H-1.5f)*c/12, cost=fabsf(d-want)*.30f+fabsf(d-k.d)*cs.laneSwitchCost, block=9;
             for(int j=0;j<int(b.size());j++) if(j!=i&&b[j].state!=AWAY){
                 const Body&o=b[j]; float g=gap(o.s,k.s); if(g<.8f||g>70) continue; bool down=o.state!=RIDING;
-                float c_=v-(down?0:o.speed), near=down?1.7f:1.25f; if(!down&&g>5+c_*2.2f) continue;
+                float c_=v-(down?0:o.speed), near=(down?1.7f:1.25f)*cs.bikeRepel; if(!down&&g>5+c_*2.2f) continue;
                 float q=fabsf(d-o.d); if(q<near) cost+=(near-q)*(down?9:5)*(1-g/80);
                 if(down){ float q2=fabsf(d-T.project(doll[j].p[0].x,doll[j].p[0].z,o.hint).d); if(q2<near) cost+=(near-q2)*9*(1-g/80); }
             }
             for(auto&o:car){
                 float g=gap(o.s,k.s), rel=v-o.way*o.v; if(g<-5||rel<=0) continue; float tt=std::max(0.f,g-4)/rel; if(tt>3.6f) continue;
-                float q=fabsf(d-o.d); if(q<2.5f){ cost+=(2.8f-q)*11*(1-tt/3.9f); if(q<1.6f) block=std::min(block,tt); }
+                float q=fabsf(d-o.d), safeW=2.5f*cs.carMargin; if(q<safeW){ cost+=(safeW+.3f-q)*11*(1-tt/3.9f); if(q<1.6f*cs.carMargin) block=std::min(block,tt); }
             }
             if(cost<best){ best=cost; pick=d; m.gap=block; }
         }
@@ -353,6 +378,7 @@ Input Race::rival(int i){
     const bool roamingCruiser=(mode==MODE_ROAM&&i!=outrunRival&&i!=0&&!cop);
     float dp=b[0].prog-k.prog;
     float f=PACK.base+.11f*w.skill+PACK.ahead*std::clamp(dp/200,0.f,1.f)+.09f*std::clamp((dp-250)/500,0.f,1.f)-PACK.near*std::clamp((-dp-4)/115,0.f,1.f)-PACK.far*std::clamp((-dp-119)/420,0.f,1.f);
+    if(!roamingCruiser&&!cop&&fabsf(T.val(T.curv,k.s+14.f))>.0045f) f+=cs.cornerKeen;
     float cap=99.f, lane=m.lane;
     if(roamingCruiser){ cap=32.f+12.f*w.skill; f=.86f; }
     else if(i==outrunRival){ f=std::clamp(.88f+.12f*w.skill+.08f*std::clamp(dp/140.f,-.5f,1.f),.82f,1.06f); }
@@ -370,11 +396,11 @@ Input Race::rival(int i){
     auto meet=[&](float d){ float t_=9; for(auto&o:car){ float g=gap(o.s,k.s), rel=v-o.way*o.v; if(g<0||rel<=.5f||fabsf(d-o.d)>1.65f) continue; t_=std::min(t_,std::max(0.f,g-4)/rel); } return t_; };
     Input in=autopilot(i,lane,cap,f);
     float hit=std::min(m.gap,meet(k.d)+(fabsf(lane-k.d)>.5f?.35f:0));
-    if(hit<1.1f){ in.brake=std::max(in.brake,.9f*(1.1f-hit)+.25f); in.throttle=0; }
-    if(!roamingCruiser&&hit>3.f&&k.throttle>.8f&&v>20.f&&clock>5.f&&boostClear(in)){
+    if(hit<cs.brakeHit){ in.brake=std::max(in.brake,.9f*(cs.brakeHit-hit)+.25f); in.throttle=0; }
+    if(!roamingCruiser&&hit>3.f&&k.throttle>.8f&&v>cs.nitroMinV&&clock>5.f&&boostClear(in)){
         float free=99;
         for(float q=10;q<190;q+=20) free=std::min(free,T.val(T.vmax,k.s+q));
-        in.nitro=free>v*1.22f;
+        in.nitro=free>v*cs.nitroRatio;
     }
     return in;
 }
