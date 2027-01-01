@@ -117,7 +117,7 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
     envD*=mix(float3(1.f),float3(.78f,.87f,1.04f),shade);
     float3 c=diff*envD*ao*f.fill.x; { float l=lum(c); c=mix(float3(l),c,f.fill.z); } if(nl>0&&sh>0) c+=lit(L,sun,N,V,diff,F0,a,nv,coat);
     // the sunlit ground throws light back up: it brightens whatever looks down or sideways
-    if(night<.65f&&!sea){ const float b=f.roadc.z; const float3 soil=b==DESERT?float3(.44,.25,.13):b==ALPINE?mix(float3(.09,.10,.05),float3(.62,.66,.74),smoothstep(118.f,150.f,w.y)):b==CITY?float3(.26,.22,.16):float3(.17,.14,.08); const float open=hillLight; c+=diff*f.sunCol.rgb*soil*L.y*(.5f-.5f*N.y)*(.20f+.55f*open)*ao*(1.f-smoothstep(.35f,.65f,night)); }
+    if(night<.65f&&!sea){ const float b=floor(f.roadc.z); const float3 soil=b==DESERT?float3(.44,.25,.13):b==ALPINE?mix(float3(.09,.10,.05),float3(.62,.66,.74),smoothstep(118.f,150.f,w.y)):b==CITY?float3(.26,.22,.16):float3(.17,.14,.08); const float open=hillLight; c+=diff*f.sunCol.rgb*soil*L.y*(.5f-.5f*N.y)*(.20f+.55f*open)*ao*(1.f-smoothstep(.35f,.65f,night)); }
     if(trans>0) c+=sun*alb*trans*(.10f+.9f*pow(saturate(dot(vd,L)),3.f))*.55f*ao;                     // light coming through leaves and grass
     // sky and, on wet or polished flat things, the scene itself
     float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(E,R,rough,rot);
@@ -146,7 +146,7 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
         for(int i=0;i<nMoving;i++) c+=one(moving[i]); }
     if(lamp) c=alb*(.35f+m4.y*mix(4.5f,42.f,lampAmt)); if(night>.12f) c+=Em.read(px).rgb*smoothstep(.12f,.62f,night);
     // Distant Riviera hillside villa & seafront lights along Mont Boron / Cap de Nice at night!
-    if(f.roadc.z==CITY&&night>.22f&&!sea&&!lamp&&dist>140.f&&w.y>10.f&&w.y<155.f&&N.y>.22f){
+    if(int(f.roadc.z)==CITY&&night>.22f&&!sea&&!lamp&&dist>140.f&&w.y>10.f&&w.y<155.f&&N.y>.22f){
         float2 gc=floor(w.xz/13.f), lc=fract(w.xz/13.f)-.5f;
         float h1=h01(int(gc.x)*17+31,int(gc.y)*29+7);
         float density=smoothstep(145.f,28.f,w.y)*.28f+.05f;

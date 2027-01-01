@@ -213,7 +213,7 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
 // ================= sea
 vertex TO water_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]]) { float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 w=float3(f.eye.x+q.x*14000,0,f.eye.z+q.y*14000); return {f.viewProj*float4(w,1),w}; }
 fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> H [[texture(0)]], texture2d<float> Wv [[texture(1)]], texture2d<float> Nz [[texture(2)]]) {
-    float3 w=v.w; float dist=distance(w,f.eye.xyz), t=f.eye.w, calm=(f.roadc.z==COAST||f.roadc.z==CITY)?.82f:.45f; float2 p=w.xz;
+    float3 w=v.w; float dist=distance(w,f.eye.xyz), t=f.eye.w, calm=(int(f.roadc.z)==COAST||int(f.roadc.z)==CITY)?.82f:.45f; float2 p=w.xz;
     // four sizes of waves, each turned by its own odd angle so that the repeats never line up, in patches of rougher and calmer water
     auto wave=[&](float an,float size,float2 drift){ const float2 k=float2(cos(an),sin(an)), q=float2(p.x*k.x-p.y*k.y,p.x*k.y+p.y*k.x), s=Wv.sample(smpR,q/size+drift*t).xy; return float2(s.x*k.x+s.y*k.y,s.y*k.x-s.x*k.y); };
     const float far=smoothstep(120.f,1500.f,dist), gust=mix(.55f,1.40f,smoothstep(.36f,.64f,Nz.sample(smpR,p/690+t*.0007f).r*.6f+Nz.sample(smpR,float2(p.y,p.x)/210-t*.0011f).g*.4f));
@@ -222,8 +222,8 @@ fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2
     float3 N=normalize(float3(-g.x,1,-g.y));
     float deep=max(0.f,-landH(H,p,f,0)), n=Nz.sample(smpR,p/5.3f+t*.011f).r, n2=Nz.sample(smpR,p/1.7f-t*.02f).g, sw=.5f+.5f*sin(t*.7f+p.y*.03f+Nz.sample(smpR,p/90).r*14);
     float foam=smoothstep(1.9f+sw*1.3f,.15f,deep+(n-.5f)*2.2f)*smoothstep(.36f,.62f,n2*.6f+n*.45f)*smoothstep(9.f,2.f,deep)*calm; foam=max(foam,smoothstep(.40f,.62f,length(g)*.9f+n*.35f-.18f)*.30f*(calm>.7f));
-    float3 shallowC = (f.roadc.z==CITY) ? float3(.048,.295,.375) : float3(.024,.085,.090);
-    float3 deepC    = (f.roadc.z==CITY) ? float3(.007,.065,.175) : float3(.0045,.020,.032);
+    float3 shallowC = (int(f.roadc.z)==CITY) ? float3(.048,.295,.375) : float3(.024,.085,.090);
+    float3 deepC    = (int(f.roadc.z)==CITY) ? float3(.007,.065,.175) : float3(.0045,.020,.032);
     float3 c=mix(shallowC,deepC,saturate(deep/8.5f)); c=mix(c,float3(.78,.82,.84),foam*.82f);
     return {float4(sqrt(c),1),float4(N,mix(clamp(.055f+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w,f)};
 }
@@ -235,7 +235,7 @@ kernel void grass_place(uint2 g [[thread_position_in_grid]], constant Frame&f [[
     int2 c=int2(floor(u.centre/u.cell))+int2(g)-u.side/2; float r0=h01(c.x,c.y), r1=h01(c.x+7919,c.y); float2 p=(float2(c)+float2(r0,r1))*u.cell; float dc=distance(p,f.eye.xz); if(dc<u.inner||dc>u.outer) return;
     float2 uv=mapUV(p,f); float y=landH(H,p,f,0); if(y<2.8f) return; float4 q=f.viewProjNJ*float4(p.x,y+.2f,p.y,1); if(dc>3&&(q.w<.2f||fabs(q.x)>q.w*1.06f+1||fabs(q.y)>q.w*1.06f+2)) return;
     float edge=f.roadc.x+VERGE; float4 inf=I.sample(smpC,uv,level(0)); float d=inf.r*RD_MAX, r2=h01(c.x,c.y+104729), r3=h01(c.x+31,c.y+977); float3 n1=Nz.sample(smpR,p/53,level(0)).rgb, n3=Nz.sample(smpR,p/6.1f,level(0)).rgb; if(d<edge-.35f+r2*.9f+n3.g*1.1f) return;
-    float ny=landN(Nm,uv).y, sl=1-ny; if(sl>.33f) return; float tuft=smoothstep(.36f,.62f,n3.r*.62f+n1.r*.42f), dens=(tuft*.92f+.08f)*smoothstep(edge-.4f,edge+2.4f,d)*smoothstep(.33f,.16f,sl); if(f.roadc.z==DESERT) dens*=.10f; if(f.roadc.z==ALPINE) dens*=smoothstep(150.f,112.f,y+(n1.g*2-1)*22)*(1-.6f*coverAt(p,y,sl,inf,f,Nz).tree); if(r3>dens) return;
+    float ny=landN(Nm,uv).y, sl=1-ny; if(sl>.33f) return; float tuft=smoothstep(.36f,.62f,n3.r*.62f+n1.r*.42f), dens=(tuft*.92f+.08f)*smoothstep(edge-.4f,edge+2.4f,d)*smoothstep(.33f,.16f,sl); if(int(f.roadc.z)==DESERT) dens*=.10f; if(int(f.roadc.z)==ALPINE) dens*=smoothstep(150.f,112.f,y+(n1.g*2-1)*22)*(1-.6f*coverAt(p,y,sl,inf,f,Nz).tree); if(r3>dens) return;
     Cover cv=coverAt(p,y,sl,inf,f,Nz); if(h01(c.x+77,c.y+13)<cv.shrub*.72f+cv.rock*.95f) return; float macro=Nz.sample(smpR,p.yx/411,level(0)).r*2-1, green=saturate(.62f-cv.dry*.60f-(inf.g*2-1)*.35f+macro*.4f+(n1.g*2-1)*.35f)*smoothstep(edge-1,edge+9,d);
     float ht=u.hgt*(.45f+.65f*r2)*(.45f+.95f*n1.r)*(.6f+.5f*tuft)*smoothstep(u.outer,u.outer*.72f,dc)*smoothstep(edge-.6f,edge+1.8f,d); y+=detail(p.x,p.y,d,edge); uint k=atomic_fetch_add_explicit(&args[1],1,memory_order_relaxed);
     if(k<cap){ B[k].p=float3(p.x,y,p.y); B[k].H=ht; B[k].wid=max(u.wid,dc*.00105f*(1.35f-.5f*r2)); B[k].r0=r0; B[k].r1=r1; B[k].tone=green; }
@@ -246,7 +246,7 @@ vertex GO grass_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Fram
     Blade b=B[in]; float3 g=b.p; float r2=fract(b.r0*17.3f+b.r1*5.1f), r3=fract(b.r0*9.7f+b.r1*31.7f), k=float(id/2)/float(corners/2), side=(id&1)?1:-1; if(id==corners-1){ k=1; side=0; }
     float an=b.r1*6.283f; float3 rt=float3(cos(an),0,sin(an)), fw=float3(-rt.z,0,rt.x); float t=f.eye.w, gust=Nz.sample(smpR,g.xz/64+float2(.021f,.012f)*t,level(1)).r, sway=(gust-.40f)*.75f+sin(t*4.6f+b.r0*30)*.045f, bend=.15f+.55f*r3;
     float3 P=g+rt*side*b.wid*(1-k*.80f)+fw*bend*b.H*k*k+float3(.8,0,.35)*sway*b.H*k*k; P.y+=b.H*k*(1-.25f*bend*k);
-    bool alp=f.roadc.z==ALPINE; float3 dry=mix(float3(.46,.305,.110),float3(.33,.225,.080),r2), grn=mix(float3(.120,.145,.036),float3(.185,.180,.048),r2); if(alp){ dry=mix(float3(.24,.225,.085),float3(.17,.19,.06),r2); grn=mix(float3(.085,.140,.036),float3(.125,.165,.045),r2); } float3 c=mix(dry,grn,b.tone*.85f); float seed=step(.55f,r3)*(corners==7?1.f:0.f)*(1-b.tone); if(seed>0) { side*=mix(.45f,1.9f,smoothstep(.45f,.80f,k)); c=mix(c,float3(.50,.36,.17),smoothstep(.55f,.8f,k)); } float far=smoothstep(25.f,120.f,distance(b.p,packed_float3(f.eye.xyz)));
+    bool alp=int(f.roadc.z)==ALPINE; float3 dry=mix(float3(.46,.305,.110),float3(.33,.225,.080),r2), grn=mix(float3(.120,.145,.036),float3(.185,.180,.048),r2); if(alp){ dry=mix(float3(.24,.225,.085),float3(.17,.19,.06),r2); grn=mix(float3(.085,.140,.036),float3(.125,.165,.045),r2); } float3 c=mix(dry,grn,b.tone*.85f); float seed=step(.55f,r3)*(corners==7?1.f:0.f)*(1-b.tone); if(seed>0) { side*=mix(.45f,1.9f,smoothstep(.45f,.80f,k)); c=mix(c,float3(.50,.36,.17),smoothstep(.55f,.8f,k)); } float far=smoothstep(25.f,120.f,distance(b.p,packed_float3(f.eye.xyz)));
     return {f.viewProj*float4(P,1),P,normalize(float3(0,1,0)*.85f+fw*-.32f+rt*side*.42f),c*mix(.30f+.86f*k,.86f,far)*(1+.30f*(r3-.5f)*(1-.6f*far)),mix(k,.9f,far)};
 }
 fragment GB grass_fs(GO v [[stage_in]], constant Frame&f [[buffer(0)]]) { return {float4(sqrt(v.c),mix(.30f,1.f,v.k)),float4(normalize(v.n),.55f),float4(0,0,.75f,0),motion(v.w,v.w,f)}; }
