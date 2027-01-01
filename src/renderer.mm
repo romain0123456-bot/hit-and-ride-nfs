@@ -305,8 +305,8 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
                 pod.tex=pod.pad=0;
                 obj(pod); mesh(e,R[i].m->cluster);
                 ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
-                if(pit){ mesh(e,pit->bars); Obj x=R[i].part[0]; x.tex=x.pad=0; obj(x); mesh(e,pit->shell); }
             }
+            if(pit&&i==vw.who) for(int k=0;k<2;k++){ Obj x=R[i].part[k]; x.tex=x.pad=0; obj(x); mesh(e,k?pit->bars:pit->shell); }
             const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
             if(!extension) continue;
             Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
@@ -387,7 +387,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         const int w=cockpit::MIRROR_W, h=cockpit::MIRROR_H; const float4x4&M=prevStand[vw.who]; const float3 bx=M.columns[0].xyz, by=M.columns[1].xyz, bz=M.columns[2].xyz, at=c.eye+by*.05f, look=normalize(by*cockpit::RISE-bz+bx*(side?cockpit::SIDE:-cockpit::SIDE)), rt=normalize(cross(by,look)), up=cross(look,rt);
         const float tx=cockpit::WIDE, ty=tx*h/w; Frame m=f; m.viewProj=m.viewProjNJ=MUL(perspective(atanf(ty)*360/float(M_PI),float(w)/h,.1f),simd_matrix(f4(rt.x,up.x,look.x,0),f4(rt.y,up.y,look.y,0),f4(rt.z,up.z,look.z,0),f4(-dot(rt,at),-dot(up,at),-dot(look,at),1))); m.invViewProj=simd_inverse(m.viewProj);
         m.prevViewProjNJ=simd_matrix(f4(0,0,0,0),f4(0,0,0,0),f4(0,0,0,0),f4(-3,-3,0,1));          // "a picture ago everything was outside the picture": so nothing looks for reflections in a picture that is not ours
-        m.eye=m.prevEye=make_float4(at,vw.t); m.fwd=make_float4(look,0); m.right=make_float4(rt,0); m.up=make_float4(up,0); m.inres=f4(w,h,1.f/w,1.f/h); m.jitter.x=m.jitter.y=0; m.weather.x=-1; m.roadc.w=-.1f;          // weather.x: the cheapest light
+        m.eye=m.prevEye=make_float4(at,vw.t); m.fwd=make_float4(look,0); m.right=make_float4(rt,0); m.up=make_float4(up,0); m.inres=f4(w,h,1.f/w,1.f/h); m.jitter.x=m.jitter.y=0; m.weather.x=-1; m.look.x*=.4f; m.roadc.w=-.1f;          // weather.x: the cheapest light; look.x: a wet road would mirror a bright sky only, as nothing here looks for the houses in it
         auto behind=[&](float3 p,float r){ const float3 q=p-at; const float z=dot(q,look); return z>-r&&fabsf(dot(q,rt))<z*tx+r*1.1f&&fabsf(dot(q,up))<z*ty+r*1.1f; }; int calls=0; size_t tris=0; auto put=[&](id<MTLRenderCommandEncoder> e,const Mesh&x,int k=1){ if(!x.count) return; mesh(e,x,k); calls++; tris+=size_t(x.count/3)*k; };
         // plants and street things: one level of detail less than ahead
         std::vector<Batch> far_; { const float cs=Track::SIZE/Props::CELLS; const int C=Props::CELLS; std::vector<Inst> pick[2]; for(auto&k:props.kinds){ const float reach=std::min(180.f,k.upto[2]*.55f); for(auto&p:pick) p.clear(); const int x0=int((at.x-reach-Track::ORG)/cs),x1=int((at.x+reach-Track::ORG)/cs),z0=int((at.z-reach-Track::ORG)/cs),z1=int((at.z+reach-Track::ORG)/cs);
