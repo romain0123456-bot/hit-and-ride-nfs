@@ -506,9 +506,28 @@ static void motorTest(){
         Input coast; coast.manual=true;
         Input clutch=gas; clutch.clutch=1;
         reset(0,1);
-        for(int j=0;j<12;++j) r.step(clutch);
+        int limitTick=0;
+        for(int j=1;j<=12;++j){
+            r.step(clutch);
+            if(!limitTick && r.b[0].rpm>=1.f) limitTick=j;
+        }
         m.blip=bikeRpm(i,r.b[0].rpm);
-        CHECK(m.blip>e.idle&&m.blip<e.redline&&fabsf(r.b[0].speed)<.1f);
+        CHECK(limitTick>0 && limitTick<=10);
+        CHECK(m.blip>=e.redline && m.blip<=1.016f*e.redline && fabsf(r.b[0].speed)<.1f);
+        printf("Clutch %s limiter %.1f ms\n",spec.name.c_str(),1000.f*limitTick*DT);
+        reset(0,1);
+        Input partial=clutch;
+        partial.throttle=0;
+        for(int j=0;j<20;j++) r.step(partial);
+        CHECK(fabsf(bikeRpm(i,r.b[0].rpm)-e.idle)<1);
+        partial.throttle=.45f;
+        for(int j=0;j<60;j++) r.step(partial);
+        CHECK(r.b[0].rpm>.3f && r.b[0].rpm<.65f);
+        reset(17,3);
+        for(int j=0;j<10;j++) r.step(clutch);
+        CHECK(r.b[0].rpm>=1 && r.b[0].speed<=17.01f);
+        r.step(gas);
+        CHECK(r.clutchLock==0 && r.b[0].rpm<1);
         reset(0,1);
         for(int j=1;j<=720;++j){
             r.step(gas);
@@ -1738,7 +1757,45 @@ static void promenadeTest(){
     for(bool active:seen) CHECK(active);
 }
 
+static void motorcycleAudio(){
+    Race r;
+    Body b;
+    b.speed=38; r.frontBrakeNow=1;
+    auto straight=tyreMix(r,b);
+    CHECK(straight.pad>.9f && straight.load>.9f && straight.slip==0);
+    r.rearSlide=.7f;
+    CHECK(tyreMix(r,b).slip>.6f);
+    r.stoppie=.15f;
+    CHECK(tyreMix(r,b).slip==0);
+    b.air=1;
+    CHECK(tyreMix(r,b).pad==0 && tyreMix(r,b).load==0);
+    b.air=0; b.speed=0; r.stoppie=0;
+    CHECK(tyreMix(r,b).pad==0 && tyreMix(r,b).slip==0);
+    r.burnout=.8f;
+    CHECK(tyreMix(r,b).slip>.7f);
+    b.state=FALL;
+    CHECK(tyreMix(r,b).slip==0);
+
+    using moto::Cue;
+    for(auto cue:{Cue::ShiftUp,Cue::ShiftDown,Cue::Pop,Cue::Valve,Cue::Injection}){
+        for(int i=0;i<5;i++){
+            moto::Transient f;
+            f.set(cue,engineSpec(i).depth,.9f,i%3,37+i);
+            CHECK(f.tick(0)==0);
+            float peak=0,prev=0;
+            for(int k=1;k<=int(f.duration()*snd::SR)+1;k++){
+                float x=f.tick(k/snd::SR);
+                CHECK(std::isfinite(x) && fabsf(x-prev)<.25f);
+                peak=std::max(peak,fabsf(x));
+                prev=x;
+            }
+            CHECK(peak>.005f && peak<.85f && prev==0);
+        }
+    }
+}
+
 int main(){
+    motorcycleAudio();
     promenadeTest();
     niceStreetsTest();
     tramTest();

@@ -478,10 +478,16 @@ void Game::hear(const Race&race,const Event&e){
         case LAND: sound.play(Sound::THUD,.5f*e.power*g,pan); break;
         case BOOST: sound.play(Sound::BLAST,e.power*g,pan); break;
         case NEAR_MISS: sound.play(Sound::WHOOSH,.85f,pan); sound.play(Sound::PICK,.55f,0); break;
-        case PERFECT_SHIFT: sound.play(Sound::CHIME,.55f,0); sound.play(Sound::BLAST,.35f,0); break;
-        case BAD_SHIFT: sound.play(Sound::CLUNK,.85f,0); break;
+        // The gearbox is heard once in Sound::listen. The HUD reports timing.
+        case PERFECT_SHIFT: case BAD_SHIFT: break;
         case NOS_REFILL: sound.play(Sound::PICK,.95f,0); break;
-        case BACKFIRE: sound.play(Sound::BACKFIRE,std::clamp(e.power,.5f,1.f)*g,pan); break;
+        case BACKFIRE:
+            if(e.rider>=0 && e.rider<int(race.b.size())){
+                const auto& b=race.b[e.rider];
+                sound.play(Sound::BACKFIRE,std::min(e.power,1.2f)*g,pan,
+                           bikeList()[b.bike].engine,b.rpm,race.playerTune.exhaustMode);
+            }
+            break;
         case OUTRUN_WIN: sound.play(Sound::CHIME,1.f,0); break;
         case OUTRUN_LOSE: sound.play(Sound::THUD,.85f,0); break;
     }
@@ -1073,7 +1079,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                     } else {
                         styleDraftTune.exhaustMode=(styleDraftTune.exhaustMode+1)%EXHAUST_MODE_COUNT;
                         blip=1.15f;
-                        if(styleDraftTune.exhaustMode>=1) sound.play(Sound::BACKFIRE, styleDraftTune.exhaustMode==2?1.0f:.75f); else sound.play(Sound::CLICK);
+                        if(styleDraftTune.exhaustMode>=1) sound.play(Sound::BACKFIRE, styleDraftTune.exhaustMode==2?1.0f:.75f,0,bikeList()[bike].engine,.8f,styleDraftTune.exhaustMode); else sound.play(Sound::CLICK);
                     }
                 }
             } else {

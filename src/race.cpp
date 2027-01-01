@@ -229,6 +229,18 @@ void Race::move(int i,Input in){
     const auto& motor=motorFeel(B.engine);
     const float idle=idleRatio(B.engine);
     if(i==0){ shiftLock=std::max(0.f,shiftLock-DT); clutchLock=std::max(0.f,clutchLock-DT); shiftBoost=std::max(0.f,shiftBoost-DT); shiftMsgT=std::max(0.f,shiftMsgT-DT); }
+    const float cl=(i==0&&in.manual)?std::clamp(in.clutch,0.f,1.f):0.f;
+    const bool clutchHeld=cl>.5f;
+    // Keep fine throttle control on the drag grid. A deliberate clutch
+    // blip under load should touch the limiter within one quick tap.
+    auto uncoupledRpm=[&](){
+        float gas=outOfFuel && i==0?0.f:in.throttle;
+        if(!clutchHeld || gas<=.65f) return freeRev(B.engine,k.rpm,gas,DT);
+        float fast=sstep(.65f,.92f,gas);
+        float rate=mix(motor.revUp,38.f+3.4f*motor.revUp,fast);
+        float target=mix(idle+(1.015f-idle)*gas,1.015f,fast);
+        return mix(std::max(idle,k.rpm),target,ease(rate));
+    };
     if(clock<0){
         k.throttle=mix(k.throttle,in.throttle,ease(in.throttle>k.throttle?motor.open:motor.close));
         if(i==0&&in.manual){
@@ -246,7 +258,7 @@ void Race::move(int i,Input in){
             wasClutch=cl0;
         }
         // On grid (especially Drag): smooth rev building for Launch Control (or burnout spin)
-        k.rpm=freeRev(B.engine,k.rpm,in.throttle,DT);
+        k.rpm=uncoupledRpm();
         k.brake=0; return;
     }
     if(i==0&&mode==MODE_DRAG&&!dragLaunch&&in.manual&&!outOfFuel){
@@ -320,8 +332,6 @@ void Race::move(int i,Input in){
     // Clutch, separated Front / Rear Brakes & Realistic 4-Step Clutch-Drop Burnout (player 0)
     float fb=in.frontBrake, rb=in.rearBrake;
     if(fb<=0&&rb<=0&&in.brake>0){ fb=in.brake; rb=in.brake*.45f; }
-    const float cl=(i==0&&in.manual)?std::clamp(in.clutch,0.f,1.f):0.f;
-    const bool clutchHeld=cl>.5f;
     bool burningNow=false, burnStage=false;
     if(i==0){
         clutchSlip=mix(clutchSlip,cl,ease(20));
@@ -332,7 +342,7 @@ void Race::move(int i,Input in){
         burnStage=(in.manual&&fb>.45f&&clutchHeld&&in.throttle>.25f&&av<3.5f&&!k.air&&k.off<.35f);
         if(clutchHeld){
             // Engine free-revs while clutch is pulled; store flywheel energy for clutch-kick wheelie OR burnout staging!
-            k.rpm=freeRev(B.engine,k.rpm,in.throttle,DT);
+            k.rpm=uncoupledRpm();
             const float revMargin=std::clamp((k.rpm-std::min(r,.85f))*1.55f,0.f,1.f);
             clutchRev=mix(clutchRev,std::max(revMargin,in.throttle*.65f),ease(10));
             if(burnStage) burnArm=std::min(1.f,burnArm+DT*2.6f);
@@ -363,7 +373,8 @@ void Race::move(int i,Input in){
                 }
                 burnout=std::max(0.f,burnout-DT*3.0f);
                 burnArm=std::max(0.f,burnArm-DT*1.4f);
-                if(wasClutch&&!outOfFuel&&clutchLock<=0&&clutchRev>.25f&&fb<.35f&&in.throttle>.30f&&!k.air&&v>2.0f&&v<62.f&&k.gear<=4){
+                // A quick blip should not launch a clutch-kick wheelie.
+                if(wasClutch&&clutchSlip>.78f&&!outOfFuel&&clutchLock<=0&&clutchRev>.25f&&fb<.35f&&in.throttle>.30f&&!k.air&&v>2.0f&&v<62.f&&k.gear<=4){
                     // CLUTCH-KICK WHEELIE! Releasing clutch while revving pops the front wheel up smoothly
                     const float gearMul=std::clamp(1.22f-.16f*float(k.gear),.52f,1.15f);
                     // Scale angular impulse by torque and agility. An extended
@@ -427,7 +438,7 @@ void Race::move(int i,Input in){
     // Warm rear tire (+8% traction around 85-105 C) & Anti-Lag instant turbo reprise (+10% brief surge!)
     const float warmGrip=(i==0)?(1.f+.08f*sstep(45.f,88.f,tireTemp)-.04f*sstep(114.f,130.f,tireTemp)):1.f;
     const float alsPunch=(i==0&&alsBoost>0.f&&in.throttle>.4f)?1.10f:1.f;
-    float push=(k.throttle*driveEngage*revCut*warmGrip*alsPunch*std::min(B.pull*torque,boost*B.power/std::max(av,8.f))+(nosPush*kick)+dragBonus)*(1-.45f*soft);
+    float push=(k.throttle*revCut*warmGrip*alsPunch*std::min(B.pull*torque,boost*B.power/std::max(av,8.f))+(nosPush*kick)+dragBonus)*driveEngage*(1-.45f*soft);
     if(i==0&&outOfFuel){
         // Tank dry: bike sputters in limp mode (~47 km/h) until you reach a gas station or press R for roadside tow!
         if(av>13.0f) push=0.f;

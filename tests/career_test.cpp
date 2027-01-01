@@ -9,7 +9,7 @@
 
 // The tests exercise the production game state without an audio or video device.
 void Sound::stop(){}
-void Sound::play(int,float,float){}
+void Sound::play(int,float,float,int,float,int){}
 
 struct CareerTest {
     static void run(){
