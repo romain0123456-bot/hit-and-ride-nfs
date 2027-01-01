@@ -7,4 +7,5 @@
 #include "c_flora.glsl"
 #include "d_light.glsl"
 #include "e_post.glsl"
+#include "f_cockpit.glsl"
 #include "upscale.glsl"
