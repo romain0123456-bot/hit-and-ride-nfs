@@ -237,8 +237,92 @@ int Game::gangMission(int c) const {
     for(int i=0;i<int(L.size());i++) if(L[size_t(i)].crew==c){ if(!missionDone(i)) return i; if(first<0) first=i; }
     return first;
 }
+// ---------------------------------------------------------------- the gang's jobs
+static int poiNamed(const char* id){ const auto&P=cityPoiList(); for(int i=0;i<int(P.size());i++) if(std::string(P[size_t(i)].id)==id) return i; return -1; }
+
+bool Game::startContract(int i){
+    if(i<0||i>=int(contractList().size())) return false;
+    const ContractSpec&c=contractList()[size_t(i)];
+    auto no=[&](const char* why){ sound.play(Sound::CLUNK,.85f); say(why,2.6f); return false; };
+    if(crew!=c.crew) return no("CE CONTRAT EST RÉSERVÉ AUX MEMBRES DU GANG");
+    if(freeBike||!race.openCity()||race.b.empty()) return no("REPRENDS TA MOTO DE CARRIÈRE EN VILLE");
+    if(c.kind==JOB_PASSES&&vehicles()<=0) return no("ACTIVE LE TRAFIC DANS LES RÉGLAGES");
+    if(c.kind==JOB_ESCAPE&&(int(race.b.size())<=COP()||race.pursuit.heat>0)) return no("PAS DE CAVALE POSSIBLE POUR L'INSTANT");
+    job={}; job.id=i; job.from=job.last=race.clock; job.passes0=race.nearMisses; job.limit=c.seconds;
+    gpsPoi=-1;
+    if(c.kind==JOB_STOPS){
+        // the time allowed comes from the streets to ride, at an easy town pace
+        float x=race.b[0].x, z=race.b[0].z, yaw=race.b[0].yaw, metres=0;
+        for(const char* s:c.stops){ if(!s) break; const int p=poiNamed(s); if(p<0) continue; const CityPoi&q=cityPoiList()[size_t(p)]; const float straight=hypotf(q.wx-x,q.wz-z); metres+=std::max(straight,cityGrid().route(x,z,yaw,q.wx,q.wz).distance); x=q.wx; z=q.wz; }
+        job.limit=30.f+metres/11.f;
+        gpsPoi=poiNamed(c.stops[0]);
+    }
+    if(gpsPoi<0&&c.kind!=JOB_STOPS) autoSetGps();
+    sound.play(Sound::CHIME,.9f); say(std::string("CONTRAT ACCEPTÉ · ")+c.title,3.f,true);
+    return true;
+}
+void Game::dropContract(const char* why){
+    if(!job.on()) return;
+    job={}; gpsPoi=-1; autoSetGps();
+    if(why){ sound.play(Sound::CLUNK,.85f); say(std::string("CONTRAT PERDU · ")+why,3.f); }
+}
+void Game::payContract(){
+    Game&g=*this;
+    const ContractSpec&c=contractList()[size_t(g.job.id)];
+    int pay=c.cash, rep=c.rep;
+    if(g.crew==CREW_REDLINE) pay=int(roundf(pay*1.15f));
+    if(g.crew==CREW_PHANTOMS) rep=int(roundf(rep*1.20f));
+    const float had=g.crewRep(c.crew);
+    g.save.n["cash"]=float(g.cash()+pay);
+    g.save.n["rep"]=float(g.totalRep()+rep);
+    g.save.n["crew_rep_"+std::to_string(c.crew)]=had+float(rep);
+    g.save.n[std::string("job_")+c.id]=g.save.get(std::string("job_")+c.id)+1;
+    g.save.store();
+    std::string line="CONTRAT RÉUSSI  ·  +$"+std::to_string(pay)+"  +"+std::to_string(rep)+" REP";
+    if(crewRankLevel(had+float(rep))>crewRankLevel(had)) line+=std::string("  ·  RANG ")+crewRankName(had+float(rep));
+    g.job={}; g.gpsPoi=-1; g.autoSetGps();
+    g.sound.play(Sound::CHIME,1.f); g.say(line,4.f,true);
+}
+void Game::stepContract(){
+    if(!job.on()) return;
+    if(!race.openCity()||race.b.empty()){ dropContract(nullptr); return; }
+    const ContractSpec&c=contractList()[size_t(job.id)]; const Body&b=race.b[0];
+    const float dt=std::max(0.f,race.clock-job.last); job.last=race.clock;
+    if(race.clock-job.from>job.limit){ dropContract("TEMPS ÉCOULÉ"); return; }
+    if(c.kind==JOB_STOPS){
+        const int p=poiNamed(c.stops[job.stop]);
+        if(p<0){ dropContract("DESTINATION INTROUVABLE"); return; }
+        if(gpsPoi<0) gpsPoi=p;
+        const CityPoi&q=cityPoiList()[size_t(p)];
+        if(b.state!=RIDING||hypotf(b.x-q.wx,b.z-q.wz)>=46.f) return;
+        const int next=job.stop+1;
+        if(next>=int(std::size(c.stops))||!c.stops[next]){ payContract(); return; }
+        job.stop=next; gpsPoi=poiNamed(c.stops[next]);
+        sound.play(Sound::CHIME,.75f); say("ÉTAPE "+std::to_string(next)+" FAITE",2.f,true);
+    } else if(c.kind==JOB_WHEELIE){
+        if(b.state==RIDING&&race.wheelie>.12f&&b.speed>3.f) job.done+=b.speed*dt;
+        if(job.done>=c.goal) payContract();
+    } else if(c.kind==JOB_PASSES){
+        job.done=float(race.nearMisses-job.passes0);
+        if(job.done>=c.goal) payContract();
+    } else if(c.kind==JOB_ESCAPE){
+        if(race.pursuit.heat>0) job.chased=true;
+        else if(!job.chased){ race.copAt=0; race.pursuit.offence=10.f; }          // somebody reported us: a patrol is sent without waiting for us to speed
+    }
+}
+void Game::contractEvent(const Event&e){
+    if(!job.on()) return;
+    const ContractSpec&c=contractList()[size_t(job.id)];
+    if(e.kind==BUSTED) dropContract("INTERPELLÉ");
+    else if(e.kind==ESCAPED){ if(c.kind==JOB_ESCAPE&&job.chased) payContract(); }
+    else if(e.rider!=0) return;
+    else if(e.kind==FELL&&c.noFall) dropContract("TU ES TOMBÉ");
+    else if((e.kind==HIT_CAR||(e.kind==HIT_RAIL&&e.power>.25f))&&c.noHit) dropContract("UN CHOC DE TROP");
+}
+
 void Game::joinCrew(int idx){
     idx=std::clamp(idx,0,CREW_COUNT-1);
+    if(job.on()&&contractList()[size_t(job.id)].crew!=idx) job={};
     const bool firstGang=(crew<0);
     if(firstGang&&missionsDoneCount()<1&&demo==ME&&!wait){
         sound.play(Sound::CLUNK,.85f);
@@ -323,7 +407,7 @@ void Game::enterPoi(int poiIdx){
         sound.play(Sound::CHIME,.75f);
         go([this,tab]{ shed(tab); });
     } else if(p.kind==POI_PUB){
-        pubCrew=std::clamp(p.param,0,CREW_COUNT-1);
+        pubCrew=std::clamp(p.param,0,CREW_COUNT-1); pubJobs=false;
         go([this]{ open(PUB); });
     } else if(p.kind==POI_MISSION){
         if(p.param==1){ launchMission(storyStage()==4?nextMission():(missionsDoneCount()>=16?19:3)); }        // Départ Place Masséna (m04 / Finale m20)

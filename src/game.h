@@ -10,6 +10,7 @@
 #include <mutex>
 #include <set>
 #include "name.h"
+#include "contracts.h"
 struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0, camX=0, camY=0, camZoom=0; int pad=0; };
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40, K_V=9, K_N=45, K_Z=6, K_Q=12, K_E=14, K_T=17, K_TAB=48, K_B=11, K_H=4, K_SHIFT=56 };
 #include "save.h"
@@ -92,6 +93,8 @@ struct Game {
     bool missionDone(int idx) const;
     void joinCrew(int idx);
     int gangMission(int c) const;             // the gang's next race: the first it sponsors that is not won yet, else the first one again
+    ContractRun job; bool pubJobs=false;      // the gang job under way, and whether the bar shows its list of jobs
+    bool startContract(int i); void dropContract(const char* why); void stepContract(); void contractEvent(const Event&e); void payContract();
     void refuelAtStation(bool roadside=false);
     void saveGame(bool announce=true);
     void setRadio(int idx, bool announce=true);
@@ -128,7 +131,7 @@ private:
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();
     struct Option{ const char*name; std::string value; const char*note; }; std::vector<Option> options() const;
-    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawMeet(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u); void drawMagazine(UI&u);
+    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawContract(UI&u,float a); void drawMeet(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u); void drawMagazine(UI&u);
     bool top=false, behind=false, closed=false, launchPending=false; int nav=0, row=0, gearWas=1; std::vector<float> carWas; std::string draft; int caret=0;
     void say(const std::string&s,float secs=2.4f,bool big=false){ toast=s; toastT=toastLen=secs; loud=big; } bool ours() const { return page==RIDE||page==PAUSED; } int field() const { return race.fieldSize(); }
     bool onScreen(float3 p,float W,float2&at,float&far) const;

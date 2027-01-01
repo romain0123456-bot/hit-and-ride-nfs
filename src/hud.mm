@@ -311,18 +311,38 @@ void Game::drawPub(UI&u){
     const bool needM1=(crew<0&&missionsDoneCount()<1&&demo==ME&&!wait);
     const bool member=(crew==cid);
     const int race_=gangMission(cid);
-    const float bw=520, bh=68, bx=u.W-M-bw;
-    const std::string first=member?("COURSE DU GANG"+std::string(race_>=0&&missionDone(race_)?"  (REVANCHE)":"")):("REJOINDRE "+std::string(c.name));
-    const std::string note=needM1?"TERMINE LA MISSION 1 POUR PROUVER TA VALEUR !":member?(race_>=0?std::string(missionList()[size_t(race_)].title):std::string("TU ROULES POUR CE GANG")):(crew<0?"ADHÉRER DÉBLOQUE LES ATELIERS + $1,500":"TU QUITTERAS "+std::string(crewList()[size_t(crew)].name));
-    u.text(note,bx+bw,base-184,21,needM1?RED():GOLD(),BOLD_I,2);
-    for(int i=0;i<2;i++){
-        const float by=base-160+i*(bh+16); const bool ov=over(bx,by,bw,bh);
+    // the choices, bottom right: label, and for a job what it asks and what it pays
+    struct Choice { std::string label, detail, pay; bool off; };
+    std::vector<Choice> list; std::string note; float bw=520;
+    if(pubJobs&&member){
+        bw=700;
+        for(int i=0;i<int(contractList().size());i++){ const ContractSpec&j=contractList()[size_t(i)]; if(j.crew!=cid) continue;
+            const int pay=cid==CREW_REDLINE?int(roundf(j.cash*1.15f)):j.cash;
+            list.push_back({j.title,job.id==i?"EN COURS":j.brief,"+$"+std::to_string(pay),false}); }
+        if(job.on()) list.push_back({"ABANDONNER LE CONTRAT","","",false});
+        list.push_back({"RETOUR AU BAR","","",false});
+        note="CONTRATS DU GANG  ·  PAYÉS À CHAQUE RÉUSSITE";
+    } else {
+        list.push_back({member?("COURSE DU GANG"+std::string(race_>=0&&missionDone(race_)?"  (REVANCHE)":"")):("REJOINDRE "+std::string(c.name)),"","",needM1});
+        if(member) list.push_back({"CONTRATS  ·  GAGNER DE L'ARGENT","","",false});
+        list.push_back({"RETOUR EN VILLE","","",false});
+        note=needM1?"TERMINE LA MISSION 1 POUR PROUVER TA VALEUR !":member?(race_>=0?std::string(missionList()[size_t(race_)].title):std::string("TU ROULES POUR CE GANG")):(crew<0?"ADHÉRER DÉBLOQUE LES ATELIERS + $1,500":"TU QUITTERAS "+std::string(crewList()[size_t(crew)].name));
+    }
+    const float bx=u.W-M-bw;
+    float total=0; for(const Choice&o:list) total+=(o.detail.empty()?68.f:96.f)+16.f;
+    float by=base-8-total;
+    u.text(note,bx+bw,by-24,21,needM1?RED():GOLD(),BOLD_I,2);
+    for(int i=0;i<int(list.size());i++){
+        const Choice&o=list[size_t(i)]; const float bh=o.detail.empty()?68.f:96.f;
+        const bool ov=over(bx,by,bw,bh);
         if(ov) row=i;
         if(ov&&click){ click=false; Keys k; k.pressed={K_ENTER}; panelKeys(k); return; }
-        const bool sel=row==i, off=i==0&&needM1;
-        ugFrame(u,bx,by,bw,bh,1,9,off?UG_STEEL(.5f):sel?rgb(c.hex,1):UG_STEEL(1),off?UG_DARK(.8f):sel?UG_SEL(1):UG_DARK(.9f));
-        if(sel&&!off) u.box(bx+10,by+12,7,bh-24,rgb(c.hex,1),2);
-        u.text(i==0?first:std::string("RETOUR EN VILLE"),bx+bw/2,by+44,25,off?W(.45f):W(),BLACK_I,1);
+        const bool sel=row==i;
+        ugFrame(u,bx,by,bw,bh,1,9,o.off?UG_STEEL(.5f):sel?rgb(c.hex,1):UG_STEEL(1),o.off?UG_DARK(.8f):sel?UG_SEL(1):UG_DARK(.9f));
+        if(sel&&!o.off) u.box(bx+10,by+12,7,bh-24,rgb(c.hex,1),2);
+        if(o.detail.empty()) u.text(o.label,bx+bw/2,by+44,25,o.off?W(.45f):W(),BLACK_I,1);
+        else { u.text(o.label,bx+34,by+42,25,W(),BLACK_I); u.text(o.detail,bx+34,by+74,19,W(.78f),MEDIUM_I); u.text(o.pay,bx+bw-26,by+56,30,GREEN(.95f),BLACK_I,2); }
+        by+=bh+16;
     }
 
     const RadioStation&rs=radioList()[size_t(radioIdx)];

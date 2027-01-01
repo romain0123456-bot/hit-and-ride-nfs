@@ -112,6 +112,29 @@ struct CareerTest {
             CHECK((100.f-cw.eye.x)>chaseBack[1]&&cw.eye.y>11.8f);
         }
 
+        // Gang jobs: members only, paid on success, lost on time-out or on a fall where the goods would break.
+        {
+            Game c(renderer,"");
+            renderer.w->trk.def=trackList()[size_t(townTrack())]; enterCity("nice");
+            auto job=[&](const char* id){ for(int i=0;i<int(contractList().size());i++) if(std::string(contractList()[size_t(i)].id)==id) return i; return -1; };
+            c.crew=CREW_APEX; c.race.trk=&renderer.w->trk; c.race.mode=MODE_ROAM; c.race.b.assign(1,Body{}); c.race.clock=10;
+            CHECK(!c.startContract(job("passes")));                                  // another gang's job
+            c.crew=CREW_PHANTOMS; const int had=c.cash();
+            CHECK(c.startContract(job("passes"))&&c.job.on());
+            c.race.nearMisses+=7; c.stepContract(); CHECK(c.job.on()&&c.cash()==had);
+            c.race.nearMisses+=1; c.stepContract(); CHECK(!c.job.on()&&c.cash()==had+1000&&c.totalRep()==132&&c.crewRep(CREW_PHANTOMS)==132.f);
+            c.stepContract(); CHECK(c.cash()==had+1000);                             // paid once
+            CHECK(c.startContract(job("passes")));
+            c.race.clock+=151.f; c.stepContract(); CHECK(!c.job.on()&&c.cash()==had+1000);
+            c.crew=CREW_APEX;
+            CHECK(c.startContract(job("whisky"))&&c.gpsPoi>=0&&c.job.limit>30.f);
+            c.contractEvent({FELL,1,1.f}); CHECK(c.job.on());                         // somebody else's fall
+            c.contractEvent({FELL,0,1.f}); CHECK(!c.job.on());
+            CHECK(c.startContract(job("tournee")));
+            for(int k=0;k<3;k++){ CHECK(c.job.on()&&c.gpsPoi>=0); const CityPoi&q=cityPoiList()[size_t(c.gpsPoi)]; c.race.b[0].x=q.wx; c.race.b[0].z=q.wz; c.stepContract(); }
+            CHECK(!c.job.on()&&c.cash()==had+2100);
+        }
+
         // S6.30 & S6.33: Full career economy simulation (losses, upgrades, 2nd bike, endgame, rematch anti-duplication & reload).
         {
             Game c(renderer,"");

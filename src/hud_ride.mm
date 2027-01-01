@@ -189,6 +189,24 @@ void Game::drawGpsHud(UI&u,float a){
 }
 
 // Mode-specific NFSU2 HUD: Live Street + District badge, Outrun gap tug-of-war, Free Roam challenge prompt, Drag Shift RPM meter!
+// the gang job under way, under the GPS card: what is left to do and the time left to do it
+void Game::drawContract(UI&u,float a){
+    if(!job.on()||race.mode!=MODE_ROAM||page!=RIDE) return;
+    const ContractSpec&c=contractList()[size_t(job.id)]; const CrewSpec&cr=crewList()[size_t(c.crew)];
+    char what[96], left[24];
+    if(c.kind==JOB_WHEELIE) snprintf(what,sizeof what,"%.0f / %.0f M SUR LA ROUE ARRIÈRE",std::min(job.done,c.goal),c.goal);
+    else if(c.kind==JOB_PASSES) snprintf(what,sizeof what,"%.0f / %.0f FRÔLEMENTS",job.done,c.goal);
+    else if(c.kind==JOB_ESCAPE) snprintf(what,sizeof what,job.chased?"SÈME LA POLICE !":"LA POLICE ARRIVE…");
+    else { int stops=0; while(stops<int(std::size(c.stops))&&c.stops[stops]) stops++; if(stops>1) snprintf(what,sizeof what,"ÉTAPE %d / %d%s",job.stop+1,stops,c.noFall?"  ·  SANS CHUTER":""); else snprintf(what,sizeof what,c.noHit?"NI CHUTE, NI CHOC":c.noFall?"SANS CHUTER":"SUIS LE GPS"); }
+    const int secs=std::max(0,int(ceilf(job.limit-(race.clock-job.from)))); snprintf(left,sizeof left,"%d:%02d",secs/60,secs%60);
+    const float w=520, h=64, x=u.W/2-w/2, y=188;
+    u.box(x,y,w,h,rgb(0x06101B,.72f*a),9);
+    u.box(x,y,w,h,rgb(cr.hex,.75f*a),9,0,1.5f);
+    u.text(std::string("CONTRAT  ·  ")+c.title,x+18,y+26,18,rgb(cr.hex,a),BLACK_I);
+    u.text(what,x+18,y+50,17,W(.92f*a),SEMI);
+    u.text(left,x+w-18,y+43,30,secs<=15?RED(a):W(a),BLACK_I,2);
+}
+
 void Game::drawModeHud(UI&u,float a){
     const Body&me=race.b[0];
     const bool city=(R.w->trk.def.biome==CITY);
@@ -199,6 +217,7 @@ void Game::drawModeHud(UI&u,float a){
     u.box(u.W/2-uw/2,101,uw,23,GLASS(.75f*a),6); u.text(under,u.W/2,118,18,W(.90f*a),BOLD_I,1,1);
 
     drawGpsHud(u,a);
+    drawContract(u,a);
 
     // Sprint / Drag / Street X Drift / Chrono Progress bar (below top pill)
     if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT||race.mode==MODE_CHRONO)&&race.targetDist>0){
@@ -307,7 +326,7 @@ void Game::drawModeHud(UI&u,float a){
     // FM radio: full tuner under the GPS when switching; small chip above the map (in the cockpit only while switching)
     const bool navigating=race.mode==MODE_ROAM&&R.w->trk.def.biome==CITY&&gpsPoi>=0;
     const bool bar=race.targetDist>0&&(race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT||race.mode==MODE_CHRONO);
-    if(radioToastT>0&&!navigating&&!bar) drawRadio(u,u.W/2,206,std::min(1.f,radioToastT*2.2f)*a,false);
+    if(radioToastT>0&&!navigating&&!bar&&!job.on()) drawRadio(u,u.W/2,206,std::min(1.f,radioToastT*2.2f)*a,false);
     else if(shown!=EYES) drawRadio(u,178,u.H-330,a*.85f,true);
     else if(radioToastT>0) drawRadio(u,194,u.H-346,std::min(1.f,radioToastT*2.2f)*a,true);
 }
