@@ -1,8 +1,8 @@
 // Underground Moto game loop: Home, Garage Tuning Shop, Crews, Missions, Riding (Free Roam / Circuit / Sprint / Drag / Outrun), Pause, Result & FM Radio.
 #pragma once
-#include "garage.h"
-#include "garagespot.h"
 #include "camera.h"
+#include "garage.h"          // after camera.h: they bring in `using namespace simd`, which Apple's headers cannot take
+#include "garagespot.h"
 #include "tv.h"
 #include "sound.h"
 #include "feel.h"
