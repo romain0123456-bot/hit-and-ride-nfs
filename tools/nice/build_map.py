@@ -440,6 +440,16 @@ for f in load('zone_de_vegetation'):
         n = rng.poisson(p.area / (26 if nat == 'Haie' else 60)); r = rng.uniform((a, b), (c, d), (int(n * (c-a) * (d-b) / max(p.area, 1)) + 1, 2)); r = r[shapely.contains_xy(p, r[:, 0], r[:, 1])]
         code = 1 if 'conif' in nat or 'mixte' in nat else 0
         trees += [(x, z, code if rng.random() < .8 else 1 - code) for x, z in r]
+# public gardens, and the green strip over the covered river between its two avenues (newer than its entry in the list of places)
+parks = [(p, 150) for f in load('zone_d_activite_ou_d_interet') if f['properties']['nature'] == 'Espace public' and str(f['properties']['toponyme']).startswith(('Jardin', 'Parc', 'Square')) for p in polys(f)]
+banks = [e.line for e in E if e.name.lower() in ('avenue félix faure', 'boulevard jean jaurès')]
+if banks: parks += [(p, 110) for p in parts(unary_union(banks).convex_hull.difference(tar.buffer(5)).difference(house.buffer(3))) if p.area > 300]
+for p, per in parks:
+    a, b, c, d = p.bounds
+    if c < GX0 or a > gx[-1] or d < GZ0 or b > gz[-1] or not AREA.buffer(100).intersects(p): continue
+    i0, i1 = max(0, int((a - GX0) / S)), min(GNX, int((c - GX0) / S) + 2); j0, j1 = max(0, int((b - GZ0) / S)), min(GNZ, int((d - GZ0) / S) + 2)
+    shapely.prepare(p); m = shapely.contains_xy(p, X[j0:j1, i0:i1], Z[j0:j1, i0:i1]); kind[j0:j1, i0:i1][m] = 1
+    r = rng.uniform((a, b), (c, d), (int((c-a) * (d-b) / per) + 1, 2)); trees += [(x, z, int(rng.choice([0, 0, 1, 2]))) for x, z in r[shapely.contains_xy(p, r[:, 0], r[:, 1])]]
 port = (X > 1330) & (Z > -690); sand = (shore > -25) & (shore < 46) & (land < 4.3) & (K < .25) & ~port
 kind[sand & (X < 1050)] = 2; kind[sand & (X >= 1050)] = 3
 steepness = np.hypot(*np.gradient(ndimage.gaussian_filter(land, 1), S)); kind[(steepness > .75) & (kind != 2)] = 3

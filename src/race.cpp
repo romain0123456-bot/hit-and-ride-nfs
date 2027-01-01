@@ -102,7 +102,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     const int nCars=openDrag()?std::min(cars,6):(mode==MODE_DRAG||mode==MODE_CHRONO?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
     car.assign(nCars,{}); carNav.assign(nCars,{});
     const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
-    for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
+    for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2&&!tr.nice()?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
     if(openDrag()){
         const CityGrid& G=cityGrid();
         for(size_t i=0;i<car.size();i++){

@@ -161,7 +161,7 @@ void Game::drawWorldMap(UI&u){
     const float M=64; u.fade(0,0,u.W,u.H,UG_DARK(.94f),UG_DARK(.94f));
     ugLogo(u,M,20,340,1);
     u.box(M,154,68,5,UG_CYAN(),2);
-    u.text("AZURIA BAY  +  AUTOROUTE A8  +  DRAG 1000M  +  BAYVIEW VILLAGE",M+82,163,20,W(.94f),BOLD_I,0,2.2f);
+    u.text(cityGrid().real?"NICE  ·  CÔTE D'AZUR  ·  ÉCHELLE 1:1":"AZURIA BAY  +  AUTOROUTE A8  +  DRAG 1000M  +  BAYVIEW VILLAGE",M+82,163,20,W(.94f),BOLD_I,0,2.2f);
     const int stage=storyStage();
     ugFrame(u,u.W-M-540,32,540,58,1,10,GOLD(.85f),UG_BG(1));
     const std::string status=freeBike?"MODE LIBRE  ·  GPS SEUL":std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash());
@@ -426,7 +426,7 @@ void Game::drawWorldMap(UI&u){
         struct Leg { uint32_t hex; const char* lbl; bool sq; };
         const Leg legs[6]={
             {0x00E5FF,"SHOPS",true},
-            {0x28F068,"AUTOROUTE A8",true},
+            {cityGrid().real?0x70C8FFu:0x28F068u,cityGrid().real?"LIEUX":"AUTOROUTE A8",!cityGrid().real},
             {0xFF3850,"DRAG 1000M",true},
             {0xFF8C1A,"PUBS GANGS",false},
             {0xFFCC28,"STATIONS",true},
