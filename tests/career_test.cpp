@@ -86,6 +86,30 @@ struct CareerTest {
         CHECK(simd_distance(cOrb.eye,c0.eye)>2.f);
         CHECK(c0.eye.y>=10.3f&&cZoom.eye.y>=10.3f&&cOrb.eye.y>=10.3f);
 
+        // S1.12: Chase & Helmet (EYES) camera behavior at 3 speeds (50 / 140 / 240 km/h) + wheelie clearance.
+        {
+            Race rc; rc.trk=&flat; rc.b.resize(1);
+            rc.b[0].x=100; rc.b[0].y=10; rc.b[0].z=0; rc.b[0].yaw=1.5707963f; rc.b[0].s=100;
+            float chaseBack[3]{}, chaseFov[3]{}, eyeAtY[3]{};
+            const float spds[3]={50.f/3.6f, 140.f/3.6f, 240.f/3.6f};
+            for(int k=0;k<3;++k){
+                rc.b[0].speed=spds[k]; rc.b[0].throttle=.9f; rc.b[0].pitch=0.f;
+                CamRig rigC{}; Camera cc=cameraFor(rc,0,CHASE,rigC,1/60.f,0.f);
+                chaseBack[k]=100.f-cc.eye.x; chaseFov[k]=cc.fov;
+                CamRig rigE{}; Camera ce=cameraFor(rc,0,EYES,rigE,1/60.f,0.f);
+                eyeAtY[k]=ce.at.y-ce.eye.y;
+                CHECK(cc.eye.y>10.4f&&ce.eye.y>10.8f);
+            }
+            CHECK(chaseBack[0]<chaseBack[1]&&chaseBack[1]<chaseBack[2]);
+            CHECK(chaseFov[0]<chaseFov[1]&&chaseFov[1]<chaseFov[2]);
+            // At 240 km/h, 1st-person gaze lifts gently toward the horizon while keeping the 3D handlebar cluster in frame.
+            CHECK(eyeAtY[2]>eyeAtY[0]+.12f&&eyeAtY[2]<-2.0f);
+            // During a steep wheelie, chase camera pulls back & clears rider head cleanly.
+            rc.b[0].speed=30.f; rc.b[0].pitch=-.38f;
+            CamRig rigW{}; Camera cw=cameraFor(rc,0,CHASE,rigW,1/60.f,0.f);
+            CHECK((100.f-cw.eye.x)>chaseBack[1]&&cw.eye.y>11.8f);
+        }
+
         // S6.30 & S6.33: Full career economy simulation (losses, upgrades, 2nd bike, endgame, rematch anti-duplication & reload).
         {
             Game c(renderer,"");
