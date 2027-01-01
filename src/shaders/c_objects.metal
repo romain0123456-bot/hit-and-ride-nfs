@@ -198,8 +198,8 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
     }
     if(ob.kind==6 && surfaceTag==155){
         worn(v.w,normalize(v.n),metal,c,N,rough);
-        if(f.sunCol.w>.55f){ type=1.f; coat=v.mr.z*smoothstep(.55f,.95f,f.sunCol.w);
-            c*=(.46f+.54f*fabs(.80f*N.x-.60f*N.z))*(.45f+.85f*exp(-max(v.uv.y,0.f)/10.f)); }
+        if(f.sunCol.w>.55f){ type=1.f; coat=.20f*v.mr.z*smoothstep(.55f,.95f,f.sunCol.w);
+            c*=(.46f+.54f*fabs(.80f*N.x-.60f*N.z))*(.30f+.55f*exp(-max(v.uv.y,0.f)/10.f))*float3(1.f,.80f,.56f); }          // warm floodlights from the foot, soft enough to keep the relief
     }
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
