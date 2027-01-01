@@ -25,7 +25,7 @@ struct Scene {                                                               // 
     float brakePad=0,brakeSpd=0,frontLoad=0,wetRoad=0;
     float turboSpool=0,tunnel=0,nosBoost=0; };
 struct Sound {
-    enum { HIT=1, CLUNK, THUD, PUNCH, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CLUB, CHAINHIT, CRASH, SWISH, PICK, BLAST, BACKFIRE, BOV };
+    enum { HIT=1, CLUNK, THUD, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CRASH, SWISH, PICK, BLAST, BACKFIRE, BOV };
     ~Sound(){ stop(); collectSongs(); delete comingList.exchange(nullptr); }
     void collectSongs(){ delete retiredList.exchange(nullptr); }
     void start(); void stop();                                                // live through the loudspeakers

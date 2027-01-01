@@ -1,0 +1,410 @@
+// Sat-Nav radar minimap and full-screen interactive open-world city map with 2D GPS routing.
+#include "hud_common.h"
+
+// ================================================================ MINIMAP (Connected Azuria Bay + Autoroute A8 + Drag 1000m + Route 99 + Bayview Village + Live GPS!)
+struct CityMapRect {
+    float x0, y0, sc, ox, oy;
+    static CityMapRect fit(float rx, float ry, float rw, float rh) {
+        const float wx0 = -1290.f, wx1 = 2860.f, wz0 = -645.f, wz1 = 740.f;
+        const float sc = std::min(rw / (wx1 - wx0), rh / (wz1 - wz0));
+        const float usedW = (wx1 - wx0) * sc, usedH = (wz1 - wz0) * sc;
+        return {wx0, wz1, sc, rx + (rw - usedW) * .5f, ry + (rh - usedH) * .5f};
+    }
+    float2 pt(float wx, float wz) const { return simd_make_float2(ox + (wx - x0) * sc, oy + (y0 - wz) * sc); }
+};
+
+void Game::drawMap(UI&u,float cx,float cy,float r){
+    const bool isCity=(R.w&&R.w->trk.def.biome==CITY&&!race.b.empty());
+    if(isCity){
+        const CityGrid& G=cityGrid();
+        const Body&me=race.b[0];
+        const auto&PL=cityPoiList();
+        // Crisp zoomed-in local Sat-Nav GPS radar centered on the player (~680 m span so every street & GPS turn is crystal clear!)
+        const float mw=r*2.75f, mh=r*1.85f, mx=std::max(34.f,cx-mw*.42f), my=cy-mh*.52f;
+        u.box(mx-6,my-6,mw+12,mh+12,rgb(0x06101B,.88f),12);
+        u.box(mx-6,my-6,mw+12,mh+12,UG_CYAN(.58f),12,0,1.8f);
+
+        const float spanW=920.f;
+        const float sc=mw/spanW;
+        const float cenX=mx+mw*.5f, cenY=my+mh*.56f;
+        auto inBox=[&](float2 p){ return p.x>=mx+2.f&&p.x<=mx+mw-2.f&&p.y>=my+2.f&&p.y<=my+mh-2.f; };
+        auto clampPt=[&](float2 p){ return simd_make_float2(std::clamp(p.x,mx+4.f,mx+mw-4.f), std::clamp(p.y,my+4.f,my+mh-4.f)); };
+        auto toRadar=[&](float wx, float wz){
+            return simd_make_float2(cenX+(wx-me.x)*sc, cenY-(wz-me.z)*sc);
+        };
+        auto clipSeg=[&](float2 a, float2 b, float2& oa, float2& ob) -> bool {
+            const float x0=mx+3.f, x1=mx+mw-3.f, y0=my+3.f, y1=my+mh-3.f;
+            float t0=0.f, t1=1.f, dx=b.x-a.x, dy=b.y-a.y;
+            auto clip=[&](float p, float q) -> bool {
+                if(fabsf(p)<1e-6f) return q>=0.f;
+                float r_=q/p;
+                if(p<0.f){ if(r_>t1) return false; if(r_>t0) t0=r_; }
+                else     { if(r_<t0) return false; if(r_<t1) t1=r_; }
+                return true;
+            };
+            if(!clip(-dx, a.x-x0)||!clip(dx, x1-a.x)||!clip(-dy, a.y-y0)||!clip(dy, y1-a.y)) return false;
+            oa=a+simd_make_float2(dx,dy)*t0;
+            ob=a+simd_make_float2(dx,dy)*t1;
+            return true;
+        };
+
+        // Mediterranean Sea fill South of shoreZ(x) inside radar window
+        {
+            const int SLICES=24;
+            const float wx0=me.x-spanW*.5f, dx=spanW/float(SLICES);
+            std::vector<float2> coast;
+            for(int s=0;s<SLICES;s++){
+                float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb);
+                float sz=G.shoreZ(xm);
+                float2 p0=toRadar(xa,sz), p1=toRadar(xb,me.z-spanW);
+                float ry0=std::clamp(p0.y,my+2.f,my+mh-2.f), ry1=my+mh-2.f;
+                if(ry1>ry0+1.f)
+                    u.box(std::clamp(p0.x,mx+2.f,mx+mw-2.f), ry0, std::max(1.f,p1.x-p0.x+1.f), ry1-ry0, rgb(0x093B5E,.82f), 0);
+                float2 c0=toRadar(xa,G.shoreZ(xa)), c1=toRadar(xb,G.shoreZ(xb)), ca, cb;
+                if(clipSeg(c0,c1,ca,cb)) u.line({ca,cb},2.0f,rgb(0x1EC8E0,.68f));
+            }
+        }
+        // Local roads clipped cleanly inside radar frame
+        for(int ei=0;ei<int(G.edges.size());ei++){
+            const auto& e=G.edges[size_t(ei)];
+            if(e.pts.size()<2) continue;
+            const bool isDrag=(ei==G.dragEdgeIdx);
+            float4 col=isDrag?rgb(0xFF4252,.92f):(e.zone==3)?rgb(0x36F0A0,.88f):(e.zone==1)?CYAN(.86f):(e.zone==2)?GOLD(e.isMain?.88f:.72f):(e.seafront?rgb(0xE8F8FF,.90f):W(e.isMain?.76f:.52f));
+            float lw=(e.zone==1||e.zone==3||isDrag)?5.2f:(e.isMain?4.2f:2.8f);
+            for(size_t k=0;k+1<e.pts.size();k++){
+                float2 a=toRadar(e.pts[k].x,e.pts[k].y), b=toRadar(e.pts[k+1].x,e.pts[k+1].y), ca, cb;
+                if(clipSeg(a,b,ca,cb)) u.line({ca,cb},lw,col);
+            }
+        }
+        // Bold glowing Dijkstra GPS Route Path straight from player to destination!
+        if(race.mode==MODE_ROAM&&gpsPoi>=0&&gpsPoi<int(PL.size())){
+            const CityPoi& gp=PL[size_t(gpsPoi)];
+            const auto& gr=gpsRoutes.to(gpsPoi,me.x,me.z,me.yaw);
+            if(gr.pts.size()>=2){
+                for(size_t k=0;k+1<gr.pts.size();k++){
+                    float2 a=toRadar(gr.pts[k].x,gr.pts[k].y), b=toRadar(gr.pts[k+1].x,gr.pts[k+1].y), ca, cb;
+                    if(clipSeg(a,b,ca,cb)){
+                        u.line({ca,cb},9.5f,rgb(gp.hex,.42f));
+                        u.line({ca,cb},4.8f,GOLD(.98f));
+                    }
+                }
+            }
+        }
+        // POI icons (in-frame POIs + edge-clamped active GPS pin so you always know which direction it lies!)
+        if(race.mode==MODE_ROAM){
+            for(int k=0;k<int(PL.size());k++){
+                const CityPoi&poi=PL[size_t(k)];
+                float2 m=toRadar(poi.wx,poi.wz);
+                const bool isGps=(k==gpsPoi), isShop=(poi.kind<=POI_SHOP_NEON||poi.kind==POI_GAS);
+                if(!inBox(m)){
+                    if(!isGps) continue;
+                    m=clampPt(m);
+                }
+                float sz=isGps?(7.5f+1.5f*sinf(t*6)):4.8f;
+                float rad=isShop?2.0f:sz;
+                if(isGps) u.box(m.x-sz-3,m.y-sz-3,(sz+3)*2,(sz+3)*2,W(.95f),rad+3,0,2.2f);
+                u.box(m.x-sz-1.2f,m.y-sz-1.2f,(sz+1.2f)*2,(sz+1.2f)*2,K(.92f),rad+1.2f);
+                u.box(m.x-sz,m.y-sz,sz*2,sz*2,rgb(poi.hex,1),rad);
+            }
+        }
+        // Roaming rivals & Player heading triangle
+        for(int k=int(race.b.size())-1;k>=0;k--){
+            if(race.b[k].state==AWAY) continue;
+            bool pol=race.b[k].who==COP(); bool orv=(k==race.outrunRival);
+            float2 m=toRadar(race.b[k].x,race.b[k].z);
+            if(k&&!inBox(m)) continue;
+            float q=k?(orv?7.f:pol?6.5f:4.8f):7.5f;
+            if(k==0){
+                float2 fw=simd_make_float2(sinf(me.yaw),-cosf(me.yaw));
+                float2 rt_=simd_make_float2(-fw.y,fw.x);
+                u.line({m-fw*6.f-rt_*7.f, m+fw*14.f, m-fw*6.f+rt_*7.f}, 3.2f, W(.98f));
+            }
+            u.box(m.x-q-1.8f,m.y-q-1.8f,q*2+3.6f,q*2+3.6f,k?K(.85f):W(),q+1.8f);
+            u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol?(sinf(t*16)>0?BLUE():RED()):k?colourOf(race.b[k].who):CYAN(),q);
+        }
+        // North compass pill + current street label at bottom of radar
+        u.text("N",mx+mw-14,my+18,13,W(.65f),BLACK_I,1);
+        return;
+    }
+
+    int i=std::max(0,loaded); auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r));
+    u.line(p,10,rgb(0,.35f),true); u.line(p,5,W(.92f),true); float2 a=p[0],d=simd_normalize(p[1]-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*10,a+n*10},4,W());
+    for(int k=int(race.b.size())-1;k>=0;k--){
+        if(race.b[k].state==AWAY) continue; bool pol=race.b[k].who==COP(); bool orv=(k==race.outrunRival);
+        float f=race.b[k].s/R.w->trk.len*p.size(); int j=int(f); float2 m=p[j%p.size()]+(p[(j+1)%p.size()]-p[j%p.size()])*(f-j);
+        float q=k?(orv?11:pol?9:7):12;
+        u.box(m.x-q-2.5f,m.y-q-2.5f,q*2+5,q*2+5,k?K(.85f):W(),q+2.5f);
+        u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol?(sinf(t*16)>0?BLUE():RED()):k?colourOf(race.b[k].who):CYAN(),q);
+    }
+}
+
+
+// ================================================================ FULL-SCREEN INTERACTIVE OPEN-WORLD CITY MAP & 2D GPS ROUTING
+void Game::drawWorldMap(UI&u){
+    const float M=64; u.fade(0,0,u.W,u.H,UG_DARK(.94f),UG_DARK(.94f));
+    ugLogo(u,M,20,340,1);
+    u.box(M,154,68,5,UG_CYAN(),2);
+    u.text("AZURIA BAY  +  AUTOROUTE A8  +  DRAG 1000M  +  BAYVIEW VILLAGE",M+82,163,20,W(.94f),BOLD_I,0,2.2f);
+    const int stage=storyStage();
+    ugFrame(u,u.W-M-540,32,540,58,1,10,GOLD(.85f),UG_BG(1));
+    const std::string status=freeBike?"MODE LIBRE  ·  GPS SEUL":std::string(storyChapterTitle(stage))+"  ·  "+moneyText(cash());
+    u.text(status,u.W-M-270,68,19.f*std::min(1.f,504.f/u.width(status,19,BLACK_I)),GOLD(),BLACK_I,1);
+
+    const CityGrid& G=cityGrid();
+    const auto&PL=cityPoiList();
+    const int N=int(PL.size());
+    const bool inCity=(R.w&&R.w->trk.def.biome==CITY&&!race.b.empty()&&page==RIDE);
+    const float px=inCity?race.b[0].x:120.f;
+    const float pz=inCity?race.b[0].z:-430.f;
+    const float pyaw=inCity?race.b[0].yaw:1.5708f;
+
+    // Left Column: Scrollable 12-row POI Directory (16 POIs: Shops, Pubs, Stations Essence, Bike Meet & Courses)
+    const float lx=M, lw=520, ly0=186, rowH=54, rowSt=59;
+    const int vis=12;
+    const int maxScroll=std::max(0,N-vis);
+    const int scroll=std::clamp(mapSel-5,0,maxScroll);
+    for(int v=0;v<vis&&scroll+v<N;v++){
+        const int i=scroll+v;
+        const CityPoi&p=PL[size_t(i)];
+        const bool found=poiFound(i);
+        const float ry=ly0+v*rowSt;
+        const bool sel=(i==mapSel), isGps=(i==gpsPoi), ov=over(lx,ry,lw,rowH);
+        const bool isShop=(p.kind<=POI_SHOP_NEON), isPub=(p.kind==POI_PUB);
+        const bool isGas=(p.kind==POI_GAS), isMeet=(p.kind==POI_MEET);
+        const bool locked=(isShop&&!garageUnlocked());
+        if(ov){
+            mapSel=i;
+            if(click&&wipe<0){ Keys kk; kk.pressed={K_ENTER}; panelKeys(kk); return; }
+        }
+        const uint32_t colHex=found?p.hex:0x8898B0u;
+        if(sel) ugFrame(u,lx,ry,lw,rowH,1,8,rgb(colHex,1),UG_SEL(1));
+        else { u.box(lx,ry,lw,rowH,UG_DARK((ov?.85f:.74f)),8); u.box(lx,ry,lw,rowH,isGps?GOLD(.85f):UG_STEEL(1),8,0,isGps?2.2f:1.2f); }
+        u.box(lx+2,ry+6,8,rowH-12,rgb(colHex,1),2);
+
+        const char* tag=!found?"?":(isShop?"SHOP":isPub?"PUB":isGas?"GAZ":isMeet?"MEET":"COURSE");
+        u.box(lx+18,ry+6,64,20,rgb(colHex,.90f),4);
+        u.text(tag,lx+50,ry+21,13.5f,K(),BLACK_I,1);
+        u.text(found?p.name:"SHOP CACHÉ (?)",lx+92,ry+23,19.5f,found?W():W(.76f),BLACK_I);
+        std::string sub=found?(std::string(p.district)+"  ·  "+p.desc):(std::string(p.district)+"  ·  Roule près des néons pour découvrir (+$500)");
+        float ss=14.f; if(u.width(sub,ss,MEDIUM)>lw-34) ss*=(lw-34)/u.width(sub,ss,MEDIUM);
+        u.text(sub,lx+18,ry+45,ss,W(.74f),MEDIUM);
+
+        std::string rtag;
+        if(isGps) rtag="GPS ACTIF";
+        else if(!found) rtag="INCONNU";
+        else if(locked) rtag="BLOQUÉ";
+        else if(isPub&&crew==p.param) rtag="TON GANG";
+        else {
+            float d=gpsRoutes.to(i,px,pz,pyaw).distance;
+            char b[32]; if(d>=1000.f) snprintf(b,sizeof b,"%.1f KM",d/1000.f); else snprintf(b,sizeof b,"%.0f M",d);
+            rtag=b;
+        }
+        if(rtag.size()) u.text(rtag,lx+lw-16,ry+23,15.5f,isGps?GOLD():!found?CYAN():locked?RED():GREEN(),BLACK_I,2);
+    }
+    if(maxScroll>0){
+        char scb[40]; snprintf(scb,sizeof scb,"LIEUX %d–%d / %d  (HAUT / BAS)",scroll+1,std::min(N,scroll+vis),N);
+        u.text(scb,lx+lw/2,ly0+vis*rowSt+12,14.5f,W(.55f),BOLD_I,1);
+    }
+
+    // Right Canvas: Full Connected Open-World (Azuria Bay + Autoroute Nord A8 + Drag 1000m + Tunnel 99 + Bayview Village)
+    const float mx=lx+lw+32, my=186, mw=u.W-M-mx, mh=u.H-my-94;
+    ugFrame(u,mx,my,mw,mh,1,12,UG_CYAN(1),UG_BG(1));
+    const CityMapRect MR=CityMapRect::fit(mx+32,my+54,mw-64,mh-106);
+
+    // Curved Mediterranean Baie des Anges sea + pebble beach shoreline across the entire southern coast
+    {
+        const int SLICES=80;
+        const float wx0=-1260.f, wx1=2860.f, wzBot=-640.f, dx=(wx1-wx0)/float(SLICES);
+        std::vector<float2> surf; surf.reserve(SLICES+1);
+        for(int s=0;s<SLICES;s++){
+            float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb);
+            float sz=G.shoreZ(xm);
+            float2 p0=MR.pt(xa,sz), p1=MR.pt(xb,wzBot);
+            u.box(p0.x,p0.y,std::max(2.f,p1.x-p0.x+1.f),std::max(10.f,p1.y-p0.y),rgb(0x093B5E,.88f),0);
+            surf.push_back(MR.pt(xa,G.shoreZ(xa)));
+        }
+        surf.push_back(MR.pt(wx1,G.shoreZ(wx1)));
+        u.line(surf,3.5f,rgb(0x28D4EC,.72f));
+        float2 wl=MR.pt(-120.f,-582.f);
+        u.text("MER MÉDITERRANÉE  —  BAIE D'AZURIA",wl.x,wl.y,15,CYAN(.62f),BOLD_I,1,3);
+    }
+
+    // Azuria Bay Landmarks: Vieille Ville Terracotta, Jardin Albert 1er, Promenade du Paillon + Miroir d'Eau, Colline du Château, Place Masséna
+    {
+        // Vieille Ville warm terracotta footprint
+        float2 vv0=MR.pt(230.f,-80.f), vv1=MR.pt(630.f,-395.f);
+        u.box(vv0.x,vv0.y,vv1.x-vv0.x,vv1.y-vv0.y,rgb(0x4A261E,.48f),14);
+        // Jardin Albert 1er green park (Grande Roue & Arc de Venet)
+        float2 ja0=MR.pt(-24.f,-346.f), ja1=MR.pt(102.f,-432.f);
+        u.box(ja0.x,ja0.y,std::max(6.f,ja1.x-ja0.x),std::max(6.f,ja1.y-ja0.y),rgb(0x226C3C,.82f),6);
+        u.box(ja0.x,ja0.y,std::max(6.f,ja1.x-ja0.x),std::max(6.f,ja1.y-ja0.y),GREEN(.45f),6,0,1.2f);
+        // Promenade du Paillon & Miroir d'Eau turquoise pool
+        float2 pa0=MR.pt(186.f,-292.f), pa1=MR.pt(345.f,-366.f);
+        u.box(pa0.x,pa0.y,std::max(6.f,pa1.x-pa0.x),std::max(6.f,pa1.y-pa0.y),rgb(0x226C3C,.78f),6);
+        float2 me0=MR.pt(212.f,-318.f), me1=MR.pt(318.f,-340.f);
+        u.box(me0.x,me0.y,std::max(4.f,me1.x-me0.x),std::max(4.f,me1.y-me0.y),rgb(0x36D8F4,.76f),3);
+        // Colline du Château parkland headland
+        float2 ch=MR.pt(CityGrid::CHATEAU_X,CityGrid::CHATEAU_Z);
+        float cr=96.f*MR.sc;
+        u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,rgb(0x265834,.85f),cr*.78f);
+        u.box(ch.x-cr,ch.y-cr*.84f,cr*2.f,cr*1.68f,GREEN(.35f),cr*.78f,0,1.6f);
+        // Place Masséna red ochre border + white/grey checkerboard plaza
+        float2 m0=MR.pt(CityGrid::MASSENA_X-CityGrid::MASSENA_HX,CityGrid::MASSENA_Z+CityGrid::MASSENA_HZ);
+        float2 m1=MR.pt(CityGrid::MASSENA_X+CityGrid::MASSENA_HX,CityGrid::MASSENA_Z-CityGrid::MASSENA_HZ);
+        u.box(m0.x-3,m0.y-3,(m1.x-m0.x)+6,(m1.y-m0.y)+6,rgb(0xB8422C,.92f),4);
+        u.box(m0.x,m0.y,std::max(6.f,m1.x-m0.x),std::max(6.f,m1.y-m0.y),rgb(0xE8E2D4,.78f),2);
+    }
+
+    // 4 Shaded Bayview Village Blocks (warm American countryside pine-green tint)
+    for(int row=0;row<CityGrid::VZ-1;row++) for(int col=0;col<CityGrid::VX-1;col++){
+        float bx0,bx1,bz0,bz1; G.villageBlockBounds(col,row,bx0,bx1,bz0,bz1,0.f);
+        float2 tl=MR.pt(bx0,bz1), br=MR.pt(bx1,bz0);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),rgb(0x253B24,.80f),4);
+        u.box(tl.x,tl.y,std::max(4.f,br.x-tl.x),std::max(4.f,br.y-tl.y),GOLD(.18f),4,0,1.2f);
+    }
+
+    // Full Organic Polyline Road Network: Azuria Bay + Drag 1000m (Crimson) + Autoroute Nord A8 (Emerald) + Basse Corniche (Cyan) + Bayview Village (Gold)
+    for(int ei=0;ei<int(G.edges.size());ei++){
+        const auto& e=G.edges[size_t(ei)];
+        if(e.pts.size()<2) continue;
+        std::vector<float2> line; line.reserve(e.pts.size());
+        for(const auto& q:e.pts) line.push_back(MR.pt(q.x,q.y));
+        const bool isDrag=(ei==G.dragEdgeIdx);
+        const bool isA8=(e.zone==3);
+        const float bgW=(isDrag||isA8)?13.2f:(e.zone==1)?12.0f:(e.isMain?9.2f:6.2f);
+        const float fgW=(isDrag||isA8)?6.6f:(e.zone==1)?5.8f:(e.isMain?4.8f:3.0f);
+        float4 fg=isDrag?rgb(0xFF3850,.98f)
+                 :isA8?rgb(0x2CF08A,.95f)
+                 :(e.zone==1)?CYAN(.92f)
+                 :(e.zone==2)?GOLD(e.isMain?.94f:.76f)
+                 :(e.seafront?rgb(0xE8FAFF,.94f):W(e.isMain?.88f:.64f));
+        u.line(line,bgW,rgb(0,.58f));
+        u.line(line,fgW,fg);
+    }
+
+    // Region & Azuria Bay District Watermark Labels
+    {
+        struct DLabel { const char* name; float wx, wz; float4 col; float sz; };
+        const DLabel dl[13]={
+            {"AZURIA BAY (MAP 1)",              -120.f,  725.f, GOLD(.92f),           17.5f},
+            {"AUTOROUTE NORD · A8",              960.f,  660.f, rgb(0x3CF89A,.92f),   14.f},
+            {"LIGNE DROITE · DRAG 1000M",       -710.f,  445.f, rgb(0xFF6478,.94f),   13.5f},
+            {"AV. JEAN-MÉDECIN",                 150.f,  150.f, W(.48f),              12.5f},
+            {"GAMBETTA · MUSICIENS",            -560.f,   80.f, W(.48f),              12.5f},
+            {"JARDIN ALBERT 1ER",                -20.f, -315.f, rgb(0x7CF8A4,.74f),   11.5f},
+            {"PLACE MASSÉNA · PAILLON",          215.f, -248.f, W(.56f),              12.5f},
+            {"VIEILLE VILLE · PONCHETTES",       465.f, -185.f, W(.50f),              12.f},
+            {"COLLINE DU CHÂTEAU",               745.f, -355.f, W(.48f),              12.f},
+            {"PORT D'AZURIA · BIKE MEET",       1120.f, -490.f, rgb(0xFF98F0,.82f),   12.5f},
+            {"LACETS MONT BORON",               1320.f,  235.f, W(.48f),              12.f},
+            {"TUNNEL CORNICHE · ROUTE 99",      1620.f, -400.f, CYAN(.62f),           12.5f},
+            {"BAYVIEW VILLAGE (MAP 2)",         2460.f,  115.f, GOLD(.92f),           17.f}
+        };
+        for(const auto& d:dl){
+            float2 p=MR.pt(d.wx,d.wz);
+            u.text(d.name,p.x,p.y,d.sz,d.col,BLACK_I,1,1.4f);
+        }
+    }
+
+    // Live 2D Dijkstra Shortest-Path GPS Route Preview to selected / active POI
+    const int routeIdx=(mapSel>=0&&mapSel<N)?mapSel:gpsPoi;
+    if(routeIdx>=0&&routeIdx<N){
+        const CityPoi& tp=PL[size_t(routeIdx)];
+        const bool fnd=poiFound(routeIdx);
+        const auto& gr=gpsRoutes.to(routeIdx,px,pz,pyaw);
+        if(gr.pts.size()>=2){
+            std::vector<float2> rp; rp.reserve(gr.pts.size());
+            for(const auto& q:gr.pts) rp.push_back(MR.pt(q.x,q.y));
+            u.line(rp,14.f,rgb(fnd?tp.hex:0x00E5FFu,.42f));
+            u.line(rp,6.5f,GOLD(.98f));
+        }
+        char rbuf[96];
+        const char* nm=fnd?tp.name:"SHOP CACHÉ (?)";
+        if(gr.distance>=1000.f) snprintf(rbuf,sizeof rbuf,"GPS ROUTE : %s  ·  %.2f KM",nm,gr.distance/1000.f);
+        else snprintf(rbuf,sizeof rbuf,"GPS ROUTE : %s  ·  %.0f M",nm,gr.distance);
+        u.text(rbuf,mx+24,my+30,19,GOLD(.95f),BLACK_I);
+        const std::string cue=freeBike&&gr.turnDir==3?"ARRIVÉE":gr.nextCue;
+        const float space=std::max(1.f,mw-72.f-u.width(rbuf,19,BLACK_I));
+        const float fs=18.f*std::min(1.f,space/std::max(1.f,u.width(cue,18,BOLD_I)));
+        u.text(cue,mx+mw-24,my+30,fs,CYAN(.92f),BOLD_I,2);
+    }
+
+    // Draw all clickable Shops, Biker Pubs, Gas Stations, Port Bike Meet & Mission icons
+    for(int i=0;i<N;i++){
+        const CityPoi&p=PL[size_t(i)];
+        const bool found=poiFound(i);
+        float2 pos=MR.pt(p.wx,p.wz);
+        const bool sel=(i==mapSel), isGps=(i==gpsPoi);
+        const bool isShop=(p.kind<=POI_SHOP_NEON), isGas=(p.kind==POI_GAS), isMeet=(p.kind==POI_MEET);
+        float sz=sel?14.5f:isGps?12.5f:9.5f;
+        float rad=isShop?3.5f:(isGas?2.5f:sz);
+        if(over(pos.x-20,pos.y-20,40,40)){
+            mapSel=i;
+            if(click&&wipe<0){ Keys kk; kk.pressed={K_ENTER}; panelKeys(kk); return; }
+        }
+        const uint32_t colHex=found?p.hex:0x8898B0u;
+        if(sel||isGps) u.box(pos.x-sz-6,pos.y-sz-6,(sz+6)*2,(sz+6)*2,W(.92f),rad+6,0,2.5f);
+        u.box(pos.x-sz-2,pos.y-sz-2,(sz+2)*2,(sz+2)*2,K(.92f),rad+2);
+        u.box(pos.x-sz,pos.y-sz,sz*2,sz*2,rgb(colHex,1),rad);
+        if(!found) u.text("?",pos.x,pos.y+6,16,K(),BLACK_I,1);
+        else if(isGas) u.text("F",pos.x,pos.y+5,14,K(),BLACK_I,1);
+        else if(isMeet) u.text("M",pos.x,pos.y+5,14,K(),BLACK_I,1);
+        const char* shortLbl=!found?"SHOP CACHÉ ?"
+                            :isShop?(p.kind==POI_SHOP_PAINT?"PAINT SHOP":p.kind==POI_SHOP_TUNE?"TUNING SHOP":"NEON SHOP")
+                            :isGas?"STATION ESSENCE"
+                            :isMeet?"BIKE MEET PORT"
+                            :p.name;
+        if(sel||isGps){
+            float lw2=u.width(shortLbl,17,BLACK_I)+20;
+            u.box(pos.x-lw2/2,pos.y-sz-31,lw2,24,K(.92f),5);
+            u.box(pos.x-lw2/2,pos.y-sz-31,lw2,24,rgb(colHex,.95f),5,0,1.5f);
+            u.text(shortLbl,pos.x,pos.y-sz-14,17,W(),BLACK_I,1);
+        } else {
+            u.text(shortLbl,pos.x,pos.y+sz+16,13.f,W(.78f),BOLD_I,1);
+        }
+    }
+
+    // Live Roaming Gang Bikers on the Big Map
+    if(inCity){
+        for(int k=1;k<int(race.b.size());k++){
+            if(race.b[k].state==AWAY||race.b[k].who==COP()) continue;
+            float2 rp=MR.pt(race.b[k].x,race.b[k].z);
+            u.box(rp.x-6.5f,rp.y-6.5f,13,13,K(.9f),6.5f);
+            u.box(rp.x-5,rp.y-5,10,10,colourOf(race.b[k].who),5);
+        }
+    }
+
+    // Live Player Position + Heading Arrow
+    {
+        float2 pos=MR.pt(px,pz);
+        float2 tip=pos+simd_make_float2(sinf(pyaw),-cosf(pyaw))*24.f;
+        u.line({pos,tip},4.5f,W(.96f));
+        float pulse=12.f+2.5f*sinf(t*5.5f);
+        u.box(pos.x-pulse-3,pos.y-pulse-3,(pulse+3)*2,(pulse+3)*2,W(.95f),pulse+3);
+        u.box(pos.x-pulse,pos.y-pulse,pulse*2,pulse*2,CYAN(),pulse);
+        u.text(inCity?"VOUS":"DÉPART",pos.x,pos.y+pulse+21,18,CYAN(),BLACK_I,1);
+    }
+
+    // Legend strip bottom of map canvas
+    {
+        const float ly=my+mh-18; float lx2=mx+20;
+        struct Leg { uint32_t hex; const char* lbl; bool sq; };
+        const Leg legs[6]={
+            {0x00E5FF,"SHOPS",true},
+            {0x28F068,"AUTOROUTE A8",true},
+            {0xFF3850,"DRAG 1000M",true},
+            {0xFF8C1A,"PUBS GANGS",false},
+            {0xFFCC28,"STATIONS",true},
+            {0xFF42E8,"BIKE MEET",false}
+        };
+        for(int k=0;k<6;k++){
+            u.box(lx2,ly-12,13,13,rgb(legs[k].hex,1),legs[k].sq?3:6.5f);
+            lx2+=18+u.text(legs[k].lbl,lx2+18,ly,14.5f,W(.84f),BOLD_I)+18;
+        }
+    }
+
+    const RadioStation&rs=radioList()[size_t(radioIdx)];
+    const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
+    ugFooter(u,{{"ENTER",page==HOME?"GPS & ROULER":"DÉFINIR GPS"},{"UP DOWN","CHOISIR UN LIEU"},{"C","EFFACER GPS"},{"TAB","FERMER"}},rs,playing,sound.songBpm.load(),1);
+}
+

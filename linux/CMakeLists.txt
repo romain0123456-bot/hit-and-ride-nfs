@@ -59,7 +59,7 @@ file(GENERATE OUTPUT ${SPV}/spirv.cpp CONTENT "${CODE}extern const Spirv SPIRV[]
 set_source_files_properties(${SPV}/spirv.cpp PROPERTIES GENERATED TRUE OBJECT_DEPENDS "${INCS}")
 
 # ---- the game is the same as on a Mac; what macOS provided comes from linux/
-set(GAME career.cpp citygrid.cpp race.cpp items.cpp rivals.cpp riders.cpp crash.cpp track.cpp music.cpp engine.cpp stb.cpp game.mm tv.mm hud.mm bikes.mm models.mm cars.mm pickups.mm props.mm city.mm outfit.mm assets.mm sound.mm)
+set(GAME career.cpp citygrid.cpp race.cpp items.cpp rivals.cpp riders.cpp crash.cpp track.cpp music.cpp engine.cpp stb.cpp game.mm game_career.mm tv.mm hud.mm hud_garage.mm hud_map.mm hud_ride.mm bikes.mm models.mm cars.mm pickups.mm props.mm city.mm outfit.mm assets.mm sound.mm)
 list(TRANSFORM GAME PREPEND ${ROOT}/src/)
 file(GLOB THIRD CONFIGURE_DEPENDS ${ROOT}/third_party/*.cpp)
 set(OURS main.cpp metal.cpp renderer.cpp flora.cpp ui.cpp paint.cpp sound.cpp pad.cpp system.cpp)
@@ -99,7 +99,7 @@ add_test(NAME ride_test COMMAND ride_test)
 add_test(NAME nfstest COMMAND nfstest)
 
 # Keep only the game logic used by this test, leaving out hardware backends.
-add_executable(career_test EXCLUDE_FROM_ALL ${ROOT}/tests/career_test.cpp ${ROOT}/src/game.mm)
+add_executable(career_test EXCLUDE_FROM_ALL ${ROOT}/tests/career_test.cpp ${ROOT}/src/game.mm ${ROOT}/src/game_career.mm)
 target_compile_options(career_test PRIVATE -ffunction-sections -fdata-sections)
 target_link_options(career_test PRIVATE -Wl,--gc-sections)
 target_link_libraries(career_test PRIVATE ride_sim)

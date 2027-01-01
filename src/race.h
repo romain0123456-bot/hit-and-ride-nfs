@@ -248,7 +248,7 @@ struct Race {
     void write(FILE*f,const std::vector<Event>&ev,int version=6) const; bool read(FILE*f,int body=sizeof(Body),bool items=true,int version=5,size_t extSize=0);
 private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
-    void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void fights(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
+    void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
     Input pursueCity(int i);
     bool sendPatrol(int slot);
     void roadblock(bool contact);
