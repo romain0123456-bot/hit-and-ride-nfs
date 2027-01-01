@@ -118,6 +118,7 @@ struct CityGrid {
     std::vector<RoadNode> nodes;
     std::vector<RoadEdge> edges;
     std::vector<SolidBox> staticSolids;
+    std::vector<SolidBox> parapets;           // walls of the real town that are drawn by what built them, not as road barriers
     std::vector<OpenZone> openZones;
     std::vector<float2> shorePts; // monotonic X seafront road centerline polyline for flat Promenade terrace
     int niceNodeCount = 0;

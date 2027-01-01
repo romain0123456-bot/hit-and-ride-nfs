@@ -21,7 +21,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RESULT) drawResult(u);
     }
     if(!plain) drawToast(u); drawWipe(u);
-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()&&!vista()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
 }
 void Game::drawToast(UI&u){
     if(toastT<=0||page==RESULT) return;
@@ -540,6 +540,14 @@ void Game::drawTv(UI&u){
 
 void Game::drawResult(UI&u){
     if(onTv()) drawTv(u); if(tvFull) return;
+    if(vista()){                                      // nothing over the view but a few words along the bottom
+        const float in=smooth01((pageT-1.2f)/1.f); if(in<=0) return; const int place=race.b[0].place;
+        u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0);
+        u.text("AZURA BAY VUE DE LA COLLINE DU CHÂTEAU",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
+        u.text(dayClockText()+"   ·   "+std::to_string(place)+(place==1?"ER":"E")+(lastCashGain>0?"   ·   +$"+std::to_string(lastCashGain)+"   ·   +"+std::to_string(lastRepGain)+" REP":""),74,u.H-44,26,UG_CYAN(in),BOLD_I);
+        u.text("ENTRÉE : REJOUER   ·   ÉCHAP : CONTINUER",u.W-72,u.H-44,24,W(.8f*in),BOLD_I,2);
+        return;
+    }
     float in=smooth01((pageT-.4f)/.6f), x=96-(1-in)*80; auto&T=R.w->trk; const Body&b=race.b[0]; u.fade(0,0,u.W*.76f,u.H,UG_DARK(.90f*in),K(0)); if(in<=0) return; const int n=field(); bool bust=race.busted;
     u.text(T.def.name+"  ·  "+modeName(race.mode)+"  ·  "+todName(tod),x,126,32,UG_CYAN(in),BOLD_I,0,2);
     if(bust){ bool f=sinf(t*15)>0; u.box(x,156,26,110,f?BLUE(in):BLUE(.25f*in),4); u.text("ARRÊTÉ",x+48,252,120,W(in),BLACK_I); u.text("Intercepté après "+clockText(bustAt),x+4,308,30,W(.85f*in),SEMI); }

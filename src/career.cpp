@@ -1,5 +1,6 @@
 // Underground Moto career data: modes, day/night lighting profiles, crews, garage upgrades, missions, city districts, and FM radio stations.
 #include "career.h"
+#include "winter.h"
 #include "citygrid.h"
 #include "math.h"
 
@@ -83,6 +84,7 @@ float trafficDensity(float hour){
 
 DayLight evalDayCycle(float hour, int biome){
     hour -= floorf(hour / 24.f) * 24.f;
+    const bool cold = winter::on(); const float clock = hour; if(cold) hour = winter::light(hour);          // the winter evening of the first mission
     const bool city = (biome == CITY);
     struct Key {
         float h;
@@ -145,7 +147,7 @@ DayLight evalDayCycle(float hour, int biome){
     float dayT = std::clamp((hour - 5.5f) / 14.5f, 0.f, 1.f);
     float sunEl = sinf(dayT * 3.1415926f) * 0.92f + 0.08f; // ~5 deg at horizon -> ~57 deg at noon
     float sunAz = lerpf(1.38f, -1.38f, dayT);              // +X (East) -> -Z (South) -> -X (West)
-    float3 sunV = simd_normalize(v3(sinf(sunAz) * cosf(sunEl), sinf(sunEl), -cosf(sunAz) * cosf(sunEl)));
+    float3 sunV = cold ? simd_normalize(winter::sun(clock)) : simd_normalize(v3(sinf(sunAz) * cosf(sunEl), sinf(sunEl), -cosf(sunAz) * cosf(sunEl)));
     float3 moonV = simd_normalize(v3(0.42f, 0.56f, -0.71f));
     float moonBlend = sstep(0.68f, 0.95f, dl.night);
     dl.sunDir = simd_normalize(sunV * (1.f - moonBlend) + moonV * moonBlend);

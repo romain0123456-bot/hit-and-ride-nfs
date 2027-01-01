@@ -86,6 +86,25 @@ for f in load('troncon_de_route'):
     if s == 'Sens inverse': e.p = e.p[::-1]; e.h = e.h[::-1]
     raw.append(e)
 log(len(raw), 'street segments in the area')
+# ---------------------------------------------------------------- the road to the top of the Colline du Château. Ours, not IGN's: the real ride stops half way up
+TERRACE = np.array([1104., -390.]); TERRACE_R, TERRACE_H = 13., 82.          # also in src/nicechateau.h
+CLIMB = [(1189, -250), (1207, -269), (1223, -295), (1231, -326), (1228, -360), (1212, -388), (1186, -404), (1156, -406), (1132, -397), (1113, -391)]
+def curve(w, step=4.):                         # Catmull-Rom through the way points
+    w = np.array(w, float); q = np.r_[w[:1] * 2 - w[1:2], w, w[-1:] * 2 - w[-2:-1]]; out = []
+    for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+        for t in np.arange(0, 1, step / max(step, np.hypot(*(c - b)))):
+            out.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t))
+    return np.array(out + [w[-1]])
+def climb():
+    """cuts the Allée de la Fontaine aux Oiseaux where the road leaves it, and lays the road"""
+    best = min((float(np.hypot(*(e.p[i] - CLIMB[0]))), n, i) for n, e in enumerate(raw) if 'FONTAINE AUX OISEAUX' in e.name for i in range(len(e.p)))
+    _, n, i = best; old = raw[n]; at = old.p[i].copy()
+    if 0 < i < len(old.p) - 1:
+        a, b = Edge(), Edge(); a.__dict__.update(old.__dict__); b.__dict__.update(old.__dict__); a.p, a.h = old.p[:i+1], old.h[:i+1]; b.p, b.h = old.p[i:], old.h[i:]; raw[n:n+1] = [a, b]
+    p = curve([at] + CLIMB[1:]); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    low = float(np.mean(lidar(at[0] + np.array([-4, 0, 4, 0, 0]), at[1] + np.array([0, 0, 0, -4, 4]))))
+    e = Edge(); e.p = p; e.h = low + (TERRACE_H - low) * np.clip(s / (s[-1] - 22), 0, 1); e.lvl = 1; e.name = 'MONTÉE DU CHÂTEAU'; e.imp = 5; e.fast = False; e.w = 4.; e.lanes = 2
+    e.ped = e.dual = e.round = e.one = False; raw.append(e); log('the climb: %.0f m, %.0f to %.0f m, %.1f %%' % (s[-1], low, TERRACE_H, 100 * (TERRACE_H - low) / (s[-1] - 22)))
 # Step 1 is the ground-level city: the Mathis viaduct, its ramps and the tunnels come later. Short bridges over a railway stay.
 ground = [LineString(e.p) for e in raw if e.lvl == 0 and not e.fast]; gt = STRtree(ground)
 def keep(e):
@@ -94,6 +113,7 @@ def keep(e):
     l = LineString(e.p); inner = shapely.ops.substring(l, .04, .96, normalized=True)
     return not any(ground[i].crosses(l) and not ground[i].touches(l) for i in gt.query(inner))
 raw = [e for e in raw if keep(e)]
+climb()
 # clip at the edge of the area
 E = []
 for e in raw:
@@ -261,6 +281,8 @@ for e in E:
     m = o < 15; t = shapely.line_locate_point(e.line, P); k = np.clip((15 - o) / 11.5, 0, 1); k = k * k * (3 - 2 * k)
     w = k / (.35 + o) ** 2 * m; W[j0:j1, i0:i1] += w; Y[j0:j1, i0:i1] += w * np.interp(t, s, y); K[j0:j1, i0:i1] = np.maximum(K[j0:j1, i0:i1], k * m)
 land = np.where(W > 0, base * (1 - K) + K * Y / np.maximum(W, 1e-9), base)
+# the terrace on top of the hill is flat as a table, out to its parapet; the rock falls away below it
+_k = np.clip((13. - np.maximum(0, np.hypot(X - TERRACE[0], Z - TERRACE[1]) - TERRACE_R - 8)) / 13., 0, 1); land = land + (TERRACE_H - land) * _k * _k * (3 - 2 * _k)
 # the sea bed falls away from the waterline; quays stay above it
 land = np.where(shore < 0, np.where(K > .6, np.maximum(land, .9), -np.minimum(.7 - shore * .09, 14)), np.maximum(land, np.minimum(.35 + shore * .05, 1.0)))
 log('steepest street', round(100 * max(steep)), '%, mean', round(100 * float(np.mean(steep)), 1), '%')
@@ -282,7 +304,7 @@ for n in range(len(NP)):                      # round the kerbs at the corners
     if len(l) < 3: continue
     r = max(E[i].hw for i in l) + 7; disc = Point(NP[n]).buffer(r); loc = unary_union([carbuf[i] for i in tt.query(disc)]).intersection(disc.buffer(6))
     fill.append(loc.buffer(4.5, quad_segs=5).buffer(-4.5, quad_segs=5).intersection(disc))
-extra = unary_union(fill).difference(house.buffer(1.0)); tar = unary_union([tar, extra]).buffer(.02).buffer(-.02)
+extra = unary_union(fill + [Point(TERRACE).buffer(TERRACE_R, quad_segs=16)]).difference(house.buffer(1.0)); tar = unary_union([tar, extra]).buffer(.02).buffer(-.02)
 tar = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 7]) for p in parts(tar)])          # no kerb round a puddle
 shapely.prepare(tar); log('tarmac', round(tar.area / 1e4, 1), 'ha')
 
@@ -455,6 +477,9 @@ kind[sand & (X < 1050)] = 2; kind[sand & (X >= 1050)] = 3
 steepness = np.hypot(*np.gradient(ndimage.gaussian_filter(land, 1), S)); kind[(steepness > .75) & (kind != 2)] = 3
 trees = np.array(trees); g = ground_at(trees[:, :2]); d = np.full(len(trees), 9.); q = solid.query(shapely.points(trees[:, :2]), predicate='dwithin', distance=1.6); d[q[0]] = 0
 trees = trees[(d > 1) & (g > 1)]
+# nothing grows on the terrace, nor in front of its view: the Baie des Anges lies to the west
+_d = trees[:, :2] - TERRACE; _r = np.hypot(*_d.T); _brg = np.degrees(np.arctan2(_d[:, 0], _d[:, 1])) % 360
+trees = trees[~((_r < TERRACE_R + 9) | ((_r < 120) & (_brg > 215) & (_brg < 310)))]
 # trees and palms along the avenues that have them
 ROWS = [('Promenade des Anglais', 2, 13, 1.6), ('Quai des États-Unis', 2, 13, 1.6), ('Boulevard Victor Hugo', 3, 11, 1.3), ('Boulevard Gambetta', 3, 14, 1.3), ('Boulevard Dubouchage', 3, 12, 1.3), ('Boulevard Carabacel', 3, 12, 1.3),
         ('Boulevard Jean Jaurès', 3, 12, 1.4), ('Avenue Félix Faure', 2, 13, 1.5), ('Avenue Jean Médecin', 3, 13, 3.4), ('Boulevard François Grosso', 3, 13, 1.3), ('Boulevard de Cimiez', 3, 13, 1.4), ('Avenue de Verdun', 2, 13, 1.5),

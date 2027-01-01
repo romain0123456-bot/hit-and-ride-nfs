@@ -807,7 +807,7 @@ bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, floa
     if (real) {
         outNormal = f2(0.f, 0.f); outPen = 0.f;
         bool hit = real->collide(x, z, radius, outNormal, outPen);
-        for (const auto& s : staticSolids) {
+        for (const auto* list : {&staticSolids, &parapets}) for (const auto& s : *list) {
             float2 n; float pen = 0.f;
             if (resolveObb(x, z, radius, s, n, pen)) { if (!hit || pen > outPen) { outNormal = n; outPen = pen; } hit = true; }
         }

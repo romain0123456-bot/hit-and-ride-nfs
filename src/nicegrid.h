@@ -1,5 +1,6 @@
 // The true 1:1 Nice as a CityGrid: streets for traffic and GPS, traffic lights, road mesh. Only included by citygrid.cpp.
 #pragma once
+#include "nicechateau.h"
 
 // ---------------------------------------------------------------- streets, lights and barriers
 CityGrid::CityGrid(const NiceMap& map) : real(&map) {
@@ -27,6 +28,12 @@ CityGrid::CityGrid(const NiceMap& map) : real(&map) {
             bool on = false; for (int j : nodes[size_t(e.b)].adj) if (size_t(j) != i && edges[size_t(j)].traffic && (!edges[size_t(j)].oneway || edges[size_t(j)].a == e.b)) on = true;
             if (!on) { e.traffic = false; again = true; }
         }
+    }
+    for (auto& e : edges) if (std::string(e.name) == "MONTÉE DU CHÂTEAU") e.traffic = false;       // the top of the hill is for those who ride up to see it
+    // the balustrade of the terrace up there
+    for (int i = 0; i < 60; i++) {
+        const float a = i * 6.f; if (chateau::gate(a + 3.f)) continue; const float2 p = chateau::rim(a), q = chateau::rim(a + 6.f), t = q - p, m = (p + q) * .5f;
+        parapets.push_back(makeSolid(m.x, m.y, simd_length(t) * .5f + .1f, .25f, atan2f(-t.y, t.x)));
     }
     // lights where big streets meet. Crossings of two carriageways share one controller
     std::vector<int> ctl(nodes.size(), -1); int groups = 0;

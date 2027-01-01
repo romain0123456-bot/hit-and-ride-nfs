@@ -1,5 +1,7 @@
 // Underground Moto game loop: Home, Garage Tuning Shop, Crews, Missions, Riding (Free Roam/Circuit/Sprint/Drag/Outrun), Pause, Result & Persistent FM Radio.
 #include "game.h"
+#include "winter.h"
+#include "nicechateau.h"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -185,7 +187,9 @@ void Game::start(){
 
 void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(Sound::WHOOSH,.8f); } }
 static const float BEST[4]={580,2780,1780,320};          // Promenade des Anglais coastal showcase for Nice — Côte d'Azur
+bool Game::vista() const { return winter::on()&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
 void Game::attract(float from){
+    winter::on()=false;
     page=HOME; pageT=0; homeRow=wait||demo!=ME?0:1; freeBike=false; runningMission=-1; activeMission=nextMission(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
     race.roam=false; tape=nullptr; tail=0; tv.clear(); tvFull=false; dress();
     uint32_t sd=seed?seed:uint32_t(arc4random()|1);
@@ -224,6 +228,8 @@ void Game::ride(){
         lastOwnedBike=bike;
     }
     page=RIDE; pageT=0; panel=NOTHING; nearPoi=-1; launchPending=false; dress();
+    winter::on()=runningMission==0&&R.w->trk.town&&R.w->trk.town->real;          // the first mission: a winter evening, up to the top of the Château
+    if(winter::on()){ dayTime=winter::START; tod=hourToTod(dayTime); }
     lastCashGain=0; lastRepGain=lastStyleRep=0; lastMissionWon=false; lastRankUp.clear(); lastDistrict.clear();
     lastChronoMedal=0; lastChronoNewBest=false; lastChronoPrevBest=0.f;
     int useMode=gameMode; float distOrLaps=0, atS=0; int nRiders=int(riderList().size());
@@ -243,7 +249,7 @@ void Game::ride(){
     // The tank stays untouched in exhibition modes. Race::move gates consumption.
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
     if(runningMission>=0) race.prepareRivals(runningMission);
-    if((runningMission>=0&&(useMode==MODE_CIRCUIT||useMode==MODE_SPRINT))||
+    if((runningMission>0&&(useMode==MODE_CIRCUIT||useMode==MODE_SPRINT))||
        (race.openCity()&&!freeBike&&demo==ME&&!wait)) race.enablePatrol();
     if(race.openDrag()) looks[1]=looks[race.b[1].who];
     if(useMode==MODE_ROAM&&R.w->trk.def.biome==CITY&&hasReturnPos&&returnTown==R.w->trk.def.id&&!race.b.empty()){
@@ -332,10 +338,16 @@ void Game::update(float dt,const Keys&k){
     dim+=((page==HOME&&(loaded!=pick)?.85f:0.f)-dim)*(1-expf(-dt*7));
     if(page==LOADING||!R.w) return;
     // Live accelerated 24h Mediterranean cycle or Rainy Neon Night preset
-    if(cycleMode==2){ dayTime=23.25f; tod=TOD_NIGHT; }
-    else if(autoCycle&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
+    if(cycleMode==2&&!winter::on()){ dayTime=23.25f; tod=TOD_NIGHT; }
+    else if(autoCycle&&!winter::on()&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
         const float speedH=(page==RIDE)?(24.f/144.f):(24.f/180.f);
         dayTime=fmodf(dayTime+dt*speedH,24.f);
+        tod=hourToTod(dayTime);
+    }
+    if(winter::on()&&!race.b.empty()){                   // the sun of the first mission sinks as one climbs, and after the arrival the town lights up
+        if(page==RIDE&&race.targetDist>0) dayTime=std::max(dayTime>winter::DARK?winter::START:dayTime,winter::START+(winter::ARRIVE-winter::START)*std::clamp(race.b[0].prog/race.targetDist,0.f,1.f));
+        else if(page==RESULT) dayTime=std::min(winter::DARK,dayTime+dt*.04f);
+        else if(page==PAUSED) {}
         tod=hourToTod(dayTime);
     }
     if(!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)) weatherCycle.advance(dt,cycleMode);
@@ -432,14 +444,18 @@ void Game::update(float dt,const Keys&k){
     int mode=cam; if(page==RIDE&&race.clock<-3.1f){ mode=race.clock<-4.5f?GRID:LOW; if(mode!=lastShot){ rig.fresh=true; cut=true; } lastShot=mode; } else if(page==RIDE&&lastShot>=0){ rig.fresh=true; cut=true; lastShot=-1; }
     if(page==RESULT){ static const int plan[4]={ROADSIDE,DRONE,LOW,ROADSIDE}; int s=int(pageT/6); if(!onTv()&&s!=lastShot){ lastShot=s; cam=plan[s%4]; rig.fresh=true; cut=true; } mode=cam;
         if(pageT>1&&!busy){ if(tvFull){ if(hit(K_ESC,K_V)||hit(K_ENTER,K_SPACE)){ tvFull=false; sound.play(Sound::CLICK); } if(onTv()&&hit(K_RIGHT,2)) tv.show(tv.k+1); if(onTv()&&hit(K_LEFT,0)) tv.show(tv.k-1); } else if(hit(K_V)&&tv.state==2){ tvFull=true; tv.show(0); sound.play(Sound::CLICK); } else if(hit(K_ENTER,K_SPACE)) go([&]{ ride(); }); else if(hit(K_ESC)) go([&]{ attract(); }); }
-        if(page==RESULT&&tv.state==2){ std::vector<Event> ev; if(tv.step(dt,ev)||tv.fresh){ tv.fresh=false; cut=true; tvT=0; } tvT+=dt; tv.view.events=ev; const float slow=dt*tv.pace(); shot=tv.camera(dt); show.step(tv.view,*R.w,slow,shot,cut,cycleMode==2); for(auto&e:ev) hear(tv.view,e); startLamps(tv.view); glow.insert(glow.end(),show.spr.begin(),show.spr.end()); return; } }
+        if(page==RESULT&&tv.state==2&&!vista()){ std::vector<Event> ev; if(tv.step(dt,ev)||tv.fresh){ tv.fresh=false; cut=true; tvT=0; } tvT+=dt; tv.view.events=ev; const float slow=dt*tv.pace(); shot=tv.camera(dt); show.step(tv.view,*R.w,slow,shot,cut,cycleMode==2); for(auto&e:ev) hear(tv.view,e); startLamps(tv.view); glow.insert(glow.end(),show.spr.begin(),show.spr.end()); return; } }
     if(race.b[0].state!=RIDING&&page!=HOME) mode=CRASH;
     if((page==HOME&&panel==SETTINGS)!=behind){ behind=!behind; rig.fresh=true; cut=true; } if(behind) mode=BACKVIEW;
     const float u=std::clamp(replay&&page==RIDE?(steps%2+acc/DT)*.5f:acc/DT,0.f,1.f); if(cut||was.b.size()!=race.b.size()) view=race; else { between(was,race,u,view); view.events=race.events; }
     const bool inTunNow=!view.b.empty()&&(R.w->trk.def.biome==CITY?
         cityGrid().inTunnel(view.b[0].x,view.b[0].z):R.w->trk.roofed(view.b[0].s));
     const float visRain=weatherCycle.visibleRain(inTunNow);
-    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t); show.step(view,*R.w,dt*pace,shot,cut,visRain>.15f); show.rain=cut?visRain:show.rain+(visRain-show.rain)*(1.f-expf(-dt*5.f)); startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
+    shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t);
+    if(vista()){                                           // from the terrace: the bay, the Promenade and the sun, as on a postcard
+        const float a=(249.f+9.f*sinf(pageT*.12f))*float(M_PI)/180; shot.eye=v3(chateau::X-20.5f,chateau::H+4.2f,chateau::Z-3.f); shot.at=shot.eye+v3(sinf(a)*100,-17.f,cosf(a)*100); shot.fov=62; shot.roll=0; if(!wasVista) cut=true; }
+    wasVista=vista();
+    show.step(view,*R.w,dt*pace,shot,cut,visRain>.15f); show.rain=cut?visRain:show.rain+(visRain-show.rain)*(1.f-expf(-dt*5.f)); startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
 
 void Game::hear(const Race&race,const Event&e){
