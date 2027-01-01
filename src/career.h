@@ -25,6 +25,7 @@ enum TimeOfDay { TOD_NIGHT=0, TOD_SUNSET=1, TOD_DAY=2, TOD_MORNING=3, TOD_COUNT=
 const char* todName(int tod);
 float todToHour(int tod);
 const char* dayPhaseName(float hour);
+float trafficDensity(float hour);             // 0.55 (deep night) .. 1.0 (daytime), never exceeds car pool budget
 TrackDef trackAtTime(const TrackDef& base, int tod);
 
 struct DayLight {

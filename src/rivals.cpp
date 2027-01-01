@@ -118,6 +118,44 @@ static float alongRoad(const CityGrid::RoadEdge& local,float2 player){
     return closest;
 }
 
+static int pickCityCarModel(int zone, bool seafront, float hour, float r01){
+    hour -= floorf(hour / 24.f) * 24.f;
+    const bool night = (hour < 6.0f || hour >= 22.0f);
+    const bool warmDay = (hour >= 11.0f && hour <= 19.0f);
+    const auto& CL = carList();
+    float w[32]{};
+    float sum = 0.f;
+    const size_t n = std::min(CL.size(), size_t(32));
+    for(size_t i = 0; i < n; ++i){
+        const auto& c = CL[i];
+        float wt = float((c.where >> CITY) & 1 ? c.share : 0);
+        // Village (zone 2) admits rural/coastal American vehicles as well.
+        if(zone == 2 && wt <= 0.f && ((c.where >> 0) & 1)) wt = float(c.share) * .85f;
+        if(wt <= 0.f) continue;
+        if(c.id == "icecream")       wt = (!night && warmDay && (seafront || zone == 1)) ? 2.2f : 0.f;
+        else if(c.id == "schoolbus") wt = (!night && zone == 2 && hour >= 7.f && hour <= 17.f) ? 1.5f : 0.f;
+        else if(c.id == "townbus")   wt *= (zone == 3) ? 0.25f : (night ? 0.20f : 1.0f);
+        else if(c.id == "taxi")      wt *= (zone == 3) ? 0.55f : (night ? 2.2f : (seafront ? 1.3f : 1.0f));
+        else if(c.id == "sport" || c.id == "coupe" || c.id == "fastback")
+                                     wt *= (night || seafront || zone == 3) ? 1.65f : 1.0f;
+        else if(c.id == "lorry" || c.id == "van")
+                                     wt *= (zone == 3) ? 1.85f : (seafront ? 0.35f : 0.9f);
+        else if(c.id == "offroad" || c.id == "ute" || c.id == "lifted" || c.id == "motorhome")
+                                     wt *= (zone == 2) ? 2.6f : (zone == 3 ? 0.45f : 0.35f);
+        else if(c.id == "mini")      wt *= (zone == 3) ? 0.f : (seafront ? 1.4f : 1.0f);
+        else if(c.id == "limo")      wt *= night ? 1.8f : 0.7f;
+        w[i] = wt;
+        sum += wt;
+    }
+    if(sum <= 1e-4f) return 0;
+    float pick = std::clamp(r01, 0.f, .99999f) * sum;
+    for(size_t i = 0; i < n; ++i){
+        if(pick < w[i]) return int(i);
+        pick -= w[i];
+    }
+    return 0;
+}
+
 void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
     if(idx>=car.size()) return;
     if(carNav.size()!=car.size()) carNav.resize(car.size());
@@ -159,8 +197,11 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
         if(overlap) continue;
         carNav[idx]=g;
         Car& c=car[idx];
+        c.model=pickCityCarModel(e.zone,e.seafront,trafficHour,rnd());
+        const bool night=(trafficHour<6.f||trafficHour>=22.f);
         c.x=pos.x; c.z=pos.y; c.yaw=yaw; c.y=G.elevation(c.x,c.z)+.036f;
-        c.v=c.want=(divided(e)?(passing?29.f:22.f):e.zone==1?19.f:11.f)+6.5f*rnd();
+        const float baseV=divided(e)?(passing?29.f:22.f):e.zone==1?19.f:11.f;
+        c.v=c.want=(baseV+6.5f*rnd())*(night&&(divided(e)||e.isMain)?1.10f:1.0f);
         c.brake=c.stop=c.hurt=c.grade=c.roll=0;
         c.way=g.dir; c.s=0; c.d=0; c.hint=0;
         return;
@@ -508,8 +549,13 @@ void Race::traffic(){
             }
             GridNav& g=carNav[ci];
             g.hornCd=std::max(0.f,g.hornCd-DT);
-            if(c.hint<0||hypotf(c.x-px,c.z-pz)>460.f){
+            const size_t activeCars=car.empty()?0:std::clamp<size_t>(size_t(roundf(float(car.size())*trafficDensity(trafficHour))),1,car.size());
+            if(ci>=activeCars){
+                if(c.hint<0) continue;
+                if(hypotf(c.x-px,c.z-pz)>300.f){ c.hint=-1; c.x=1e6f; c.z=1e6f; c.v=0.f; g.stuckT=0.f; continue; }
+            } else if(c.hint<0||hypotf(c.x-px,c.z-pz)>460.f){
                 spawnGridCar(ci,100.f,340.f);
+                if(c.hint<0){ c.x=1e6f; c.z=1e6f; c.v=0.f; }
                 continue;
             }
             const auto& road=G.edges[g.edge];
@@ -521,7 +567,7 @@ void Race::traffic(){
             float want=c.stop>0?0.f:c.want;
             if(g.segment) want=std::min(want,g.turnLimit);
             float travelCap=1e6f;
-            bool hardBrake=false, hornPlayer=false;
+            bool hardBrake=false, hornPlayer=false, redLightHold=false;
             float wantShift=0.f;
             const float cs=sinf(c.yaw), cc=cosf(c.yaw);
             const float halfL=S.len*.5f, halfW=S.wid*.5f;
@@ -539,12 +585,13 @@ void Race::traffic(){
                     want=std::min(want,std::min(sqrtf(10.f*space),1.6f*space));
                     travelCap=std::min(travelCap,space);
                     if(c.v*c.v>12.f*space) hardBrake=true;
+                    if(space<4.f) redLightHold=true;
                 }
             }
 
             // 1. Follow distance & intersection yield for other cars
             bool slowAhead=false;
-            for(size_t j=0;j<car.size();j++) if(j!=ci){
+            for(size_t j=0;j<car.size();j++) if(j!=ci&&car[j].hint>=0){
                 const float dx=car[j].x-c.x, dz=car[j].z-c.z;
                 if(fabsf(dx)>stopDist+18.f||fabsf(dz)>stopDist+18.f) continue;
                 const float fwd=dx*cs+dz*cc, side=dx*cc-dz*cs;
@@ -566,12 +613,30 @@ void Race::traffic(){
                     const float tgt=std::min(gap_/1.15f,sqrtf(lead*lead+2.f*6.5f*gap_));
                     if(tgt<want){ want=tgt; if(gap_<6.f) hardBrake=true; }
                     if(align>.75f&&fwd<52.f&&lead>=4.f&&lead<c.want-2.5f) slowAhead=true;
+                } else if(fwd>0.f&&fwd<stopDist+OS.wid*.5f+4.f&&fabsf(side)<halfW+OS.len*.5f+.65f&&fabsf(align)<=.55f){
+                    // Broadside/crossing car already inside our corridor: yield unless breaking a mutual junction deadlock.
+                    const bool bothStuck=(g.stuckT>1.6f&&carNav[j].stuckT>1.0f);
+                    const bool hasPriority=bothStuck&&(g.segment>carNav[j].segment||(g.segment==carNav[j].segment&&ci<j));
+                    if(!hasPriority){
+                        const float space=std::max(0.f,fwd-halfL-OS.wid*.5f-1.8f);
+                        const float tgt=space<=0.f?0.f:std::min(space/1.1f,sqrtf(10.f*space));
+                        want=std::min(want,tgt);
+                        travelCap=std::min(travelCap,std::max(0.f,fwd-halfL-OS.wid*.5f-.25f));
+                        if(space<6.f) hardBrake=true;
+                    }
                 } else if(fwd>1.f&&fwd<16.f+c.v*.85f&&fabsf(side)<9.5f&&fabsf(align)<.55f){
                     // Cross-traffic car at intersection: check if it crosses our path soon
                     const float ovSide=(ocs*cc-occ*cs)*car[j].v;
                     if(side*ovSide<-0.6f){
                         const float tc=fabsf(side)/std::max(1.f,fabsf(ovSide));
-                        if(tc<1.8f && (tc<fwd/std::max(1.f,c.v)-.18f || (fabsf(tc-fwd/std::max(1.f,c.v))<=.18f && j<ci))){ want=std::min(want,fwd<11.f?0.f:3.5f); hardBrake=true; }
+                        const float tMe=fwd/std::max(1.f,c.v);
+                        const bool tieBreak=(fabsf(tc-tMe)<=.18f && j<ci);
+                        const bool theyFirst=(tc<tMe-.18f);
+                        if(tc<1.8f && (theyFirst || tieBreak)){
+                            const float space=std::max(0.f,fwd-halfL-OS.wid*.5f-1.6f);
+                            want=std::min(want,fwd<11.f?0.f:std::min(3.5f,sqrtf(8.f*space)));
+                            hardBrake=true;
+                        }
                     }
                 }
             }
@@ -716,6 +781,8 @@ void Race::traffic(){
                 g.laneShift=mix(g.laneShift,c.v>.4f?shifted:0.f,ease(fabsf(wantShift)>.05f?5.5f:2.f));
             }
             if(c.v*DT>travelCap){ c.v=travelCap/DT; c.brake=1.f; }
+            if(c.v<.8f&&!redLightHold&&c.stop<=0.f) g.stuckT=std::min(6.f,g.stuckT+DT);
+            else g.stuckT=0.f;
             driveCar(G,g,c,c.v*DT,latVel);
             float hl=S.len*.30f, fx=sinf(c.yaw)*hl, fz=cosf(c.yaw)*hl;
             float yf=G.elevation(c.x+fx,c.z+fz)+.046f, yr=G.elevation(c.x-fx,c.z-fz)+.046f;
@@ -762,6 +829,7 @@ void Race::resolveCarCollisions(){
         const float kvx=kfx*k.speed, kvz=kfz*k.speed;
 
         for(auto& c:car){
+            if(c.hint<0&&fabsf(c.x)>1e5f) continue;
             const CarSpec& S=carList()[c.model];
             const float reach=S.len*.5f+10.f;
             float dx=k.x-c.x, dz=k.z-c.z;

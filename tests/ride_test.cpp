@@ -1306,7 +1306,115 @@ static void chronoTest(){
     CHECK(r.chronoMedalNow()==chronoMedalFor(r.b[0].done,ct));
 }
 
+static void trafficContextAndDeadlockTest(){
+    // S2.15 (part 2): Contextual time-of-day & district traffic density/mix within pool budget,
+    // plus car-car intersection broadside yield & anti-deadlock verification.
+    CHECK(trafficDensity(2.f)<.60f&&trafficDensity(13.f)==1.f&&trafficDensity(7.f)>trafficDensity(2.f));
+    Track city=road();
+    const auto& G=cityGrid();
+
+    // 1. Night density stays strictly lower than midday without ever growing car.size().
+    Race rDay, rNight;
+    rDay.trafficHour=13.f;
+    rNight.trafficHour=2.f;
+    rDay.startMode(city,MODE_ROAM,1,0,36,91);
+    rNight.startMode(city,MODE_ROAM,1,0,36,91);
+    CHECK(rDay.car.size()==36&&rNight.car.size()==36);
+    int activeDay=0, activeNight=0;
+    for(const auto& c:rDay.car) if(c.hint>=0) activeDay++;
+    for(const auto& c:rNight.car) if(c.hint>=0) activeNight++;
+    CHECK(activeDay>=30&&activeNight>=16&&activeNight<activeDay-8);
+
+    // 2. Night A8 mix excludes daytime-only icecream/schoolbus; Village spawns rural/coastal vehicles.
+    {
+        int a8Edge=-1, vilEdge=-1;
+        for(int i=0;i<int(G.edges.size());++i){
+            if(a8Edge<0&&G.edges[i].zone==3&&G.edges[i].len>300.f) a8Edge=i;
+            if(vilEdge<0&&G.edges[i].zone==2&&G.edges[i].len>120.f) vilEdge=i;
+        }
+        CHECK(a8Edge>=0&&vilEdge>=0);
+        auto countNear=[&](int edge,float hour,int& forbidden,int& villageFlavor){
+            Race r; r.trafficHour=hour;
+            r.startMode(city,MODE_ROAM,1,0,36,117);
+            float sx,sz,sy; G.edgePose(edge,G.edges[edge].len*.5f,1,0,sx,sz,sy);
+            r.placeAt(r.b[0],sx,sz,sy,0.f);
+            for(size_t i=0;i<r.car.size();++i) r.car[i].hint=-1;
+            Input hold; hold.manual=true;
+            r.step(hold);
+            forbidden=0; villageFlavor=0;
+            for(size_t i=0;i<r.car.size();++i){
+                if(r.car[i].hint<0) continue;
+                const std::string& id=carList()[r.car[i].model].id;
+                if(id=="icecream"||id=="schoolbus") forbidden++;
+                if(id=="offroad"||id=="ute"||id=="lifted"||id=="motorhome") villageFlavor++;
+            }
+        };
+        int forbNightA8=0, vilA8=0, forbVil=0, vilCount=0;
+        countNear(a8Edge,2.f,forbNightA8,vilA8);
+        countNear(vilEdge,13.f,forbVil,vilCount);
+        CHECK(forbNightA8==0&&vilCount>vilA8);
+    }
+
+    // 3. Intersection broadside conflict & anti-deadlock on a real perpendicular city junction.
+    int jNode=-1, e1=-1, e2=-1;
+    for(int ni=0;ni<int(G.nodes.size())&&jNode<0;++ni){
+        const auto& adj=G.nodes[ni].adj;
+        if(adj.size()<4) continue;
+        for(size_t a=0;a<adj.size()&&jNode<0;++a){
+            const auto& ea=G.edges[adj[a]];
+            if(ea.len<60.f||ea.signalFor(ea.b==ni?1:-1)>=0) continue; // unsignalized junction for pure car-car yield
+            float2 da=(ea.b==ni)?(ea.pts.back()-ea.pts[ea.pts.size()-2]):(ea.pts[0]-ea.pts[1]);
+            da/=std::max(1e-4f,simd_length(da));
+            for(size_t b=a+1;b<adj.size();++b){
+                const auto& eb=G.edges[adj[b]];
+                if(eb.len<60.f||eb.signalFor(eb.b==ni?1:-1)>=0) continue;
+                float2 db=(eb.b==ni)?(eb.pts.back()-eb.pts[eb.pts.size()-2]):(eb.pts[0]-eb.pts[1]);
+                db/=std::max(1e-4f,simd_length(db));
+                if(fabsf(simd_dot(da,db))<.25f){ jNode=ni; e1=adj[a]; e2=adj[b]; break; }
+            }
+        }
+    }
+    CHECK(jNode>=0&&e1>=0&&e2>=0);
+    Race r;
+    r.trafficHour=13.f;
+    r.startMode(city,MODE_ROAM,1,0,0,55);
+    // Park player 90 m away from junction so player doesn't interfere or trigger respawn.
+    r.placeAt(r.b[0],G.nodes[jNode].x+95.f,G.nodes[jNode].z+95.f,0.f,0.f);
+    r.car.resize(2); r.carNav.resize(2);
+    auto placeIncoming=[&](int idx,int eid,float distToNode,float speed){
+        const auto& e=G.edges[eid];
+        const int dir=(e.b==jNode)?1:-1;
+        GridNav& g=r.carNav[idx]; g={};
+        g.edge=eid; g.dir=dir;
+        g.pos=(dir>0)?(e.len-distToNode):distToNode;
+        g.lane=std::min(3.1f,e.halfW*.42f);
+        Car& c=r.car[idx]; c={}; c.model=0; c.hint=0; c.way=dir; c.v=speed; c.want=13.f;
+        G.edgePose(g.edge,g.pos,g.dir,g.lane,c.x,c.z,c.yaw);
+    };
+    // Both cars approach the perpendicular junction at the same distance & speed -> must yield & clear without deadlock!
+    placeIncoming(0,e1,24.f,12.f);
+    placeIncoming(1,e2,24.f,12.f);
+    Input hold; hold.manual=true;
+    float minSep=1e9f;
+    for(int step=0;step<1400;++step){
+        r.step(hold);
+        minSep=std::min(minSep,hypotf(r.car[0].x-r.car[1].x,r.car[0].z-r.car[1].z));
+    }
+    const float d0=hypotf(r.car[0].x-G.nodes[jNode].x,r.car[0].z-G.nodes[jNode].z);
+    const float d1=hypotf(r.car[1].x-G.nodes[jNode].x,r.car[1].z-G.nodes[jNode].z);
+    CHECK(minSep>3.2f&&d0>20.f&&d1>20.f&&r.car[0].v>5.f&&r.car[1].v>5.f);
+
+    // Deadlock recovery: both cars start nearly stopped face-to-side right at the junction entrance -> both must resolve & clear!
+    placeIncoming(0,e1,14.f,0.2f);
+    placeIncoming(1,e2,14.f,0.2f);
+    for(int step=0;step<1800;++step) r.step(hold);
+    const float d0b=hypotf(r.car[0].x-G.nodes[jNode].x,r.car[0].z-G.nodes[jNode].z);
+    const float d1b=hypotf(r.car[1].x-G.nodes[jNode].x,r.car[1].z-G.nodes[jNode].z);
+    CHECK(d0b>20.f&&d1b>20.f&&r.car[0].v>5.f&&r.car[1].v>5.f);
+}
+
 int main(){
+    trafficContextAndDeadlockTest();
     chronoTest();
     gearAndOutrunTest();
     rivalStyleTest();

@@ -93,7 +93,7 @@ struct GridNav {
     int segment=0;
     bool committed=false;
     uint32_t alongsideTick=0;
-    float targetLane=0, signalT=0;
+    float targetLane=0, signalT=0, stuckT=0;
     int signalDir=0; // -1 = left blinker (passing lane), +1 = right blinker, 0 = off
     float2 curve[4]{}, waypoint{};
 };
@@ -159,6 +159,7 @@ struct Race {
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
     float rainWet=0.f; // live rain surface wetness outside sheltered tunnels (0..1)
+    float trafficHour=13.f; // current 0..24h time for contextual traffic density & vehicle mix
     // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
     float fuel=1.f; bool fuelEnabled=false, lowFuel=false, outOfFuel=false;
     // Drag & manual shifting state
