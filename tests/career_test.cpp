@@ -1,6 +1,8 @@
 #include "game.h"
 #include <cstdlib>
 #include <cstdio>
+#include <filesystem>
+#include <unistd.h>
 
 #define CHECK(x) do { if(!(x)){ std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while(0)
 
@@ -83,6 +85,103 @@ struct CareerTest {
         CHECK(cZoom.fov<c0.fov-4.f);
         CHECK(simd_distance(cOrb.eye,c0.eye)>2.f);
         CHECK(c0.eye.y>=10.3f&&cZoom.eye.y>=10.3f&&cOrb.eye.y>=10.3f);
+
+        // S6.30 & S6.33: Full career economy simulation (losses, upgrades, 2nd bike, endgame, rematch anti-duplication & reload).
+        {
+            Game c(renderer,"");
+            c.bike=STARTER_BIKE;
+            c.crew=-1;
+            const auto& ML=missionList();
+            CHECK(c.cash()==500&&c.storyStage()==0&&c.missionsDoneCount()==0);
+
+            // Mission 1 clears on podium (2nd place) on starter Nineteen 500 -> unlocks Chapter 2 (gang).
+            renderer.w->trk.def=trackList()[0];
+            c.runningMission=c.activeMission=0;
+            c.race.mode=ML[0].mode;
+            c.race.styleScore=0.f; c.race.nearMisses=0; c.race.perfectShifts=0;
+            c.grantRewards(false,2,false);
+            CHECK(c.missionDone(0)&&c.lastMissionWon&&c.storyStage()==1);
+            CHECK(c.cash()==500+ML[0].cash);
+
+            // Join gang (+$1,500 one-time bonus) & refuel at station -> first upgrade affordable after 1 mission.
+            c.joinCrew(CREW_APEX);
+            CHECK(c.crew==CREW_APEX&&c.storyStage()==2);
+            const int cashAfterGang=c.cash();
+            CHECK(cashAfterGang==500+ML[0].cash+1500);
+            // Switching gang later must NOT duplicate the one-time $1,500 gang bonus.
+            c.joinCrew(CREW_REDLINE);
+            CHECK(c.cash()==cashAfterGang);
+            c.joinCrew(CREW_APEX);
+            c.refuelAtStation(false);
+            CHECK(c.fueledOnce()&&c.storyStage()==3);
+            const int up1Cost=partCost(UP_TIRES,1);
+            CHECK(c.cash()>=up1Cost); // First upgrade reachable after 1 mission
+            c.save.n["cash"]=float(c.cash()-up1Cost);
+            c.save.n["up_"+bikeList()[STARTER_BIKE].id+"_"+std::to_string(UP_TIRES)]=1.f;
+
+            // Simulate a loss on Mission 2 (4th place): consolation payout only, mission stays incomplete.
+            c.runningMission=c.activeMission=1;
+            c.race.mode=ML[1].mode;
+            const int beforeLoss=c.cash();
+            c.grantRewards(false,4,false);
+            CHECK(!c.missionDone(1)&&!c.lastMissionWon&&c.cash()==beforeLoss+350);
+
+            // Win Mission 2 -> 2nd bike (Scapegoat 700, $4,500) is affordable within 2 cleared missions even after an upgrade & a loss!
+            c.grantRewards(true,1,false);
+            CHECK(c.missionDone(1)&&c.lastMissionWon);
+            const int secondBike=3; // SCAPEGOAT 700 ($4,500)
+            CHECK(bikePrice(secondBike)==4500&&c.cash()>=bikePrice(secondBike));
+            c.save.n["cash"]=float(c.cash()-bikePrice(secondBike));
+            c.save.n["own_"+bikeList()[secondBike].id]=1.f;
+            CHECK(c.ownsBike(secondBike));
+
+            // Replaying an already-cleared mission (m01) must pay reduced rematch purse, NEVER duplicating full reward.
+            c.runningMission=0; c.race.mode=ML[0].mode; c.race.styleScore=0.f;
+            const int cashPreRematch=c.cash(), repPreRematch=c.totalRep();
+            c.grantRewards(true,1,false);
+            CHECK(!c.lastMissionWon);
+            CHECK(c.cash()-cashPreRematch==missionRematchCash(ML[0]));
+            CHECK(c.totalRep()-repPreRematch==missionRematchRep(ML[0]));
+            CHECK(missionRematchCash(ML[0])<ML[0].cash&&missionRematchRep(ML[0])<ML[0].rep);
+
+            // Complete all remaining missions through m20 (Finale).
+            c.save.n["visited_meet"]=1.f;
+            c.save.n["visited_village"]=1.f;
+            for(int i=2;i<int(ML.size());++i){
+                for(const auto& td:trackList()) if(td.id==ML[size_t(i)].trackId){ renderer.w->trk.def=td; break; }
+                c.runningMission=c.activeMission=i;
+                c.race.mode=ML[size_t(i)].mode;
+                c.race.styleScore=0.f;
+                c.grantRewards(true,1,ML[size_t(i)].mode==MODE_OUTRUN);
+                CHECK(c.missionDone(i)&&c.lastMissionWon);
+            }
+            CHECK(c.missionsDoneCount()==int(ML.size())&&c.nextMission()==-1&&c.activeMission==-1);
+            CHECK(c.storyStage()==6&&c.save.get("career_complete")>.5f);
+
+            // Replaying Finale m20 pays rematch cap ($1,800 / 300 REP) instead of $12,000 / 1,800 REP.
+            const int finaleIdx=int(ML.size())-1;
+            renderer.w->trk.def=trackList()[0];
+            c.runningMission=finaleIdx; c.race.mode=ML[size_t(finaleIdx)].mode; c.race.styleScore=0.f;
+            const int cashBeforeF=c.cash(), repBeforeF=c.totalRep();
+            c.grantRewards(true,1,false);
+            CHECK(!c.lastMissionWon&&c.cash()-cashBeforeF==1800&&c.totalRep()-repBeforeF==300);
+            CHECK(c.missionsDoneCount()==int(ML.size())&&c.nextMission()==-1);
+
+            // Persist endgame save to an isolated temp path and verify clean reload.
+            namespace fs=std::filesystem;
+            const fs::path tmpDir=fs::temp_directory_path()/("hr-career-test-"+std::to_string(getpid()));
+            fs::create_directories(tmpDir);
+            const std::string savePath=(tmpDir/"career.txt").string();
+            c.save.file=savePath;
+            CHECK(c.save.store());
+
+            Game reloaded(renderer,"");
+            reloaded.save.load(savePath);
+            CHECK(reloaded.missionsDoneCount()==int(ML.size())&&reloaded.nextMission()==-1);
+            CHECK(reloaded.cash()==c.cash()&&reloaded.totalRep()==c.totalRep());
+            CHECK(reloaded.ownsBike(secondBike)&&reloaded.save.get("career_complete")>.5f);
+            fs::remove_all(tmpDir);
+        }
     }
 };
 int main(){

@@ -303,7 +303,7 @@ void Game::drawHome(UI&u){
     const auto&L=trackList();
     struct MRow { const char* label; std::string val; };
     const MRow rows[9]={
-        {"MODE CARRIÈRE",            doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
+        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURIA · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
         {"BALADE LIBRE",             "CHOISIR CIRCUIT & MOTO"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
@@ -1773,7 +1773,8 @@ void Game::drawMeet(UI&u){
         u.text(m.brief,rx+22,ry+64,18.5f,W(.78f),MEDIUM);
 
         u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod),rx+rw-24,ry+34,18,UG_CYAN(.92f),BOLD_I,2);
-        u.text(moneyText(m.cash)+"   +"+std::to_string(m.rep)+" REP",rx+rw-24,ry+68,24,GOLD(),BLACK_I,2);
+        const int rewCash=done?missionRematchCash(m):m.cash, rewRep=done?missionRematchRep(m):m.rep;
+        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",rx+rw-24,ry+68,22,done?UG_CYAN():GOLD(),BLACK_I,2);
     }
 
     // Bottom buttons
@@ -1845,8 +1846,9 @@ void Game::drawMissions(UI&u){
         u.box(M+2,y+6,8,h-12,rgb(cr.hex,1),2);
         u.text(std::to_string(i+1)+".  "+m.title+(done?"   [TERMINÉE]":""),M+28,y+32,26,done?GREEN():W(),BLACK_I);
         u.text(std::string(m.brief),M+28,y+58,19,W(.74f),MEDIUM);
-        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod)+"  ·  "+cr.name,M+W2-310,y+34,20,UG_CYAN(),BOLD_I,2);
-        u.text(moneyText(m.cash)+"   +"+std::to_string(m.rep)+" REP",M+W2-24,y+46,26,GOLD(),BLACK_I,2);
+        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod)+"  ·  "+cr.name,M+W2-340,y+34,20,UG_CYAN(),BOLD_I,2);
+        const int rewCash=done?missionRematchCash(m):m.cash, rewRep=done?missionRematchRep(m):m.rep;
+        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",M+W2-24,y+46,done?22:26,done?UG_CYAN():GOLD(),BLACK_I,2);
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
