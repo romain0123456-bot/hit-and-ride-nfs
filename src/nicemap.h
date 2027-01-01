@@ -29,6 +29,8 @@ struct NiceMap {
     float height(float x,float z) const;                                // the ground; tarmac lies on it, pavements stand 15 cm above it
     int ground(float x,float z) const;
     float tarmac(float x,float z) const;                                // metres from the kerb, negative on the carriageway; 50 = far from any
+    bool carriageway(float x,float z) const;                            // is the street drawn as tarmac here
+    bool clear(float x,float z,float r) const;                          // no tarmac within r: room for a tree or a flower bed
     float walkway(float x,float z) const;                               // metres from the edge of a pedestrian street, negative on it; 50 = far from any
     float street(float x,float z,int*edge,float2*closest,bool riding=false) const;          // distance to the nearest centre line
     bool collide(float&x,float&z,float r,float2&n,float&pen) const;     // houses, water, the end of the map, trees of the avenues
@@ -44,7 +46,8 @@ private:
         int cellOf(float x,float z) const { const int i=int(floorf((x-x0)/cell)),j=int(floorf((z-z0)/cell)); return i<0||j<0||i>=nx||j>=nz?-1:j*nx+i; }
     };
     struct Seg { float2 a,b; uint32_t edge; };
-    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt,railAt; std::vector<Seg> kerbSeg,roadSeg;
+    struct Face { float2 p[3]; };                                       // a triangle of drawn carriageway
+    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt,railAt,faceAt; std::vector<Seg> kerbSeg,roadSeg; std::vector<Face> face;
     float gx=0,gz=0,gs=4; int gnx=0,gnz=0; std::vector<float> land; std::vector<uint8_t> kind; float fs=16; int fn=0; std::vector<float> wide;
 };
 const NiceMap* niceMap();                                               // nullptr when the file is missing
@@ -101,6 +104,8 @@ bool NiceMap::load(const std::string& file){
     walkAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<roadSeg.size();i++) if(edges[roadSeg[i].edge].pedestrian){ pad(roadSeg[i].a,roadSeg[i].b,edges[roadSeg[i].edge].half+1,lo,hi); walkAt.add(lo,hi,uint32_t(i)); } walkAt.close();
     farAt.open(gx,gz,X1,Z1,64); for(size_t i=0;i<roadSeg.size();i++){ pad(roadSeg[i].a,roadSeg[i].b,0,lo,hi); farAt.add(lo,hi,uint32_t(i)); } farAt.close();
     sideAt.open(gx,gz,X1,Z1,8); for(auto&h:houses) if(h.near) for(int i=0;i<h.sides;i++){ auto&s=sides[size_t(h.side0+i)]; pad(s.a,s.b,4,lo,hi); sideAt.add(lo,hi,uint32_t(h.side0+i)); } sideAt.close();
+    faceAt.open(gx,gz,X1,Z1,8); for(const auto&t:tiles) for(size_t i=0;i+2<t.far.size();i+=3){ Face f; bool road=true; for(int j=0;j<3;j++){ const auto&v=t.v[t.far[i+size_t(j)]]; road&=v.kind==ROAD||v.kind==JUNCTION; f.p[j]=simd_make_float2(t.x+v.x*.01f,t.z+v.z*.01f); } if(!road) continue; faceAt.add(simd_min(f.p[0],simd_min(f.p[1],f.p[2])),simd_max(f.p[0],simd_max(f.p[1],f.p[2])),uint32_t(face.size())); face.push_back(f); } faceAt.close();
+    trees.erase(std::remove_if(trees.begin(),trees.end(),[&](const Tree&t){ return !clear(t.x,t.z,t.kind==2?.55f:.35f); }),trees.end());          // none grows out of the carriageway
     trunkAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<trees.size();i++) if(trees[i].kind>=2){ float2 p=simd_make_float2(trees[i].x,trees[i].z); trunkAt.add(p-1,p+1,uint32_t(i)); } trunkAt.close();
     std::vector<float2> edge; for(float x=-2096;x<=1000;x+=4){ const float k=promKerb(x); float z=k; while(z>k-34&&ground(x,z)==PAVED&&height(x,z)>1.2f) z-=.25f; edge.push_back(simd_make_float2(x,k-z>6&&k-z<33?z+.9f:1e9f)); }          // where the paving ends
     std::vector<float2> line=edge; for(int i=0;i<int(edge.size());i++){ float s=0; int n=0; for(int j=std::max(0,i-4);j<=std::min(int(edge.size())-1,i+4);j++) if(edge[size_t(j)].y<1e8f){ s+=edge[size_t(j)].y-promKerb(edge[size_t(j)].x); n++; } line[size_t(i)].y=n>6?promKerb(edge[size_t(i)].x)+s/n:1e9f; }
@@ -128,8 +133,14 @@ template<class S,class G> static float outline(float2 p,const S*seg,const uint32
 float NiceMap::tarmac(float x,float z) const {
     const int c=kerbAt.cellOf(x,z); if(c<0) return 50; const uint32_t a=kerbAt.start[c],b=kerbAt.start[c+1]; float2 n;
     if(a<b){ const float d=outline(simd_make_float2(x,z),kerbSeg.data(),&kerbAt.item[a],&kerbAt.item[0]+b,[](const Seg&s,float2&A,float2&B){ A=s.a; B=s.b; },n); if(fabsf(d)<7.9f) return d; }
-    const int r=roadAt.cellOf(x,z); if(r<0||roadAt.start[r]==roadAt.start[r+1]) return 50;
-    int e; if(street(x,z,&e,nullptr)<edges[size_t(e)].half&&!edges[size_t(e)].pedestrian) return -8; return 50;
+    return carriageway(x,z)?-8:50;                                      // far from any kerb: the middle of a wide junction, or no street at all
+}
+bool NiceMap::carriageway(float x,float z) const {
+    const int c=faceAt.cellOf(x,z); if(c<0) return false; const float2 p=simd_make_float2(x,z);
+    for(uint32_t i=faceAt.start[c];i<faceAt.start[c+1];i++){ const Face&f=face[faceAt.item[i]]; int pos=0,neg=0; for(int j=0;j<3;j++){ const float2 e=f.p[(j+1)%3]-f.p[j],v=p-f.p[j]; const float s=e.x*v.y-e.y*v.x; pos+=s>=0; neg+=s<=0; } if(pos==3||neg==3) return true; } return false;
+}
+bool NiceMap::clear(float x,float z,float r) const {
+    if(tarmac(x,z)<r||carriageway(x,z)) return false; for(int k=0;k<8;k++){ const float a=k*.7853982f; if(carriageway(x+cosf(a)*r,z+sinf(a)*r)) return false; } return true;
 }
 float NiceMap::walkway(float x,float z) const {
     const int c=walkAt.cellOf(x,z); if(c<0) return 50; float best=50; const float2 p=simd_make_float2(x,z);

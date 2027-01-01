@@ -23,7 +23,8 @@ static void promenade(const CityGrid& G,CityGeo& O){
     blob(bed.lod[2],v3(0,.25f,0),1.2f,.6f,5,3,lawn,3); bed.upto[0]=18; bed.upto[1]=60; bed.upto[2]=330;
     int beds=0; for(float x=-2090;x<300;x+=1.7f){
         if(fmodf(x+4000.f,46.f)>27.f) continue; const float z0=promKerb(x); float z=z0-6; while(z<z0+8&&M.tarmac(x,z)>0) z+=.25f; while(z<z0+24&&M.tarmac(x,z)<=0) z+=.25f; const float a=z; while(z<a+12&&M.tarmac(x,z)>0) z+=.25f; const float w=z-a; if(w<2.2f||w>10.f) continue;
-        for(int k=0,n=w>4.6f?2:1;k<n;k++){ const float zz=a+w*(k+.5f)/n,r=h01(beds,91); bed.at.push_back({simd_make_float4(x,G.elevation(x,zz)+.12f,zz,std::min(1.15f,w/n*.42f)*(.8f+.3f*r)),simd_make_float4(r*6.28f,0,0,r)}); beds++; }
+        for(int k=0,n=w>4.6f?2:1;k<n;k++){ const float zz=a+w*(k+.5f)/n,r=h01(beds,91); float size=std::min(1.15f,w/n*.42f)*(.8f+.3f*r); while(size>.45f&&!M.clear(x,zz,1.3f*size)) size-=.1f; beds++; if(size<=.45f) continue;          // the whole bed stands on the strip, never on the carriageway
+            bed.at.push_back({simd_make_float4(x,G.elevation(x,zz)+.12f,zz,size),simd_make_float4(r*6.28f,0,0,r)}); }
     }
     O.grown.push_back(std::move(bed)); printf("nice: %zu stretches of railing, %d beds\n",M.rails.size(),beds);
 }
