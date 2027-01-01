@@ -9,6 +9,9 @@
 #include "music.h"
 #include "camera.h"
 #include "sound.h"
+#ifndef __APPLE__
+void Sound::stop(){}
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
