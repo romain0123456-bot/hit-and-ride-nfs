@@ -384,12 +384,15 @@ Input Race::rival(int i){
     else if(i==outrunRival){ f=std::clamp(.88f+.12f*w.skill+.08f*std::clamp(dp/140.f,-.5f,1.f),.82f,1.06f); }
     if(b[0].done&&mode!=MODE_ROAM) f=.93f;
     if(cop){
-        f=.98f+.02f*pursuit.heat;
+        const bool inter=isInterceptor(i);
+        f=(inter?1.04f:.98f)+.02f*pursuit.heat;
         const float gapToBike=gap(b[0].s,k.s);
-        if(gapToBike<0 && gapToBike>-110.f) cap=std::max(5.f,b[0].speed*.65f);
+        if(gapToBike<0 && gapToBike>-110.f) cap=std::max(5.f,b[0].speed*(inter?.76f:.65f));
         if(gapToBike>=0 && gapToBike<60.f){
-            cap=std::max(0.f,b[0].speed+std::clamp((gapToBike-4.f)*.72f,-5.f,12.f));
-            lane=std::clamp(b[0].d+((i-COP())%2?1.7f:-1.7f),-H+.9f,H-.9f);
+            cap=std::max(0.f,b[0].speed+std::clamp((gapToBike-4.f)*(inter?.85f:.72f),-5.f,inter?16.f:12.f));
+            // Interceptor flanks on the right while leaving the opposite lane open for escape.
+            const float sideOff=inter?2.1f:((i-COP())%2?1.7f:-1.7f);
+            lane=std::clamp(b[0].d+sideOff,-H+.9f,H-.9f);
         }
     }
 
@@ -856,12 +859,21 @@ Input Race::pursueCity(int i){
         }
     }
     const float d=hypotf(p.x-c.x,p.z-c.z);
+    const bool inter=isInterceptor(i);
+    // High-speed Interceptor flanks to the player's right on wide streets, keeping the left escape lane open.
+    if(inter&&me.state==RIDING&&d<36.f&&d>6.f){
+        const float rx=cosf(me.yaw), rz=-sinf(me.yaw);
+        float fx=tx+rx*2.2f, fz=tz+rz*2.2f;
+        if(cityGrid().distFromAsphalt(fx,fz)<=.4f){ tx=fx; tz=fz; }
+    }
     const float err=remainderf(atan2f(tx-c.x,tz-c.z)-c.yaw,6.2831853f);
     Input in{};
-    in.steer=std::clamp(err*2.35f,-1.f,1.f);
-    float cap=std::min(43.f+5.f*pursuit.heat,me.speed+std::clamp((d-4.f)*.55f,-5.f,14.f));
-    if(fabsf(err)>.22f) cap=std::min(cap,6.f+3.4f/fabsf(err));
-    if(d>10) cap=std::max(cap,6.f);
+    in.steer=std::clamp(err*(inter?2.55f:2.35f),-1.f,1.f);
+    const float maxCap=inter?(54.f+4.f*pursuit.heat):(43.f+5.f*pursuit.heat);
+    const float closing=inter?std::clamp((d-4.f)*.72f,-4.f,18.f):std::clamp((d-4.f)*.55f,-5.f,14.f);
+    float cap=std::min(maxCap,me.speed+closing);
+    if(fabsf(err)>.22f) cap=std::min(cap,(inter?7.5f:6.f)+(inter?4.1f:3.4f)/fabsf(err));
+    if(d>10) cap=std::max(cap,inter?8.f:6.f);
     // Brake for civilian traffic and stagger the units. Let the player
     // change direction rather than ramming a slow or fallen motorcycle.
     const float sn=sinf(c.yaw),cs=cosf(c.yaw);
@@ -887,9 +899,9 @@ bool Race::sendPatrol(int slot){
     if(i>=int(b.size())||me.state!=RIDING) return false;
     for(int attempt=0;attempt<5;++attempt){
         Body unit{};
-        unit.who=COP(); unit.bike=riderList()[COP()].bike;
+        unit.who=COP(); unit.bike=(slot==2)?1:riderList()[COP()].bike; // slot 2 = Heat-3 fast Interceptor on sportbike chassis
         unit.gear=3;
-        const float speed=std::clamp(me.speed+5.f,18.f,48.f);
+        const float speed=std::clamp(me.speed+(slot==2?9.f:5.f),18.f,slot==2?58.f:48.f);
         if(openCity()){
             const int id=pursuit.written-1-(18+slot*3+attempt*3);
             if(id<0) break;

@@ -1158,7 +1158,8 @@ void Game::drawAhead(UI&u){
         u.box(x,y,w,82,K(.80f),6);
         for(int i=0;i<3;i++)
             u.box(x+16+32*i,y+15,26,12,i<heat?(i==0?BLUE():RED()):W(.18f),2);
-        u.text("POLICE",x+123,y+31,24,W(),BLACK_I);
+        const bool interActive=COP()+2<int(race.b.size())&&race.b[COP()+2].state==RIDING;
+        u.text(interActive?"INTERCEPTEUR":"POLICE",x+123,y+31,interActive?20:24,W(),BLACK_I);
         if(copGap<999){
             char dist[24]; snprintf(dist,sizeof dist,"%.0f M",copGap);
             u.text(dist,x+w-14,y+31,22,W(.9f),BOLD_I,2);

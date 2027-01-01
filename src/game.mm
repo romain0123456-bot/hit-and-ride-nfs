@@ -397,8 +397,12 @@ void Game::start(){
         float3 nc=(w.crew>=0&&w.crew<CREW_COUNT)?crewList()[size_t(w.crew)].colour*.55f:v3(0,0,0);
         looks.push_back({w.paint,w.suit,w.trim,nc,0});
     }
-    // Reinforcements share the patrol uniform, including when watching a replay.
-    for(int i=1;i<Pursuit::units+Pursuit::blockers;++i) looks.push_back(looks[COP()]);
+    // Reinforcements share the patrol uniform; slot 2 (Heat 3 Interceptor) wears dark-navy stealth livery.
+    for(int i=1;i<Pursuit::units+Pursuit::blockers;++i){
+        Look pl=looks[COP()];
+        if(i==2){ pl.paint=v3(.05f,.09f,.18f); pl.trim=v3(.10f,.72f,1.f); }
+        looks.push_back(pl);
+    }
     if(wait) for(auto i=save.n.begin();i!=save.n.end();) i=i->first=="bike"||i->first.rfind("paint_",0)==0?save.n.erase(i):std::next(i);
     if(bike<0) bike=std::clamp(int(save.get("bike",float(STARTER_BIKE))),0,BIKES()-1);
     if(!ownsBike(bike)) bike=STARTER_BIKE;
@@ -785,7 +789,7 @@ Hands Game::feel(float dt){
 void Game::happened(const Event&e){
     if(demo==ME&&!replay) score(save.n,race,e);
     if(e.kind==COUNT) sound.play(Sound::BEEP); if(e.kind==GO) sound.play(Sound::GO);
-    if(e.kind==SIREN) say(race.isBlocker(e.rider)?"BARRAGE SUR L’A8":e.power>1?"RENFORTS DE POLICE":"PATROUILLE EN APPROCHE",1.8f);
+    if(e.kind==SIREN) say(race.isBlocker(e.rider)?"BARRAGE SUR L’A8":race.isInterceptor(e.rider)?"INTERCEPTEUR POLICE DÉPLOYÉ":e.power>1?"RENFORTS DE POLICE":"PATROUILLE EN APPROCHE",1.8f);
     if(e.kind==ESCAPED) say("POLICE SEMÉE",2.2f,true);
     if(e.kind==BUSTED&&race.openCity()){
         say("INTERPELLÉ  ·  FIN DE POURSUITE",2.6f,true);

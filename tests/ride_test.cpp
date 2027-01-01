@@ -257,6 +257,27 @@ static void pursuitTest(){
         CHECK(r.pursuit.heat==level);
         CHECK(r.b[COP()+level-1].who==COP()&&r.b[COP()+level-1].state==RIDING);
     }
+    // S3.20: Heat-3 slot 2 deploys as a fast sportbike Interceptor distinct from standard patrols,
+    // sustaining higher highway chase pace and flanking right while preserving the left escape lane.
+    CHECK(r.b[COP()].bike==5&&r.isInterceptor(COP()+2)&&r.b[COP()+2].bike==1);
+    {
+        auto placeMid=[&](int i,float s,float spd){
+            float x,z,yaw; grid.edgePose(roadId,s,1,4.5f,x,z,yaw);
+            r.placeAt(r.b[i],x,z,yaw,spd);
+        };
+        const Body saved0=r.b[0], savedP0=r.b[COP()], savedP1=r.b[COP()+1], savedP2=r.b[COP()+2];
+        r.b[COP()+1].state=AWAY;
+        placeMid(0,along,60.f);
+        placeMid(COP(),along-24.f,58.f);
+        r.b[COP()+2].state=AWAY;
+        const Input stdIn=r.rival(COP());
+        r.b[COP()].state=AWAY;
+        r.b[COP()+2].state=RIDING;
+        placeMid(COP()+2,along-24.f,58.f);
+        const Input intIn=r.rival(COP()+2);
+        CHECK(intIn.throttle>stdIn.throttle+.5f&&intIn.steer>stdIn.steer+.05f);
+        r.b[0]=saved0; r.b[COP()]=savedP0; r.b[COP()+1]=savedP1; r.b[COP()+2]=savedP2;
+    }
     CHECK(r.fieldSize()==1&&r.nearRival<0);
     // The remaining units still count when the first bike is gone.
     r.b[COP()].state=AWAY;
