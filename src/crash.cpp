@@ -158,8 +158,43 @@ void Race::tumble(int i){
     if(gone){ k.state=RIDING; if(openCity()){ float rx,rz,ry; cityGrid().edgePose(2,160.f,1,2.8f,rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
 
 // ================================================================ one moment on disk: everything needed to draw it again
-void Race::write(FILE*f,const std::vector<Event>&ev) const {
-    float h[4]={t,clock,copT,busted?1.f:0.f}; int32_t c[4]={int32_t(b.size()),int32_t(car.size()),int32_t(ev.size()),int32_t(item.size())}; fwrite(h,sizeof h,1,f); fwrite(c,sizeof c,1,f); fwrite(b.data(),sizeof(Body),b.size(),f); for(size_t i=0;i<b.size();i++) if(b[i].state!=RIDING&&b[i].state!=AWAY) fwrite(doll[i].p,sizeof doll[i].p,1,f); fwrite(car.data(),sizeof(Car),car.size(),f); if(c[2]>0) fwrite(ev.data(),sizeof(Event),c[2],f); if(c[3]>0) fwrite(item.data(),sizeof(Item),c[3],f); }
-bool Race::read(FILE*f,int body,bool items){          // body = the size of a Body when this ride was saved
+void Race::write(FILE*f,const std::vector<Event>&ev,int version) const {
+    float h[4]={t,clock,copT,busted?1.f:0.f}; int32_t c[4]={int32_t(b.size()),int32_t(car.size()),int32_t(ev.size()),int32_t(item.size())}; fwrite(h,sizeof h,1,f); fwrite(c,sizeof c,1,f); fwrite(b.data(),sizeof(Body),b.size(),f); for(size_t i=0;i<b.size();i++) if(b[i].state!=RIDING&&b[i].state!=AWAY) fwrite(doll[i].p,sizeof doll[i].p,1,f); fwrite(car.data(),sizeof(Car),car.size(),f); if(c[2]>0) fwrite(ev.data(),sizeof(Event),c[2],f); if(c[3]>0) fwrite(item.data(),sizeof(Item),c[3],f);
+    if(version>=6){
+        RideFrameExtV2 ext;
+        ext.rainWet=rainWet; ext.trafficHour=trafficHour; ext.pursuitEscape=pursuit.escape;
+        ext.wheelie=wheelie; ext.stoppie=stoppie; ext.driftAngle=driftAngle; ext.burnout=burnout; ext.popFlash=popFlash;
+        ext.driftScore=driftScore; ext.outrunGap=outrunGap; ext.fuel=fuel;
+        ext.pursuitHeat=int32_t(pursuit.heat); ext.chronoSector=int32_t(chronoSector); ext.outrunRival=int32_t(outrunRival);
+        ext.carSignals=int32_t(car.size());
+        fwrite(&ext,sizeof ext,1,f);
+        if(ext.carSignals>0){
+            std::vector<int8_t> sig(size_t(ext.carSignals),0);
+            for(size_t i=0;i<sig.size()&&i<carNav.size();i++) sig[i]=int8_t(std::clamp(carNav[i].signalDir,-127,127));
+            fwrite(sig.data(),1,sig.size(),f);
+        }
+    }
+}
+bool Race::read(FILE*f,int body,bool items,int version,size_t extSize){          // body = the size of a Body when this ride was saved
     float h[4]; int32_t c[4]={}; if(fread(h,sizeof h,1,f)!=1||fread(c,items?16:12,1,f)!=1||c[3]<0||c[3]>400||c[0]<1||c[0]>64||c[1]<0||c[1]>400||c[2]<0||c[2]>4000) return false; t=h[0]; clock=h[1]; copT=h[2]; busted=h[3]>.5f; b.resize(c[0]); doll.resize(c[0]); car.resize(c[1]); events.resize(c[2]); item.resize(c[3]);
-    for(auto&k:b){ k={}; if(fread((void*)&k,body,1,f)!=1) return false; } for(int i=0;i<c[0];i++) if(b[i].state!=RIDING&&b[i].state!=AWAY&&fread(doll[i].p,sizeof doll[i].p,1,f)!=1) return false; return fread(car.data(),sizeof(Car),c[1],f)==size_t(c[1])&&fread(events.data(),sizeof(Event),c[2],f)==size_t(c[2])&&fread(item.data(),sizeof(Item),c[3],f)==size_t(c[3]); }
+    for(auto&k:b){ k={}; if(fread((void*)&k,body,1,f)!=1) return false; } for(int i=0;i<c[0];i++) if(b[i].state!=RIDING&&b[i].state!=AWAY&&fread(doll[i].p,sizeof doll[i].p,1,f)!=1) return false;
+    if(fread(car.data(),sizeof(Car),c[1],f)!=size_t(c[1])||fread(events.data(),sizeof(Event),c[2],f)!=size_t(c[2])||fread(item.data(),sizeof(Item),c[3],f)!=size_t(c[3])) return false;
+    if(version>=6&&extSize>0){
+        RideFrameExtV2 ext{};
+        const size_t take=std::min(extSize,sizeof ext);
+        if(fread(&ext,1,take,f)!=take) return false;
+        for(size_t skip=sizeof ext;skip<extSize;skip++) if(fgetc(f)==EOF) return false;
+        if(ext.carSignals<0||ext.carSignals>400) return false;
+        rainWet=ext.rainWet; trafficHour=ext.trafficHour; pursuit.escape=ext.pursuitEscape;
+        wheelie=ext.wheelie; stoppie=ext.stoppie; driftAngle=ext.driftAngle; burnout=ext.burnout; popFlash=ext.popFlash;
+        driftScore=ext.driftScore; outrunGap=ext.outrunGap; fuel=ext.fuel;
+        pursuit.heat=ext.pursuitHeat; chronoSector=ext.chronoSector; outrunRival=ext.outrunRival;
+        if(ext.carSignals>0){
+            std::vector<int8_t> sig(size_t(ext.carSignals),0);
+            if(fread(sig.data(),1,sig.size(),f)!=sig.size()) return false;
+            if(carNav.size()<sig.size()) carNav.resize(sig.size());
+            for(size_t i=0;i<sig.size();i++) carNav[i].signalDir=sig[i];
+        }
+    }
+    return true;
+}

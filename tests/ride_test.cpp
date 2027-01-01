@@ -1,4 +1,5 @@
 #include "race.h"
+#include "ride.h"
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "save.h"
@@ -1485,7 +1486,186 @@ static void collideParityTest(){
     G.setRuntimeSolids({});
 }
 
+static void replayCodecTest(){
+    // Phase 5.3: Versioned Replay Codec V2 (KM06) round-trip, seek across 60-frame chunks,
+    // cross-platform RAW codec, incompatible codec rejection, and KM05/KM04 backwards-compatibility.
+    static_assert(sizeof(RideHead)==40,"RideHead size");
+    static_assert(sizeof(RideMetaV2)==176,"RideMetaV2 size");
+    static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 size");
+    Track t=road();
+    Race src;
+    src.mine=1;
+    src.playerCrew=CREW_PHANTOMS;
+    src.playerTune.level[UP_ENGINE]=3;
+    src.playerTune.level[UP_TURBO]=2;
+    src.playerTune.level[UP_TIRES]=3;
+    src.playerTune.neon=4;
+    src.playerTune.vinyl=3;
+    src.playerTune.gearRatio=.35f;
+    src.playerTune.suspStiff=-.40f;
+    src.playerTune.boostMap=2;
+    src.playerTune.exhaustMode=2;
+    src.startMode(t,MODE_ROAM,2,0,10,77,0,0);
+    src.roadwork.active=true; src.roadwork.edge=4; src.roadwork.dir=-1; src.roadwork.pos=120.f; src.roadwork.x0=10.f; src.roadwork.z0=20.f;
+    src.incident.active=true; src.incident.edge=7; src.incident.dir=1; src.incident.carIdx=9; src.incident.pos=240.f; src.incident.x=30.f; src.incident.z=-15.f;
+    if(src.carNav.size()<src.car.size()) src.carNav.resize(src.car.size());
+
+    const uint32_t expectedSeed=src.seed;
+    // 1. KM06 native compressed round-trip + multi-chunk seek + interpolation.
+    for(uint8_t codecMode : {nativeRideCodec(), uint8_t(RIDE_CODEC_RAW)}){
+        char* buf=nullptr; size_t len=0;
+        {
+            RideWriter w;
+            CHECK(w.open(open_memstream(&buf,&len),src,5,codecMode));
+            for(int f=0;f<75;++f){
+                src.t=float(f)/60.f;
+                src.clock=10.f+src.t;
+                src.b[0].x=100.f+float(f)*1.5f;
+                src.b[0].speed=25.f+float(f)*.1f;
+                src.rainWet=std::min(1.f,float(f)/80.f);
+                src.trafficHour=22.f+float(f)*.01f;
+                src.pursuit.heat=(f>=40)?3:1;
+                src.pursuit.escape=float(f)/100.f;
+                src.wheelie=.12f+float(f%15)*.02f;
+                src.stoppie=.05f;
+                src.driftAngle=-.24f;
+                src.burnout=.45f;
+                src.popFlash=(f%10==0)?.9f:0.f;
+                src.driftScore=float(f*50);
+                src.outrunGap=12.5f+float(f)*.5f;
+                src.fuel=1.f-float(f)*.005f;
+                src.chronoSector=f/25;
+                src.outrunRival=1;
+                if(src.carNav.size()>=10){
+                    src.carNav[0].signalDir=-1;
+                    src.carNav[1].signalDir=1;
+                    src.carNav[9].signalDir=2; // roadside breakdown bilateral hazards
+                }
+                std::vector<Event> ev;
+                if(f==0) ev.push_back({GO,0,1.f,-1});
+                if(f==65) ev.push_back({NEAR_MISS,0,.8f,-1});
+                w.add(src,ev);
+            }
+            w.close();
+        }
+        CHECK(buf&&len>sizeof(RideHead)+sizeof(RideMetaV2));
+        RideReader rd;
+        CHECK(rd.open(fmemopen(buf,len,"rb")));
+        CHECK(!rd.old&&rd.version==6&&rd.items&&rd.codec==codecMode);
+        CHECK(rd.h.paint==6&&rd.h.seed==expectedSeed&&std::string(rd.h.track)==t.def.id);
+        CHECK(rd.dataOffset==long(sizeof(RideHead)+sizeof(RideMetaV2)));
+        CHECK(rd.tuning().level[UP_ENGINE]==3&&rd.tuning().neon==4&&fabsf(rd.tuning().gearRatio-.35f)<1e-5f);
+        Race frame;
+        int count=0;
+        while(rd.next(frame)){
+            if(count==0){
+                CHECK(frame.mode==MODE_ROAM&&frame.roam&&frame.playerCrew==CREW_PHANTOMS);
+                CHECK(frame.playerTune.level[UP_TURBO]==2&&frame.playerTune.exhaustMode==2);
+                CHECK(frame.roadwork.active&&frame.roadwork.edge==4&&fabsf(frame.roadwork.pos-120.f)<1e-4f);
+                CHECK(frame.incident.active&&frame.incident.edge==7&&frame.incident.carIdx==9);
+                CHECK(frame.events.size()==1&&frame.events[0].kind==GO);
+            }
+            if(count==65){
+                CHECK(fabsf(frame.b[0].x-(100.f+65.f*1.5f))<1e-3f);
+                CHECK(fabsf(frame.rainWet-65.f/80.f)<1e-4f);
+                CHECK(fabsf(frame.trafficHour-(22.f+.65f))<1e-4f);
+                CHECK(frame.pursuit.heat==3&&fabsf(frame.pursuit.escape-.65f)<1e-4f);
+                CHECK(frame.chronoSector==2&&frame.outrunRival==1);
+                CHECK(frame.carNav.size()>=10&&frame.carNav[0].signalDir==-1&&frame.carNav[1].signalDir==1&&frame.carNav[9].signalDir==2);
+                CHECK(frame.events.size()==1&&frame.events[0].kind==NEAR_MISS);
+            }
+            count++;
+        }
+        CHECK(count==75);
+        // Seek across the 60-frame chunk boundary and verify exact restoration.
+        Race f65, f66, mid;
+        CHECK(rd.seek(65)&&rd.next(f65)&&rd.next(f66));
+        CHECK(fabsf(f65.b[0].x-(100.f+65.f*1.5f))<1e-3f&&f65.pursuit.heat==3&&f65.carNav[9].signalDir==2);
+        CHECK(fabsf(f66.b[0].x-(100.f+66.f*1.5f))<1e-3f);
+        between(f65,f66,.5f,mid);
+        CHECK(fabsf(mid.rainWet-.5f*(f65.rainWet+f66.rainWet))<1e-4f);
+        CHECK(fabsf(mid.pursuit.escape-.5f*(f65.pursuit.escape+f66.pursuit.escape))<1e-4f);
+        // Incompatible codec tag must be cleanly rejected at open().
+        if(codecMode==RIDE_CODEC_RAW){
+            std::vector<uint8_t> bad((uint8_t*)buf,(uint8_t*)buf+len);
+            auto* m=reinterpret_cast<RideMetaV2*>(bad.data()+sizeof(RideHead));
+            m->codec=(nativeRideCodec()==RIDE_CODEC_LZFSE)?RIDE_CODEC_ZSTD:RIDE_CODEC_LZFSE;
+            RideReader badRd;
+            CHECK(!badRd.open(fmemopen(bad.data(),bad.size(),"rb")));
+        }
+        free(buf);
+    }
+
+    // 2. Backwards compatibility: legacy KM05 stream (44-byte header only, v5 frames).
+    {
+        char* buf=nullptr; size_t len=0;
+        FILE* f=open_memstream(&buf,&len);
+        RideHead h5; memcpy(h5.magic,"KM05",4);
+        strncpy(h5.track,t.def.id.c_str(),18); h5.paint=3; h5.laps=2; h5.seed=55;
+        fwrite(&h5,sizeof h5,1,f);
+        for(int chunk=0;chunk<2;++chunk){
+            char* cm=nullptr; size_t cl=0;
+            FILE* mf=open_memstream(&cm,&cl);
+            const int frames=chunk==0?60:5;
+            for(int k=0;k<frames;++k){
+                const int idx=chunk*60+k;
+                src.t=float(idx)/60.f; src.b[0].x=50.f+float(idx);
+                std::vector<Event> ev; if(idx==62) ev.push_back({LAP,0,1.f,-1});
+                src.write(mf,ev,5);
+            }
+            fclose(mf);
+            std::vector<uint8_t> out(cl+4096);
+            const size_t enc=compression_encode_buffer(out.data(),out.size(),(const uint8_t*)cm,cl,nullptr,COMPRESSION_LZFSE);
+            CHECK(enc>0);
+            uint32_t zh[2]={uint32_t(cl),uint32_t(enc)};
+            fwrite(zh,8,1,f); fwrite(out.data(),1,enc,f);
+            free(cm);
+        }
+        fclose(f);
+        RideReader r5;
+        CHECK(r5.open(fmemopen(buf,len,"rb")));
+        CHECK(!r5.old&&r5.version==5&&r5.items&&r5.dataOffset==long(sizeof(RideHead)));
+        Race out; int n=0;
+        while(r5.next(out)) n++;
+        CHECK(n==65);
+        CHECK(r5.seek(62)&&r5.next(out)&&fabsf(out.b[0].x-112.f)<1e-3f&&out.events.size()==1&&out.events[0].kind==LAP);
+        free(buf);
+    }
+
+    // 3. Backwards compatibility: legacy KM04 stream (no items count in frame header).
+    {
+        char* buf=nullptr; size_t len=0;
+        FILE* f=open_memstream(&buf,&len);
+        RideHead h4; memcpy(h4.magic,"KM04",4);
+        strncpy(h4.track,t.def.id.c_str(),18); h4.paint=1; h4.laps=1; h4.seed=44;
+        fwrite(&h4,sizeof h4,1,f);
+        char* cm=nullptr; size_t cl=0;
+        FILE* mf=open_memstream(&cm,&cl);
+        src.t=1.f; src.clock=1.f; src.b[0].x=77.f;
+        float fh[4]={src.t,src.clock,0.f,0.f};
+        int32_t fc[3]={int32_t(src.b.size()),int32_t(src.car.size()),0};
+        fwrite(fh,sizeof fh,1,mf); fwrite(fc,12,1,mf);
+        fwrite(src.b.data(),sizeof(Body),src.b.size(),mf);
+        fwrite(src.car.data(),sizeof(Car),src.car.size(),mf);
+        fclose(mf);
+        std::vector<uint8_t> out(cl+4096);
+        const size_t enc=compression_encode_buffer(out.data(),out.size(),(const uint8_t*)cm,cl,nullptr,COMPRESSION_LZFSE);
+        CHECK(enc>0);
+        uint32_t zh[2]={uint32_t(cl),uint32_t(enc)};
+        fwrite(zh,8,1,f); fwrite(out.data(),1,enc,f);
+        free(cm);
+        fclose(f);
+        RideReader r4;
+        CHECK(r4.open(fmemopen(buf,len,"rb")));
+        CHECK(!r4.old&&r4.version==4&&!r4.items);
+        Race fr;
+        CHECK(r4.next(fr)&&fabsf(fr.b[0].x-77.f)<1e-3f&&fr.item.empty());
+        free(buf);
+    }
+}
+
 int main(){
+    replayCodecTest();
     collideParityTest();
     incidentAndSpontaneousDuelTest();
     trafficContextAndDeadlockTest();

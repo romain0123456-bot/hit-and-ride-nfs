@@ -591,7 +591,7 @@ void Game::ride(){
     radioToastT=3.2f;
 }
 
-bool Game::reel(const std::string&file,int most){ auto t=std::make_shared<Tape>(); RideReader r; if(!t->load(file)||!r.open(file)||r.old) return false; ride(); tape=nullptr; const Paint&p=paintList()[std::clamp(r.h.paint-1,0,int(paintList().size())-1)]; looks[0]={p.paint,p.suit,p.trim}; page=RESULT; pageT=9; tvFull=true; tv.cut(t,R.w,most,true); return tv.state==2; }
+bool Game::reel(const std::string&file,int most){ auto t=std::make_shared<Tape>(); RideReader r; if(!t->load(file)||!r.open(file)||r.old) return false; ride(); tape=nullptr; const int paintIdx=std::clamp(r.h.paint-1,0,int(paintList().size())-1); const Paint&p=paintList()[size_t(paintIdx)]; looks[0]=r.version>=6?lookFor(bike,r.tuning(),paintIdx):Look{p.paint,p.suit,p.trim}; page=RESULT; pageT=9; tvFull=true; tv.cut(t,R.w,most,true); return tv.state==2; }
 void Game::jump(float s){ if(page==HOME){ attract(s); return; } race.clock=std::max(race.clock,5.f); for(int i=0;i<field();i++){ Body&b=race.b[i]; float q=s+(i?(i-3)*8.f:0); b.prog=q; b.lap=int(q/R.w->trk.len); b.sect=std::clamp(int((q/R.w->trk.len-b.lap)*3),0,2); b.gear=4; race.place(b,q,i?(i%2?2.f:-2.f):0,i?36:38); b.hp=1; } cut=true; rig={}; lastShot=-1; }
 bool Game::over(float x,float y,float w,float h){ bool o=mouse.x>=x&&mouse.x<=x+w&&mouse.y>=y&&mouse.y<=y+h; hot|=o; return o; }
 void Game::setCam(int c){ cam=c; rig.fresh=true; cut=true; save.n["cam"]=c==EYES; save.store(); }
