@@ -345,6 +345,13 @@ const std::vector<MissionSpec>& missionList(){
     return L;
 }
 
+int missionRematchCash(const MissionSpec& m){
+    return std::min(1800, std::max(450, int(roundf(m.cash * .35f / 50.f)) * 50));
+}
+int missionRematchRep(const MissionSpec& m){
+    return std::min(300, std::max(80, int(roundf(m.rep * .35f / 10.f)) * 10));
+}
+
 const std::vector<RadioStation>& radioList(){
     static const std::vector<RadioStation> L={
         {"101.9 FM", "UNDERGROUND BREAKS", "Breakbeat · Électro", "underground"},

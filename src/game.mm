@@ -492,6 +492,7 @@ void Game::setCam(int c){ cam=c; rig.fresh=true; cut=true; save.n["cam"]=c==EYES
 void Game::setHelp(bool on){ race.help=on; save.n["help"]=on; save.store(); }
 
 void Game::grantRewards(bool won, int place, bool isOutrun){
+    lastCashGain=0; lastRepGain=0; lastStyleRep=0; lastMissionWon=false; lastRankUp.clear();
     if(freeBike||replay||demo!=ME) return;
     int baseCash=0, baseRep=0;
     bool missionMatch=false;
@@ -502,14 +503,24 @@ void Game::grantRewards(bool won, int place, bool isOutrun){
         // Prologue Mission 1 clears on podium (top 3) so a starter Nineteen 500 rider progresses cleanly; later missions require 1st
         const bool cleared=(runningMission==0)?(place<=3):won;
         if(missionMatch&&cleared){
-            // Reward riding style on cleared missions only, capped at 15% of base REP.
-            lastStyleRep=int(std::clamp(race.styleScore/20.f,0.f,.15f*m.rep));
-            baseCash=m.cash+5*lastStyleRep; baseRep=m.rep+lastStyleRep;
             if(!missionDone(runningMission)){
+                // First clear: pay one-time mission purse + style bonus capped at 15% of base REP.
+                lastStyleRep=int(std::clamp(race.styleScore/20.f,0.f,.15f*m.rep));
+                baseCash=m.cash+5*lastStyleRep; baseRep=m.rep+lastStyleRep;
                 save.n[std::string("mis_")+m.id]=1; lastMissionWon=true;
                 if(crew<0) lastRankUp="CHAPITRE 2 : REJOINS UN GANG POUR DÉBLOQUER LES ATELIERS !";
+                else if(nextMission()<0){
+                    save.n["career_complete"]=1.f;
+                    lastRankUp="ROI D'AZURIA BAY · FINALE ACCOMPLIE !";
+                }
+            } else {
+                // Replay / rematch of a cleared mission: reduced rematch purse, never duplicating one-time story rewards.
+                const int rCash=missionRematchCash(m), rRep=missionRematchRep(m);
+                lastStyleRep=int(std::clamp(race.styleScore/40.f,0.f,.10f*rRep));
+                baseCash=rCash+5*lastStyleRep; baseRep=rRep+lastStyleRep;
+                lastRankUp="REVANCHE GAGNÉE · PRIME DE REMATCH";
             }
-            // Auto-select next incomplete mission
+            // Auto-select next incomplete mission (-1 once all 20 missions are complete)
             activeMission=nextMission();
         }
     }
@@ -955,7 +966,7 @@ void Game::homeAction(int r, int dir){
         } else if(activeMission>=0&&activeMission<int(missionList().size())&&!missionDone(activeMission)){
             launchMission(activeMission);
         } else {
-            launchCityRoam(-1, "AZURIA BAY · ROI DE LA CÔTE D'AZUR");
+            launchCityRoam(findPoi("mis_massena"), "ROI D'AZURIA BAY · REVANCHE FINALE À PLACE MASSÉNA");
         }
     } else if(r==1){
         // BALADE LIBRE — choisir circuit & moto

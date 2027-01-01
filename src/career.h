@@ -134,6 +134,8 @@ struct MissionSpec {
     const char* brief;
 };
 const std::vector<MissionSpec>& missionList();
+int missionRematchCash(const MissionSpec& m); // reduced rematch purse when replaying an already-cleared mission
+int missionRematchRep(const MissionSpec& m);
 
 // ---------------------------------------------------------------- in-game FM radio stations
 struct RadioStation {
