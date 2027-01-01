@@ -13,6 +13,7 @@
 
 static std::mutex gRuntimeSolidsMu;
 static std::vector<CityGrid::SolidBox> gRuntimeSolids;
+static std::vector<int> gRuntimeSolidCells[CityGrid::GRID_X * CityGrid::GRID_Z];
 
 const CityGrid& cityGrid() {
     static const CityGrid G;
@@ -22,6 +23,20 @@ const CityGrid& cityGrid() {
 void CityGrid::setRuntimeSolids(std::vector<SolidBox> solids) const {
     std::lock_guard<std::mutex> lk(gRuntimeSolidsMu);
     gRuntimeSolids = std::move(solids);
+    for (int i = 0; i < GRID_X * GRID_Z; ++i) gRuntimeSolidCells[i].clear();
+    const float cellW = (GRID_X1 - GRID_X0) / float(GRID_X);
+    const float cellH = (GRID_Z1 - GRID_Z0) / float(GRID_Z);
+    for (int si = 0; si < int(gRuntimeSolids.size()); ++si) {
+        const auto& s = gRuntimeSolids[size_t(si)];
+        const float pad = s.boundR + SOLID_CELL_PAD;
+        const int ix0 = std::clamp(int(floorf((s.cx - pad - GRID_X0) / cellW)), 0, GRID_X - 1);
+        const int ix1 = std::clamp(int(floorf((s.cx + pad - GRID_X0) / cellW)), 0, GRID_X - 1);
+        const int iz0 = std::clamp(int(floorf((s.cz - pad - GRID_Z0) / cellH)), 0, GRID_Z - 1);
+        const int iz1 = std::clamp(int(floorf((s.cz + pad - GRID_Z0) / cellH)), 0, GRID_Z - 1);
+        for (int iz = iz0; iz <= iz1; ++iz)
+            for (int ix = ix0; ix <= ix1; ++ix)
+                gRuntimeSolidCells[iz * GRID_X + ix].push_back(si);
+    }
 }
 
 static float2 f2(float x, float z) { return simd_make_float2(x, z); }
@@ -69,7 +84,11 @@ CityGrid::CityGrid() {
     nodes.clear();
     edges.clear();
     openZones.clear();
-    for (int i = 0; i < GRID_X * GRID_Z; i++) cellEdges[i].clear();
+    for (int i = 0; i < GRID_X * GRID_Z; i++) {
+        cellEdges[i].clear();
+        cellNodes[i].clear();
+        cellStaticSolids[i].clear();
+    }
 
     auto addNode = [&](float x, float z, float y, int zone, float radius = 8.6f) -> int {
         RoadNode n; n.x = x; n.z = z; n.y = y; n.zone = zone; n.radius = radius;
@@ -342,6 +361,17 @@ CityGrid::CityGrid() {
             for (int ix = ix0; ix <= ix1; ix++)
                 cellEdges[iz * GRID_X + ix].push_back(ei);
     }
+    for (int ni = 0; ni < int(nodes.size()); ni++) {
+        const auto& n = nodes[size_t(ni)];
+        const float pad = n.radius + 46.f;
+        int ix0 = std::clamp(int(floorf((n.x - pad - GRID_X0) / cellW)), 0, GRID_X - 1);
+        int ix1 = std::clamp(int(floorf((n.x + pad - GRID_X0) / cellW)), 0, GRID_X - 1);
+        int iz0 = std::clamp(int(floorf((n.z - pad - GRID_Z0) / cellH)), 0, GRID_Z - 1);
+        int iz1 = std::clamp(int(floorf((n.z + pad - GRID_Z0) / cellH)), 0, GRID_Z - 1);
+        for (int iz = iz0; iz <= iz1; iz++)
+            for (int ix = ix0; ix <= ix1; ix++)
+                cellNodes[iz * GRID_X + ix].push_back(ni);
+    }
 
     // ==================== DETERMINISTIC SOLID 2D OBBs FOR LANDMARKS, GAS STATIONS & VILLAGE BUILDINGS ====================
     staticSolids.clear();
@@ -382,6 +412,17 @@ CityGrid::CityGrid() {
     addBox(2595.f, -442.5f, 18.2f, 4.8f, 0.f);
     addBox(2608.5f, -457.5f, 4.8f, 10.2f, 0.f);
     addBox(2395.f, -445.0f,  9.7f,  4.5f, 0.f);
+    for (int si = 0; si < int(staticSolids.size()); si++) {
+        const auto& s = staticSolids[size_t(si)];
+        const float pad = s.boundR + SOLID_CELL_PAD;
+        int ix0 = std::clamp(int(floorf((s.cx - pad - GRID_X0) / cellW)), 0, GRID_X - 1);
+        int ix1 = std::clamp(int(floorf((s.cx + pad - GRID_X0) / cellW)), 0, GRID_X - 1);
+        int iz0 = std::clamp(int(floorf((s.cz - pad - GRID_Z0) / cellH)), 0, GRID_Z - 1);
+        int iz1 = std::clamp(int(floorf((s.cz + pad - GRID_Z0) / cellH)), 0, GRID_Z - 1);
+        for (int iz = iz0; iz <= iz1; iz++)
+            for (int ix = ix0; ix <= ix1; ix++)
+                cellStaticSolids[iz * GRID_X + ix].push_back(si);
+    }
 }
 
 static float smoothstep_clamp(float t) { t = std::clamp(t, 0.f, 1.f); return t * t * (3.f - 2.f * t); }
@@ -709,6 +750,8 @@ bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, floa
     outNormal = f2(0.f, 0.f);
     outPen = 0.f;
     bool hit = false;
+    const float cellW = (GRID_X1 - GRID_X0) / float(GRID_X);
+    const float cellH = (GRID_Z1 - GRID_Z0) / float(GRID_Z);
 
     // A. Street corridor + ALL openZones (Place Masséna, all 3 Gas Station forecourts & Port Bike Meet pad!)
     float2 ozCl;
@@ -720,9 +763,11 @@ bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, floa
         float bestLimit = 0.f;
         const float walkLim = WALK - 0.35f;
 
-        // 1. All road edges
-        for (const auto& e : edges) {
+        auto testEdge = [&](int ei) {
+            const auto& e = edges[size_t(ei)];
             const float corridor = e.halfW + walkLim;
+            const float reach = bestExcess + corridor - radius;
+            if (x < e.minX - reach || x > e.maxX + reach || z < e.minZ - reach || z > e.maxZ + reach) return;
             for (size_t k = 0; k + 1 < e.pts.size(); k++) {
                 float2 cl;
                 float d = segDist(p, e.pts[k], e.pts[k + 1], cl);
@@ -733,19 +778,37 @@ bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, floa
                     bestLimit = corridor - radius;
                 }
             }
-        }
-
-        // 2. Intersection round plazas
-        for (const auto& n : nodes) {
+        };
+        auto testNode = [&](int ni) {
+            const auto& n = nodes[size_t(ni)];
+            const float corridor = n.radius + (walkLim - 0.45f);
+            const float reach = bestExcess + corridor - radius;
+            if (fabsf(x - n.x) > reach || fabsf(z - n.z) > reach) return;
             float2 np = f2(n.x, n.z);
             float d = simd_distance(p, np);
-            float corridor = n.radius + (walkLim - 0.45f);
             float excess = d - (corridor - radius);
             if (excess < bestExcess) {
                 bestExcess = excess;
                 bestAnchor = np;
                 bestLimit = corridor - radius;
             }
+        };
+
+        // Fast exact spatial lookup: every edge within (halfW + 46 m) and every node within (radius + 46 m)
+        // is indexed in cellEdges[] / cellNodes[]. When bestExcess <= 40 - radius, no non-cell element can beat it.
+        const int ix = int(floorf((x - GRID_X0) / cellW));
+        const int iz = int(floorf((z - GRID_Z0) / cellH));
+        bool exact = false;
+        if (ix >= 0 && ix < GRID_X && iz >= 0 && iz < GRID_Z) {
+            const int ci = iz * GRID_X + ix;
+            for (int ei : cellEdges[ci]) testEdge(ei);
+            for (int ni : cellNodes[ci]) testNode(ni);
+            if (bestExcess <= 40.f - radius) exact = true;
+        }
+        if (!exact) {
+            bestExcess = dOz + radius; bestAnchor = ozCl; bestLimit = 0.f;
+            for (int ei = 0; ei < int(edges.size()); ei++) testEdge(ei);
+            for (int ni = 0; ni < int(nodes.size()); ni++) testNode(ni);
         }
 
         if (bestExcess > 0.f) {
@@ -761,21 +824,32 @@ bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, floa
     }
 
     // B. Exact 2D OBB solid collision against all static landmarks, gas buildings/pumps & runtime 3D buildings!
-    auto testList = [&](const std::vector<SolidBox>& list) {
-        for (const auto& s : list) {
-            float2 bn; float pen = 0.f;
-            if (resolveObb(x, z, radius, s, bn, pen)) {
-                if (!hit || pen > outPen) { outNormal = bn; outPen = pen; }
-                hit = true;
-            }
+    auto testBox = [&](const SolidBox& s) {
+        float2 bn; float pen = 0.f;
+        if (resolveObb(x, z, radius, s, bn, pen)) {
+            if (!hit || pen > outPen) { outNormal = bn; outPen = pen; }
+            hit = true;
         }
     };
+    const bool useGridSolids = (radius <= SOLID_CELL_PAD);
     for (int pass = 0; pass < 2; pass++) {
         bool anyBefore = hit;
-        testList(staticSolids);
-        {
-            std::lock_guard<std::mutex> lk(gRuntimeSolidsMu);
-            testList(gRuntimeSolids);
+        const int ix = int(floorf((x - GRID_X0) / cellW));
+        const int iz = int(floorf((z - GRID_Z0) / cellH));
+        const bool inGrid = useGridSolids && ix >= 0 && ix < GRID_X && iz >= 0 && iz < GRID_Z;
+        if (inGrid) {
+            const int ci = iz * GRID_X + ix;
+            for (int si : cellStaticSolids[ci]) testBox(staticSolids[size_t(si)]);
+            {
+                std::lock_guard<std::mutex> lk(gRuntimeSolidsMu);
+                for (int si : gRuntimeSolidCells[ci]) testBox(gRuntimeSolids[size_t(si)]);
+            }
+        } else {
+            for (const auto& s : staticSolids) testBox(s);
+            {
+                std::lock_guard<std::mutex> lk(gRuntimeSolidsMu);
+                for (const auto& s : gRuntimeSolids) testBox(s);
+            }
         }
         if (!hit && !anyBefore) break;
     }
