@@ -1,6 +1,7 @@
 rash
 assets/*
 !assets/cards/
+!assets/garage/
 !assets/nice/
 !assets/radio/
 rides/

@@ -32,7 +32,7 @@ void Renderer::init(const std::string&r){
     // which shaders belong together; the driver translates them all at once, on all cores (only the first time: the results are kept in assets/cache/vulkan.pipelines)
     auto solid=[&](const char*vs,const char*fs,bool leafy=false){ const bool glows=!strcmp(fs,"wall_fs")||!strcmp(fs,"neon_fs"); return MTLDevice::Pipe{vs,fs,G,true,false,glows?-1:4,leafy}; }; auto dark=[&](const char*vs,const char*fs=nullptr){ MTLDevice::Pipe p{vs,fs,{},true}; p.clampDepth=true; return p; };
     std::vector<MTLDevice::WantPipe> P={{&pTerrain,solid("terrain_vs","terrain_fs")},{&pRoad,solid("road_vs","road_fs")},{&pWater,solid("water_vs","water_fs")},{&pGrass,solid("grass_vs","grass_fs")},{&pMesh,solid("mesh_vs","mesh_fs")},{&pInst,solid("inst_vs","mesh_fs")},{&pMeshL,solid("mesh_vs","mesh_fs",true)},{&pInstL,solid("inst_vs","mesh_fs",true)},{&pSky,solid("full_vs","sky_fs")},{&pWall,solid("wall_vs","wall_fs")},{&pNeon,solid("mesh_vs","neon_fs")},{&pFlora,solid("flora_vs","flora_fs")},{&pImp,solid("imp_vs","imp_fs")},
-        {&pLight,{"full_vs","light_fs",{hf}}},{&pSprite,{"sprite_vs","sprite_fs",{hf},false,true}},{&pRain,{"rain_vs","rain_fs",{hf},false,true}},{&pWire,{"wire_vs","wire_fs",{hf,mv},false,true}},{&pPost,{"full_vs","post_fs",{scr}}},{&ui.pipe,{"ui_vs","ui_fs",{scr},false,true}},
+        {&pLight,{"full_vs","light_fs",{hf}}},{&pSprite,{"sprite_vs","sprite_fs",{hf},false,true}},{&pRain,{"rain_vs","rain_fs",{hf},false,true}},{&pWire,{"wire_vs","wire_fs",{hf,mv},false,true}},{&pPost,{"full_vs","post_fs",{scr}}},{&pStudio,{"full_vs","studio_fs",{scr}}},{&ui.pipe,{"ui_vs","ui_fs",{scr},false,true}},
         {&sMesh,dark("mesh_sh")},{&sInst,dark("inst_sh")},{&sInstA,dark("inst_sh","sh_fs")},{&sFlora,dark("flora_sh")},{&sImp,dark("imp_sh","imp_shf")},{&pBake,{"bake_vs","bake_fs",{MTLPixelFormatRGBA8Unorm_sRGB,MTLPixelFormatRGBA8Unorm},true}}};
     solids.assign(P.begin(),P.begin()+13); { MTLDevice::Pipe p=dark("mesh_sh"); p.clampDepth=false; P.push_back({&lampShadow,p}); } std::vector<MTLDevice::WantKernel> C={{&cAir,"air_walk"},{&cFlora,"flora_place"},{&cFloraArgs,"flora_args"},{&cDown,"bloom_down"},{&cUp,"bloom_up"},{&cMeter,"meter"},{&cGrass,"grass_place"},{&cArgs,"grass_args"},{&cEnv,"env_base"},{&cEnvF,"env_filter"},{&cHill,"hill_shadow"},{&fx->pipe,"upscale"}};
     mkdir(cacheOf(root).c_str(),0755); dev->build(cacheOf(root)+"/vulkan.pipelines",P,C);
@@ -198,6 +198,49 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
             else { o.held=b.weapon==BAT?&bat:b.weapon==CROWBAR?&things.crowbar:b.weapon==HAMMER?&things.hammer:&baton; o.tool.model=frame(held.at,held.dir,0); o.tool.prev=jump||simd_distance(prevTool[i].columns[3].xyz,o.tool.model.columns[3].xyz)>4?o.tool.model:prevTool[i]; prevTool[i]=o.tool.model; } }
         o.suit.skinned=1; o.suit.kind=1; o.helm=o.suit; o.suit.pad=b.who+1; o.helm.kind=3; o.helm.tex=1|4; o.helm.tint=make_float4(lk.paint,1); prevRoot[i]=rootM; prevStand[i]=standM; prevWheel[i]=b.wheel; prevRear[i]=rearSpin; }
     id<MTLBuffer> skins=boneB[ring]; const size_t before=size_t(BONES)*64; memcpy(skins->contents,jb,size_t(n)*80*64); memcpy((uint8_t*)skins->contents+before,jl,size_t(n)*80*64);
+    auto mesh=[&](id<MTLRenderCommandEncoder> e,const Mesh&m,int k=1){ if(!m.count) return; e->setVertexBuffer(m.vb,0,2); e->drawIndexedPrimitives(MTLPrimitiveTypeTriangle,m.count,MTLIndexTypeUInt32,m.ib,0,k); };
+    // the riders and their bikes (the surfaces, and the workshop)
+    auto riders=[&](id<MTLRenderCommandEncoder> e){
+        auto use=[&](const id<MTLRenderPipelineState>&p){ e->setRenderPipelineState(drawing==1?lines(*dev,cacheOf(root)+"/vulkan.pipelines",p):p); };
+        auto obj=[&](const Obj&x){ e->setBytes(&x,sizeof x,1); }; auto tex=[&](const Mesh&m){ e->setFragmentTexture(m.base?m.base:white,0); e->setFragmentTexture(m.nor?m.nor:white,1); e->setFragmentTexture(m.arm?m.arm:white,2); };
+        use(pMesh); e->setVertexBuffer(skins,0,3); e->setVertexBuffer(skins,before,4); for(int k=0;k<3;k++) e->setFragmentTexture(white,k);
+        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) use(pMeshL); e->setVertexBuffer(skins,o.jo,3); e->setVertexBuffer(skins,before+o.po,4); const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) use(pMeshL); obj(o.part[k]); mesh(e,bm.part[o.lod][k]); if(lace) use(pMesh); } if(bm.tex) for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(!o.cop&&o.lod<2&&!vw.studio){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) use(pMesh); continue; } obj(o.suit); e->setFragmentTexture(models.letters,0); mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) use(pMesh); }
+        for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
+            if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
+                Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
+                pod.tex=pod.pad=0;
+                obj(pod); mesh(e,R[i].m->cluster);
+                ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
+            }
+            const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
+            if(!extension) continue;
+            Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
+            const auto local=MUL(translate(R[i].m->rw),scaling(v3(1,1,float(extension))));
+            arm.model=MUL(arm.model,local); arm.prev=MUL(arm.prev,local);
+            obj(arm); mesh(e,armExtension);
+        }
+        for(auto&x:links){ obj(x); mesh(e,link); }
+    };
+    if(vw.studio){          // the workshop: only the bike is drawn, into a photograph of the room
+        const Studio&S=*vw.studio; const int sw=std::min(OW*2,3840), sh=int(roundf(float(sw)*OH/OW));
+        if(!studioZ||int(studioZ->width)!=sw||int(studioZ->height)!=sh){ const MTLPixelFormat fm[5]={MTLPixelFormatRGBA8Unorm,MTLPixelFormatRGBA16Float,MTLPixelFormatRGBA8Unorm,MTLPixelFormatRG16Float,MTLPixelFormatRG11B10Float}; for(int i=0;i<5;i++) studioT[i]=rt(dev,fm[i],sw,sh); studioZ=rt(dev,MTLPixelFormatDepth32Float,sw,sh); }
+        if(!studioRoom) studioRoom=loadTex(dev,q,root+"/assets/garage/atelier.jpg",true);
+        // the photograph fills the screen; zoomed in, one point of it stays where it is
+        const float wide=float(OW)/OH, fit=2688.f/1512.f, sx=1.3274f, sy=2.3598f, oy=.0939f; float kx=wide>fit?1:fit/wide, ky=wide>fit?wide/fit:1; const float zm=std::max(1.f,S.zoom); float tx=kx*S.focus.x*(1-zm), ty=ky*S.focus.y*(1-zm); kx*=zm; ky*=zm; tx=std::clamp(tx,1-kx,kx-1); ty=std::clamp(ty,1-ky,ky-1);
+        const float4x4 M=simd_matrix(f4(kx*sx,0,0,0),f4(0,ky*sy,0,0),f4(tx,ky*oy+ty,0,1),f4(0,-ky*sy*c.eye.y,.1f,0));
+        f.viewProj=f.viewProjNJ=f.prevViewProjNJ=M; f.invViewProj=simd_inverse(M); f.prevEye=f.eye; f.jitter=f4(0,0,0,0); f.weather=f4(0,0,0,0); f.look=f4(0,0,1,0); f.art=f4(0,0,0,0); f.sunCol=make_float4(sunColV,1); f.res=f4(sw,sh,1.f/sw,1.f/sh); f.inres=f.res; f.roadc.w=log2f(float(sw)/OW)-.5f;
+        { MTLRenderPassDescriptor r; for(int i=0;i<5;i++){ r.colorAttachments[i].texture=studioT[i]; r.colorAttachments[i].loadAction=MTLLoadActionClear; } r.depthAttachment.texture=studioZ; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear;
+            r.width=sw; r.height=sh; stamp(&r,"3 workshop"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setBytes(&f,sizeof f,0); riders(e); e->endEncoding(); }
+        StudioU u={}; u.viewProj=M; u.invViewProj=f.invViewProj; u.eye=make_float4(c.eye,float(S.mood)); u.image=f4(.5f/kx,-.5f/ky,.5f-.5f*tx/kx,.5f+.5f*ty/ky); u.size=f4(sw,sh,0,0);
+        if(n>0){ const int me=std::clamp(vw.who,0,n-1); const One&o=R[me]; const Body&b=B[me]; const Look&lk=(*vw.looks)[me%vw.looks->size()];
+            const float3 rw=o.part[3].model.columns[3].xyz, fw=o.part[2].model.columns[3].xyz; u.rear=make_float4(rw.x,b.y,rw.z,0); u.front=make_float4(fw.x,b.y,fw.z,S.floorFx);
+            float pulse=1; if(lk.neonMode==1) pulse=.40f+.75f*powf(.5f+.5f*sinf(vw.t*std::max(60.f,lk.bpm)/60.f*6.2831853f),2.f); else if(lk.neonMode==2) pulse=.32f+.90f*std::clamp(b.rpm,0.f,1.f);
+            u.neon=make_float4(lk.neon,pulse*(S.mood==1?.35f:S.mood==2?1.3f:1.f)); int g=0; auto glow=[&](float3 at,float r,float3 col){ if(g<6){ u.glow[g]=make_float4(at,r); u.glowCol[g]=make_float4(col,0); g++; } };
+            if(lk.rimNeon&&length(lk.neon)>.02f){ glow(rw,.34f,lk.neon*(.45f*pulse)); glow(fw,.32f,lk.neon*(.40f*pulse)); }
+            if(S.flame>.01f){ const auto&FL=flameList(); const FlameSpec&fs=FL[std::clamp(lk.flame,0,int(FL.size())-1)]; const ExhaustSocket so=exhaustSocket(bikeList()[b.bike].model); const float flick=.75f+.5f*vnoise(vw.t*31,3.f);
+                for(int k=0;k<3;k++) glow(MUL(o.part[0].model,make_float4(so.tip+normalize(so.axis)*(.04f+.11f*k*flick),1)).xyz,(.11f-.025f*k)*flick,(k?fs.outer:fs.core)*(S.flame*(1.6f-.4f*k))); } }
+        { MTLRenderPassDescriptor r; r.colorAttachments[0].texture=out; r.colorAttachments[0].loadAction=MTLLoadActionDontCare; stamp(&r,"7 workshop light"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setRenderPipelineState(pStudio); e->setFragmentBytes(&u,sizeof u,0); id<MTLTexture> tx[5]={studioT[0],studioT[1],studioT[2],studioZ,studioRoom}; for(int i=0;i<5;i++) e->setFragmentTexture(tx[i],i); e->drawPrimitives(MTLPrimitiveTypeTriangle,0,3); ui.encode(e,ring); e->endEncoding(); }
+        prev=f; hold=true; frame++; return; }
     // the traffic
     std::vector<Shown> shown; things.show(*vw.race,c.eye,vw.t,hold?vw.t:prev.eye.w,shown);          // what lies on the road
     const auto&CR=vw.race->car; prevCar.resize(CR.size()); prevCarW.resize(CR.size()); struct Auto{ Obj o; int lod; bool seen,near; float d,wheel,wheel0; const CarModel*m; const Car*c; }; std::vector<Auto> A(CR.size());
@@ -214,7 +257,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
             for(int i=a;i<b;i++){ const Inst&q=k.all[i]; float d=dist(q.posScale.xyz)/zoom; if(d>60+q.posScale.w*420) continue; int l=d<k.upto[0]?0:d<k.upto[1]?1:d<k.upto[2]?2:-1; if(l>=0) pick[l].push_back(q); } }
         for(int l=0;l<3;l++) if(pick[l].size()&&k.lod[l].size()&&used+pick[l].size()<90000){ memcpy(ip+used,pick[l].data(),pick[l].size()*sizeof(Inst)); bt.push_back({&k,l,used,int(pick[l].size())}); used+=pick[l].size(); } } }
     const int N=160, LV=9; struct GU{ float2 c; float step,lod; }; auto grid=[&](int l){ float s=.5f*(1<<l), sn=s*2; GU u; u.c=f2(floorf(c.eye.x/sn)*sn,floorf(c.eye.z/sn)*sn); u.step=s; u.lod=std::max(0.f,log2f(s/Track::CELL)); return u; };
-    auto mesh=[&](id<MTLRenderCommandEncoder> e,const Mesh&m,int k=1){ if(!m.count) return; e->setVertexBuffer(m.vb,0,2); e->drawIndexedPrimitives(MTLPrimitiveTypeTriangle,m.count,MTLIndexTypeUInt32,m.ib,0,k); }; Obj plain={}; plain.model=plain.prev=matrix_identity_float4x4; plain.tint=f4(1,1,1,1); float now=vw.t;
+    Obj plain={}; plain.model=plain.prev=matrix_identity_float4x4; plain.tint=f4(1,1,1,1); float now=vw.t;
     // ---- plant shrubs and trees. (On a Mac the grass comes after the shadows; here everything that is planted goes first, so that the chip waits once for all of it)
     const FloraSet&fl=wo.flora; const bool flora=fl.any&&!(skip()&16); if(flora){ id<MTLBlitCommandEncoder> bl=cb->blitCommandEncoder(); bl->clearBuffer(floraC); bl->endEncoding(); id<MTLComputeCommandEncoder> e=compute(cb,"0 plant shrubs, trees"); e->setComputePipelineState(cFlora); e->setBytes(&f,sizeof f,0); ImpInfo in[8]={}; for(size_t k=0;k<fl.kind.size();k++) in[k]=fl.kind[k].info; e->setBytes(in,sizeof in,2); e->setBuffer(floraI,0,3); e->setBuffer(floraC,0,4); e->setBytes(FloraSet::CAP,sizeof FloraSet::CAP,5); id<MTLTexture> tx[4]={land,landNrm,info,noise}; for(int i=0;i<4;i++) e->setTexture(tx[i],i);
         for(FloraU u:{fl.shrub,fl.tree}) if(u.kinds){ u.centre=f2(c.eye.x,c.eye.z); u.zoom=zoom; u.pad=!farSh; e->setBytes(&u,sizeof u,1); e->dispatchThreads(MTLSizeMake(u.side,u.side,1),MTLSizeMake(8,8,1)); } e->wait(); e->setComputePipelineState(cFloraArgs); e->setBuffer(floraC,0,0); e->setBuffer(floraA,0,1); e->setBytes(wo.floraDraws.data(),wo.floraDraws.size()*sizeof(FloraDraw),2); e->dispatchThreads(MTLSizeMake(int(wo.floraDraws.size()),1,1),MTLSizeMake(1,1,1)); e->endEncoding(); }
@@ -253,22 +296,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         r.width=W; r.height=H; stamp(&r,"3 surfaces"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setBytes(&f,sizeof f,0); auto use=[&](const id<MTLRenderPipelineState>&p){ e->setRenderPipelineState(drawing==1?lines(*dev,cacheOf(root)+"/vulkan.pipelines",p):p); };
         auto obj=[&](const Obj&x){ e->setBytes(&x,sizeof x,1); }; auto tex=[&](const Mesh&m){ e->setFragmentTexture(m.base?m.base:white,0); e->setFragmentTexture(m.nor?m.nor:white,1); e->setFragmentTexture(m.arm?m.arm:white,2); };
         use(pMesh); e->setVertexBuffer(skins,0,3); e->setVertexBuffer(skins,before,4); for(int k=0;k<3;k++) e->setFragmentTexture(white,k);
-        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) use(pMeshL); e->setVertexBuffer(skins,o.jo,3); e->setVertexBuffer(skins,before+o.po,4); const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) use(pMeshL); obj(o.part[k]); mesh(e,bm.part[o.lod][k]); if(lace) use(pMesh); } if(bm.tex) for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(!o.cop&&o.lod<2){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) use(pMesh); continue; } obj(o.suit); e->setFragmentTexture(models.letters,0); mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) use(pMesh); }
-        for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
-            if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
-                Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
-                pod.tex=pod.pad=0;
-                obj(pod); mesh(e,R[i].m->cluster);
-                ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
-            }
-            const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
-            if(!extension) continue;
-            Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
-            const auto local=MUL(translate(R[i].m->rw),scaling(v3(1,1,float(extension))));
-            arm.model=MUL(arm.model,local); arm.prev=MUL(arm.prev,local);
-            obj(arm); mesh(e,armExtension);
-        }
-        for(auto&x:links){ obj(x); mesh(e,link); }
+        riders(e);
         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
         for(int k=0;k<3;k++) e->setFragmentTexture(white,k); { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; use(pMeshL); obj(x); e->setFragmentTexture(props.signs,0); for(auto s:seen_) mesh(e,s->signs); }

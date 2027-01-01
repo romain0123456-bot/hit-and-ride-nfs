@@ -10,6 +10,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
     if(plain) {}
     else if(page==HOME) drawHome(u);
     else if(page==SHED) drawShed(u);
+    else if(page==RIDE&&frontT>=0) drawFront(u);
     else {
         if(page==RIDE){
             if(panel==WORLDMAP) drawWorldMap(u);
@@ -21,7 +22,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RESULT) drawResult(u);
     }
     if(!plain) drawToast(u); drawWipe(u);
-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED&&!shedRiding; v.studio=page==SHED?&shedStudio:nullptr; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
 }
 void Game::drawToast(UI&u){
     if(toastT<=0||page==RESULT) return;

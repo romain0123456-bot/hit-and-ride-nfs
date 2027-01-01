@@ -48,7 +48,7 @@ foreach(LINE ${LINES})
     endif()
     add_custom_command(OUTPUT ${SPV}/${FILE}.inc
       COMMAND Vulkan::glslc -std=460 --target-env=vulkan1.3 -O -mfmt=num -DGAME_GLSL -DSTAGE_${S} -DE_${ENTRY} ${MORE} -fshader-stage=${STAGE} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/game.glsl -o ${SPV}/${FILE}.inc
-      DEPENDS ${GLSL} ${ROOT}/src/shared.h VERBATIM COMMENT "Shader ${NAME}")
+      DEPENDS ${GLSL} ${ROOT}/src/shared.h ${ROOT}/src/shaders/studio.h VERBATIM COMMENT "Shader ${NAME}")
     list(APPEND INCS ${SPV}/${FILE}.inc)
     string(APPEND CODE "static const uint32_t ${FILE}[]={\n#include \"${FILE}.inc\"\n};\n")
     string(APPEND TABLE "    {\"${NAME}\",${FILE},sizeof ${FILE}},\n")

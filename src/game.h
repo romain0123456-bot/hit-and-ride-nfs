@@ -1,5 +1,7 @@
 // Underground Moto game loop: Home, Garage Tuning Shop, Crews, Missions, Riding (Free Roam / Circuit / Sprint / Drag / Outrun), Pause, Result & FM Radio.
 #pragma once
+#include "garage.h"
+#include "garagespot.h"
 #include "camera.h"
 #include "tv.h"
 #include "sound.h"
@@ -55,6 +57,8 @@ struct Game {
     int styleDraftBike=-1, styleDraftPaint=0;
     Tuning styleDraftTune{};
     float shedYaw=0.f, shedPitch=0.f, shedZoom=0.f;
+    bool garageOpen=false, shedFlip=false, shedStreet=false, shedRiding=false; float shedT=9.f; Studio shedStudio;          // the workshop: submenu open, bike turned round, riding in
+    float frontT=-1.f, frontSide=1.f; int frontTab=0; bool frontGone=false; GarageFront front{}; std::string frontName;          // riding into a garage, seen from the street
     float shedPreviewHour() const { return shedLight==1?13.0f:(shedLight==2?23.2f:dayTime); }
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
     float radioToastT=0, flashT=0;
@@ -122,7 +126,7 @@ private:
     std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx); void launchChrono(int trackIdx, bool freeMode=false);
-    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();
+    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedPose(); void arrive(const GarageFront&f,int tab,const std::string&name); void frontPage(const Keys&k,float dt); void drawFront(UI&u); void garageChange(int item,int dir,bool enter); void garageBuy(); void dress();
     void happened(const Event&e); void hear(const Race&g,const Event&e); void watch(float dt); void startLamps(const Race&g); void poiBeacons(); void grantRewards(bool won,int place,bool isOutrun);
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();

@@ -59,9 +59,9 @@ bool Game::dynoDirty() const {
 }
 bool Game::dynoApplyDraft(){
     if(!dynoDirty()) return false;
-    if(!garageUnlocked()||!ownsBike(bike)||shopKind!=1){
+    if(!garageUnlocked()||!ownsBike(bike)||shopKind<0){
         sound.play(Sound::CLUNK,.8f);
-        say("MOTO POSSÉDÉE ET GARAGE PERFORMANCE REQUIS",2.2f);
+        say("MOTO POSSÉDÉE ET GARAGE EN VILLE REQUIS",2.2f);
         return false;
     }
     const std::string& bid=bikeList()[size_t(bike)].id;
@@ -94,21 +94,12 @@ int Game::styleBasketCost() const {
 }
 bool Game::styleBuyDraft(){
     if(!styleDirty()) return false;
-    if(!garageUnlocked()||!ownsBike(bike)||(shopKind!=0&&shopKind!=2)){
+    if(!garageUnlocked()||!ownsBike(bike)||shopKind<0){
         sound.play(Sound::CLUNK,.8f);
         say("MOTO POSSÉDÉE ET ATELIER EN VILLE REQUIS",2.2f);
         return false;
     }
     const Tuning s=tuningOf(bike);
-    const bool hasTab0=(styleDraftPaint!=paintNow(bike)||styleDraftTune.finish!=s.finish||styleDraftTune.vinyl!=s.vinyl||
-                        styleDraftTune.vinylCol!=s.vinylCol||styleDraftTune.rimCol!=s.rimCol||styleDraftTune.swingarm!=s.swingarm);
-    const bool hasTab2=(styleDraftTune.neon!=s.neon||styleDraftTune.neonMode!=s.neonMode||
-                        styleDraftTune.rimNeon!=s.rimNeon||styleDraftTune.flame!=s.flame);
-    if((shopKind==0&&hasTab2)||(shopKind==2&&hasTab0)){
-        sound.play(Sound::CLUNK,.8f);
-        say("PIÈCES D'UN AUTRE ATELIER DANS L'APERÇU",2.2f);
-        return false;
-    }
     const int total=styleBasketCost();
     if(total>cash()){
         sound.play(Sound::CLUNK,.85f);
@@ -316,7 +307,10 @@ void Game::enterPoi(int poiIdx){
         }
         const int tab=p.param;
         sound.play(Sound::CHIME,.75f);
-        go([this,tab]{ shed(tab); });
+        // in the real town the bike first rides in through the door of the garage, seen from across the street
+        const GarageFront*g=nullptr; if(cityGrid().real) for(const auto&f:garageFronts()) if(!strcmp(f.id,p.id)) g=&f;
+        if(g&&page==RIDE&&!race.b.empty()) arrive(*g,tab,p.name);
+        else go([this,tab]{ shed(tab); });
     } else if(p.kind==POI_PUB){
         pubCrew=std::clamp(p.param,0,CREW_COUNT-1);
         open(PUB);

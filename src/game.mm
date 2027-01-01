@@ -346,6 +346,7 @@ void Game::update(float dt,const Keys&k){
     show.fx.models=&R.models; show.fx.renderTime=t; show.fx.hour=dayTime;
     if(page==HOME&&!busy) homePage(k,dt);
     if(page==SHED){ shedPage(k,dt,busy); return; }
+    if(page==RIDE&&frontT>=0){ frontPage(k,dt); return; }
     if(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET)){ if(!busy) panelKeys(k); return; }
     if(page==PAUSED&&panel==LEAVE){ if(!busy) panelKeys(k); return; }
     if(page==PAUSED&&!busy){
@@ -987,26 +988,109 @@ void Game::panelKeys(const Keys&k){
 }
 
 // ================================================================ CITY SHOPS (SHED): Shop-only customisation (Body&Paint, Performance Tuning, Neon&Visuals)
-struct Spot { float s,d; bool back; float3 key,rim; };
-static const Spot SPOT[4]={ {2442,2.4f,false,v3(1,.86f,.70f),v3(1,.55f,.25f)}, {5028,-2.4f,true,v3(1,.95f,.88f),v3(1,.80f,.55f)}, {1980,2.2f,false,v3(1,.96f,.92f),v3(.75f,.88f,1)}, {380,-2.4f,false,v3(.94f,.92f,1.f),v3(.08f,.80f,1.f)} };
 void Game::dress(){
     race.mine=bike; race.playerTune=tuningOf(bike); race.playerCrew=crew;
     looks[0]=lookOf(bike);
     const auto& w=riderList()[1];
     looks[1]={w.paint,w.suit,w.trim,crewList()[w.crew].colour*.92f,0,2,0,(w.crew*2+1)%int(accentList().size()),(w.crew*2+1)%int(accentList().size()),0,0,1};
 }
+// ---- riding into a garage of the real town, seen from across the street; then the room takes over
+static constexpr float FRONT_RIDE=2.7f;
+void Game::arrive(const GarageFront&f,int tab,const std::string&name){
+    front=f; frontTab=tab; frontName=name; frontT=0; frontGone=false; panel=NOTHING; toastT=0;
+    const Body&b=race.b[0]; frontSide=(b.x-f.door.x)*f.t.x+(b.z-f.door.y)*f.t.y<0?-1.f:1.f;          // from the side the bike came from
+    // afterwards one stands on the pavement in front of the door, the garage on the right
+    returnX=f.stand.x; returnZ=f.stand.y; returnYaw=atan2f(f.n.y,-f.n.x); hasReturnPos=true;
+    for(size_t i=1;i<race.b.size();i++) race.b[i].state=AWAY; race.car.clear();
+    Keys none; frontPage(none,0); cut=true;
+}
+void Game::frontPage(const Keys&k,float dt){
+    if(frontGone||race.b.empty()) return;
+    for(int key:k.pressed) if(key==K_ENTER||key==K_SPACE||key==K_ESC) frontT=FRONT_RIDE+1;
+    frontT+=dt;
+    const float2 d=front.door, n=front.n, a=front.t*frontSide;
+    const float wide=std::clamp(front.out,4.5f,9.f);
+    const float2 p0=d+n*std::min(wide,5.5f)+a*9.f, p1=d+n*3.6f+a*3.2f, p2=d+n*3.8f, p3=d-n*1.5f;          // along the street, round to the door, straight in
+    auto at=[&](float u){ const float v=1-u; return p0*(v*v*v)+p1*(3*v*v*u)+p2*(3*v*u*u)+p3*(u*u*u); };
+    const float x=std::clamp(frontT/FRONT_RIDE,0.f,1.f), u=x*(1.5f-.5f*x*x);          // brisk at first, slower through the door
+    const float2 q=at(u), ahead=at(std::min(1.f,u+.03f)), back=at(std::max(0.f,u-.03f)); const float2 way=simd_length(ahead-back)>1e-3f?simd_normalize(ahead-back):-n;
+    float len=0; for(int i=1;i<=16;i++) len+=simd_distance(at(u*i/16),at(u*(i-1)/16));
+    const float wall=simd_dot(q-d,n);          // how far from the wall: on the pavement, or still on the street
+    Body&b=race.b[0]; const float yaw=atan2f(way.x,way.y); const float speed=x<1?simd_length(way)*(9.f*(1-.75f*x)):0.f;
+    b.x=q.x; b.z=q.y; b.y=(cityGrid().real?cityGrid().real->height(q.x,q.y):front.base)+.15f*(1-sstep(front.kerb-.2f,front.kerb+.3f,wall)); b.yaw=yaw; b.grade=0; b.pitch=0; b.lean=std::clamp(remainderf(yaw-atan2f((q-back).x,(q-back).y),6.2831853f)*2.6f,-.30f,.30f); b.steer=0; b.speed=speed; b.wheel=len/.31f; b.state=RIDING; b.brake=x>.55f?1.f:0.f; b.nitro=0; b.throttle=x<.4f?.5f:0.f; b.rpm=.26f+speed*.02f; b.air=false; b.weapon=FIST;
+    // the camera stands across the street, on the other side of the door, and comes a little closer
+    float out=wide+3.6f-1.0f*x; const float2 side=-a*3.6f; if(cityGrid().real) while(out>4.5f&&cityGrid().real->inHouse(d.x+n.x*out+side.x,d.y+n.y*out+side.y)) out-=.5f;
+    const float2 e=d+n*out+side, l=d+n*.6f+(q-d)*.18f;
+    shot={v3(e.x,front.base+1.95f,e.y),v3(l.x,front.base+1.9f,l.y),54,0};
+    was=race; view=race; view.events.clear(); glow.clear(); lamps.clear(); startLamps(race);          // the road draws `view`
+    if(frontT>FRONT_RIDE+.15f){ frontGone=true; const int tab=frontTab; sound.play(Sound::CLUNK,.5f); go([this,tab]{ shed(tab); }); }
+}
 void Game::shed(int kind){
-    runningMission=-1; page=SHED; pageT=0; race.roam=false; shopKind=kind; panel=NOTHING;
-    garageTab=(kind>=0&&kind<=2)?kind:0; garageRow=0; shedLight=0; shedYaw=shedPitch=shedZoom=0.f;
+    runningMission=-1; frontT=-1; page=SHED; pageT=0; race.roam=false; shopKind=kind; panel=NOTHING;
+    // a real shop opens its menu on its own speciality; there the bike rides in from the street
+    garageTab=kind==0?4:kind==2?5:0; garageRow=0; garageOpen=false; shedLight=0; shedYaw=shedPitch=shedZoom=0.f; shedFlip=false; shedStreet=kind>=0; shedT=-.25f;
     race.startMode(R.w->trk,MODE_ROAM,BIKES(),0,0,1,0,0); race.laps=0; race.clock=1;
     for(int i=0;i<BIKES();i++) race.b[i].bike=i;
     was=race; view=race;
-    want=bike; rolled=want-.55f; since=0; blip=0; revs=idleRatio(bikeList()[bike].engine); for(float&x:bar) x=0; toastT=0; cut=true;
-    styleBeginDraft();
+    want=bike; rolled=float(want); since=0; blip=0; revs=idleRatio(bikeList()[bike].engine); for(float&x:bar) x=0; toastT=0; cut=true;
+    styleBeginDraft(); shedPose();
+}
+// what ENTER (dir 1) or the arrows (dir -1, 1) do to one line of the workshop menu
+void Game::garageChange(int item,int dir,bool enter){
+    if(!styleDraftOn||styleDraftBike!=bike) styleBeginDraft();
+    const std::string& bid=bikeList()[size_t(bike)].id; Tuning&t=styleDraftTune;
+    auto turn=[&](int&v,int n){ v=(v+dir+n)%n; sound.play(Sound::CLICK); };
+    auto slide=[&](float&v){ float x=v+.25f*dir; if(x>1.05f) x=-1.f; if(x<-1.05f) x=1.f; v=roundf(x*4.f)/4.f; blip=.75f; sound.play(Sound::CLICK); };
+    const int part=item==G_ENGINE?UP_ENGINE:item==G_WEIGHT?UP_WEIGHT:item==G_BRAKES?UP_BRAKES:item==G_TIRES?UP_TIRES:item==G_TURBO?UP_TURBO:-1;
+    if(part>=0){          // parts are bought at once, stage by stage
+        if(!enter) return;
+        const int cur=tuningOf(bike).level[part];
+        if(shopKind<0){ sound.play(Sound::CLUNK,.6f); say("APERÇU · LES PIÈCES S'ACHÈTENT DANS UN GARAGE EN VILLE",2.2f); }
+        else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN BAR D'ABORD",2.0f); }
+        else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("ACHÈTE D'ABORD CETTE MOTO",2.0f); }
+        else if(cur>=3){ sound.play(Sound::CLICK); say("STAGE MAXIMUM INSTALLÉ",1.5f); }
+        else {
+            const int cost=partCost(part,cur+1);
+            if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(part)]=float(cur+1); save.store(); t.level[part]=cur+1; blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(part))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
+            else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(cost),1.8f); }
+        }
+        return;
+    }
+    if(item==G_PAINT) turn(styleDraftPaint,int(paintList().size()));
+    else if(item==G_FINISH) turn(t.finish,FINISH_COUNT);
+    else if(item==G_VINYL) turn(t.vinyl,VINYL_COUNT);
+    else if(item==G_VINYLCOL) turn(t.vinylCol,int(accentList().size()));
+    else if(item==G_RIMCOL) turn(t.rimCol,int(accentList().size()));
+    else if(item==G_SWING){ turn(t.swingarm,SWINGARM_COUNT); blip=.8f; }
+    else if(item==G_NEON) turn(t.neon,int(neonList().size()));
+    else if(item==G_NEONSYNC) turn(t.neonMode,NEON_MODE_COUNT);
+    else if(item==G_RIMNEON) turn(t.rimNeon,2);
+    else if(item==G_FLAME){ turn(t.flame,int(flameList().size())); blip=1.0f; }
+    else if(item==G_MAP){ turn(t.boostMap,BOOST_MAP_COUNT); blip=1.05f; }
+    else if(item==G_GEAR) slide(t.gearRatio);
+    else if(item==G_SUSP) slide(t.suspStiff);
+    else if(item==G_EXHAUST){ turn(t.exhaustMode,EXHAUST_MODE_COUNT); blip=1.15f; if(t.exhaustMode>=1) sound.play(Sound::BACKFIRE,t.exhaustMode==2?1.0f:.75f,0,bikeList()[bike].engine,.8f,t.exhaustMode); }
+    else if(item==G_MAG&&enter){
+        int earned=0; while(earned<int(magCovers().size())&&save.get("mag_"+std::to_string(magCovers()[earned].stars))>0) ++earned;
+        if(earned>0){ magTier=earned-1; panel=MAGAZINE; sound.play(Sound::CHIME,.8f); }
+        else { sound.play(Sound::CLUNK,.6f); say("AUCUNE COUVERTURE POUR L'INSTANT : SOIGNE LE LOOK DE TA MOTO",2.4f); }
+    }
+}
+// B: buy what is shown on the bike, or the bike itself
+void Game::garageBuy(){
+    if(!ownsBike(bike)){
+        const int price=bikePrice(bike);
+        if(shopKind<0){ sound.play(Sound::CLUNK,.6f); say("APERÇU · LES MOTOS S'ACHÈTENT DANS UN GARAGE EN VILLE",2.2f); }
+        else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN BAR POUR ACHETER",2.2f); }
+        else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bikeList()[size_t(bike)].id]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("MOTO ACHETÉE : "+bikeList()[size_t(bike)].name+" !",2.2f,true); }
+        else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(price)+" POUR CETTE MOTO",2.0f); }
+        return;
+    }
+    if(dynoDirty()){ const Tuning keep=styleDraftTune; const int paint=styleDraftPaint; if(dynoApplyDraft()){ styleDraftTune=keep; std::copy_n(tuningOf(bike).level,UP_COUNT,styleDraftTune.level); styleDraftPaint=paint; } }
+    if(styleDirty()) styleBuyDraft();
 }
 void Game::shedPage(const Keys&k,float dt,bool busy){
     const int n=BIKES(); auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; }; const int was=want; since+=dt;
-    const std::string& bid=bikeList()[size_t(bike)].id;
     if(!styleDraftOn||styleDraftBike!=bike) styleBeginDraft();
     auto exitShop=[&](bool forceRide){
         styleCancelDraft();
@@ -1015,125 +1099,62 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
         if(forceRide||returnS>=0.f){ blip=1.2f; go([&]{ ride(); }); }
         else go([&]{ attract(); });
     };
+    const float ride=shedStreet?GARAGE_ARRIVAL:GARAGE_SHORT;
     if(!busy){
         if(panel==MAGAZINE){
             if(hit(K_ENTER,K_SPACE)||hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); }
+        } else if(shedT<ride&&(hit(K_ENTER,K_SPACE)||hit(K_ESC))){
+            shedT=ride+.2f;          // no patience: the bike is on the lift at once
         } else {
-            // Shop-only customisation: each physical City Shop specializes in its own bay (Paint/Look, Performance/Dyno, or Neon/Visuals)
-            if(shopKind<0){
-                if(hit(K_TAB)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
-                if(hit(K_Q)){ garageTab=(garageTab+2)%3; garageRow=0; sound.play(Sound::CLICK); }
-                if(hit(K_E)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
-            } else if(hit(K_TAB)){
-                sound.play(Sound::CLUNK,.6f);
-                say(shopKind==0?"VISITE LE GARAGE PERFORMANCE OU LE SHOP NÉON SUR LA CARTE":shopKind==1?"VISITE L'ATELIER PEINTURE OU LE SHOP NÉON SUR LA CARTE":"VISITE L'ATELIER PEINTURE OU PERFORMANCE SUR LA CARTE",2.4f);
-            }
-            if(hit(K_LEFT,0)) want--;
-            if(hit(K_RIGHT,2)) want++;
-            if(garageTab==0){
-                // BODY, PAINT & LOOK SHOP (6 rows: Paint, Finish, Vinyl, Vinyl Accent, Anodized Rims, Drag Swingarm)
-                const int PROWS=6;
-                if(hit(K_UP,13)){ garageRow=(garageRow+PROWS-1)%PROWS; sound.play(Sound::CLICK); }
-                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%PROWS; sound.play(Sound::CLICK); }
-                if(hit(K_ENTER,K_SPACE)){
-                    if(shopKind==0&&!ownsBike(bike)){
-                        int price=bikePrice(bike);
-                        if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB POUR ACHETER",2.2f); }
-                        else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); styleBeginDraft(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("MOTO ACHETÉE : "+bikeList()[size_t(bike)].name+" !",2.2f,true); }
-                        else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(price)+" POUR CETTE MOTO",2.0f); }
-                    } else {
-                        // Free live 3D preview before buying; confirm with B / Acheter button or cancel with ESC.
-                        if(garageRow==0) styleDraftPaint=(styleDraftPaint+1)%int(paintList().size());
-                        else if(garageRow==1) styleDraftTune.finish=(styleDraftTune.finish+1)%FINISH_COUNT;
-                        else if(garageRow==2) styleDraftTune.vinyl=(styleDraftTune.vinyl+1)%VINYL_COUNT;
-                        else if(garageRow==3) styleDraftTune.vinylCol=(styleDraftTune.vinylCol+1)%int(accentList().size());
-                        else if(garageRow==4) styleDraftTune.rimCol=(styleDraftTune.rimCol+1)%int(accentList().size());
-                        else if(garageRow==5){ styleDraftTune.swingarm=(styleDraftTune.swingarm+1)%SWINGARM_COUNT; blip=.8f; }
-                        sound.play(Sound::CLICK);
-                    }
-                }
-            } else if(garageTab==1){
-                // APEX PERFORMANCE & DYNO BENCH (5 upgrade stages + Gear Ratio + Suspension + Boost Map + Exhaust/Anti-Lag)
-                const int TROWS=UP_COUNT+4;
-                if(hit(K_UP,13)){ garageRow=(garageRow+TROWS-1)%TROWS; sound.play(Sound::CLICK); }
-                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%TROWS; sound.play(Sound::CLICK); }
-                if(hit(K_ENTER,K_SPACE)){
-                    if(garageRow<UP_COUNT){
-                        if(shopKind<0){ say("APERÇU · REJOINS LE GARAGE PERFORMANCE EN VILLE",2.f); sound.play(Sound::CLUNK,.6f); }
-                        else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
-                        else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("ACHÈTE CETTE MOTO À L'ATELIER PEINTURE",2.0f); }
-                        else {
-                            Tuning t0=tuningOf(bike); int cur=t0.level[garageRow];
-                            if(cur>=3){ sound.play(Sound::CLICK); say("STAGE MAXIMUM INSTALLÉ",1.5f); }
-                            else {
-                                int cost=partCost(garageRow,cur+1);
-                                if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(garageRow)]=float(cur+1); save.store(); styleBeginDraft(); blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(garageRow))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
-                                else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(cost),1.8f); }
-                            }
-                        }
-                    } else if(garageRow==UP_COUNT){
-                        float g=styleDraftTune.gearRatio+.25f; if(g>1.05f) g=-1.f;
-                        styleDraftTune.gearRatio=roundf(g*4.f)/4.f; blip=.75f; sound.play(Sound::CLICK);
-                    } else if(garageRow==UP_COUNT+1){
-                        float s0=styleDraftTune.suspStiff+.25f; if(s0>1.05f) s0=-1.f;
-                        styleDraftTune.suspStiff=roundf(s0*4.f)/4.f; blip=.75f; sound.play(Sound::CLICK);
-                    } else if(garageRow==UP_COUNT+2){
-                        styleDraftTune.boostMap=(styleDraftTune.boostMap+1)%BOOST_MAP_COUNT;
-                        blip=1.05f; sound.play(Sound::CLICK);
-                    } else {
-                        styleDraftTune.exhaustMode=(styleDraftTune.exhaustMode+1)%EXHAUST_MODE_COUNT;
-                        blip=1.15f;
-                        if(styleDraftTune.exhaustMode>=1) sound.play(Sound::BACKFIRE, styleDraftTune.exhaustMode==2?1.0f:.75f,0,bikeList()[bike].engine,.8f,styleDraftTune.exhaustMode); else sound.play(Sound::CLICK);
-                    }
+            const GarageCat&C=garageCat(garageTab);
+            if(!garageOpen){
+                if(hit(K_UP,13)){ garageTab=(garageTab+GARAGE_CATS-1)%GARAGE_CATS; sound.play(Sound::CLICK); }
+                if(hit(K_DOWN,1)){ garageTab=(garageTab+1)%GARAGE_CATS; sound.play(Sound::CLICK); }
+                if(hit(K_LEFT,0)||hit(K_Q)) want--;
+                if(hit(K_RIGHT,2)||hit(K_E)) want++;
+                if(hit(K_ENTER,K_SPACE)){ garageOpen=true; garageRow=0; sound.play(Sound::CLICK); }
+                else if(hit(K_ESC)){
+                    if(styleDirty()||dynoDirty()){ styleCancelDraft(); styleBeginDraft(); sound.play(Sound::CLICK); say("APERÇU ANNULÉ",1.6f); }
+                    else exitShop(false);
                 }
             } else {
-                // NEON, RIM LIGHTS, NOS FLAMES & MAGAZINE SHOWCASE (5 rows + Magazine cover row when unlocked)
-                int earned=0;
-                while(earned<int(magCovers().size())&&save.get("mag_"+std::to_string(magCovers()[earned].stars))>0) ++earned;
-                const int VROWS=earned>0?6:5;
-                if(garageRow>=VROWS) garageRow=VROWS-1;
-                if(hit(K_UP,13)){ garageRow=(garageRow+VROWS-1)%VROWS; sound.play(Sound::CLICK); }
-                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%VROWS; sound.play(Sound::CLICK); }
-                if(hit(K_ENTER,K_SPACE)){
-                    if(garageRow==0) styleDraftTune.neon=(styleDraftTune.neon+1)%int(neonList().size());
-                    else if(garageRow==1) styleDraftTune.neonMode=(styleDraftTune.neonMode+1)%NEON_MODE_COUNT;
-                    else if(garageRow==2) styleDraftTune.rimNeon=1-styleDraftTune.rimNeon;
-                    else if(garageRow==3){ styleDraftTune.flame=(styleDraftTune.flame+1)%int(flameList().size()); blip=1.0f; }
-                    else if(garageRow==4){ setTod(tod+1); }
-                    else if(earned>0){ magTier=earned-1; panel=MAGAZINE; sound.play(Sound::CHIME,.8f); return; }
-                    sound.play(Sound::CLICK);
-                }
+                if(hit(K_UP,13)){ garageRow=(garageRow+C.n-1)%C.n; sound.play(Sound::CLICK); }
+                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%C.n; sound.play(Sound::CLICK); }
+                garageRow=std::clamp(garageRow,0,C.n-1);
+                if(hit(K_LEFT,0)) garageChange(C.item[garageRow],-1,false);
+                if(hit(K_RIGHT,2)) garageChange(C.item[garageRow],1,false);
+                if(hit(K_ENTER,K_SPACE)) garageChange(C.item[garageRow],1,true);
+                if(hit(K_ESC)){ garageOpen=false; sound.play(Sound::CLICK); }
             }
-            if(hit(K_B)){ if(styleDirty()) styleBuyDraft(); else if(dynoDirty()) dynoApplyDraft(); }
+            if(hit(K_B)) garageBuy();
             if(hit(K_T)){ shedLight=(shedLight+1)%3; sound.play(Sound::CLICK); }
+            if(hit(K_C)){ shedFlip=!shedFlip; since=0; sound.play(Sound::CLICK); }
             if(hit(K_R)) exitShop(true);
-            if(hit(K_ESC)){
-                if(styleDirty()||dynoDirty()){ styleCancelDraft(); styleBeginDraft(); sound.play(Sound::CLICK); say("APERÇU ANNULÉ",1.6f); }
-                else exitShop(false);
-            }
         }
     }
-    shedYaw=remainderf(shedYaw+k.camX*2.1f*dt,6.2831853f);
-    shedPitch=std::clamp(shedPitch+k.camY*1.1f*dt,-.22f,.45f);
-    shedZoom=std::clamp(shedZoom+k.camZoom*1.6f*dt,-.35f,1.f);
-    if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; styleBeginDraft(); since=0; blip=0; sound.play(Sound::CLICK); }
-    const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs=freeRev(bikeList()[bike].engine,revs,gas?1.f:0.f,dt);
-    Spot P=SPOT[std::clamp(R.w->trk.def.biome,0,3)]; if(spot>=0){ P.s=spot; P.back=spotBack; P.d=P.back?-2.4f:2.4f; } const Track&T=R.w->trk; const float gap=2.95f; rolled+=(want-rolled)*(1-expf(-dt*5.5f)); float3 at=T.at(P.s,P.d); float yaw=T.dir(T.wrap(int(P.s/T.ds)))+(P.back?float(M_PI):0);
+    if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; styleBeginDraft(); since=0; blip=0; shedStreet=false; shedT=0; sound.play(Sound::CLICK); }
+    shedYaw=std::clamp(shedYaw+k.camX*1.4f*dt,-.38f,.38f);
+    shedZoom=std::clamp(shedZoom+k.camZoom*1.2f*dt,0.f,1.f);
+    const float before=shedT; shedT+=dt;
+    if(shedStreet&&before<=0&&shedT>0) sound.play(Sound::CLUNK,.35f);
+    const float b0=shedT-(shedStreet?GARAGE_ARRIVAL:GARAGE_SHORT)-.35f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f);          // the side stand
+    const bool gas=blip>0?blip>.55f:(b0>.15f&&b0<.37f)||(b0>.72f&&b0<1.05f); blip=std::max(0.f,blip-dt); revs=freeRev(bikeList()[bike].engine,revs,gas?1.f:0.f,dt);
+    shedPose();
+}
+// where the bike is in the photograph of the room this frame
+void Game::shedPose(){
+    const int n=BIKES(); const GaragePose g=garagePose(shedT,shedStreet); shedRiding=g.riding;
     shedLooks.resize(n);
     for(int i=0;i<n;i++){
-        Body&b=race.b[i]; float q=remainderf(i-rolled-(n*.5f-1.35f),float(n))+(n*.5f-1.35f); if(q<0) q*=2.6f;
-        const float s=P.s-(P.back?-1:1)*q*gap, go_=(P.back?-1:1)*race.gap(s,b.s), w=b.wheel+(fabsf(go_)<4?go_/.31f:0);
-        race.place(b,s,P.d,0); if(P.back){ b.yaw+=float(M_PI); b.grade=-b.grade; }
-        b.wheel=w; b.weapon=FIST; b.lean=-.17f; b.steer=-3.6f*smooth01(1-fabsf(q)*.8f)-.6f; b.rpm=i==bike&&since>.42f?revs:idleRatio(bikeList()[i].engine); b.throttle=i==bike&&gas?1:0; b.shake=i==bike?revs*.10f:0;
+        Body&b=race.b[i]; b.state=i==bike?RIDING:AWAY;
         shedLooks[i]=(i==bike&&styleDraftOn&&styleDraftBike==bike)?lookFor(i,styleDraftTune,styleDraftPaint):lookOf(i);
+        if(i!=bike) continue;
+        const float turn=g.riding?0.f:shedYaw+(shedFlip?float(M_PI):0.f);
+        b.x=g.x; b.y=g.y; b.z=g.z; b.yaw=g.yaw+turn; b.grade=g.grade; b.lean=g.lean; b.steer=g.steer; b.pitch=0; b.speed=g.speed; b.wheel=g.travelled/.31f; b.brake=0; b.nitro=0; b.weapon=FIST; b.who=0; b.air=false;
+        b.rpm=g.riding?.22f+std::min(g.speed*.07f,.4f):revs; b.throttle=!g.riding&&blip>.55f?1.f:0.f; b.shake=g.riding?0.f:revs*.06f;
     }
-    glow.clear(); lamps.clear(); shedLamps(at,yaw); shot=shedCamera(T,at,yaw,pageT,shedYaw,shedPitch,shedZoom); show.step(race,*R.w,dt,shot,cut); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
-}
-
-void Game::shedLamps(float3 at,float yaw){
-    const Track&T=R.w->trk; const Spot&P=SPOT[std::clamp(T.def.biome,0,3)]; const bool night=evalDayCycle(shedPreviewHour(),T.def.biome).night>.3f;
-    float3 f=v3(sinf(yaw),0,cosf(yaw)), r=v3(cosf(yaw),0,-sinf(yaw));
-    auto lamp=[&](float3 p,float reach,float3 c){ lamps.push_back({make_float4(at+p,reach),make_float4(c,0),simd_make_float4(0,0,0,-1)}); };
-    lamp(f*1.9f-r*2.5f+v3(0,2.3f,0),9,P.key*(night?32.f:34.f));
-    lamp(f*-.6f+r*2.3f+v3(0,2.0f,0),8,P.rim*(night?24.f:16.f));
+    glow.clear(); lamps.clear(); shot={v3(0,1.55f,0),v3(0,1.55f,1),45.93f,0};
+    const GarageCat&C=garageCat(garageTab); const int item=C.item[std::clamp(garageRow,0,C.n-1)];
+    shedStudio.zoom=1+.8f*shedZoom; shedStudio.mood=shedLight;
+    shedStudio.flame=garageOpen&&(item==G_FLAME||item==G_EXHAUST||item==G_TURBO)?1.f:std::clamp(blip-.4f,0.f,.6f);
 }

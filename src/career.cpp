@@ -1,6 +1,7 @@
 // Underground Moto career data: modes, day/night lighting profiles, crews, garage upgrades, missions, city districts, and FM radio stations.
 #include "career.h"
 #include "citygrid.h"
+#include "garagespot.h"
 #include "math.h"
 
 const char* modeName(int mode){
@@ -495,6 +496,7 @@ static const std::vector<CityPoi>& nicePois(const CityGrid& G){
             const float2 at=G.placeAt(s.lat,s.lon); float half=0; float2 on=at; G.distToStreet(at.x,at.y,&half,nullptr,nullptr,&on);
             const float d=simd_distance(at,on); const float2 mid=on,way=d>1e-3f?(at-on)/d:simd_make_float2(0,0);
             for(float off=std::min(d,half+1.2f);;off-=.5f){ float2 n; float pen; on=mid+way*std::max(0.f,off); float x=on.x,z=on.y; if(off<=0||!G.collide(x,z,.5f,n,pen)) break; }
+            GarageFront g; if((s.p.kind==POI_SHOP_PAINT||s.p.kind==POI_SHOP_TUNE||s.p.kind==POI_SHOP_NEON)&&findGarageFront(G,at,g)){ g.id=s.p.id; g.kind=s.p.param; g.col=s.p.colour; on=g.stand; garageFronts().push_back(g); }          // a garage: one pulls up in front of its door
             s.p.wx=on.x; s.p.wz=on.y; s.p.district=G.districtName(on.x,on.y); all.push_back(s.p);
         }
         return all;
