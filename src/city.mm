@@ -7,6 +7,7 @@
 #include "props.h"
 #include "citygrid.h"
 #include "math.h"
+#include "tram.h"
 #include <algorithm>
 static const float WALK=4.2f;                                                             // pavement between the verge and the house fronts
 static const u8x4 STEEL={92,96,98,255}, DARK={26,27,29,255}, SM={200,90,0,0}, DM={120,130,0,0};
@@ -200,6 +201,105 @@ bool cityBend(const Track&T,int i,int side){ float sg=side?1:-1; for(int q=-14;q
 static void barriers(const Track&T,int c,Geo&P,Geo&E){ (void)T; (void)c; (void)P; (void)E; }
 static void lamp(Geo&P,std::vector<Light>&L,float3 p,float3 in,float reach,float3 col,float power){ float yw=yawOf(in); u8x4 k={46,56,52,255}; const float H=8.4f; tube(P,{p-v3(0,.3f,0),p+v3(0,1.1f,0)},.14f,.12f,10,k,DM); tube(P,{p+v3(0,1.1f,0),p+v3(0,H-1,0),p+in*.25f+v3(0,H-.35f,0),p+in*.9f+v3(0,H,0),p+in*reach+v3(0,H+.12f,0)},.075f,.045f,10,k,DM); float3 h=p+in*(reach+.28f)+v3(0,H+.12f,0); box(P,h,v3(.72f,.14f,.36f),yw,k,DM); box(P,h-v3(0,.07f,0),v3(.58f,.08f,.28f),yw,pack(col,255),{0,55,160,255}); L.push_back({make_float4(h-v3(0,.25f,0),30),make_float4(col*power,0),make_float4(0,-1,0,.10f)}); }
 
+// One shared, double-ended three-section set. Body, bellows, glazing and
+// wheels are baked together so only one extra draw per visible car is needed.
+static void tramBody(Geo& g){
+    const u8x4 ivory={220,219,207,255}, glass={23,44,55,255}, red={169,38,31,255};
+    const u8x4 enamel={62,95,0,0}, window={95,24,0,0}, tire={18,24,27,255};
+    auto part=[&](float x,float y,float z,float w,float h,float d,u8x4 c,u8x4 m){
+        box(g,v3(x,y,z),v3(w,h,d),0,c,m);
+    };
+    for(int k=-1;k<=1;k++){
+        float x=9.6f*k;
+        part(x,1.68f,0,8.94f,2.77f,2.51f,ivory,enamel);
+        part(x,1.98f,0,8.96f,1.4f,2.56f,glass,window);
+        part(x,1.19f,0,8.96f,.15f,2.58f,red,enamel);
+        part(x,3.04f,0,8.96f,.28f,2.57f,red,enamel);
+        part(x,3.32f,0,6.1f,.33f,1.96f,STEEL,DM);
+        for(float side:{-1.f,1.f}){
+            for(float b:{-3.1f,3.1f}){
+                part(x+b,1.54f,side*1.295f,1.3f,2.52f,.06f,glass,window);
+                part(x+b,1.36f,side*1.33f,1.27f,.068f,.04f,ivory,enamel);
+                part(x+b,1.53f,side*1.33f,.05f,2.54f,.04f,ivory,SM);
+                part(x+b,.38f,side*1.33f,1.3f,.085f,.06f,{251,184,39,255},SM);
+                auto hub=v3(x+b,.39f,side*1.02f);
+                tube(g,{hub,hub+v3(0,0,.2f*side)},.39f,.39f,12,tire,DM);
+            }
+            part(x,2.53f,1.29f*side,4.8f,.06f,.04f,{239,214,172,255},{0,60,58,255});
+            for(int j=-1;j<=1;j++)
+                part(x+1.23f*j,2.01f,1.29f*side,.11f,1.35f,.048f,STEEL,DM);
+        }
+    }
+    // Contact shoe tracks the wire. The whole car is one rigid mesh.
+    for(float z:{-.46f,.46f}){
+        tube(g,{v3(-1,3.46f,z),v3(1,4.52f,z),v3(-.65f,5.41f,z)},.065f,.052f,5,DARK,SM);
+    }
+    part(-.65f,5.44f,0,.17f,.08f,1.64f,DARK,SM);
+    for(float side:{-1.f,1.f}){
+        for(int j=-3;j<=3;j++)
+            part(4.8f*side+j*.09f,1.72f,0,.095f,2.79f,2.44f,j%2?DARK:STEEL,DM);
+        // Raked cab with a wraparound windscreen and amber destination display.
+        for(int j=0;j<20;j++){
+            float y=.32f+.14f*j;
+            float dx=1.84f-.43f*(y-1.24f)*(y-1.24f);
+            float w=2.48f-.13f*fabsf(y-1.2f);
+            part(side*(14.03f+dx*.5f),y,0,dx+.1f,.15f,w,
+                 j<2||j>=18?red:j<6?ivory:glass,j>=6&&j<18?window:enamel);
+        }
+        part(15.33f*side,2.44f,0,.15f,.23f,1.38f,{255,162,43,255},{0,60,160,255});
+        for(float z:{-.82f,.82f})
+            part(15.91f*side,1.08f,z,.13f,.19f,.42f,{244,248,255,255},{0,30,240,255});
+    }
+}
+
+// Build the reservation in track space, transform once and submit it with
+// ordinary street props. All platform furniture stays on the far side.
+static void tramStreet(Geo& g,Geo& signs,int line){
+    const auto run=niceTram(line);
+    const auto frame=run.at(run.start);
+    float span=length(run.end-run.start);
+    auto point=[&](float x,float y,float z){
+        auto h=simd_mul(frame,simd_make_float4(x,y,z,1));
+        return v3(h.x,h.y,h.z);
+    };
+    const auto tangent=normalize(point(1,0,0)-run.start);
+    const auto yaw=yawOf(tangent);
+    const auto t=v3(cosf(yaw),0,-sinf(yaw));
+    const u8x4 stone={189,180,158,255}, grass={88,128,64,255};
+    size_t base=g.v.size();
+    box(g,v3(span/2,-.53f,0),v3(span,1.0f,4.4f),0,line?grass:stone,DM);
+    for(float side:{-1.f,1.f}){
+        box(g,v3(span/2,-.04f,side*.72f),v3(span,.08f,.23f),0,DARK,DM);
+        box(g,v3(span/2,.006f,side*.72f),v3(span,.04f,.092f),0,{202,206,214,255},SM);
+        box(g,v3(span/2,-.06f,side*2.15f),v3(span,.21f,.16f),0,stone,DM);
+    }
+    for(float x:{TramRun::stop,span-TramRun::stop}){
+        box(g,v3(x,-.34f,3.12f),v3(36,1.32f,3.36f),0,stone,DM);
+        box(g,v3(x,.335f,1.66f),v3(35,.04f,.24f),0,{248,232,169,255},DM);
+        for(int i=-2;i<=2;++i){
+            box(g,v3(x+i*3,1.75f,4.3f),v3(.13f,3,.13f),0,DARK,SM);
+            if(i<2) box(g,v3(x+i*3+1.5f,1.34f,4.31f),v3(2.94f,1.97f,.04f),0,{85,121,133,255},SM);
+        }
+        box(g,v3(x,3.28f,3.38f),v3(14,.19f,2.8f),0,DARK,SM);
+        box(g,v3(x,3.18f,2.1f),v3(13,.08f,.08f),0,{236,238,233,255},{0,48,175,255});
+        box(g,v3(x,.71f,3.7f),v3(9,.16f,.52f),0,STEEL,SM);
+        plaque(signs,point(x,2.95f,1.95f),t,5.4f,line?4:3);
+        plaque(signs,point(x,2.95f,4.86f),-t,5.4f,line?4:3);
+    }
+    for(int j=0;j<=5;j++){
+        float x=1+(span-2)*j/5;
+        box(g,v3(x,2.8f,-2.16f),v3(.14f,5.95f,.14f),0,STEEL,SM);
+        box(g,v3(x,5.57f,-.79f),v3(.12f,.1f,2.92f),0,STEEL,SM);
+    }
+    box(g,v3(span/2,5.5f,0),v3(span,.038f,.038f),0,DARK,DM);
+    for(size_t i=base;i<g.v.size();++i){
+        auto& v=g.v[i];
+        auto p=point(v.p.x,v.p.y,v.p.z);
+        auto n=simd_mul(frame,simd_make_float4(v.n.x,v.n.y,v.n.z,0));
+        v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z};
+    }
+}
+
 void buildCity(const Track&T,CityGeo&O){
     const CityGrid& G=cityGrid();
     const int C=(T.n+99)/100, BC=20, BN=BC*BC;
@@ -316,7 +416,8 @@ void buildCity(const Track&T,CityGeo&O){
         // Fontaine du Soleil + Promenade du Paillon + Miroir d'Eau green corridor
         if(x>145 && x<640 && z>-310+.19f*(x-145) && z<-278+.54f*(x-145)) return true;
         if(x>135 && x<180 && z>-361 && z<-331) return true;
-        if(z>-278 && z<-96 && fabsf(x-(120-(z+305)*.289f+16))<7) return true;
+        const float jeanOffset=x-(120-(z+305)*.289f);
+        if(z>-278 && z<-96 && jeanOffset>9 && jeanOffset<48) return true;
         if(hypotf(x-645,z+25)<61) return true;
         if(z>-420 && z<-350 && x>194 && x<603) return true;
         // Les Ponchettes seafront colonnade strip along Quai des États-Unis (x = 180..625, north side of Quai)
@@ -941,6 +1042,28 @@ void buildCity(const Track&T,CityGeo&O){
                 box(g,p+v3(4.6f*cosf(a),.51f,4.6f*sinf(a)),v3(1.3f,.36f,1.1f),-a,(i+j)%2?u8x4{207,78,94,255}:u8x4{238,175,38,255},DM);
             }
         }
+    }
+
+    // Shops face the platform across a pedestrian strip on Jean Médecin.
+    const auto jean=niceTram(0);
+    const auto n=normalize(v3(jean.start.z-jean.end.z,0,jean.end.x-jean.start.x));
+    float lastLight=-90;
+    for(int k=0;k<8;++k){
+        auto p=jean.start+(jean.end-jean.start)*((k+.5f)/8)-n*8;
+        p.y=G.elevation(p.x,p.z)+.12f;
+        const int b=blk(p);
+        auto sp=specFor(0,876+k,true);
+        sp.gk=1;
+        house(O.bFront[b],O.bPlain[b],p,n,20.05f,14,sp,true);
+        shopfront(O.bPlain[b],O.bNeon[b],O.lamps,p,n,20.05f,sp,true,lastLight,k*20.f);
+        addBuildingSolid(p,n,20.05f,14);
+        ++bldCount;
+    }
+    tramBody(O.tram);
+    for(int line=0;line<2;line++){
+        auto run=niceTram(line);
+        int b=blk((run.start+run.end)*.5f);
+        tramStreet(O.bPlain[b],O.bNeon[b],line);
     }
 
     // 5C. LES PONCHETTES (WHITE ARCHED SEAFRONT COLONNADES) & VIEILLE VILLE BAROQUE DOMED BELL-TOWERS! (Photos 6 & 7)

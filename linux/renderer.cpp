@@ -3,6 +3,7 @@
 #include "name.h"
 #include "renderer.h"
 #include "bike_pose.h"
+#include "tram.h"
 #include <fstream>
 #include <sstream>
 #include <mutex>
@@ -257,6 +258,16 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
         for(int k=0;k<3;k++) e->setFragmentTexture(white,k); { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; use(pMeshL); obj(x); e->setFragmentTexture(props.signs,0); for(auto s:seen_) mesh(e,s->signs); }
+        if(props.tram.count) for(int line=0;line<2;++line){
+            const auto run=niceTram(line);
+            const auto pos=run.position(now);
+            if(dist(pos)>520 || !inView(pos,20)) continue;
+            Obj car=plain;
+            car.kind=6;
+            car.model=run.at(pos);
+            car.prev=hold?car.model:run.at(run.position(prev.eye.w));
+            use(pMesh); obj(car); mesh(e,props.tram);
+        }
         if(props.neon){ for(auto&m:props.movers){
             if(dist(m.at)>1250.f||!inView(m.at,26.f)) continue;
             Obj x=plain; x.kind=6; x.pad=WHEEL_RIG; float a=now*m.speed, ap=hold?a:prev.eye.w*m.speed; auto M=[&](float g){ return MUL(translate(m.at),MUL(rot(m.axis.y,v3(0,1,0)),rot(g,v3(0,0,1)))); }; x.model=M(a); x.prev=M(ap); use(pMesh); obj(x); mesh(e,m.plain); }
