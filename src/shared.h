@@ -227,7 +227,7 @@ FN float3 neonHue(float h){
            h<.74f?float3(1.f,.27f,.02f):h<.86f?float3(.05f,.16f,1.f):h<.93f?float3(.04f,1.f,.42f):float3(1.f,.70f,.36f);
 }
 // Ground of two famous places: the worn pink-brown asphalt of the Promenade, and the chequered slabs of Place Massena.
-FN float3 promFloor(float2 w,float3 fine,float3 large){ float grain=.18f*(vnoise(w.x*41.f,w.y*41.f)-.5f)+.10f*(vnoise(w.x*9.f,w.y*9.f)-.5f); return float3(.330f,.190f,.160f)*(.93f+.12f*fine.y+.14f*large.x+grain); }
+FN float3 promFloor(float2 w,float3 fine,float3 large){ float grain=.18f*(vnoise(w.x*41.f,w.y*41.f)-.5f)+.10f*(vnoise(w.x*9.f,w.y*9.f)-.5f); return float3(.262f,.150f,.115f)*(.93f+.12f*fine.y+.14f*large.x+grain); }
 FN float3 massenaFloor(float2 w,float dist){
     float2 g=float2(w.x*.9455f+w.y*.3256f,w.y*.9455f-w.x*.3256f)/2.1f, c=floor(g), e=fabs(fract(g)-.5f); float odd=fract((c.x+c.y)*.5f)*2.f, far=sstep(90.f,260.f,dist), joint=sstep(.480f,.492f,max(e.x,e.y))*(1.f-sstep(12.f,36.f,dist));
     return mix(mix(float3(.315f,.300f,.275f),float3(.088f,.086f,.086f),odd),float3(.215f,.208f,.196f),far)*(1.f-.45f*joint)*(.93f+.14f*h01(int(c.x),int(c.y)));

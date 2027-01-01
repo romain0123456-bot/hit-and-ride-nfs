@@ -129,11 +129,11 @@ static void palmTrunk(Geo&g,float H,int sides,int rings,bool scales){
 }
 static void palmTree(Geo&g,int l){
     const float H=8.0f; palmTrunk(g,H,l==0?11:l==1?7:4,l==0?62:l==1?9:3,l==0);
-    const float3 top=v3(.34f,H+.05f,0); const u8x4 deep={52,80,36,255},light={116,142,60,255},dry={132,104,62,255},straw={176,148,92,255};
+    const float3 top=v3(.34f,H+.05f,0); const u8x4 deep={44,60,32,255},light={92,108,54,255},dry={132,104,62,255},straw={176,148,92,255};
     const int fronds=l==0?52:l==1?26:9;
     for(int k=0;k<fronds;k++){
         const float a=k*2.39996f,u=(k+.5f)/fronds,len=(3.25f+.8f*h01(k,19))*(u<.12f?.78f:1.f),el=1.45f-1.85f*powf(u,.85f),bend=.85f+.75f*u;
-        const u8x4 col=dim(k%3?deep:u8x4{66,94,42,255},1.12f-.30f*u),tip=dim(light,1.10f-.22f*u);
+        const u8x4 col=dim(k%3?deep:u8x4{56,72,38,255},1.12f-.30f*u),tip=dim(light,1.10f-.22f*u);
         frond(g,top+v3(cosf(a),0,sinf(a))*.16f,a,el,bend,len,l==0?6:l==1?4:2,l==0?66:l==1?25:3,l==0?.085f:l==1?.23f:1.0f,l==0?.74f:l==1?.80f:1.15f,col,tip,k*17+3);
     }
     if(l==0) for(int k=0;k<9;k++) frond(g,top-v3(0,.35f,0),k*.698f+.3f,-.35f-.25f*h01(k,23),1.0f,2.2f+.7f*h01(k,24),5,22,.06f,.5f,dry,straw,k*29+7);

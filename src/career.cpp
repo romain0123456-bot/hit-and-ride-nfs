@@ -155,12 +155,12 @@ DayLight evalDayCycle(float hour, int biome){
 void niceDay(DayLight& dl){
     const float k = sstep(0.42f, 0.78f, dl.sunDir.y) * (1.f - sstep(0.05f, 0.30f, dl.night));
     auto to = [&](auto& v, auto w, float how = 1.f) { v = v + (w - v) * (k * how); };
-    to(dl.sunCol, v3(12.0f, 10.5f, 8.7f));
-    to(dl.skyZenith, v3(0.022f, 0.370f, 1.02f));
-    to(dl.skyHorizon, v3(0.50f, 0.96f, 1.34f));
+    to(dl.sunCol, v3(12.6f, 10.7f, 8.2f));
+    to(dl.skyZenith, v3(0.055f, 0.430f, 1.08f));
+    to(dl.skyHorizon, v3(0.80f, 1.16f, 1.50f));
     to(dl.skyMix, 0.98f);
     to(dl.fill, 1.75f);
-    to(dl.fillCol, 0.74f);
+    to(dl.fillCol, 0.52f);
     to(dl.exposure, 1.05f);
     to(dl.key, 0.45f);
     to(dl.haze, 0.62f);
