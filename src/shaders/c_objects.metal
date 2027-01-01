@@ -189,6 +189,16 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
         type=1.f;
         coat=.12f+.78f*smoothstep(-.25f,1.f,cos(v.w.x*1.15f-f.eye.w*3.f));
     }
+    // Nice landmarks: window glass that lights up after dusk (154) and floodlit stone (155).
+    if(ob.kind==6 && surfaceTag==154){
+        if(f.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,f.sunCol.w); }
+        else { c=c*.07f+float3(.016f,.024f,.036f); rough=.07f; metal=.25f; }
+    }
+    if(ob.kind==6 && surfaceTag==155){
+        worn(v.w,normalize(v.n),metal,c,N,rough);
+        if(f.sunCol.w>.55f){ type=1.f; coat=v.mr.z*smoothstep(.55f,.95f,f.sunCol.w);
+            c*=(.46f+.54f*fabs(.80f*N.x-.60f*N.z))*(.45f+.85f*exp(-max(v.uv.y,0.f)/10.f)); }
+    }
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
     if(f.art.x==1) c=ob.kind==1||ob.kind==3||(!(ob.tex&8)&&ob.tint2.z>.5f)?float3(1,.09f,0):float3(0);

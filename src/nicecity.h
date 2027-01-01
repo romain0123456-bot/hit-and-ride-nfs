@@ -9,7 +9,7 @@ constexpr int FAR_N=32, NEAR_N=64; constexpr float FAR_M=256, NEAR_M=128;       
 static int farBlock(float2 p){ return std::clamp(int((p.y+4096)/FAR_M),0,FAR_N-1)*FAR_N+std::clamp(int((p.x+4096)/FAR_M),0,FAR_N-1); }
 static int nearBlock(float2 p){ return FAR_N*FAR_N+std::clamp(int((p.y+4096)/NEAR_M),0,NEAR_N-1)*NEAR_N+std::clamp(int((p.x+4096)/NEAR_M),0,NEAR_N-1); }
 
-static void globeLamp(Geo&P,int l); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves);
+static void globeLamp(Geo&P,int l); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static bool isMonument(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves);
 // what a house looks like, from where it stands and how tall it is
 static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     const int d=G.districtId(h.c.x,h.c.y)-20; const float H=h.top-h.lo; auto R=[&](int k){ return h01(seed*13+k*3,seed*7+k*5+1); };
@@ -80,7 +80,7 @@ static void frontage(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,i
 static void houses(const CityGrid& G,CityGeo& O){
     const NiceMap& M=*G.real; int shops=0;
     for(size_t hi=0;hi<M.houses.size();hi++){
-        const auto& h=M.houses[hi]; const int seed=int(hi)*7+3; Spec s=specOf(G,h,seed); const size_t fb=size_t(farBlock(h.c)); Geo&F=O.bFront[fb],&P=O.bPlain[fb];
+        const auto& h=M.houses[hi]; if(isMonument(h)) continue; const int seed=int(hi)*7+3; Spec s=specOf(G,h,seed); const size_t fb=size_t(farBlock(h.c)); Geo&F=O.bFront[fb],&P=O.bPlain[fb];
         const int quarter=G.districtId(h.c.x,h.c.y)-20; const bool busy=(quarter>=1&&quarter<=4)||quarter==6||(quarter>=9&&quarter<=13); float base=1e9f; bool shop=false; for(int i=0;i<h.sides;i++){ const auto& w=M.sides[size_t(h.side0+i)]; const float2 m=(w.a+w.b)*.5f; if(w.street) base=std::min(base,M.height(m.x,m.y)+.15f); shop|=(w.street==1||(w.street&&busy))&&!w.hidden; } if(base>1e8f) base=h.lo+.15f; base=std::min(base,h.top-2.3f);
         const float H=h.top-base; const int want=s.nf; s.gh=H<7?std::min(2.9f,H-.3f):shop?4.1f:3.3f; s.nf=want==0?0:std::max(H<4?0:1,int(roundf((H-s.gh-.4f)/3.05f))); if(h.floors>1&&abs(h.floors-1-s.nf)<=2&&(H-s.gh)/(h.floors-1)>2.5f) s.nf=h.floors-1; if(s.nf>0) s.fh=std::clamp((H-s.gh-.35f)/s.nf,2.5f,5.f); if(H<4) s.nf=0; if(!shop||h.use==2) s.gk=0; if(s.style==4) s.nf=std::max(1,int((H-1.5f)/11));
         const bool tiled=h.rise>0, palace=isNegresco(h); const float y1=palace?h.lo+19.2f:h.top+(tiled?0:.45f); if(palace){ s.gh=5.2f; s.nf=4; s.fh=3.35f; s.gk=0; negrescoRoof(M,h,O,y1); } const float cut=h.near?.42f:.30f; s.lit=cut;
@@ -122,10 +122,11 @@ static void plants(const CityGrid& G,CityGeo& O){
             const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); O.lamps.push_back({make_float4(p+v3(1.5f,0,.8f),13),make_float4(SHOW[int(h01(int(floorf(t.x/90)),int(floorf(t.z/90))+9)*3.99f)]*230,0),make_float4(0,1,0,-1)}); } } const float r=h01(int(i),71),s=t.kind==2?.84f+.36f*r:t.kind==3?.82f+.3f*r:.62f+.72f*r; tree[t.kind].at.push_back({simd_make_float4(t.x,G.elevation(t.x,t.z)+.1f,t.z,s),simd_make_float4(h01(int(i),72)*6.2831853f,0,0,r)}); }
 }
 #include "nicesights.h"
+#include "nicemonuments.h"
 #include "nicebridges.h"
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); fastRoads(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); fastRoads(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }
