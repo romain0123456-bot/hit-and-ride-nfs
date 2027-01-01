@@ -8,6 +8,7 @@ constexpr int FAR_N=32, NEAR_N=64; constexpr float FAR_M=256, NEAR_M=128;       
 static int farBlock(float2 p){ return std::clamp(int((p.y+4096)/FAR_M),0,FAR_N-1)*FAR_N+std::clamp(int((p.x+4096)/FAR_M),0,FAR_N-1); }
 static int nearBlock(float2 p){ return FAR_N*FAR_N+std::clamp(int((p.y+4096)/NEAR_M),0,NEAR_N-1)*NEAR_N+std::clamp(int((p.x+4096)/NEAR_M),0,NEAR_N-1); }
 
+static void globeLamp(Geo&P,int l); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves);
 // what a house looks like, from where it stands and how tall it is
 static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     const int d=G.districtId(h.c.x,h.c.y)-20; const float H=h.top-h.lo; auto R=[&](int k){ return h01(seed*13+k*3,seed*7+k*5+1); };
@@ -18,6 +19,7 @@ static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     if(d==2&&H>12){ s.tint=v3(.80f,.30f,.20f); s.shutters=true; }                                 // Place Masséna is Pompeian red all round
     if(h.nature==1){ s.tint=v3(.88f,.78f,.58f); s.nf=0; s.gk=0; s.shutters=false; }
     else if(h.nature==3||h.use==4){ s.tint=v3(.70f,.69f,.66f); s.style=1; s.gk=0; s.shutters=false; s.mat=2; }
+    if(isNegresco(h)){ s.tint=v3(1.f,.97f,.90f); s.style=0; s.mat=3; s.shutters=false; s.bay=3.3f; s.ww=.42f; s.wh=.66f; }
     return s;
 }
 static void signals(const CityGrid& G,CityGeo& O){
@@ -38,7 +40,7 @@ static void barriersAt(const CityGrid& G,CityGeo& O){
 }
 static void lampsAlong(const CityGrid& G,CityGeo& O){
     std::vector<Light> none; Grown kind[4]; const float REACH[3]={.7f,1.5f,2.2f};
-    for(int k=0;k<4;k++){ if(k<3) lamp(kind[k].lod[0],none,v3(0,0,0),v3(0,0,1),REACH[k],v3(1,.72f,.42f),1); else promLamp(kind[k].lod[0],none,v3(0,0,0),v3(0,0,1),v3(1,.78f,.50f),1); const float U[3]={30,90,380}; for(int l=0;l<3;l++) kind[k].upto[l]=U[l]; }
+    for(int k=0;k<4;k++){ if(k<3) lamp(kind[k].lod[0],none,v3(0,0,0),v3(0,0,1),REACH[k],v3(1,.72f,.42f),1); else for(int l=0;l<3;l++) globeLamp(kind[k].lod[l],l); const float U[3]={30,90,380}; for(int l=0;l<3;l++) kind[k].upto[l]=U[l]; }
     const float3 WARM=v3(1,.72f,.42f),PROM=v3(1,.78f,.50f);
     for(int ei=0;ei<int(G.edges.size());ei++){
         const auto& e=G.edges[size_t(ei)]; const auto& m=G.real->edges[size_t(ei)]; if(e.len<14) continue;
@@ -78,16 +80,16 @@ static void houses(const CityGrid& G,CityGeo& O){
         const auto& h=M.houses[hi]; const int seed=int(hi)*7+3; Spec s=specOf(G,h,seed); const size_t fb=size_t(farBlock(h.c)); Geo&F=O.bFront[fb],&P=O.bPlain[fb];
         const int quarter=G.districtId(h.c.x,h.c.y)-20; const bool busy=(quarter>=1&&quarter<=4)||quarter==6||(quarter>=9&&quarter<=13); float base=1e9f; bool shop=false; for(int i=0;i<h.sides;i++){ const auto& w=M.sides[size_t(h.side0+i)]; const float2 m=(w.a+w.b)*.5f; if(w.street) base=std::min(base,M.height(m.x,m.y)+.15f); shop|=(w.street==1||(w.street&&busy))&&!w.hidden; } if(base>1e8f) base=h.lo+.15f; base=std::min(base,h.top-2.3f);
         const float H=h.top-base; const int want=s.nf; s.gh=H<7?std::min(2.9f,H-.3f):shop?4.1f:3.3f; s.nf=want==0?0:std::max(H<4?0:1,int(roundf((H-s.gh-.4f)/3.05f))); if(h.floors>1&&abs(h.floors-1-s.nf)<=2&&(H-s.gh)/(h.floors-1)>2.5f) s.nf=h.floors-1; if(s.nf>0) s.fh=std::clamp((H-s.gh-.35f)/s.nf,2.5f,5.f); if(H<4) s.nf=0; if(!shop||h.use==2) s.gk=0;
-        const bool tiled=h.rise>0; const float y1=h.top+(tiled?0:.45f); const float cut=h.near?.42f:.30f; s.lit=cut;
+        const bool tiled=h.rise>0, palace=isNegresco(h); const float y1=palace?h.lo+19.2f:h.top+(tiled?0:.45f); if(palace){ s.gh=5.2f; s.nf=4; s.fh=3.35f; s.gk=0; negrescoRoof(M,h,O,y1); } const float cut=h.near?.42f:.30f; s.lit=cut;
         for(int i=0;i<h.sides;i++){
             const auto& w=M.sides[size_t(h.side0+i)]; if(w.hidden) continue; const float len=simd_distance(w.a,w.b); if(len<.25f) continue; const float3 a=v3(w.a.x,0,w.a.y),b=v3(w.b.x,0,w.b.y); Spec z=s; z.unit=std::clamp(int(roundf(6.4f/s.bay)),1,15); int bays=baysOf(len,z); if(len<2.1f){ z.nf=0; z.gk=0; bays=1; } else if(len<9){ bays=std::max(1,int(roundf(len/s.bay))); z.unit=std::clamp(bays,1,15); }
             const float y0=std::min(w.low,base-.3f)<h.lo-.5f?std::min(h.lo-1.f,base-1.f):w.low; const bool front=(w.street==1||(w.street&&busy))&&len>4&&h.use!=2&&z.gk>0; if(!front) z.gk=0;
             wall(F,a,b,y0,y1,base,bays,z,front);
             if(w.street&&len>3.4f&&h.near){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); frontage(O.bPlain[nb],a,b,base,y1,z,bays,front);
-                if(front&&len>6.5f&&len<32&&h01(seed+i,5)<.24f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.3f,last,0); shops++; } }
+                if(front&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
         }
         static const u8x4 TILES[4]={{182,92,58,255},{190,104,66,255},{168,84,54,255},{186,112,70,255}}; const u8x4 col=tiled?TILES[seed&3]:!h.near?TILES[(seed>>2)&3]:h01(seed,9)<.5f?u8x4{150,144,136,255}:u8x4{168,158,146,255}; const u8x4 mr={0,214,0,0};
-        for(size_t k=0;k+2<h.tri.size();k+=3){ float3 v[3]; for(int j=0;j<3;j++){ const auto q=h.tri[k+size_t(j)]; v[j]=v3(h.roof[q].x,h.top+(tiled&&h.up[q]?h.rise:0),h.roof[q].y); } float3 n=cross(v[1]-v[0],v[2]-v[0]); const float l=length(n); if(l<1e-5f) continue; n/=n.y<0?-l:l; const uint32_t o=uint32_t(P.v.size()); for(auto&p:v){ Vtx x={}; x.p={p.x,p.y,p.z}; x.n={n.x,n.y,n.z}; x.col=col; x.mr=mr; P.v.push_back(x); } for(uint32_t j=0;j<3;j++) P.i.push_back(o+j); }
+        if(!palace) for(size_t k=0;k+2<h.tri.size();k+=3){ float3 v[3]; for(int j=0;j<3;j++){ const auto q=h.tri[k+size_t(j)]; v[j]=v3(h.roof[q].x,h.top+(tiled&&h.up[q]?h.rise:0),h.roof[q].y); } float3 n=cross(v[1]-v[0],v[2]-v[0]); const float l=length(n); if(l<1e-5f) continue; n/=n.y<0?-l:l; const uint32_t o=uint32_t(P.v.size()); for(auto&p:v){ Vtx x={}; x.p={p.x,p.y,p.z}; x.n={n.x,n.y,n.z}; x.col=col; x.mr=mr; P.v.push_back(x); } for(uint32_t j=0;j<3;j++) P.i.push_back(o+j); }
     }
     printf("nice: %d houses, %d shop fronts\n",int(M.houses.size()),shops);
 }
@@ -103,22 +105,23 @@ static void leaves(Geo&g,float3 c,float rx,float ry,int n,float size,u8x4 col,in
 }
 static void crown(Geo&g,int l,float3 c,float rx,float ry,u8x4 col,int seed){                       // one clump of foliage
     const u8x4 dark={uint8_t(col.x*.62f),uint8_t(col.y*.62f),uint8_t(col.z*.62f),255};
-    blob(g,c,rx*(l==0?.84f:.90f),ry*(l==0?.84f:.90f),l==0?8:6,l==0?5:4,dark,seed); leaves(g,c,rx,ry,l==0?170:48,l==0?.34f:.66f,col,seed);
+    blob(g,c,rx*(l==0?.84f:.90f),ry*(l==0?.84f:.90f),l==0?8:6,l==0?5:4,dark,seed); leaves(g,c,rx,ry,l==0?300:60,l==0?.25f:.60f,col,seed);
 }
 static void plants(const CityGrid& G,CityGeo& O){
     const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0]; const u8x4 bark={104,82,62,255},rough={0,230,0,0};
     for(int l=0;l<3;l++){         auto&broad=tree[0].lod[l]; if(l<2) tube(broad,{v3(0,-.4f,0),v3(.1f,2.2f,0),v3(0,4,.1f)},.20f,.13f,l?4:7,bark,rough); { const u8x4 c={74,92,46,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(broad,l,v3(cosf(a)*1.25f,4.5f+.75f*(i%3),sinf(a)*1.25f),1.9f,1.6f,c,i*31); } else blob(broad,v3(0,4.9f,0),2.9f,2.5f,5,4,c,3); }
         auto&pine=tree[1].lod[l]; if(l<2) tube(pine,{v3(0,-.4f,0),v3(.25f,4,0),v3(0,7.4f,.1f)},.24f,.14f,l?4:7,{118,82,56,255},rough); { const u8x4 c={50,70,38,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(pine,l,v3(cosf(a)*1.9f,7.6f+.35f*(i%3),sinf(a)*1.9f),2.3f,1.15f,c,i*17+5); } else blob(pine,v3(0,7.6f,0),3.7f,1.6f,5,4,c,3); }
         auto&plane=tree[3].lod[l]; if(l<2) tube(plane,{v3(0,-.4f,0),v3(.05f,3.2f,0),v3(0,5.6f,.1f)},.23f,.15f,l?5:8,{156,146,122,255},rough); { const u8x4 c={92,108,52,255}; if(l<2) for(int i=0;i<(l?4:7);i++){ const float a=i*2.4f; crown(plane,l,v3(cosf(a)*1.5f,6.1f+.9f*(i%3),sinf(a)*1.5f),2.1f,1.8f,c,i*23+9); } else blob(plane,v3(0,7,0),3.4f,2.9f,5,4,c,3); }
-        auto&palm=tree[2].lod[l]; const u8x4 trunk={145,110,78,255}; std::vector<float3> tr; for(int i=0;i<=(l?2:5);i++){ const float q=i/(l?2.f:5.f); tr.push_back(v3(q*q*.7f,-.4f+q*9.4f,0)); } tube(palm,tr,.32f,.19f,l==0?8:l==1?5:3,trunk,rough); const float3 top=tr.back(); const int fr=l==0?18:l==1?11:7,cut=l==0?6:l==1?3:2;
-        for(int k=0;k<fr;k++){ const float a=k*2.39996f,len=3.5f+.9f*h01(k,19),lift=(k<fr*2/3?.75f:1.6f)+.3f*h01(k,20); const float3 d=v3(cosf(a),0,sinf(a)),rt=v3(-d.z,0,d.x); auto at=[&](float q){ return top+d*(len*q)+v3(0,(lift*q-1.5f*q*q)*len,0); }; const u8x4 c=k%3?u8x4{58,86,42,255}:u8x4{78,100,50,255};
-            for(int j=0;j<cut;j++){ const float u=j/float(cut),v=(j+1)/float(cut); const float3 p=at(u),q=at(v); const float w0=(.10f+.55f*sinf(u*3.0f+.15f)),w1=(.10f+.55f*sinf(v*3.0f+.15f))*(j==cut-1?.2f:1.f); for(float sd:{-1.f,1.f}) quad(palm,p,q,p+rt*(sd*w0)-v3(0,w0*.45f,0),q+rt*(sd*w1)-v3(0,w1*.45f,0),c,{0,220,0,0}); } } }
-    const float U[4][3]={{26,80,420},{30,90,520},{38,120,700},{30,90,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
-    for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3) continue; const float r=h01(int(i),71),s=t.kind==2?.86f+.34f*r:t.kind==3?.82f+.3f*r:.62f+.72f*r; tree[t.kind].at.push_back({simd_make_float4(t.x,G.elevation(t.x,t.z)+.1f,t.z,s),simd_make_float4(h01(int(i),72)*6.2831853f,0,0,r)}); }
+        palmTree(tree[2].lod[l],l); }
+    const float U[4][3]={{26,80,420},{30,90,520},{28,100,700},{30,90,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
+    for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3) continue;
+        if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(1,.06f,.42f),v3(.05f,.55f,1),v3(.42f,.10f,1),v3(.05f,1,.55f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m
+            const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); O.lamps.push_back({make_float4(p+v3(1.5f,0,.8f),13),make_float4(SHOW[int(h01(int(floorf(t.x/90)),int(floorf(t.z/90))+9)*3.99f)]*230,0),make_float4(0,1,0,-1)}); } } const float r=h01(int(i),71),s=t.kind==2?.84f+.36f*r:t.kind==3?.82f+.3f*r:.62f+.72f*r; tree[t.kind].at.push_back({simd_make_float4(t.x,G.elevation(t.x,t.z)+.1f,t.z,s),simd_make_float4(h01(int(i),72)*6.2831853f,0,0,r)}); }
 }
+#include "nicesights.h"
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); figures(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }

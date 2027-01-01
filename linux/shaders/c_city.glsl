@@ -40,6 +40,7 @@ GBE wall_fs(BO v){
     float3 tg=normalize(cross(N,up)), r=float3(dot(vd,tg),vd.y,max(.03f,-dot(vd,N))); int seed=int(v.a.x), nf=int(v.m.x), style=int(v.style&15), mat=int(v.m.z&3), gk=int(v.b.w); float FH=v.a.z*.02f, BW=v.a.w*.04f, GH=v.b.z*.04f, lit=v.a.y/255.f; float2 p=float2(v.uv.x*BW,v.uv.y);
     // the wall itself
     const float tk=(mat==0?.40f:.27f)*gb; float2 tu=float2(p.x+seed*.37f,-p.y)*(mat==0?.40f:.27f); float3 a=wallTex(mat,0,tu,tk*px_*float2(1,-1),tk*py_*float2(1,-1)).rgb; float4 nr=wallTex(mat,1,tu,tk*px_*float2(1,-1),tk*py_*float2(1,-1)); float str=textureGrad(sampler2D(TEX(10),smpR),float2(p.x/4.7f+seed*.13f,p.y/53),px_/float2(4.7f,53),py_/float2(4.7f,53)).g, blot=textureGrad(sampler2D(TEX(10),smpR),p/19+seed*.31f,px_/19,py_/19).r; a=a*v.tint*(.82f+.34f*str)*(.86f+.28f*blot); a*=mix(.72f,1.f,smoothstep(-.2f,1.2f,p.y+(blot-.5f)));
+    if(fract(FRAME.roadc.z)>.25f) a*=1.24f;          // the sun of the Riviera on fresh paint
     float ao=nr.w, ro=clamp(nr.z-.25f*FRAME.look.x*smoothstep(3.f,.3f,p.y),.2f,1.f), me=0, gc=0; float3 em=float3(0), n=normalize(N+(tg*(nr.x*2-1)+up*(nr.y*2-1))*.85f); if(style==2){ a=v.tint*.25f; ro=.24f; n=N; ao=1; }
     float y=p.y-GH;
     if(y>0&&y<nf*FH&&style!=3){
@@ -74,6 +75,7 @@ GBE wall_fs(BO v){
         else if(p.y>top) ao*=.8f;
     }
     if(p.y<0) a*=.5f;
+    if(FRAME.sunCol.w>.12f&&fract(FRAME.roadc.z)>.25f) em+=nightFront(p,BW,GH,GH+nf*FH,seed,max(fw.x,fw.y),a*(1.f-gc));
     float3 dn=fwidth(n); ro=sqrt(saturate(ro*ro+min(dot(dn,dn)*.25f,.10f)));
     o.albedo=float4(sqrt(saturate(a)),ao); o.normal=float4(n,clamp(ro,.045f,1.f)); o.mat=float4(me,gc,0,0); o.em=float4(em,1); return o;
 }

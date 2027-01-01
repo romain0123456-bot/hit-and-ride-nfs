@@ -119,6 +119,15 @@ FN bool cityShelter(float x,float z) {
     return cornicheTun || mathisRoof(x,z) || a8Tun;
 }
 
+// The Promenade des Anglais in the 1:1 town: where its seaward kerb runs, one number every 100 m from Magnan to the Quai des Etats-Unis.
+#if defined(__METAL_VERSION__)
+constant float PROM_KERB[32]={-1244.6f,-1168.8f,-1094.5f,-1021.7f,-968.0f,-919.0f,-870.9f,-824.7f,-777.5f,-728.9f,-687.9f,-657.0f,-625.8f,-595.5f,-564.9f,-534.2f,-513.3f,-492.8f,-481.4f,-471.1f,-465.3f,-459.4f,-454.9f,-446.9f,-437.9f,-430.3f,-431.6f,-429.7f,-432.5f,-444.0f,-460.1f,-488.2f};
+#else
+const float PROM_KERB[32]={-1244.6f,-1168.8f,-1094.5f,-1021.7f,-968.0f,-919.0f,-870.9f,-824.7f,-777.5f,-728.9f,-687.9f,-657.0f,-625.8f,-595.5f,-564.9f,-534.2f,-513.3f,-492.8f,-481.4f,-471.1f,-465.3f,-459.4f,-454.9f,-446.9f,-437.9f,-430.3f,-431.6f,-429.7f,-432.5f,-444.0f,-460.1f,-488.2f};
+#endif
+FN float promKerb(float x){ float u=(x+2100.f)*.01f; u=u<0.f?0.f:u>30.999f?30.999f:u; int i=int(u); return lerpf(PROM_KERB[i],PROM_KERB[i+1],u-float(i)); }
+FN bool onPromenade(float x,float z){ float d=z-promKerb(x); return x>-2100.f&&x<1000.f&&d>-26.f&&d<40.f; }          // red ground
+FN bool onMassena(float x,float z){ return fabs(x-346.f)<62.f&&fabs(z+172.f)<92.f; }          // black and white squares
 // Same rain, rock and lighting functions in Metal and Vulkan. These use the
 // existing G-buffer and noise channels, without allocating a wetness texture.
 #if defined(__METAL_VERSION__) || defined(GAME_GLSL)
@@ -177,6 +186,35 @@ FN float4 glassDrops(float2 uv,float aspect,float travel,float wind,float rain,f
         result.w+=opacity*(bead*.15f+tail*.08f);
     }
     return result;
+}
+
+// Night colours of the town: 0..1 picks a tube of neon, from hot pink to amber.
+FN float3 neonHue(float h){
+    return h<.22f?float3(1.f,.05f,.40f):h<.42f?float3(.03f,.58f,1.f):h<.60f?float3(.40f,.09f,1.f):
+           h<.74f?float3(1.f,.27f,.02f):h<.86f?float3(.05f,.16f,1.f):h<.93f?float3(.04f,1.f,.42f):float3(1.f,.70f,.36f);
+}
+// Ground of two famous places: the red asphalt of the Promenade, and the chequered slabs of Place Massena.
+FN float3 promFloor(float2 w,float3 fine,float3 large){ return float3(.300f,.118f,.084f)*(.92f+.20f*fine.y+.14f*large.x+.10f*(vnoise(w.x*14.f,w.y*14.f)-.5f)); }
+FN float3 massenaFloor(float2 w,float dist){
+    float2 g=float2(w.x*.9455f+w.y*.3256f,w.y*.9455f-w.x*.3256f)/2.1f, c=floor(g), e=fabs(fract(g)-.5f); float odd=fract((c.x+c.y)*.5f)*2.f, far=sstep(90.f,260.f,dist), joint=sstep(.480f,.492f,max(e.x,e.y))*(1.f-sstep(12.f,36.f,dist));
+    return mix(mix(float3(.315f,.300f,.275f),float3(.088f,.086f,.086f),odd),float3(.215f,.208f,.196f),far)*(1.f-.45f*joint)*(.93f+.14f*h01(int(c.x),int(c.y)));
+}
+// A house front after dark: projectors at the foot of the wall throw columns of light up between the windows,
+// and tubes of light run along the cornice and over the shops. p = metres along and up the wall, dot = metres covered by one dot of the picture.
+FN float3 nightFront(float2 p,float bay,float shopTop,float roof,int seed,float dotSize,float3 paint){
+    float y=p.y-shopTop, tall=roof-shopTop; float3 sum=float3(0.f); if(y<-.1f||tall<2.f) return sum;
+    float pick=h01(seed,301), hue=h01(seed,302); float3 col=pick<.34f?float3(1.f,.60f,.26f):neonHue(hue);
+    if(pick<.72f&&y>0.f){
+        float step2=max(bay*2.f,4.6f), d=(fract(p.x/step2)-.5f)*step2, wide=.20f+.20f*y;
+        float soft=clamp(dotSize/step2*2.f,0.f,1.f), cone=exp(-d*d/(wide*wide)), even=min(1.f,wide*1.77f/step2);
+        sum+=col*(paint*.75f+float3(.03f))*(mix(cone,even,soft)*(2.6f/(1.f+.050f*y*y))+.13f)*sstep(roof+.6f,roof-.2f,p.y);
+    }
+    if(h01(seed,303)<.46f){
+        float3 tube=neonHue(h01(seed,304)); float a=fabs(p.y-roof), b=fabs(y-.16f), d=min(a,b), half_=.045f;
+        float line=clamp((half_-d)/max(dotSize,.004f)+.5f,0.f,1.f)*min(1.f,2.f*half_/max(dotSize,.001f));
+        sum+=tube*(line*5.5f+(exp(-a*1.6f)+exp(-b*1.6f))*.42f*(paint+float3(.04f)));
+    }
+    return sum;
 }
 
 // xyz = damp asphalt, pooled water, polished film. Gutter drainage, wheel

@@ -23,6 +23,7 @@ struct NiceMap {
     struct Tree { float x,z; int kind; };                                                                       // 0 broad, 1 pine, 2 palm, 3 plane tree of an avenue
     std::vector<Node> nodes; std::vector<Edge> edges; std::vector<std::string> names; std::vector<Tile> tiles; std::vector<std::vector<float2>> kerbs;
     std::vector<Side> sides; std::vector<House> houses; std::vector<Tree> trees; std::vector<float2> lap, area;
+    std::vector<std::pair<float2,float2>> rails;                        // the railing between the Promenade and the beach
 
     bool load(const std::string& file);
     float height(float x,float z) const;                                // the ground; tarmac lies on it, pavements stand 15 cm above it
@@ -43,7 +44,7 @@ private:
         int cellOf(float x,float z) const { const int i=int(floorf((x-x0)/cell)),j=int(floorf((z-z0)/cell)); return i<0||j<0||i>=nx||j>=nz?-1:j*nx+i; }
     };
     struct Seg { float2 a,b; uint32_t edge; };
-    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt; std::vector<Seg> kerbSeg,roadSeg;
+    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt,railAt; std::vector<Seg> kerbSeg,roadSeg;
     float gx=0,gz=0,gs=4; int gnx=0,gnz=0; std::vector<float> land; std::vector<uint8_t> kind; float fs=16; int fn=0; std::vector<float> wide;
 };
 const NiceMap* niceMap();                                               // nullptr when the file is missing
@@ -101,6 +102,10 @@ bool NiceMap::load(const std::string& file){
     farAt.open(gx,gz,X1,Z1,64); for(size_t i=0;i<roadSeg.size();i++){ pad(roadSeg[i].a,roadSeg[i].b,0,lo,hi); farAt.add(lo,hi,uint32_t(i)); } farAt.close();
     sideAt.open(gx,gz,X1,Z1,8); for(auto&h:houses) if(h.near) for(int i=0;i<h.sides;i++){ auto&s=sides[size_t(h.side0+i)]; pad(s.a,s.b,4,lo,hi); sideAt.add(lo,hi,uint32_t(h.side0+i)); } sideAt.close();
     trunkAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<trees.size();i++) if(trees[i].kind>=2){ float2 p=simd_make_float2(trees[i].x,trees[i].z); trunkAt.add(p-1,p+1,uint32_t(i)); } trunkAt.close();
+    std::vector<float2> edge; for(float x=-2096;x<=1000;x+=4){ const float k=promKerb(x); float z=k; while(z>k-34&&ground(x,z)==PAVED&&height(x,z)>1.2f) z-=.25f; edge.push_back(simd_make_float2(x,k-z>6&&k-z<33?z+.9f:1e9f)); }          // where the paving ends
+    std::vector<float2> line=edge; for(int i=0;i<int(edge.size());i++){ float s=0; int n=0; for(int j=std::max(0,i-4);j<=std::min(int(edge.size())-1,i+4);j++) if(edge[size_t(j)].y<1e8f){ s+=edge[size_t(j)].y-promKerb(edge[size_t(j)].x); n++; } line[size_t(i)].y=n>6?promKerb(edge[size_t(i)].x)+s/n:1e9f; }
+    for(size_t i=1;i<line.size();i++) if(i%55>1&&line[i].y<1e8f&&line[i-1].y<1e8f) rails.push_back({line[i-1],line[i]});                     // a way down to the beach every 220 m
+    railAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<rails.size();i++){ const float2 a=rails[i].first,b=rails[i].second; railAt.add(simd_min(a,b)-1,simd_max(a,b)+1,uint32_t(i)); } railAt.close();
     return true;
 }
 
@@ -157,6 +162,7 @@ bool NiceMap::collide(float&x,float&z,float r,float2&n,float&pen) const {
         bool moved=false; float2 d;
         const float s=wallAt(x,z,d); if(s<r){ push(d,r-s); moved=true; }
         const int c=trunkAt.cellOf(x,z); if(c>=0) for(uint32_t i=trunkAt.start[c];i<trunkAt.start[c+1];i++){ const Tree&t=trees[trunkAt.item[i]]; const float a=x-t.x,b=z-t.z,l=hypotf(a,b),R=r+.24f; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
+        const int q=railAt.cellOf(x,z); if(q>=0) for(uint32_t i=railAt.start[q];i<railAt.start[q+1];i++){ const auto&s=rails[railAt.item[i]]; const float2 a=s.first,e=s.second-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.08f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(0,1),R-l); moved=true; } }
         if(!moved) break;
     }
     if(!inside(x,z)){ float best=1e18f; float2 q=simd_make_float2(0,0),p=simd_make_float2(x,z); for(size_t i=0,j=area.size()-1;i<area.size();j=i++){ const float2 a=area[j],d=area[i]-a; const float u=std::clamp(simd_dot(p-a,d)/std::max(simd_dot(d,d),1e-9f),0.f,1.f); const float2 c=a+d*u; const float e=simd_distance_squared(p,c); if(e<best){ best=e; q=c; } } const float l=sqrtf(best); if(l>1e-4f) push((q-p)/l,l+.02f); }

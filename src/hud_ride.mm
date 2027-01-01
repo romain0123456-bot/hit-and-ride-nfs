@@ -472,7 +472,7 @@ void Game::drawHud(UI&u){
             }
         }
     }
-    drawMap(u,178,u.H-190,118); drawList(u,hud); drawModeHud(u,hud);
+    drawMap(u,178,u.H-172,126); drawList(u,hud); drawModeHud(u,hud);
     // Top-right clock + Cash/Style
     { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
@@ -496,7 +496,7 @@ void Game::drawHud(UI&u){
     const Body&b=race.b[0]; char s[64];
     const bool helmet=shown==EYES;
     const float cx=u.W-212, cy=u.H-206, R=148;
-    const float gx=helmet?u.W-170:cx-R-134, gw=108;
+    const float gx=helmet?u.W-170:cx-R-164, gw=108;
     u.fade(u.W-560,u.H-420,560,420,K(0),K(.42f));
 
     // Burnout / Wheelie / Stoppie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
@@ -550,7 +550,7 @@ void Game::drawHud(UI&u){
     {
         char tb[28]; snprintf(tb,sizeof tb,"PNEU %.0f°C",race.tireTemp);
         const float4 tc=(race.tireTemp>112.f)?RED(.95f):(race.tireTemp>=62.f?GREEN(.95f):CYAN(.85f));
-        const float tw=116, th=28, txP=helmet?gx-132:cx-R-tw-18, tyP=cy+R-40;
+        const float tw=116, th=28, txP=helmet?gx-132:gx-4, tyP=helmet?cy+R-40:cy+R-18;
         u.box(txP,tyP,tw,th,K(.76f),5,0,0,-.14f);
         u.box(txP,tyP,tw,th,tc,5,0,1.4f,-.14f);
         u.text(tb,txP+tw/2,tyP+20,16,tc,BLACK_I,1);
@@ -608,7 +608,14 @@ static void chaseDial(UI& u,const Race& race,float cx,float cy,float R,float t){
     const Body& b=race.b[0]; char s[64];
     // Circular Dial Housing
     u.box(cx-R-14,cy-R-14,(R+14)*2,(R+14)*2,K(.82f),R+14);
-    u.arc(cx,cy,R+10,0,6.2832f,3.f,W(.18f));
+    for(int g=0;g<5;g++) u.arc(cx,cy,R+14.f+g*3.2f,0,6.2832f,5.f,UG_CYAN(.18f-.034f*g));
+    u.arc(cx,cy,R+12,0,6.2832f,3.2f,UG_CYAN(.92f));
+    // Nitro along the left of the dial: what is in the bottle, or how far the next one is filled
+    {
+        const float n0=-2.45f, n1=-.62f, k=b.nitro>0?std::min(1.f,b.nitro/3.4f):b.tanks>0?1.f:std::clamp(race.nosCharge/100.f,0.f,1.f), q=b.nitro>0?.80f+.20f*sinf(t*30):.92f;
+        u.arc(cx,cy,R+30,n0,n1,13,K(.62f)); u.arc(cx,cy,R+30,n0,n1,2.f,UG_CYAN(.45f));
+        if(k>.01f){ const float4 c=b.nitro>0||b.tanks>0?UG_CYAN(q):GOLD(.92f); u.arc(cx,cy,R+30,n0,n0+(n1-n0)*k,11,c); u.arc(cx,cy,R+30,n0,n0+(n1-n0)*k,20,simd_make_float4(c.x,c.y,c.z,.20f*c.w)); }
+    }
 
     // Sweeping Tachometer Arc (-2.35 rad bottom-left -> +2.05 rad lower-right)
     const float a0=-2.35f, a1=2.05f, span=a1-a0;

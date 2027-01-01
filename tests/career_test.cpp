@@ -15,8 +15,8 @@ struct CareerTest {
     static void run(){
         Renderer renderer{};
         renderer.w=std::make_shared<World>();
-        std::vector<uint16_t> cells(24,65535);
-        cells[12]=7;
+        std::vector<uint16_t> cells(2*World::CELL_LAMPS,65535);
+        cells[World::CELL_LAMPS]=7;
         renderer.w->indexLights(cells);
         CHECK(!renderer.w->lightsNear(Track::ORG+2,Track::ORG+2));
         CHECK(!renderer.w->lightsNear(Track::ORG-1,Track::ORG+2));

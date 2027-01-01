@@ -290,14 +290,14 @@ void main(){ WireO v; v.pos=gl_FragCoord; v.w=i_w; v.side=i_side; v.half_=i_half
 
 // ================= rain: seven thousand drops in a box that travels with the camera, each a thin line, lit by the lamps around it
 struct RainO { float4 pos; float2 q; float3 c; float depth; };
-struct LampCell { uint id2[6]; };
+struct LampCell { uint id2[8]; };
 READS(CellR,LampCell);
-uint lampId(LampCell c,int i){ i=min(i,11); return (c.id2[i>>1]>>((i&1)*16))&65535u; }
+uint lampId(LampCell c,int i){ i=min(i,15); return (c.id2[i>>1]>>((i&1)*16))&65535u; }
 #ifdef E_rain_vs
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { float4 cam_; };
 RainO rain_vs(uint id,uint in_){ const float4 cam=C1_(SB(1)).cam_;
     int k=int(in_); float near_=k%3==0?.42f:1, h4=h01(k,4); float3 B=float3(30,16,30)*near_, h=float3(h01(k,1),h01(k,2),h01(k,3)), v=float3(1.5f,-8.8f,.7f)*(.82f+.36f*h4), c=FRAME.eye.xyz+FRAME.fwd.xyz*B.z*.40f, p=h*B+v*fmod(FRAME.eye.w,600.f); p=c+(fract((p-c)/B)-.5f)*B; float3 rel=v-cam.xyz, dl=rel*.0105f; float d=distance(p,FRAME.eye.xyz), w=max(.0022f,d*.00052f); float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 sd=normalize(cross(dl,p-FRAME.eye.xyz)), x=p+dl*(q.y*.5f)+sd*(q.x*w);
-    float3 L=float3(.030f,.033f,.042f); int2 cl=(int2((p.xz-FRAME.map.xy)/16)); if(allAboveEq(cl,0)&&allBelow(cl,512)){ LampCell z=CellR(SB(3)).v[cl.y*512+cl.x]; for(int i=0;i<12&&lampId(z,i)!=65535;i++){ Light l=LightR(SB(2)).v[lampId(z,i)]; float3 e=l.posR.xyz-p; float r2=dot(e,e),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; L+=l.col.rgb*(a*a/(r2+1.5f)*.050f); } } }
+    float3 L=float3(.030f,.033f,.042f); int2 cl=(int2((p.xz-FRAME.map.xy)/16)); if(allAboveEq(cl,0)&&allBelow(cl,512)){ LampCell z=CellR(SB(3)).v[cl.y*512+cl.x]; for(int i=0;i<16&&lampId(z,i)!=65535;i++){ Light l=LightR(SB(2)).v[lampId(z,i)]; float3 e=l.posR.xyz-p; float r2=dot(e,e),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; L+=l.col.rgb*(a*a/(r2+1.5f)*.050f); } } }
     float fade=smoothstep(.35f,1.3f,d)*cam.w*min(1.f,.0045f/w*.5f+.25f)*(cl.x>=0?1.f:0.f); return RainO(mul(FRAME.viewProj,float4(x,1)),q,min(L,(float3(3)))*fade*(.5f+.7f*h4),dot(x-FRAME.eye.xyz,FRAME.fwd.xyz));
 }
 layout(location=0) out float2 o_q; layout(location=1) out float3 o_c; layout(location=2) out float o_depth;

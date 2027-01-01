@@ -37,48 +37,34 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
         const Body&me=race.b[0];
         const auto&PL=cityPoiList();
         // Crisp zoomed-in local Sat-Nav GPS radar centered on the player (~680 m span so every street & GPS turn is crystal clear!)
-        const float mw=r*2.75f, mh=r*1.85f, mx=std::max(34.f,cx-mw*.42f), my=cy-mh*.52f;
-        u.box(mx-6,my-6,mw+12,mh+12,rgb(0x06101B,.88f),12);
-        u.box(mx-6,my-6,mw+12,mh+12,UG_CYAN(.58f),12,0,1.8f);
+        // A round window that turns with the bike: what is up on the map is ahead on the road.
+        const float rad0=r, in=rad0-5.f, cenX=cx, cenY=cy; const float cs=cosf(me.yaw), sn=sinf(me.yaw);
+        for(int g=0;g<5;g++) u.arc(cx,cy,rad0+2.f+g*3.2f,0,6.2832f,5.f,UG_CYAN(.20f-.038f*g));
+        u.box(cx-rad0,cy-rad0,rad0*2,rad0*2,rgb(0x06121F,.90f),rad0);
 
-        const float spanW=920.f;
-        const float sc=mw/spanW;
-        const float cenX=mx+mw*.5f, cenY=my+mh*.56f;
-        auto inBox=[&](float2 p){ return p.x>=mx+2.f&&p.x<=mx+mw-2.f&&p.y>=my+2.f&&p.y<=my+mh-2.f; };
-        auto clampPt=[&](float2 p){ return simd_make_float2(std::clamp(p.x,mx+4.f,mx+mw-4.f), std::clamp(p.y,my+4.f,my+mh-4.f)); };
+        const float spanW=720.f;
+        const float sc=rad0*2.f/spanW;
+        auto inBox=[&](float2 p){ return simd_distance(p,simd_make_float2(cenX,cenY))<in-4.f; };
+        auto clampPt=[&](float2 p){ const float2 c=simd_make_float2(cenX,cenY),d=p-c; const float l=simd_length(d); return l>in-9.f?c+d*((in-9.f)/l):p; };
         auto toRadar=[&](float wx, float wz){
-            return simd_make_float2(cenX+(wx-me.x)*sc, cenY-(wz-me.z)*sc);
+            const float dx=wx-me.x, dz=wz-me.z;
+            return simd_make_float2(cenX+(dx*cs-dz*sn)*sc, cenY-(dx*sn+dz*cs)*sc);
         };
-        auto clipSeg=[&](float2 a, float2 b, float2& oa, float2& ob) -> bool {
-            const float x0=mx+3.f, x1=mx+mw-3.f, y0=my+3.f, y1=my+mh-3.f;
-            float t0=0.f, t1=1.f, dx=b.x-a.x, dy=b.y-a.y;
-            auto clip=[&](float p, float q) -> bool {
-                if(fabsf(p)<1e-6f) return q>=0.f;
-                float r_=q/p;
-                if(p<0.f){ if(r_>t1) return false; if(r_>t0) t0=r_; }
-                else     { if(r_<t0) return false; if(r_<t1) t1=r_; }
-                return true;
-            };
-            if(!clip(-dx, a.x-x0)||!clip(dx, x1-a.x)||!clip(-dy, a.y-y0)||!clip(dy, y1-a.y)) return false;
-            oa=a+simd_make_float2(dx,dy)*t0;
-            ob=a+simd_make_float2(dx,dy)*t1;
-            return true;
+        auto clipSeg=[&](float2 a, float2 b, float2& oa, float2& ob) -> bool {          // what of a line lies inside the circle
+            const float2 c=simd_make_float2(cenX,cenY), d=b-a, o=a-c; const float A=simd_dot(d,d), B=simd_dot(o,d), C=simd_dot(o,o)-in*in;
+            if(A<1e-6f) return false; const float q=B*B-A*C; if(q<=0.f) return false;
+            const float w=sqrtf(q), t0=std::max(0.f,(-B-w)/A), t1=std::min(1.f,(-B+w)/A); if(t0>=t1) return false;
+            oa=a+d*t0; ob=a+d*t1; return true;
         };
 
-        // Mediterranean Sea fill South of shoreZ(x) inside radar window
+        // the sea, in strips that run from the shore to the south
         {
-            const int SLICES=24;
+            const int SLICES=30;
             const float wx0=me.x-spanW*.5f, dx=spanW/float(SLICES);
-            std::vector<float2> coast;
             for(int s=0;s<SLICES;s++){
-                float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb);
-                float sz=G.shoreZ(xm);
-                float2 p0=toRadar(xa,sz), p1=toRadar(xb,me.z-spanW);
-                float ry0=std::clamp(p0.y,my+2.f,my+mh-2.f), ry1=my+mh-2.f;
-                if(ry1>ry0+1.f)
-                    u.box(std::clamp(p0.x,mx+2.f,mx+mw-2.f), ry0, std::max(1.f,p1.x-p0.x+1.f), ry1-ry0, rgb(0x093B5E,.82f), 0);
-                float2 c0=toRadar(xa,G.shoreZ(xa)), c1=toRadar(xb,G.shoreZ(xb)), ca, cb;
-                if(clipSeg(c0,c1,ca,cb)) u.line({ca,cb},2.0f,rgb(0x1EC8E0,.68f));
+                const float xa=wx0+float(s)*dx, xb=xa+dx, xm=.5f*(xa+xb), sz=G.shoreZ(xm); float2 ca, cb;
+                if(sz>me.z-spanW&&clipSeg(toRadar(xm,std::min(sz,me.z+spanW)),toRadar(xm,me.z-spanW),ca,cb)) u.line({ca,cb},dx*sc+.8f,rgb(0x0A4468,.80f));
+                if(clipSeg(toRadar(xa,G.shoreZ(xa)),toRadar(xb,G.shoreZ(xb)),ca,cb)) u.line({ca,cb},2.0f,rgb(0x1EC8E0,.68f));
             }
         }
         // Local roads clipped cleanly inside radar frame
@@ -132,15 +118,16 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
             if(k&&!inBox(m)) continue;
             float q=k?(orv?7.f:pol?6.5f:4.8f):7.5f;
             if(k==0){
-                float2 fw=simd_make_float2(sinf(me.yaw),-cosf(me.yaw));
+                float2 fw=simd_make_float2(0,-1);
                 float2 rt_=simd_make_float2(-fw.y,fw.x);
                 u.line({m-fw*6.f-rt_*7.f, m+fw*14.f, m-fw*6.f+rt_*7.f}, 3.2f, W(.98f));
             }
             u.box(m.x-q-1.8f,m.y-q-1.8f,q*2+3.6f,q*2+3.6f,k?K(.85f):W(),q+1.8f);
             u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol?(sinf(t*16)>0?BLUE():RED()):k?colourOf(race.b[k].who):CYAN(),q);
         }
-        // North compass pill + current street label at bottom of radar
-        u.text("N",mx+mw-14,my+18,13,W(.65f),BLACK_I,1);
+        // North compass pill + current street label on the rim
+        u.arc(cx,cy,rad0,0,6.2832f,3.4f,UG_CYAN(.95f));
+        { const float2 n=simd_make_float2(-sn,-cs)*(rad0-1.f)+simd_make_float2(cx,cy); u.box(n.x-11,n.y-11,22,22,rgb(0x06121F,1),11); u.box(n.x-11,n.y-11,22,22,UG_CYAN(.95f),11,0,1.8f); u.text("N",n.x,n.y+6,16,W(.95f),BLACK_I,1); }
         return;
     }
 

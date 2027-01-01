@@ -20,14 +20,15 @@ struct View { const Race*race=nullptr; const std::vector<Look>*looks=nullptr; Ca
 struct World {                    // everything that belongs to one track
     // Sparse CPU copy of the exact 16 m cells uploaded for deferred lighting.
     // Mist and tyre spray only evaluate lights that can reach the particle.
-    struct LocalLights { int cell; uint16_t ids[12]; };
+    static constexpr int CELL_LAMPS=16;          // as many as LampCell in the shaders
+    struct LocalLights { int cell; uint16_t ids[CELL_LAMPS]; };
     std::vector<LocalLights> localLights;
     void indexLights(const std::vector<uint16_t>& cells){
         localLights.clear();
-        for(size_t offset=0;offset+12<=cells.size();offset+=12){
+        for(size_t offset=0;offset+CELL_LAMPS<=cells.size();offset+=CELL_LAMPS){
             if(cells[offset]==65535) continue;
-            LocalLights entry{int(offset/12),{}};
-            std::copy_n(cells.data()+offset,12,entry.ids);
+            LocalLights entry{int(offset/CELL_LAMPS),{}};
+            std::copy_n(cells.data()+offset,CELL_LAMPS,entry.ids);
             localLights.push_back(entry);
         }
     }

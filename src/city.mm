@@ -162,7 +162,7 @@ static void house(Geo&F,Geo&P,float3 c,float3 n,float w,float dep,Spec s,bool cl
     }
 }
 // Mediterranean street-level cafés, striped Riviera awnings, café umbrellas & warm signage
-static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w,const Spec&s,bool busy,float&lastLight,float here){
+static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w,const Spec&s,bool busy,float&lastLight,float here,bool vivid=false){
     float3 t=along(n); float yw=yawOf(t); int un=std::clamp(int(roundf(6.4f/s.bay)),1,15), nb=baysOf(w,s), units=std::max(1,nb/un); float W=w/units, top=std::min(s.gh-1.05f,3.15f); auto R=[&](int u,int k){ return h01(s.seed*53+u*7+k*101,k*13+u); };
     for(int u=0;u<units;u++){ bool open=h01(u+s.seed*17,3)<.78f; float x=(u+.5f)*W-w/2; float3 q=c+t*x; if(open){ int id=int(R(u,1)*20); float bw=std::min(W-.5f,4.5f), bh=bw/5.33f; box(P,q+n*.10f+v3(0,top+.14f+bh/2,0),v3(bw+.10f,bh+.10f,.16f),yw,DARK,DM); board(E,q+n*.19f+v3(0,top+.14f+bh/2,0),bw,bh,t,v3(0,1,0),shopR(id),{uint8_t(busy&&R(u,8)<.42f?3:0),uint8_t(R(u,3)*255),uint8_t(s.seed%3?36:48),0});
             if(R(u,4)<.60f){ float d=1.55f, y=top+.06f; u8x4 c0=pack(R(u,5)<.45f?v3(.68f,.12f,.08f):R(u,5)<.78f?v3(.06f,.28f,.54f):v3(.84f,.46f,.08f),255), c1={244,238,224,255}; int m=std::max(2,int((W-.6f)/.55f)); for(int k=0;k<m;k++){ float a=-(m*.55f)/2+k*.55f; float3 A=q+t*a+v3(0,y,0),B=A+t*.55f,o=n*d-v3(0,.52f,0); quad(P,A,B,A+o,B+o,k&1?c1:c0,{0,200,0,0}); quad(P,A+o,B+o,A+o-v3(0,.24f,0),B+o-v3(0,.24f,0),k&1?c1:c0,{0,200,0,0}); } }
@@ -173,8 +173,8 @@ static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w
                 tube(P,{up,up+v3(0,2.45f,0)},.05f,.04f,6,DARK,DM);
                 lathe(P,up+v3(0,2.15f,0),{simd_make_float2(1.25f,0),simd_make_float2(.95f,.28f),simd_make_float2(.08f,.55f)},8,[&](int){return uc;},{0,200,0,0});
             }
-            if(here-lastLight>16){ lastLight=here; float3 k=v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),10),make_float4(k*28,0),make_float4(0,-1,0,-1)}); } } }
-    if(busy && R(90,6)<.38f){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); } }
+            if(here-lastLight>16){ lastLight=here; const bool tube=vivid&&!(id%3==0&&SHOP[id][1]<'a'); float3 k=tube?NEON[int(h01(id,77)*9)].l:v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),vivid?12:10),make_float4(k*(tube?52:28),0),make_float4(0,-1,0,-1)}); } } }
+    if(busy && R(90,6)<(vivid?.80f:.38f)){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); if(vivid) L.push_back({make_float4(q+n*1.1f-v3(0,.8f,0),13),make_float4(NEON[BLADEC[id]].l*70,0),make_float4(0,-1,0,-1)}); } }
 }
 // Shared walk cycle. The support foot moves backwards at walking speed,
 // the other foot swings forward. The same proportions are used at rest.

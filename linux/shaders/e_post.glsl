@@ -36,6 +36,7 @@ float4 post_fs(FS v){
         uv=clamp(uv+lens.xy,0.f,1.f);
     }
     float nz=ign(v.pos.xy,FRAME.jitter.z);
+    const float night_=fract(FRAME.roadc.z)>.25f?smoothstep(.4f,.95f,FRAME.sunCol.w):0.f;          // the real town after dark: stronger glow, deeper colours
     float2 radDir=(uv-.5f); float spdVfx=saturate(FRAME.art.y), nosVfx=saturate(FRAME.art.z);
     float2 vel=mvAt(TEX(1),ir,uv)*.14f + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
     float len=length(vel*sz), cap=sz.y*(.011f + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
@@ -47,7 +48,7 @@ float4 post_fs(FS v){
     float ca=(spdVfx*.0006f + nosVfx*.0048f)*smoothstep(.18f,.78f,length(radDir));
     if(ca>.0003f){ float2 co=radDir*ca; c.r=mix(c.r,textureLod(sampler2D(TEX(0),smpC),saturate(uv+co),0).r,.75f); c.b=mix(c.b,textureLod(sampler2D(TEX(0),smpC),saturate(uv-co),0).b,.75f); }
     { float2 px=1/sz; float3 A=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,-px.y),0).rgb),B=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,px.y),0).rgb),L=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(-px.x,0),0).rgb),Q=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(px.x,0),0).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.23f*saturate(1.25f-len*.08f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
-    c+=textureLod(sampler2D(TEX(2),smpC),uv,0).rgb*(.040f+nosVfx*.026f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-(.42f+nosVfx*.18f)*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.12f+nosVfx*.08f); c*=mix(float3(.99f,.995f,1.01f),float3(1.02f,1.0f,.97f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.26f); }
+    c+=textureLod(sampler2D(TEX(2),smpC),uv,0).rgb*(.040f+.040f*night_+nosVfx*.026f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-(.42f+nosVfx*.18f)*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.12f+.16f*night_+nosVfx*.08f); c*=mix(float3(1.f),float3(.93f,.965f,1.11f),night_*(1.f-smoothstep(.0f,.22f,l))); c*=mix(float3(.99f,.995f,1.01f),float3(1.02f,1.0f,.97f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.26f); }
     float gr=h01(int(v.pos.x)+int(FRAME.jitter.z)*37,int(v.pos.y)+int(FRAME.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.012f,0.f); return float4(c*c,1);
 }
 layout(location=0) in float2 i_uv; layout(location=0) out float4 c0;

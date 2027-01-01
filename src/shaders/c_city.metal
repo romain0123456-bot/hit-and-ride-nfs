@@ -31,6 +31,7 @@ fragment GBE wall_fs(BO v [[stage_in]], constant Frame&f [[buffer(0)]], array<te
     float3 tg=normalize(cross(N,up)), r=float3(dot(vd,tg),vd.y,max(.03f,-dot(vd,N))); int seed=v.a.x, nf=v.m.x, style=v.style&15, mat=v.m.z&3, gk=v.b.w; float FH=v.a.z*.02f, BW=v.a.w*.04f, GH=v.b.z*.04f, lit=v.a.y/255.f; float2 p=float2(v.uv.x*BW,v.uv.y), fw=max(fwidth(p),1e-4f);
     // the wall itself
     float2 tu=float2(p.x+seed*.37f,-p.y)*(mat==0?.40f:.27f); float3 a=T[mat*2].sample(smpG,tu,bias(lb)).rgb; float4 nr=T[mat*2+1].sample(smpG,tu,bias(lb)); float str=Nz.sample(smpR,float2(p.x/4.7f+seed*.13f,p.y/53)).g, blot=Nz.sample(smpR,p/19+seed*.31f).r; a=a*v.tint*(.82f+.34f*str)*(.86f+.28f*blot); a*=mix(.72f,1.f,smoothstep(-.2f,1.2f,p.y+(blot-.5f)));
+    if(fract(f.roadc.z)>.25f) a*=1.24f;          // the sun of the Riviera on fresh paint
     float ao=nr.w, ro=clamp(nr.z-.25f*f.look.x*smoothstep(3.f,.3f,p.y),.2f,1.f), me=0, gc=0; float3 em=0, n=normalize(N+(tg*(nr.x*2-1)+up*(nr.y*2-1))*.85f); if(style==2){ a=v.tint*.25f; ro=.24f; n=N; ao=1; }
     float y=p.y-GH;
     if(y>0&&y<nf*FH&&style!=3){
@@ -66,6 +67,7 @@ fragment GBE wall_fs(BO v [[stage_in]], constant Frame&f [[buffer(0)]], array<te
         else if(p.y>top) ao*=.8f;
     }
     if(p.y<0) a*=.5f;
+    if(f.sunCol.w>.12f&&fract(f.roadc.z)>.25f) em+=nightFront(p,BW,GH,GH+nf*FH,seed,max(fw.x,fw.y),a*(1.f-gc));
     float3 dn=fwidth(n); ro=sqrt(saturate(ro*ro+min(dot(dn,dn)*.25f,.10f)));
     o.albedo=float4(sqrt(saturate(a)),ao); o.normal=float4(n,clamp(ro,.045f,1.f)); o.mat=float4(me,gc,0,0); o.em=float4(em,1); return o;
 }
