@@ -189,7 +189,7 @@ struct Race {
     int rivalInvite=-1; float rivalInviteT=0, rivalInviteCd=0;
     bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
-    bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
+    bool openDrag() const { return trk && trk->def.biome==CITY && !trk->nice() && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
     Pursuit pursuit;

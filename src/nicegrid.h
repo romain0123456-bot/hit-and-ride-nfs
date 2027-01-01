@@ -1,0 +1,138 @@
+// The true 1:1 Nice as a CityGrid: streets for traffic and GPS, traffic lights, road mesh. Only included by citygrid.cpp.
+#pragma once
+
+// ---------------------------------------------------------------- streets, lights and barriers
+CityGrid::CityGrid(const NiceMap& map) : real(&map) {
+    nodes.resize(map.nodes.size());
+    for (size_t i = 0; i < nodes.size(); i++) { nodes[i].x = map.nodes[i].x; nodes[i].z = map.nodes[i].z; nodes[i].y = map.height(nodes[i].x, nodes[i].z); nodes[i].zone = 4; nodes[i].radius = 4.f; }
+    edges.resize(map.edges.size());
+    constexpr float ZEBRA = 2.7f, LINE = 6.7f;                          // metres from the end of a street to its crossing and its stop line
+    for (size_t i = 0; i < edges.size(); i++) {
+        const auto& m = map.edges[i]; RoadEdge& e = edges[i];
+        e.a = m.a; e.b = m.b; e.zone = 4; e.halfW = m.half; e.name = map.names[size_t(m.name)].c_str(); e.pts = m.pts;
+        e.oneway = m.oneway; e.pedestrian = m.pedestrian; e.raisedCurb = !m.pedestrian; e.isMain = m.importance <= 3; e.lanes = m.lanes;
+        e.minX = e.maxX = e.pts[0].x; e.minZ = e.maxZ = e.pts[0].y; e.cumLen = {0.f};
+        for (size_t k = 1; k < e.pts.size(); k++) { e.len += simd_distance(e.pts[k-1], e.pts[k]); e.cumLen.push_back(e.len); e.minX = std::min(e.minX, e.pts[k].x); e.maxX = std::max(e.maxX, e.pts[k].x); e.minZ = std::min(e.minZ, e.pts[k].y); e.maxZ = std::max(e.maxZ, e.pts[k].y); }
+        e.stopA = m.trimA + LINE; e.stopB = m.trimB + LINE; (void)ZEBRA;
+        const float2 mid = e.pts[e.pts.size() / 2]; e.seafront = mid.x < 1000.f && map.height(mid.x, mid.y - 70.f) < 1.5f && map.height(mid.x, mid.y - 110.f) < 0.f;
+        nodes[size_t(e.a)].adj.push_back(int(i)); if (e.b != e.a) nodes[size_t(e.b)].adj.push_back(int(i));
+        for (int n : {e.a, e.b}) nodes[size_t(n)].radius = std::max(nodes[size_t(n)].radius, e.halfW);
+    }
+    // cars keep to streets they fit in, and never enter one they could not leave
+    for (auto& e : edges) e.traffic = !e.pedestrian && e.halfW >= (e.oneway ? 1.6f : 2.5f) && !(nodes[size_t(e.a)].adj.size() == 1 && nodes[size_t(e.b)].adj.size() == 1);
+    for (bool again = true; again;) {
+        again = false;
+        for (size_t i = 0; i < edges.size(); i++) {
+            auto& e = edges[i]; if (!e.traffic || !e.oneway) continue;
+            bool on = false; for (int j : nodes[size_t(e.b)].adj) if (size_t(j) != i && edges[size_t(j)].traffic && (!edges[size_t(j)].oneway || edges[size_t(j)].a == e.b)) on = true;
+            if (!on) { e.traffic = false; again = true; }
+        }
+    }
+    // lights where big streets meet. Crossings of two carriageways share one controller
+    std::vector<int> ctl(nodes.size(), -1); int groups = 0;
+    auto big = [&](int n) { int k = 0, inb = 0; float w = 0; for (int j : nodes[size_t(n)].adj) { const auto& e = edges[size_t(j)]; if (e.pedestrian) continue; k++; if (!e.oneway || e.b == n) inb++; if (map.edges[size_t(j)].importance <= 4) w += e.halfW; } return k >= 3 && inb >= 2 && w > 7.f; };
+    for (size_t n = 0; n < nodes.size(); n++) {
+        if (!big(int(n))) continue;
+        for (size_t o = 0; o < n && ctl[n] < 0; o++) if (ctl[o] >= 0 && hypotf(nodes[o].x - nodes[n].x, nodes[o].z - nodes[n].z) < 34.f) ctl[n] = ctl[o];
+        if (ctl[n] < 0) ctl[n] = groups++;
+    }
+    std::vector<float2> axis(size_t(groups), f2(0, 0)); std::vector<float> weight(size_t(groups), 0.f);
+    auto inward = [&](const RoadEdge& e, int n) { const size_t k = e.pts.size(); const float2 d = n == e.b ? e.pts[k-1] - e.pts[k-2] : e.pts[0] - e.pts[1]; return d / std::max(1e-4f, simd_length(d)); };
+    for (auto& e : edges) for (int n : {e.a, e.b}) if (ctl[size_t(n)] >= 0 && !e.pedestrian && e.halfW * std::min(e.len, 60.f) > weight[size_t(ctl[size_t(n)])]) { weight[size_t(ctl[size_t(n)])] = e.halfW * std::min(e.len, 60.f); axis[size_t(ctl[size_t(n)])] = inward(e, n); }
+    for (auto& e : edges) {
+        if (e.pedestrian) continue;
+        for (int end = 0; end < 2; end++) {
+            const int n = end ? e.b : e.a, c = ctl[size_t(n)]; if (c < 0 || (e.oneway && !end) || e.len < e.stopA + e.stopB + 6.f || (ctl[size_t(e.a)] == ctl[size_t(e.b)] && e.len < 45.f)) continue;
+            (end ? e.signalB : e.signalA) = (c % 4) * 2 + (fabsf(simd_dot(inward(e, n), axis[size_t(c)])) > .7f ? 0 : 1);
+        }
+    }
+    // the streets that go on beyond the map are closed by a barrier
+    for (size_t n = 0; n < nodes.size(); n++) if (map.nodes[n].gate && nodes[n].adj.size() == 1) {
+        const auto& e = edges[size_t(nodes[n].adj[0])]; const float2 d = inward(e, int(n)), p = nodePos(int(n)) - d * 1.5f;
+        staticSolids.push_back(makeSolid(p.x, p.y, e.halfW + 1.6f, .35f, atan2f(d.x, d.y)));
+    }
+}
+
+float CityGrid::roughness(float x, float z) const {
+    if (!real) return sstep(.45f, 3.f, distFromAsphalt(x, z));
+    const float d = real->tarmac(x, z); if (d <= 0.f) return 0.f;
+    const int g = real->ground(x, z); const float much = g == NiceMap::PAVED ? .10f : g == NiceMap::GREEN ? .75f : 1.f;
+    return much * sstep(.1f, 1.2f, d);
+}
+float CityGrid::kerb(float x, float z) const {
+    if (!real) return distFromAsphalt(x, z) > 0.60f ? (x <= HWY_X0 + 18.f ? 0.15f : 0.04f) * sstep(0.60f, 0.72f, distFromAsphalt(x, z)) : 0.f;
+    return .15f * sstep(0.f, .12f, real->tarmac(x, z));
+}
+float CityGrid::landOffset(float x, float z) const {
+    if (!real) { const float fa = distFromAsphalt(x, z); return fa < 4.6f ? -0.32f * (1.f - sstep(2.8f, 4.6f, fa)) : 0.f; }
+    const float d = real->tarmac(x, z); float up = .165f;
+    if (d > 0.f) up -= .14f * (1.f - sstep(-1.6f, -.3f, real->walkway(x, z)));
+    return lerpf(-.35f, up, sstep(1.6f, 3.f, d));
+}
+float2 CityGrid::placeAt(double lat, double lon) { return NiceMap::world(lon, lat); }
+void CityGrid::startPose(float& x, float& z, float& yaw) const {
+    if (!real) { edgePose(2, 160.f, 1, 2.8f, x, z, yaw); return; }
+    const float2 p = NiceMap::world(7.2570, 43.69425);                  // on the Promenade, the Negresco ahead on the left
+    int best = 0; float d = 1e9f;
+    for (size_t i = 0; i < edges.size(); i++) {
+        const auto& e = edges[i]; if (!e.oneway || e.lanes < 3 || e.pts.back().x < e.pts[0].x) continue;
+        for (const auto& q : e.pts) if (simd_distance(q, p) < d) { d = simd_distance(q, p); best = int(i); }
+    }
+    const auto& e = edges[size_t(best)]; float s = 0, near = 1e9f;
+    for (float t = 0; t < e.len; t += 2.f) { edgePose(best, t, 1, 0, x, z, yaw); const float r = hypotf(x - p.x, z - p.y); if (r < near) { near = r; s = t; } }
+    edgePose(best, std::clamp(s, 8.f, std::max(8.f, e.len - 20.f)), 1, 1.6f, x, z, yaw);
+}
+
+static int niceDistrict(const CityGrid& G, float x, float z) {
+    if (x < 1020.f && G.real->height(x, z - 75.f) < 0.f) return 0;
+    struct Place { double lon, lat; int id; };
+    static const Place P[] = {{7.2625,43.6975,1},{7.2703,43.6975,2},{7.2765,43.6970,3},{7.2750,43.6958,3},{7.2855,43.6990,4},{7.2855,43.6960,4},{7.2800,43.6950,5},{7.2810,43.7012,6},{7.2900,43.7045,7},{7.2855,43.7080,8},{7.2755,43.7035,9},
+        {7.2675,43.7010,10},{7.2620,43.7045,11},{7.2615,43.7105,12},{7.2590,43.7005,13},{7.2535,43.6985,14},{7.2505,43.6950,15},{7.2445,43.6920,16},{7.2530,43.7035,17},{7.2745,43.7090,18},{7.2925,43.6965,19},{7.2915,43.7105,20}};
+    int id = 1; float best = 1e18f;
+    for (const auto& p : P) { const float d = simd_distance_squared(NiceMap::world(p.lon, p.lat), f2(x, z)); if (d < best) { best = d; id = p.id; } }
+    return id;
+}
+static const char* niceDistrictName(int id) {
+    static const char* const D[] = {"PROMENADE DES ANGLAIS","CARRÉ D'OR","PLACE MASSÉNA","VIEUX-NICE","PORT LYMPIA","COLLINE DU CHÂTEAU","PLACE GARIBALDI","RIQUIER","ACROPOLIS","CARABACEL","JEAN-MÉDECIN",
+        "GARE · THIERS","LIBÉRATION","LES MUSICIENS","GAMBETTA","LES BAUMETTES","MAGNAN","SAINT-PHILIPPE · TZAREWITCH","CIMIEZ","MONT BORON","SAINT-ROCH"};
+    return D[std::clamp(id, 0, 20)];
+}
+
+// ---------------------------------------------------------------- tarmac, junctions, paving, pavements and kerbs, tile by tile
+// col.r = half the width of the street in 1/16 m, col.b = lanes | one-way 8 | kind 16..48. uv = metres along and across
+void buildNiceRoadMesh(const CityGrid& G, std::vector<Vtx>& verts, std::vector<uint32_t>& idx, std::vector<GridRoadChunk>& chunks) {
+    const NiceMap& M = *G.real; verts.clear(); idx.clear(); chunks.clear();
+    auto B = [](float v) { return uint8_t(std::clamp(v, 0.f, 255.f) + .5f); };
+    auto normal = [&](float x, float z) { return simd_normalize(simd_make_float3(M.height(x - 1, z) - M.height(x + 1, z), 2.f, M.height(x, z - 1) - M.height(x, z + 1))); };
+    std::vector<std::vector<std::pair<float2, float2>>> kerb(M.tiles.size()); std::vector<int> tileAt(64 * 64, -1);
+    for (size_t t = 0; t < M.tiles.size(); t++) tileAt[size_t((M.tiles[t].z + 4096.f) / 128.f) * 64 + size_t((M.tiles[t].x + 4096.f) / 128.f)] = int(t);
+    for (const auto& k : M.kerbs) for (size_t i = 1; i < k.size(); i++) { const float2 m = (k[i] + k[i-1]) * .5f; const int t = tileAt[size_t((m.y + 4096.f) / 128.f) * 64 + size_t((m.x + 4096.f) / 128.f)]; if (t >= 0) kerb[size_t(t)].push_back({k[i-1], k[i]}); }
+    for (size_t t = 0; t < M.tiles.size(); t++) {
+        const auto& T = M.tiles[t]; const uint32_t base = uint32_t(verts.size()); float lo = 1e9f, hi = -1e9f;
+        for (const auto& r : T.v) {
+            const float x = T.x + r.x * .01f, z = T.z + r.z * .01f, h = M.height(x, z); const float3 n = normal(x, z); Vtx v{};
+            const float lift = r.kind == NiceMap::ROAD ? .036f : r.kind == NiceMap::JUNCTION ? .032f : r.kind == NiceMap::WALK ? .186f : .200f;
+            v.p = {x, h + lift, z}; v.n = {n.x, n.y, n.z}; lo = std::min(lo, h); hi = std::max(hi, h);
+            float half = 8.4f, s = x + z * .31f + 4096.f, d = r.d * .01f; int code = r.kind << 4; float2 f = f2(0, 1); v.jn = {128, 255, 255, 255};
+            if (r.edge < G.edges.size()) {
+                const auto& e = G.edges[r.edge]; const auto& m = M.edges[r.edge]; const float at = std::min(r.s * .01f, e.len); float X, Z, yaw; G.edgePose(int(r.edge), at, 1, 0, X, Z, yaw); f = f2(sinf(yaw), cosf(yaw)); half = e.halfW;
+                v.jn = {B((f.x + 1) * 127.5f), B((f.y + 1) * 127.5f), 255, 255};
+                if (r.kind == NiceMap::ROAD) {
+                    s = at + 12.f; code |= std::min(m.lanes, 7) | (m.oneway ? 8 : 0);
+                    auto cross = [&](int n, float trim) { int k = 0; for (int j : G.nodes[size_t(n)].adj) k += !G.edges[size_t(j)].pedestrian; return k >= 3 && trim > 1.f && e.len > m.trimA + m.trimB + 18.f; };
+                    if (cross(e.a, m.trimA)) v.jn.z = B((at - m.trimA + 13.3f) * 4); if (cross(e.b, m.trimB)) v.jn.w = B((e.len - at - m.trimB + 13.3f) * 4);
+                } else if (r.kind == NiceMap::JUNCTION) d = half * .6f;
+            }
+            v.uv = {s, d}; v.col = {B(half * 16), 128, uint8_t(code), 0}; verts.push_back(v);
+        }
+        const float4 bound = simd_make_float4(T.x + 64, (lo + hi) * .5f, T.z + 64, 98.f + (hi - lo) * .5f);
+        int from = int(idx.size()); for (auto i : T.far) idx.push_back(base + i); if (int(idx.size()) > from) chunks.push_back({bound, from, int(idx.size()) - from, 3000.f});
+        from = int(idx.size()); for (auto i : T.near) idx.push_back(base + i);
+        for (const auto& k : kerb[t]) {                                 // the stone face, seen from the carriageway on its left
+            const float2 d = k.second - k.first; const float l = std::max(1e-4f, simd_length(d)); const uint32_t o = uint32_t(verts.size());
+            for (int i = 0; i < 4; i++) { const float2 p = i & 1 ? k.second : k.first; Vtx v{}; v.p = {p.x, M.height(p.x, p.y) + (i & 2 ? .186f : -.02f), p.y}; v.n = {-d.y / l, 0, d.x / l}; v.uv = {p.x + p.y * .31f + 4096.f, 0.f}; v.col = {134, 128, uint8_t(NiceMap::WALK << 4), 0}; v.jn = {B((d.x / l + 1) * 127.5f), B((d.y / l + 1) * 127.5f), 255, 255}; verts.push_back(v); }
+            for (uint32_t q : {0u, 1u, 2u, 1u, 3u, 2u}) idx.push_back(o + q);
+        }
+        if (int(idx.size()) > from) chunks.push_back({bound, from, int(idx.size()) - from, 700.f});
+    }
+}

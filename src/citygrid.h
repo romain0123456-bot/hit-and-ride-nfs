@@ -11,7 +11,9 @@
 #include <string>
 #include <vector>
 
+struct NiceMap;
 struct CityGrid {
+    const NiceMap* real = nullptr;            // set for the true 1:1 Nice: every question is then answered by the measured map
     static constexpr float WALK = 4.2f;       // sidewalk / shoulder width between curb and building frontages
     static constexpr float HWY_Z = -480.f;    // Basse Corniche / Route 99 coastal connector Z reference
     static constexpr float HWY_X0 = 1135.f;   // Cap de Nice / Port Lympia East exit onto Basse Corniche (M6098)
@@ -57,6 +59,12 @@ struct CityGrid {
         bool seafront = false;      // south/right side opens onto sea promenade
         bool raisedCurb = true;
         bool isMain = false;
+        bool oneway = false;        // only from a to b
+        bool pedestrian = false;    // paved, no cars
+        bool traffic = true;        // cars may use it
+        int lanes = 2;              // on the whole carriageway
+        float stopA = 20.f, stopB = 20.f; // metres from the node to the stop line
+        float stopFor(int dir) const { return dir>0?stopB:stopA; }
         const char* name = "";
         std::vector<float2> pts;    // polyline from node a -> node b (2+ points; curved streets have 5..14 points)
         std::vector<float> cumLen;  // cumulative arc-length along pts
@@ -118,6 +126,7 @@ struct CityGrid {
     std::vector<int> a8Edges;
 
     CityGrid();
+    explicit CityGrid(const NiceMap& map);
 
     // Thread-safe runtime building OBB registration populated by city.mm when building the 3D city
     void setRuntimeSolids(std::vector<SolidBox> solids) const;
@@ -131,17 +140,29 @@ struct CityGrid {
     // Distance outside nearest openZone (<= 0 when inside Place Masséna, Gas Station forecourt or Port Bike Meet pad)
     float distFromOpenZone(float x, float z, float* outY = nullptr, float2* outClosest = nullptr) const;
 
+    // How much the surface slows a bike and throws up dirt: 0 tarmac and paving .. 1 grass or pebbles
+    float roughness(float x, float z) const;
+    // Extra height over elevation(): the kerb
+    float kerb(float x, float z) const;
+    // The same for the land mesh, which has to stay hidden under tarmac and pavements
+    float landOffset(float x, float z) const;
+    // Where free roam begins
+    void startPose(float& x, float& z, float& yaw) const;
+    // A place on Earth, for the real town
+    static float2 placeAt(double lat, double lon);
+
     // Zone helpers
-    bool inVillage(float x, float z) const { (void)z; return x >= vxAt[0] - 35.f; }
+    bool inVillage(float x, float z) const { (void)z; return !real && x >= vxAt[0] - 35.f; }
     bool onHighway(float x, float z) const {
+        if (real) return false;
         if (z > 475.f && x > -1260.f && x < 2480.f) return true; // Autoroute Nord A8
         return x > HWY_X0 + 18.f && x < HWY_X1 - 18.f;
     }
     bool inMassena(float x, float z, float pad = 0.f) const {
-        return fabsf(x - MASSENA_X) <= MASSENA_HX + pad && fabsf(z - MASSENA_Z) <= MASSENA_HZ + pad;
+        return !real && fabsf(x - MASSENA_X) <= MASSENA_HX + pad && fabsf(z - MASSENA_Z) <= MASSENA_HZ + pad;
     }
     // Tunnel acoustic trigger: Basse Corniche Tunnel, Voie Mathis underpass & Autoroute A8 Tunnel
-    bool inTunnel(float x,float z) const { return cityShelter(x,z); }
+    bool inTunnel(float x,float z) const { return !real && cityShelter(x,z); }
 
     // Closest point & distance to the nearest road centerline across Azuria Bay + A8 + Basse Corniche + Bayview Village
     void streetDistances(float x0,float z0,float step,int size,float* out,int stride) const;
@@ -183,7 +204,11 @@ struct CityGrid {
     GpsRoute route(float x0, float z0, float yaw, float x1, float z1) const;
 };
 
-struct GridRoadChunk { float4 bound; int offset, count; };
-void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<uint32_t>& idx, std::vector<GridRoadChunk>& chunks);
+struct GridRoadChunk { float4 bound; int offset, count; float reach = 2600.f; };
+void buildNiceRoadMesh(const CityGrid& G, std::vector<Vtx>& verts, std::vector<uint32_t>& idx, std::vector<GridRoadChunk>& chunks);
+void buildCityRoadMesh(const CityGrid& G, float shaderHalf, std::vector<Vtx>& verts, std::vector<uint32_t>& idx, std::vector<GridRoadChunk>& chunks);
 
-const CityGrid& cityGrid();
+const CityGrid& cityGrid();                          // the town being ridden in
+const CityGrid& cityGridOf(const std::string& track);// the town of a track: "nice" is the real one, everything else Azuria Bay
+void setNiceFolder(const std::string& assets);      // where the map of the real town lies; called once, before the first question
+void enterCity(const std::string& track);            // makes it the one cityGrid() returns

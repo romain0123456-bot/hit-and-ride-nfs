@@ -23,7 +23,10 @@ struct Track {
     std::vector<uint8_t> rail;              // bit 0 = barrier on the left, bit 1 = on the right
     std::vector<float> h, dist, soil;       // landscape height; signed distance to the road (right is +); soil dropped (+) or washed off (-) by the rain
     void build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> progress);
-    void outline(const TrackDef&d){ def=d; centreline(route()); }
+    void outline(const TrackDef&d);
+    const struct CityGrid*town=nullptr;     // the street map under a CITY track; null on the country roads
+    const CityGrid&streets() const;         // the same, for a track put together by hand
+    bool nice() const { return def.id=="nice"; }        // the real town, 1:1
     struct Proj { int i; float s, d; };
     Proj project(float x,float z,int hint) const;        // hint < 0 searches the whole lap
     float map(float x,float z) const;                    // landscape only
@@ -40,5 +43,5 @@ struct Track {
     float bar() const { return def.half+(def.biome==CITY?.95f:.75f); }          // where the barrier stands
 private:
     std::vector<float> nearD, nearS; void nearGrid(); float2 near(float x,float z) const;      // rough distance to the road and how far round the lap, before the land exists
-    void centreline(const std::vector<float3>&c); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
+    void centreline(const std::vector<float3>&c); void finish(std::vector<float2> d); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
 };

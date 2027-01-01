@@ -158,7 +158,7 @@ const std::vector<RadioStation>& radioList();
 inline int RADIO_OFF_IDX(){ return int(radioList().size())-1; }
 
 // ---------------------------------------------------------------- Azuria Bay & Bayview Village Points of Interest (Shops, Pubs, Missions, Gas Stations, Port Bike Meet)
-enum PoiKind { POI_SHOP_PAINT=0, POI_SHOP_TUNE=1, POI_SHOP_NEON=2, POI_PUB=3, POI_MISSION=4, POI_GAS=5, POI_MEET=6 };
+enum PoiKind { POI_SHOP_PAINT=0, POI_SHOP_TUNE=1, POI_SHOP_NEON=2, POI_PUB=3, POI_MISSION=4, POI_GAS=5, POI_MEET=6, POI_PLACE=7 };
 struct CityPoi {
     const char* id;
     const char* name;
@@ -173,7 +173,8 @@ struct CityPoi {
     float3 colour;
     bool hidden = false;                      // Career discovery: hidden shops show as '?' until player rides near them!
 };
-const std::vector<CityPoi>& cityPoiList();
+const std::vector<CityPoi>& cityPoiList();                                 // of the town being ridden in
+const std::vector<CityPoi>& cityPoisOf(const std::string& track);
 const char* cycleModeName(int mode);          // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE
 
 inline int coverRequirement(int index){ constexpr int count[]={2,5,10,16}; return count[std::clamp(index,0,3)]; }

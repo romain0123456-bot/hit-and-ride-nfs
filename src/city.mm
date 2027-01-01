@@ -592,10 +592,13 @@ static void tramStreet(Geo& g,Geo& signs,int line){
     }
 }
 
+#include "nicecity.h"
+
 void buildCity(const Track&T,CityGeo&O){
-    const CityGrid& G=cityGrid();
+    const CityGrid& G=*T.town;
     const int C=(T.n+99)/100, BC=20, BN=BC*BC;
     for(auto*v:{&O.plain,&O.signs,&O.front,&O.neon}) v->assign(C,{});
+    if(G.real){ nicetown::build(G,O); return; }
     for(auto*v:{&O.bPlain,&O.bFront,&O.bNeon}) v->assign(BN,{});
     const int sd0=T.def.seed;
     const float3 SOD=v3(1,.66f,.36f), COOL=v3(1,.82f,.58f);

@@ -123,7 +123,7 @@ void Game::drawHome(UI&u){
         {"BALADE LIBRE",             "CHOISIR CIRCUIT & MOTO"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
-        {"CARTE DU MONDE & GPS",     "AZURIA BAY + A8 + VILLAGE"},
+        {"CARTE DU MONDE & GPS",     cityGrid().real?"NICE 1:1":"AZURIA BAY + A8 + VILLAGE"},
         {"MISSIONS CARRIÈRE",        std::to_string(doneM)+" / "+std::to_string(missionList().size())},
         {"GANGS DE MOTARDS",         hasCrew?cr->name:"AUCUN GANG"},
         {"OPTIONS & RÉGLAGES",       cycleModeName(cycleMode)},
@@ -211,7 +211,7 @@ void Game::drawFreeRide(UI&u){
         else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
         u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
         u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
-        const char*sub=(i==0)?"AZURIA BAY + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":"MONTAGNE TOUGE";
+        const char*sub=(i==0)?"AZURIA BAY + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":L[size_t(i)].id=="nice"?"LA VRAIE VILLE, ÉCHELLE 1:1":"MONTAGNE TOUGE";
         u.text(sub,cx+16,cy+ch-12,16,W(.78f),BOLD_I);
     }
 
@@ -517,7 +517,7 @@ void Game::drawStats(UI&u){
         ugFrame(u,M+c*(lw+40),378,lw,7*52+18,1,10,UG_STEEL(1),UG_BG(.85f));
         for(int i=0;i<7;i++){ const float x=M+c*(lw+40)+12, y=390+i*52; u.box(x,y,lw-24,44,UG_DARK(i&1?.55f:.80f),5); u.text(L[c][i].n,x+18,y+30,22,W(.78f),SEMI,0,.5f); u.text(L[c][i].v,x+lw-42,y+31,26,UG_CYAN(),BOLD_I,2); }
     }
-    const auto&T=trackList(); const float bw=(W2-3*gap)/4; for(int i=0;i<4&&i<int(T.size());i++){ const float x=M+i*(bw+gap), y=800; ugFrame(u,x,y,bw,102,1,10,UG_STEEL(1),UG_BG(1)); u.text(T[size_t(i)].name,x+22,y+36,22,UG_CYAN(.92f),BOLD_I); u.text(clockText(save.get("best_"+T[size_t(i)].id)),x+22,y+80,38,W(),BLACK_I); u.text("RECORD",x+bw-22,y+76,18,W(.50f),BOLD,2,1); }
+    const auto&T=trackList(); const int nT=int(T.size()); const float bw=(W2-(nT-1)*gap)/nT; for(int i=0;i<nT;i++){ const float x=M+i*(bw+gap), y=800; ugFrame(u,x,y,bw,102,1,10,UG_STEEL(1),UG_BG(1)); u.text(T[size_t(i)].name,x+22,y+36,22,UG_CYAN(.92f),BOLD_I); u.text(clockText(save.get("best_"+T[size_t(i)].id)),x+22,y+80,38,W(),BLACK_I); u.text("RECORD",x+bw-22,y+76,18,W(.50f),BOLD,2,1); }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     ugFooter(u,{{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);

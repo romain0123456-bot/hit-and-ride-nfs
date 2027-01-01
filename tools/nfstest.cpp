@@ -31,11 +31,11 @@ static int failures = 0;
 int main() {
     // ---------------------------------------------------------------- 1. Tracks, Neon Bay City & Day/Sunset/Night
     const auto& tracks = trackList();
-    CHECK(tracks.size() == 4, "expected 4 tracks, got %zu", tracks.size());
+    CHECK(tracks.size() == 5, "expected 5 tracks, got %zu", tracks.size());
     CHECK(tracks[0].id == "city", "expected city first, got %s", tracks[0].id.c_str());
     std::set<std::string> ids;
     for (const auto& td : tracks) ids.insert(td.id);
-    for (const char* req : {"city", "coast", "desert", "alpine"}) {
+    for (const char* req : {"city", "coast", "desert", "alpine", "nice"}) {
         CHECK(ids.count(req) == 1, "missing required track id: %s", req);
     }
 
@@ -463,7 +463,7 @@ int main() {
 
         // 10b. Unified curved polyline road mesh + Place Masséna checkerboard + A8 + Drag 1000m + Basse Corniche + Bayview Village
         std::vector<Vtx> gv; std::vector<uint32_t> gix; std::vector<GridRoadChunk> chunks;
-        buildCityRoadMesh(cityNight.def.half, gv, gix, chunks);
+        buildCityRoadMesh(cityGrid(), cityNight.def.half, gv, gix, chunks);
         CHECK(chunks.size() >= 70 && !gv.empty() && !gix.empty(), "Expected >=70 open-world road chunks, got %zu", chunks.size());
         bool meshFinite = true;
         for (size_t i = 0; i < gv.size(); i += 17)

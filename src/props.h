@@ -4,7 +4,7 @@
 #include "track.h"
 #include "promenade.h"
 #include <map>
-struct Strip { Mesh plain, signs, front, neon, wires; float3 c; float r; };              // 100 m of roadside: solid things, painted boards, house fronts, glowing signs, overhead wires
+struct Strip { Mesh plain, signs, front, neon, wires; float3 c; float r; float reach=1e9f; };              // 100 m of roadside: solid things, painted boards, house fronts, glowing signs, overhead wires
 struct Mover { Mesh plain; float3 at, axis; float speed; };                               // turns round a fixed point
 struct R4 { float u0,v0,u1,v1; };
 struct PropPart { Mesh m; int kind=0; float4 tint; };
@@ -18,5 +18,6 @@ struct Props {
 };
 void lathe(Geo&o,float3 c,const std::vector<float2>&prof,int seg,std::function<u8x4(int)> col,u8x4 mr);
 void board(Geo&o,float3 c,float w,float h,float3 right,float3 up,R4 r,u8x4 mr);
-struct CityGeo { std::vector<Geo> plain, signs, front, neon, bPlain, bFront, bNeon; std::vector<Light> lamps; Geo wheel, tram; std::vector<Stroll> walkers; std::vector<Geo> steps; float3 wheelAt; std::map<std::string,std::vector<Inst>> things; };     // per strip, and per block of the city behind
+struct Grown { Geo lod[3]; float upto[3]; std::vector<Inst> at; };                      // one kind of tree, and everywhere it stands
+struct CityGeo { std::vector<Grown> grown; std::vector<float> bReach; std::vector<Geo> plain, signs, front, neon, bPlain, bFront, bNeon; std::vector<Light> lamps; Geo wheel, tram; std::vector<Stroll> walkers; std::vector<Geo> steps; float3 wheelAt; std::map<std::string,std::vector<Inst>> things; };     // per strip, and per block of the city behind
 void buildCity(const Track&T,CityGeo&g); id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root); bool cityBend(const Track&T,int i,int side);

@@ -23,6 +23,7 @@ void Race::start(const Track&tr,int riders,float wait,int cars,uint32_t sd){
 }
 void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uint32_t sd,float distOrLaps,float atS){
     trk=&tr; mode=std::clamp(mode_,0,MODE_COUNT-1); roam=(mode==MODE_ROAM); startS=tr.wrapS(atS);
+    if(tr.def.biome==CITY) enterCity(tr.def.id);
     pursuit={};
     preparation.reset();
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
@@ -79,7 +80,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         } else if(mode==MODE_ROAM){
             if(i==0){
                 if(openCity()&&atS==0.f){
-                    float sx, sz, syaw; cityGrid().edgePose(2, 160.f, 1, 2.8f, sx, sz, syaw);
+                    float sx, sz, syaw; cityGrid().startPose(sx, sz, syaw);
                     placeAt(b[0], sx, sz, syaw, 0.f);
                 } else place(b[0],startS,0.f,0.f);
                 b[0].prog=0; m.lane=0;
@@ -278,10 +279,10 @@ void Race::move(int i,Input in){
     k.hp=1.f; k.wob*=expf(-1.8f*DT); k.shove*=expf(-4.8f*DT); k.weapon=FIST; k.act=0;
     const bool open=openCity()||openDrag(), isCity=(T.def.biome==CITY);
     auto q=T.project(k.x,k.z,k.hint); float th=atan2f(lerpf(T.t[q.i].x,T.t[T.wrap(q.i+1)].x,.5f),lerpf(T.t[q.i].y,T.t[T.wrap(q.i+1)].y,.5f)), e=remainderf(k.yaw-th,6.2831853f), a=fabsf(q.d);
-    const bool sheltered=isCity?cityShelter(k.x,k.z):T.roofed(q.s);
+    const bool sheltered=isCity?cityGrid().inTunnel(k.x,k.z):T.roofed(q.s);
     const float roadWet=sheltered?0.f:std::max(T.def.wet,rainWet);
     const float wetLoss=sstep(.55f,.95f,roadWet);
-    k.off=isCity?sstep(.45f,3.0f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(H+.1f,H+2.2f,a);
+    k.off=isCity?cityGrid().roughness(k.x,k.z):sstep(H+.1f,H+2.2f,a);
     const float soft=std::min(1.2f,k.off*B.dirt);
     if(i==0&&help&&!k.done&&mode!=MODE_DRAG&&!open){ float lim=T.val(T.vmax,k.s+v*.10f)*1.01f, over=v-lim; if(over>0){ in.brake=std::max(in.brake,std::clamp(over*.30f,0.f,1.f)); if(over>.8f) in.throttle=0; else in.throttle=std::min(in.throttle,.4f); } }
     // Balanced arcade rubber-banding in Circuit & Sprint (exciting pack duels, never unfair!)

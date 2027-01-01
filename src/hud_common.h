@@ -174,7 +174,7 @@ inline void ugBikeCard(UI&u,float px,float py,float pw,int bikeIdx,const Tuning&
 
 inline void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,float mark=-1){
     if(i==0||i==1){
-        const CityGrid& G=cityGrid();
+        const CityGrid& G=cityGridOf("city");
         const float mw=r*3.0f, mh=r*1.65f;
         const float wx0=-1040.f, wx1=2860.f, wz0=-640.f, wz1=740.f;
         const float sc=std::min(mw/(wx1-wx0),mh/(wz1-wz0));
@@ -190,7 +190,7 @@ inline void trackLine(UI&u,int i,float cx,float cy,float r,float4 c,float w,floa
             float lw=(e.zone==1)?w*.68f:(e.isMain?w*.52f:w*.36f);
             u.line(line,lw,col);
         }
-        for(const auto& p:cityPoiList()){ float2 q=pt(p.wx,p.wz); u.box(q.x-3.5f,q.y-3.5f,7,7,rgb(p.hex,c.w),p.kind<=POI_SHOP_NEON?1.8f:3.5f); }
+        for(const auto& p:cityPoisOf("city")){ float2 q=pt(p.wx,p.wz); u.box(q.x-3.5f,q.y-3.5f,7,7,rgb(p.hex,c.w),p.kind<=POI_SHOP_NEON?1.8f:3.5f); }
         return;
     }
     auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r)); u.line(p,w+7,rgb(0,.35f),true); u.line(p,w,c,true); float2 a=p[0],b=p[1],d=simd_normalize(b-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*13,a+n*13},6,W()); if(mark>=0){ float2 m=p[int(mark*p.size())%p.size()]; u.box(m.x-11,m.y-11,22,22,CYAN(),11); u.box(m.x-11,m.y-11,22,22,W(),11,0,3); }

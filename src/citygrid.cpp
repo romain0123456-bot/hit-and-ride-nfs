@@ -6,19 +6,34 @@
 // - Zone 2: BAYVIEW VILLAGE (3x3 American village grid — gas station, motel, diner, zero skyscrapers)
 // - Zone 3: AUTOROUTE NORD A8 (elevated 2x2 northern expressway linking Azuria Bay <-> Bayview Village North)
 #include "citygrid.h"
+#define NICEMAP_CODE
+#include "nicemap.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <mutex>
+#include <queue>
 
 static std::mutex gRuntimeSolidsMu;
 static std::vector<CityGrid::SolidBox> gRuntimeSolids;
 static std::vector<int> gRuntimeSolidCells[CityGrid::GRID_X * CityGrid::GRID_Z];
 
-const CityGrid& cityGrid() {
+static const CityGrid& azuria() {
     static const CityGrid G;
     return G;
 }
+static std::atomic<const CityGrid*> gActive{nullptr};
+const CityGrid& cityGrid() {
+    const CityGrid* g = gActive.load(std::memory_order_acquire);
+    return g ? *g : azuria();
+}
+const CityGrid& cityGridOf(const std::string& track) {
+    if (track != "nice" || !niceMap()) return azuria();
+    static const CityGrid G(*niceMap());
+    return G;
+}
+void enterCity(const std::string& track) { gActive.store(&cityGridOf(track), std::memory_order_release); }
 
 void CityGrid::setRuntimeSolids(std::vector<SolidBox> solids) const {
     std::lock_guard<std::mutex> lk(gRuntimeSolidsMu);
@@ -41,6 +56,7 @@ void CityGrid::setRuntimeSolids(std::vector<SolidBox> solids) const {
 
 static float2 f2(float x, float z) { return simd_make_float2(x, z); }
 
+static bool resolveObb(float& x, float& z, float radius, const CityGrid::SolidBox& s, float2& outN, float& outP);
 // Fast squared distance from point p to segment (a, b) with parameter t in [0,1] (zero sqrtf in hot loops!)
 static inline float segDist2T(float2 p, float2 a, float2 b, float& outT) {
     const float abx = b.x - a.x, abz = b.y - a.y;
@@ -446,6 +462,7 @@ static float smoothstep_clamp(float t) { t = std::clamp(t, 0.f, 1.f); return t *
 
 // Curved Mediterranean Baie des Anges sea-wall edge Z(x)
 float CityGrid::shoreZ(float x) const {
+    if (real) { float z = -1500.f; while (z < 1700.f && real->height(x, z) < 0.f) z += 6.f; return z; }
     if (shorePts.size() < 2) return -480.f;
     if (x <= shorePts.front().x) {
         return shorePts.front().y - 22.0f - 0.28f * (shorePts.front().x - x);
@@ -466,6 +483,7 @@ float CityGrid::shoreZ(float x) const {
 }
 
 float CityGrid::distFromOpenZone(float x, float z, float* outY, float2* outClosest) const {
+    if (real) return 1e9f;
     float best = 1e9f;
     float bestY = 5.8f;
     float2 bestCl = f2(x, z);
@@ -485,6 +503,7 @@ float CityGrid::distFromOpenZone(float x, float z, float* outY, float2* outClose
 }
 
 float CityGrid::elevation(float x, float z) const {
+    if (real) return real->height(x, z);
     const float sh = shoreZ(x);
     const float inland = z - sh;
     // 1. Mediterranean Sea floor -> gentle pebble beach -> stone sea-wall -> flat Promenade terrace (5.8 m)
@@ -622,6 +641,13 @@ float CityGrid::elevation(float x, float z) const {
 // A segment farther than best + 2 * radius at the centre cannot win
 // anywhere inside: both distances can change by at most radius.
 void CityGrid::streetDistances(float x0,float z0,float step,int size,float* out,int stride) const {
+    if(real){                             // distance to the tarmac, shifted so that the shaders find the edge where they expect it
+        for(int z=0;z<size;++z) for(int x=0;x<size;++x){
+            const float px=x0+step*x, pz=z0+step*z, d=real->tarmac(px,pz);
+            out[z*stride+x]=std::max(0.f,d<40.f?4.6f+d:900.f);
+        }
+        return;
+    }
     const float half=(size-1)*step*.5f;
     const float2 centre=f2(x0+half,z0+half);
     const float margin=2.f*sqrtf(2.f)*half+.01f;
@@ -649,6 +675,13 @@ void CityGrid::streetDistances(float x0,float z0,float step,int size,float* out,
 }
 
 float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int* outZone, float2* outClosest) const {
+    if (real) {
+        int e = 0; const float d = real->street(x, z, &e, outClosest);
+        if (outHalf) *outHalf = edges[size_t(e)].halfW;
+        if (outEdge) *outEdge = e;
+        if (outZone) *outZone = edges[size_t(e)].zone;
+        return d;
+    }
     const float2 p = f2(x, z);
     float best = 1e9f;
     float bHalf = 7.8f;
@@ -692,6 +725,12 @@ float CityGrid::distToStreet(float x, float z, float* outHalf, int* outEdge, int
 }
 
 float CityGrid::distFromAsphalt(float x, float z) const {
+    if (real) {
+        const float d = real->tarmac(x, z);
+        if (d <= 0.f || real->ground(x, z) != NiceMap::PAVED) return d;
+        int e = 0; const float s = real->street(x, z, &e, nullptr);
+        return edges[size_t(e)].pedestrian ? std::min(d, s - edges[size_t(e)].halfW) : d;
+    }
     float best = std::min(distFromOpenZone(x, z), 50.f);
     if (best <= 0.f) return best;
 
@@ -764,6 +803,15 @@ static bool resolveObb(float& x, float& z, float radius, const CityGrid::SolidBo
 }
 
 bool CityGrid::collide(float& x, float& z, float radius, float2& outNormal, float& outPen) const {
+    if (real) {
+        outNormal = f2(0.f, 0.f); outPen = 0.f;
+        bool hit = real->collide(x, z, radius, outNormal, outPen);
+        for (const auto& s : staticSolids) {
+            float2 n; float pen = 0.f;
+            if (resolveObb(x, z, radius, s, n, pen)) { if (!hit || pen > outPen) { outNormal = n; outPen = pen; } hit = true; }
+        }
+        return hit;
+    }
     outNormal = f2(0.f, 0.f);
     outPen = 0.f;
     bool hit = false;
@@ -909,7 +957,10 @@ void CityGrid::edgePose(int edgeIdx, float sAlong, int dir, float lane, float& o
     outYaw = atan2f(fwd.x, fwd.y);
 }
 
+static int niceDistrict(const CityGrid& G, float x, float z);
+static const char* niceDistrictName(int id);
 int CityGrid::districtId(float x, float z) const {
+    if (real) return 20 + niceDistrict(*this, x, z);
     if (x >= vxAt[0] - 35.f) return 7;                       // BAYVIEW VILLAGE (Map 2)
     if (z >= 490.f && x >= -1260.f && x <= 2120.f) return 10;
     if (x >= 1480.f && x < vxAt[0] - 35.f && z >= 120.f) return 10;
@@ -926,6 +977,7 @@ int CityGrid::districtId(float x, float z) const {
 }
 
 const char* CityGrid::districtName(float x, float z) const {
+    if (real) return niceDistrictName(niceDistrict(*this, x, z));
     static const char* const D[12] = {
         "PROMENADE DES ANGLAIS", "VIEILLE VILLE", "PLACE MASSÉNA",
         "JEAN-MÉDECIN · CARRÉ D'OR", "PORT D'AZURIA & CHÂTEAU", "CIMIEZ · VOIE MATHIS",
@@ -944,6 +996,7 @@ std::string CityGrid::streetName(float x, float z) const {
 }
 
 int CityGrid::nearestNode(float x, float z) const {
+
     int best = 0; float bd = 1e18f;
     for (int i = 0; i < int(nodes.size()); i++) {
         float dx = nodes[size_t(i)].x - x, dz = nodes[size_t(i)].z - z;
@@ -998,7 +1051,7 @@ CityGrid::GpsRoute CityGrid::route(float x0, float z0, float yaw, float x1, floa
     const float s0 = edgeArc(se, p0);
     const float s1 = edgeArc(ge, p1);
 
-    if (e0 == e1) {
+    if (e0 == e1 && (!se.oneway || s1 >= s0)) {
         res.pts.push_back(f2(x0, z0));
         appendSubEdge(se, s0, s1);
         res.pts.push_back(f2(x1, z1));
@@ -1010,31 +1063,35 @@ CityGrid::GpsRoute CityGrid::route(float x0, float z0, float yaw, float x1, floa
         std::vector<uint8_t> vis(size_t(N), 0);
 
         // Exact distance along start edge to both endpoints (never cut through blocks!)
-        dist[size_t(se.a)] = s0;
+        using Step = std::pair<float, int>;
+        std::priority_queue<Step, std::vector<Step>, std::greater<Step>> open;
         dist[size_t(se.b)] = std::max(0.f, se.len - s0);
+        open.push({dist[size_t(se.b)], se.b});
+        if (!se.oneway) { dist[size_t(se.a)] = s0; open.push({s0, se.a}); }
 
-        for (int it = 0; it < N; it++) {
-            int u = -1; float best = 1e9f;
-            for (int i = 0; i < N; i++) if (!vis[size_t(i)] && dist[size_t(i)] < best) { best = dist[size_t(i)]; u = i; }
-            if (u < 0) break;
+        while (!open.empty()) {
+            const int u = open.top().second; open.pop();
+            if (vis[size_t(u)]) continue;
             vis[size_t(u)] = 1;
             for (int eid : nodes[size_t(u)].adj) {
                 const RoadEdge& ed = edges[size_t(eid)];
+                if (ed.oneway && ed.a != u) continue;
                 int v = (ed.a == u) ? ed.b : ed.a;
                 // Prefer boulevards for through trips. The three shared market
                 // streets remain accessible. Report actual metres from the polyline.
                 const bool market=ed.zone==0 && !ed.raisedCurb && !ed.isMain;
-                const float cost=ed.len*(market?1.65f:1.f);
+                const float cost=ed.len*(ed.pedestrian?2.5f:market?1.65f:1.f);
                 if (!vis[size_t(v)] && dist[size_t(u)] + cost < dist[size_t(v)]) {
                     dist[size_t(v)] = dist[size_t(u)] + cost;
                     prev[size_t(v)] = u;
                     prevEdge[size_t(v)] = eid;
+                    open.push({dist[size_t(v)], v});
                 }
             }
         }
 
         const float toA = dist[size_t(ge.a)] + s1;
-        const float toB = dist[size_t(ge.b)] + std::max(0.f, ge.len - s1);
+        const float toB = ge.oneway ? 1e9f : dist[size_t(ge.b)] + std::max(0.f, ge.len - s1);
         const int endNode = (toA <= toB) ? ge.a : ge.b;
 
         std::vector<int> pathNodes, pathEdges;
@@ -1151,9 +1208,8 @@ CityGrid::GpsRoute CityGrid::route(float x0, float z0, float yaw, float x1, floa
     return res;
 }
 
-void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<uint32_t>& idx, std::vector<GridRoadChunk>& chunks) {
+void buildCityRoadMesh(const CityGrid& G, float shaderHalf, std::vector<Vtx>& verts, std::vector<uint32_t>& idx, std::vector<GridRoadChunk>& chunks) {
     verts.clear(); idx.clear(); chunks.clear();
-    const CityGrid& G = cityGrid();
     auto elev = [&](float x, float z) { return G.elevation(x, z); };
     auto normAt = [&](float x, float z) {
         float l = elev(x - 1.f, z), r = elev(x + 1.f, z), d = elev(x, z - 1.f), u = elev(x, z + 1.f);
@@ -1371,3 +1427,5 @@ void buildCityRoadMesh(float shaderHalf, std::vector<Vtx>& verts, std::vector<ui
     for (const auto& n : G.nodes) addNodeDisc(n);
     for (size_t oi = 1; oi < G.openZones.size(); oi++) addOpenApron(G.openZones[oi]); // index 0 is Masséna checkerboard
 }
+
+#include "nicegrid.h"

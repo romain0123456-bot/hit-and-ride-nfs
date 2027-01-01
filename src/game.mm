@@ -246,7 +246,7 @@ void Game::ride(){
     if((runningMission>=0&&(useMode==MODE_CIRCUIT||useMode==MODE_SPRINT))||
        (race.openCity()&&!freeBike&&demo==ME&&!wait)) race.enablePatrol();
     if(race.openDrag()) looks[1]=looks[race.b[1].who];
-    if(useMode==MODE_ROAM&&R.w->trk.def.biome==CITY&&hasReturnPos&&!race.b.empty()){
+    if(useMode==MODE_ROAM&&R.w->trk.def.biome==CITY&&hasReturnPos&&returnTown==R.w->trk.def.id&&!race.b.empty()){
         race.placeAt(race.b[0],returnX,returnZ,returnYaw,0.f);
         hasReturnPos=false; returnS=-1.f;
     }
@@ -500,7 +500,7 @@ Hands Game::feel(float dt){
     f.light=(tu.neon>0)?neonList()[size_t(tu.neon)].hex:pack(paintList()[size_t(paintNow(bike))].paint);
     if(page!=RIDE||race.b.empty()){ carWas.clear(); return f; }
     const Body&b=race.b[0];
-    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=bikeRpm(b.bike,b.rpm); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!(R.w->trk.def.biome==CITY?cityShelter(b.x,b.z):R.w->trk.roofed(b.s)))?1:0;
+    f.bike=bike; f.on=b.state==RIDING&&!replay; f.revs=bikeRpm(b.bike,b.rpm); f.gas=b.throttle; f.speed=fabsf(b.speed); f.rough=b.off; f.brake=race.frontBrakeNow; f.abs=race.frontBrakeNow>.82f&&f.speed>9&&b.off<.3f?1:0; f.nitro=std::min(1.f,b.nitro*3); f.wobble=std::min(1.f,b.wob); f.limit=b.rpm>.985f&&b.throttle>.6f?1:0; f.rain=(show.rain>.4f&&!(R.w->trk.def.biome==CITY?cityGrid().inTunnel(b.x,b.z):R.w->trk.roofed(b.s)))?1:0;
     if(f.on) f.slide=std::max(race.rearSlide,race.powerSlide)*.45f;
     if(b.state==FALL&&race.doll.size()){ const float3 v=(race.doll[0].p[0]-race.doll[0].q[0])/DT; f.slide=std::min(1.f,length(v)/16); }
     if(b.gear!=gearWas){
@@ -696,7 +696,7 @@ void Game::launchFreeRide(){
     if(!freeIsRace){
         gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
         if(pick==1){
-            pick=0; returnX=2230.f; returnZ=-480.f; returnYaw=1.5708f; hasReturnPos=true;
+            pick=0; returnX=2230.f; returnZ=-480.f; returnYaw=1.5708f; hasReturnPos=true; returnTown="city";
             say("BAYVIEW VILLAGE  ·  AUTOROUTE A8 & CORNICHE -> AZURIA BAY",3.2f,true);
         }
     } else {
@@ -720,7 +720,7 @@ void Game::homeAction(int r, int dir){
             else { launchPending=true; ask(pick,tod,false); }
             return;
         }
-        auto findPoi=[&](const char* id){ const auto&P=cityPoiList(); for(int i=0;i<int(P.size());i++) if(std::string(P[size_t(i)].id)==id) return i; return 0; };
+        auto findPoi=[&](const char* id){ const auto&P=cityPoisOf("city"); for(int i=0;i<int(P.size());i++) if(std::string(P[size_t(i)].id)==id) return i; return 0; };
         auto launchCityRoam=[&](int targetPoi, const std::string& msg){
             pick=0; gameMode=MODE_ROAM; roam=true; gpsPoi=targetPoi; returnS=-1.f; hasReturnPos=false;
             save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
@@ -753,7 +753,7 @@ void Game::homeAction(int r, int dir){
         }
     } else if(r==1){
         // BALADE LIBRE — choisir circuit & moto
-        if(dir==0){ freeIsRace=false; open(FREERIDE); }
+        if(dir==0){ freeIsRace=false; if(pick==0) for(size_t i=0;i<trackList().size();i++) if(trackList()[i].id=="nice") pick=int(i); open(FREERIDE); }
     } else if(r==2){
         // COURSE RAPIDE — choisir mode, circuit & moto (ou gauche/droite pour changer le mode)
         if(dir!=0){
@@ -927,7 +927,7 @@ void Game::panelKeys(const Keys&k){
             panel=NOTHING; sound.play(Sound::CHIME,.8f);
             say("GPS -> "+std::string(p.name)+" ("+p.district+")",2.6f,true);
             if(page==HOME){
-                pick=0; gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
+                pick=0; if(cityGrid().real){ for(size_t i=0;i<trackList().size();i++) if(trackList()[i].id=="nice") pick=int(i); freeBike=true; } gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
                 save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
                 if(loaded==pick) go([&]{ ride(); });
                 else { launchPending=true; ask(pick,tod,false); }
@@ -959,7 +959,7 @@ void Game::panelKeys(const Keys&k){
         if(hit(K_DOWN,1)||hit(K_RIGHT,2)){ row=(row+1)%N; sound.play(Sound::CLICK); }
         if(hit(K_ENTER,K_SPACE)){
             // Point GPS to this gang's Biker Pub in Nice Côte d'Azur and ride there to join!
-            const auto&PL=cityPoiList();
+            const auto&PL=cityPoisOf("city");
             for(int i=0;i<int(PL.size());i++) if(PL[size_t(i)].kind==POI_PUB&&PL[size_t(i)].param==row){ gpsPoi=i; break; }
             panel=NOTHING; sound.play(Sound::CHIME,.8f);
             if(gpsPoi>=0) say("GPS -> "+std::string(PL[size_t(gpsPoi)].name)+" · ROULE JUSQU'AU PUB !",3.0f,true);

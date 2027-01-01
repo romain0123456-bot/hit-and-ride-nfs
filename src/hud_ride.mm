@@ -134,7 +134,7 @@ void Game::drawGpsHud(UI&u,float a){
         }
     }
     // Prominent Shop / Biker Pub / Gas Station / Port Bike Meet / Mission Entry Prompt when within 46 m
-    if(nearPoi>=0&&nearPoi<int(PL.size())){
+    if(nearPoi>=0&&nearPoi<int(PL.size())&&PL[size_t(nearPoi)].kind!=POI_PLACE){
         const CityPoi&p=PL[size_t(nearPoi)];
         const bool isShop=(p.kind<=POI_SHOP_NEON);
         const bool isGas=(p.kind==POI_GAS);

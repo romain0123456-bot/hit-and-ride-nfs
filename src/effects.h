@@ -63,7 +63,7 @@ struct Effects {
             const float3 normal=normalize(cross(forward,r));
             const float extension=i==0?.14f*std::clamp(g.playerTune.swingarm,0,2):0.f;
             const float3 back=at-forward*(.78f+extension);
-            const bool covered=T.def.biome==CITY?cityShelter(b.x,b.z):T.roofed(b.s);
+            const bool covered=T.def.biome==CITY?cityGrid().inTunnel(b.x,b.z):T.roofed(b.s);
             float v=b.speed, wet=((rainOn||T.def.wet>.7f)&&!covered&&!b.air)?1.f:0.f, dirt=b.off;
             // Knee-down / footpeg & controlled-drift sparks on deep lean or aggressive slide!
             const float slideNow=(i==0)?std::max(g.rearSlide,g.powerSlide):0.f;

@@ -112,7 +112,7 @@ void Race::tumble(int i){
     } else {
         float bar=T.bar()-((side?1:-1)*k.tip*cosf(k.yaw-T.dir(n.i))>0?1.85f:.55f); if(fabsf(n.d)>bar&&fabsf(n.d)<bar+2.5f&&(T.rail[n.i]>>side&1)){ float sg=side?1:-1; float2 rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x)*sg; float push=fabsf(n.d)-bar, vn=k.bvx*rt.x+k.bvz*rt.y; k.x-=rt.x*push; k.z-=rt.y*push; n.d=sg*bar; if(vn>0){ k.bvx-=rt.x*vn*1.35f; k.bvz-=rt.y*vn*1.35f; if(vn>1.5f){ k.bspin+=(rnd()-.5f)*vn*.9f; events.push_back({HIT_RAIL,i,std::min(1.f,vn/10)}); } } }
     }
-    k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?sstep(.45f,3.f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); if(!openDrag()) count(i,n.s);
+    k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?cityGrid().roughness(k.x,k.z):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); if(!openDrag()) count(i,n.s);
     if(k.state!=MOUNT) k.lean=mix(k.lean,k.tip*1.44f,ease(6)); { float2 h=simd_make_float2(sinf(k.yaw),cosf(k.yaw))*.7f; float hf=T.ground(k.x+h.x,k.z+h.y,T.project(k.x+h.x,k.z+h.y,n.i)), hr=T.ground(k.x-h.x,k.z-h.y,T.project(k.x-h.x,k.z-h.y,n.i)), sl=sinf(k.lean); k.y=mix(k.y,(hf+hr)/2+.29f*sl*sl*sl*sl*sl*sl,ease(30)); k.grade=mix(k.grade,atan2f(hf-hr,1.4f),ease(14)); }
     const bool gone=k.y<.3f||(!openCity()&&!openDrag()&&fabsf(k.d)>60)||D.p[PEL].y<.2f;
     if(openDrag()&&(gone||k.stateT>=1.25f)){
@@ -155,7 +155,7 @@ void Race::tumble(int i){
         onFoot(k,D.q,D.p,nullptr); if((d<.16f&&!behind&&k.stateT>UP_T)||k.stateT>14){ k.state=MOUNT; k.stateT=0; for(int j=0;j<15;j++) D.q[j]=D.p[j]; k.bvx=k.bvz=0; } }
     else if(k.state==MOUNT){ const float l=smooth((k.stateT-.22f)/(LIFT_T-.24f)); k.lean=k.tip*1.44f*(1-l); if(!openCity()) k.yaw=remainderf(k.yaw+remainderf(T.dir(n.i)-k.yaw,6.2831853f)*ease(2.6f*l),6.2831853f); onFoot(k,D.q,D.p,nullptr);
         if(k.stateT>=MOUNT_T){ k.state=RIDING; k.stateT=0; k.lean=0; k.speed=2.4f; k.gear=1; k.hp=.65f; k.safe=3; k.cool=.6f; k.steer=0; k.vy=0; k.landed=0; events.push_back({BACK,i,1}); } }
-    if(gone){ k.state=RIDING; if(openCity()){ float rx,rz,ry; cityGrid().edgePose(2,160.f,1,2.8f,rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
+    if(gone){ k.state=RIDING; if(openCity()){ float rx,rz,ry; cityGrid().startPose(rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
 
 // ================================================================ one moment on disk: everything needed to draw it again
 void Race::write(FILE*f,const std::vector<Event>&ev,int version) const {

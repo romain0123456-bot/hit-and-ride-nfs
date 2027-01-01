@@ -47,7 +47,7 @@ struct Game {
     GpsRoutes gpsRoutes;
     int gpsPoi=-1, nearPoi=-1, mapSel=0;      // active GPS destination POI, nearby POI while riding, selected POI on full map
     float returnS=-1.f;                       // resume position in Azuria Bay when exiting a Shop/Pub/Meet
-    float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
+    float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false; std::string returnTown="city";
     int garageTab=0, garageRow=0, shedLight=0, missionScroll=0, lastCashGain=0, lastRepGain=0, lastStyleRep=0;
     int lastChronoMedal=0; bool lastChronoNewBest=false; float lastChronoPrevBest=0.f;
     bool styleDraftOn=false;

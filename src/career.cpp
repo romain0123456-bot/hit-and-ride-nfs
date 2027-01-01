@@ -1,5 +1,6 @@
 // Underground Moto career data: modes, day/night lighting profiles, crews, garage upgrades, missions, city districts, and FM radio stations.
 #include "career.h"
+#include "citygrid.h"
 #include "math.h"
 
 const char* modeName(int mode){
@@ -430,7 +431,7 @@ const std::vector<RadioStation>& radioList(){
     return L;
 }
 
-const std::vector<CityPoi>& cityPoiList(){
+static const std::vector<CityPoi>& bayPois(){
     static const std::vector<CityPoi> L={
         // 4 Customisation Shops across Azuria Bay (customising bikes is ONLY possible inside shops!)
         {"shop_paint", "ATELIER MASSÉNA PAINT",     "PLACE MASSÉNA",            "Peintures, finitions, vinyles, jantes & bras Drag",      POI_SHOP_PAINT, 0, 0.095f,  1,  154.f, -305.f, 0x00E5FF, v3(.05f,.88f,1.f), false},
@@ -457,6 +458,50 @@ const std::vector<CityPoi>& cityPoiList(){
     };
     return L;
 }
+// The same doors in the real town, at real addresses, and the sights to steer for. Places from IGN BD TOPO.
+static const std::vector<CityPoi>& nicePois(const CityGrid& G){
+    static const std::vector<CityPoi> L=[&]{
+        struct Spot { double lat,lon; CityPoi p; };
+        const float3 SKY=v3(.35f,.80f,1.f);
+        const Spot S[]={
+            {43.6967,7.2693,{"shop_paint","ATELIER MASSÉNA PAINT","","Peintures, finitions, vinyles, jantes & bras Drag",POI_SHOP_PAINT,0,0,1,0,0,0x00E5FF,v3(.05f,.88f,1.f),false}},
+            {43.7015,7.2683,{"shop_tune","GARAGE JEAN-MÉDECIN","","Moteur/ECU, Turbo/NOS, Freins, Pneus & Banc Dyno",POI_SHOP_TUNE,1,0,1,0,0,0x28F068,v3(.15f,1.f,.38f),false}},
+            {43.7092,7.2632,{"shop_neon","NEON & CUSTOM LIBÉRATION","","Néons BPM/RPM, néons de jantes & couvertures Magazine",POI_SHOP_NEON,2,0,1,0,0,0xFF28B8,v3(1.f,.14f,.72f),true}},
+            {43.7045,7.2850,{"shop_docks","SECRET GARAGE RIQUIER","","Atelier clandestin : Dyno, Turbo & Drift !",POI_SHOP_TUNE,1,0,1,0,0,0x00FF98,v3(.06f,1.f,.60f),true}},
+            {43.6953,7.2745,{"pub_redline","REDLINE PUB · SALEYA","","Rejoindre REDLINE SYNDICATE (+15% Cash & débloque shops)",POI_PUB,CREW_REDLINE,0,1,0,0,0xFF2820,v3(1.f,.16f,.12f),false}},
+            {43.7012,7.2818,{"pub_apex","APEX LOUNGE · GARIBALDI","","Rejoindre MIDNIGHT APEX (+15% NOS & débloque shops)",POI_PUB,CREW_APEX,0,1,0,0,0x00B8FF,v3(.08f,.74f,1.f),false}},
+            {43.6985,7.2560,{"pub_phantom","PHANTOM CLUB · GAMBETTA","","Rejoindre NEON PHANTOMS (+20% REP & débloque shops)",POI_PUB,CREW_PHANTOMS,0,1,0,0,0xD828FF,v3(.84f,.18f,1.f),false}},
+            {43.6990,7.2842,{"pub_jackals","JACKALS BAR · PORT LYMPIA","","Rejoindre IRON JACKALS (+12% Départ & débloque shops)",POI_PUB,CREW_JACKALS,0,1,0,0,0xFFB000,v3(1.f,.68f,.05f),false}},
+            {43.6951,7.2655,{"mis_spot","RENDEZ-VOUS PROMENADE","","Lancer la mission en cours / Course du soir Promenade",POI_MISSION,0,0,1,0,0,0xFFE030,v3(1.f,.88f,.18f),false}},
+            {43.6975,7.2712,{"mis_massena","DÉPART PLACE MASSÉNA","","Grand départ course de nuit depuis Place Masséna",POI_MISSION,1,0,1,0,0,0xFF8C24,v3(1.f,.56f,.14f),false}},
+            {43.6906,7.2470,{"mis_drag","DRAG 1000M · PROMENADE","","Départ officiel 1000 m en ligne droite (boîte manuelle)",POI_MISSION,2,0,1,0,0,0xFF3850,v3(1.f,.22f,.30f),false}},
+            {43.6935,7.2535,{"gas_prom","STATION PROMENADE · OUEST","","Station-service 24/7 — Faire le plein d'essence",POI_GAS,0,0,1,0,0,0xFFAA18,v3(1.f,.68f,.10f),false}},
+            {43.7062,7.2885,{"gas_a8","STATION RIQUIER · EST","","Station-service 24/7 — Faire le plein d'essence",POI_GAS,1,0,1,0,0,0xFFAA18,v3(1.f,.68f,.10f),false}},
+            {43.6958,7.2838,{"meet_port","BIKE MEET · PORT LYMPIA","","Rassemblement de motards au Port : défis, Outrun & GP",POI_MEET,0,0,1,0,0,0xFF38C8,v3(1.f,.22f,.78f),false}},
+            {43.6947,7.2579,{"see_negresco","HÔTEL NEGRESCO","","Le dôme rose de la Promenade des Anglais",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.6961,7.2686,{"see_albert","JARDIN ALBERT 1ER","","Entre la mer et la place Masséna",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.6932,7.2800,{"see_rauba","RAUBA-CAPEÙ","","La pointe sous le Château, entre la baie et le port",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.69715,7.27561,{"see_reparate","CATHÉDRALE SAINTE-RÉPARATE","","Au coeur des ruelles du Vieux-Nice",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70076,7.2801,{"see_garibaldi","PLACE GARIBALDI","","La grande place à arcades",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70138,7.27821,{"see_mamac","MAMAC · THÉÂTRE","","Musée d'art moderne, sur le Paillon",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70322,7.26568,{"see_basilique","BASILIQUE NOTRE-DAME","","Avenue Jean-Médecin",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70457,7.26246,{"see_gare","GARE DE NICE · THIERS","","La gare et l'avenue Thiers",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70943,7.26168,{"see_sud","GARE DU SUD · LIBÉRATION","","La halle et le marché de la Libération",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70826,7.28275,{"see_acropolis","ACROPOLIS · EXPOSITIONS","","Le long du Paillon, vers l'est",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+        };
+        std::vector<CityPoi> all;
+        for(auto s:S){                       // the door is at the kerb of the street it stands on
+            const float2 at=G.placeAt(s.lat,s.lon); float half=0; float2 on=at; G.distToStreet(at.x,at.y,&half,nullptr,nullptr,&on);
+            const float d=simd_distance(at,on); const float2 mid=on,way=d>1e-3f?(at-on)/d:simd_make_float2(0,0);
+            for(float off=std::min(d,half+1.2f);;off-=.5f){ float2 n; float pen; on=mid+way*std::max(0.f,off); float x=on.x,z=on.y; if(off<=0||!G.collide(x,z,.5f,n,pen)) break; }
+            s.p.wx=on.x; s.p.wz=on.y; s.p.district=G.districtName(on.x,on.y); all.push_back(s.p);
+        }
+        return all;
+    }();
+    return L;
+}
+const std::vector<CityPoi>& cityPoisOf(const std::string& track){ const CityGrid& G=cityGridOf(track); return G.real?nicePois(G):bayPois(); }
+const std::vector<CityPoi>& cityPoiList(){ const CityGrid& G=cityGrid(); return G.real?nicePois(G):bayPois(); }
 const char* cycleModeName(int mode){
     static const char* const N[3]={"FIXE","ACCÉLÉRÉ (24H)","NUIT NÉON PLUVIEUSE"};
     return N[std::clamp(mode,0,2)];

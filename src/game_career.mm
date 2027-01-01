@@ -288,9 +288,10 @@ void Game::enterPoi(int poiIdx){
     const CityPoi&p=P[size_t(poiIdx)];
     if(freeBike){ say("LIEU DISPONIBLE EN CARRIÈRE",2.f); return; }
     if(page==RIDE&&R.w&&R.w->trk.def.biome==CITY&&!race.b.empty()){
-        returnS=race.b[0].s; returnX=race.b[0].x; returnZ=race.b[0].z; returnYaw=race.b[0].yaw; hasReturnPos=true;
+        returnS=race.b[0].s; returnX=race.b[0].x; returnZ=race.b[0].z; returnYaw=race.b[0].yaw; hasReturnPos=true; returnTown=R.w->trk.def.id;
     }
     if(gpsPoi==poiIdx) gpsPoi=-1;
+    if(p.kind==POI_PLACE) return;
     if(p.kind==POI_GAS){
         refuelAtStation(false);
         return;

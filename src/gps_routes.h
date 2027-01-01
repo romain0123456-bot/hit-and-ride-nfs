@@ -12,10 +12,11 @@ class GpsRoutes {
         CityGrid::GpsRoute route;
     };
     std::vector<Entry> entries;
+    const void* town=nullptr;
 public:
     const CityGrid::GpsRoute& to(int index,float x,float z,float yaw){
         const auto& places=cityPoiList();
-        if(entries.empty()) entries.resize(places.size());
+        if(town!=&places){ town=&places; entries.assign(places.size(),{}); }      // another town, other places
         Entry& e=entries.at(size_t(index));
         if(!e.valid||e.x!=x||e.z!=z||e.yaw!=yaw){
             const auto& p=places[size_t(index)];
