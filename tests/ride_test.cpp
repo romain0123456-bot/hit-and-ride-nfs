@@ -616,7 +616,7 @@ static void viewTest(){
         }
         CHECK(chaseFov[0]<chaseFov[1]&&chaseFov[1]<chaseFov[2]);
         CHECK(helmFov[0]<helmFov[1]&&helmFov[1]<helmFov[2]);
-        CHECK(gaze[0]>gaze[1]&&gaze[1]>gaze[2]&&gaze[2]>=.85f);
+        CHECK(gaze[0]>gaze[1]&&gaze[1]>gaze[2]&&gaze[2]>=2.20f&&gaze[0]<=2.43f);
     }
     // S1.13: Rider posture IK (hands on grips, feet on pegs) & wheel contact on slopes / wheelie / stoppie across all 5 bikes.
     for(int id=0;id<BIKES();++id){

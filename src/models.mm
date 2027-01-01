@@ -28,8 +28,52 @@ static void numberPlate(Geo&g,const std::string&n){
     for(size_t c=0;c<n.size();c++) if(n[c]>='0'&&n[c]<='9') for(auto&l:D[n[c]-'0']) for(size_t i=0;i<l.size();i++){ const float2 o=simd_make_float2(float(c)*1.42f,0), a=l[i]+o; for(int q=0;q<8;q++){ const float u=q*.7854f, v=u+.7854f; tri(dot(a),dot(a+simd_make_float2(cosf(u),sinf(u))*w),dot(a+simd_make_float2(cosf(v),sinf(v))*w)); } if(i+1<l.size()){ const float2 b=l[i+1]+o, d=simd_normalize(b-a), m=simd_make_float2(-d.y,d.x)*w; tri(dot(a-m),dot(b-m),dot(b+m)); tri(dot(a-m),dot(b+m),dot(a+m)); } } }
 void Models::names(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root){ std::vector<std::pair<std::string,std::string>> row; std::vector<Mesh> pl; for(auto&w:riderList()){ row.push_back({w.back,w.number}); Geo g; numberPlate(g,w.number); pl.push_back(upload(dev,g)); } letters=lettering(dev,q,root,row); plate=pl;
     if(bracket.empty()) for(auto&b:bikeList()){ Geo g; const float4 p=b.plate; for(float x:{-.040f,.040f}) tube(g,{v3(x*.7f,p.z,p.w),v3(x,(p.x+p.z)*.5f+.012f,(p.y+p.w)*.5f),v3(x,p.x+.035f,p.y+.012f)},.0065f,.0065f,8,{34,35,38,255},{120,95,60,0}); bracket.push_back(upload(dev,g)); } }
+// Display plane and steering hardware in bike space (metres). The upper lip
+// slopes away from the pilot. Each bracket starts at the actual fork pivot.
+static void buildCluster(id<MTLDevice> dev,BikeModel& bike,int model){
+    struct Mount { float height, forward, rake, width; };
+    static const Mount mounts[]={
+        {1.085f,.405f,.65f,.326f}, // Backtalk
+        {1.000f,.458f,.61f,.314f}, // Icepick
+        {1.005f,.327f,.62f,.353f}, // Hearse
+        {1.103f,.365f,.70f,.312f}, // Scapegoat
+        {1.065f,.377f,.67f,.332f}, // Nineteen
+    };
+    const auto& m=mounts[model<int(std::size(mounts))?model:0];
+    const bool round=model==2||model==4;
+    const float unit=m.width/(round?498.f:462.f);
+    const float3 center=v3(0,m.height,m.forward);
+    const float3 up=v3(0,cosf(m.rake),sinf(m.rake)), back=v3(0,-up.z,up.y);
+    bike.display=simd_matrix(make_float4(v3(unit,0,0),0),make_float4(-up*unit,0),
+                             make_float4(back,0),make_float4(center,1));
+    Geo g;
+    const u8x4 rubber={28,31,37,255}, metal={110,118,124,255}, alloy={196,78,40,0};
+    const float height=200*unit;
+    softBox(g,v3(0,0,.036f),v3(m.width+.014f,height+.016f,.060f),.24f,rubber,{20,158,0,0});
+    softBox(g,v3(0,0,.009f),v3(m.width+.009f,height+.008f,.016f),.20f,
+            model==2?u8x4{189,172,140,255}:metal,alloy);
+    for(auto& v:g.v){
+        auto tilt=[&](auto p){ return v3(p.x,0,0)+up*p.y+back*p.z; };
+        const float3 p=center+tilt(v.p), n=tilt(v.n);
+        v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z};
+    }
+    const float3 stem=bike.pivot;
+    for(float side:{-1.f,1.f}){
+        const float3 clamp=stem+v3(.063f*side,.036f,0);
+        const float3 lug=center-up*(height*.37f)+back*.04f+v3(.109f*side,0,0);
+        tube(g,{clamp,lug},.013f,.010f,10,metal,alloy);
+        tube(g,{clamp,clamp*.68f+lug*.32f},.018f,.018f,12,rubber,{10,148,0,0});
+        softBox(g,clamp,v3(.049f,.052f,.055f),.35f,metal,alloy,12,8);
+        tube(g,{clamp+v3(0,.026f,0),clamp+v3(0,.033f,0)},.012f,.010f,6,metal,alloy);
+    }
+    tube(g,{stem-v3(.17f,0,0),stem+v3(-.09f,.036f,0),stem+v3(.09f,.036f,0),stem+v3(.17f,0,0)},
+         .015f,.015f,12,rubber,{150,95,24,0});
+    bike.cluster=upload(dev,g);
+}
+
 void Models::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root){
     std::string A=root+"/assets/"; bike=loadBikes(dev,q,root);
+    for(int i=0;i<int(bike.size());++i) buildCluster(dev,bike[i],i);
     // the rider: thicken the body into a leather suit
     Model m=loadModel(A+"models/rider.glb"); rig.init(m.skin); Geo g; for(auto&p:m.parts) append(g,p.g);
     for(auto&v:g.v){ float ax=fabsf(v.p.x), puff=v.p.y>150?0:ax>72?.75f:ax>20&&v.p.y>120?1.7f:v.p.y<98?.2f+1.4f*sstep(31,36,v.p.y):2.3f; v.p.x+=v.n.x*puff; v.p.y+=v.n.y*puff; v.p.z+=v.n.z*puff; }

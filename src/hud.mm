@@ -920,6 +920,7 @@ void Game::drawTags(UI&u){
         const Body&b=view.b[q.i]; bool pol=b.who==COP(), orv=(q.i==race.outrunRival), nearC=(q.i==race.nearRival);
         float a=std::clamp((140-q.far)/45,0.f,1.f)*(q.far<14?1:.82f), s=std::clamp(32-q.far*.20f,19.f,28.f);
         const std::string&n=riderList()[size_t(b.who)].name; float w=u.width(n,s,BOLD_I), x=q.at.x, y=std::max(72.f,q.at.y);
+        if(shown==EYES && (x<w/2+16 || x>u.W-w/2-16 || y>u.H*.65f)) continue; // keep tags clear of the cockpit
         if(orv||nearC){
             float4 bg=orv?GOLD(.92f*a):CYAN(.90f*a);
             u.box(x-w/2-12,y-s*.94f,w+24,s*1.24f,bg,5,0,0,-.14f); u.text(n,x,y,s,K(a),BLACK_I,1);
@@ -1061,7 +1062,7 @@ void Game::drawGpsHud(UI&u,float a){
         }
         const float pw=keyWidth(u,"H",action,27);
         const float bw=std::max(pw+48,locked?540.f:0.f), bh=locked?88.f:64.f;
-        const float bx=u.W/2-bw/2, by=u.H-(shown==EYES?302:168);
+        const float bx=u.W/2-bw/2, by=u.H-(shown==EYES?460:168);
         u.box(bx,by,bw,bh,K(.86f*a),9,0,0,-.12f);
         u.box(bx,by,bw,bh,locked?RED(.90f*a):rgb(p.hex,.95f*a),9,0,2.5f,-.12f);
         keyCap(u,"H",action,u.W/2-pw/2,by+43,a,27);
@@ -1126,7 +1127,7 @@ void Game::drawModeHud(UI&u,float a){
         const std::string rname=riderList()[size_t(race.b[race.nearRival].who)].name;
         const std::string prompt="APPEL DE PHARES · DÉFIER "+rname+" ($1,200)";
         const float pw=keyWidth(u,"H",prompt,26);
-        const float by=u.H-(shown==EYES?286:152);
+        const float by=u.H-(shown==EYES?440:152);
         u.box(u.W/2-pw/2-22,by,pw+44,62,K(.78f*a),8,0,0,-.12f);
         u.box(u.W/2-pw/2-22,by,pw+44,62,CYAN(.80f*a),8,0,2,-.12f);
         keyCap(u,"H",prompt,u.W/2-pw/2,by+43,a,26);
@@ -1137,7 +1138,7 @@ void Game::drawModeHud(UI&u,float a){
         // Leave room for the original right-hand instruments when switching back in 4:3.
         const bool compact=shown!=EYES&&u.W<1600;
         const float mid=u.W/2-(compact?64.f:0.f), bw=compact?406.f:480.f;
-        const float bh=28, bx=mid-bw/2, by=u.H-(shown==EYES?242:122);
+        const float bh=28, bx=mid-bw/2, by=u.H-(shown==EYES?524:122);
         u.box(bx-6,by-6,bw+12,bh+12,K(.78f*a),6,0,0,-.18f);
         u.box(bx+bw*.80f,by,bw*.16f,bh,GREEN(.42f*a),2,0,0,-.18f);
         u.box(bx+bw*.96f,by,bw*.04f,bh,RED(.55f*a),2,0,0,-.18f);
@@ -1232,7 +1233,7 @@ static void helmetDash(UI& u,const Race& race){
     const bool sport=spec.id=="sport", cruiser=spec.id=="cruiser";
     const bool rally=spec.id=="scrambler", single=spec.id=="nineteen";
     const bool analog=cruiser||single;
-    const float x=u.W*.5f, y=u.H-106;
+    const float x=0, y=0; // local coordinates on the handlebar display
     const float rpm=bikeRpm(b.bike,b.rpm), limit=bikeRedline(b.bike);
     const int scale=int(ceilf(limit/1000.f));
     const float fill=std::min(1.f,rpm/(1000*scale));
@@ -1244,7 +1245,7 @@ static void helmetDash(UI& u,const Race& race){
     const float corner=sport?12:rally?7:32;
     const float half=analog?242:224;
     // Raised rim, recessed glass and a pair of mounting screws.
-    u.box(x-half-7,y-87,2*half+14,196,ink,corner+7);
+    u.box(x-half-7,y-88,2*half+14,186,ink,corner+7);
     u.box(x-half,y-82,2*half,174,rgb(cruiser?0x938776:0x38434D),corner);
     u.box(x-half+3,y-79,2*half-6,168,ink,corner);
     u.box(x-half+11,y-71,2*half-22,152,face,corner*.7f);
@@ -1422,7 +1423,9 @@ void Game::drawHud(UI&u){
     }
 
     if(helmet){
+        u.dashBegin=u.mark();
         helmetDash(u,race);
+        u.dashEnd=u.mark();
         const float charge=b.nitro>0?b.nitro/NITRO_T:race.nosCharge/100.f;
         u.box(gx-132,cy-8,240,9,K(.8f),3);
         if(charge>0) u.box(gx-132,cy-8,240*std::min(1.f,charge),9,b.nitro>0?CYAN():GOLD(),3);

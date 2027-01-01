@@ -102,8 +102,8 @@ struct CareerTest {
             }
             CHECK(chaseBack[0]<chaseBack[1]&&chaseBack[1]<chaseBack[2]);
             CHECK(chaseFov[0]<chaseFov[1]&&chaseFov[1]<chaseFov[2]);
-            // At 240 km/h, 1st-person gaze looks higher toward the horizon than at 50 km/h.
-            CHECK(eyeAtY[2]>eyeAtY[0]+.5f);
+            // At 240 km/h, 1st-person gaze lifts gently toward the horizon while keeping the 3D handlebar cluster in frame.
+            CHECK(eyeAtY[2]>eyeAtY[0]+.12f&&eyeAtY[2]<-2.0f);
             // During a steep wheelie, chase camera pulls back & clears rider head cleanly.
             rc.b[0].speed=30.f; rc.b[0].pitch=-.38f;
             CamRig rigW{}; Camera cw=cameraFor(rc,0,CHASE,rigW,1/60.f,0.f);

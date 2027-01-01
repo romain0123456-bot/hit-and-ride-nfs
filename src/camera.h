@@ -40,7 +40,8 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(mode==EYES){ m.roll+=(-b.lean*.75f-m.roll)*k(10); const float3 e=eyesOf(b); m.off=m.fresh?e:m.off+(e-m.off)*k(18);
         // Apply the exact same wheelie / stoppie pivot rotation as renderer.mm so 1st-person visor stays locked to the helmet!
         const float wh=std::max(0.f,-b.pitch-.05f), stp=std::max(0.f,b.pitch-.06f);
-        float px=m.off.x, py=m.off.y, pz=m.off.z+0.10f; // +10 cm forward to sit cleanly in front of the helmet visor
+        // Keep the bars in peripheral view as the rider hangs off the seat.
+        float px=m.off.x*.32f, py=m.off.y, pz=m.off.z-.10f;
         if(wh>.005f){
             const float pivY=0.31f, pivZ=-0.72f, dy=py-pivY, dz=pz-pivZ, cp=cosf(b.pitch), sp=sinf(b.pitch);
             py=pivY+dy*cp-dz*sp; pz=pivZ+dy*sp+dz*cp;

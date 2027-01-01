@@ -280,6 +280,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         [e setRenderPipelineState:pMesh]; [e setVertexBuffer:bones0 offset:0 atIndex:3]; [e setVertexBuffer:bones1 offset:0 atIndex:4]; for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k];
         for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) [e setRenderPipelineState:pMeshL]; [e setVertexBufferOffset:o.jo atIndex:3]; [e setVertexBufferOffset:o.po atIndex:4]; const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) [e setRenderPipelineState:pMeshL]; obj(o.part[k]); mesh(e,bm.part[o.lod][k]); if(lace) [e setRenderPipelineState:pMesh]; } if(bm.tex) for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(!o.cop&&o.lod<2){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) [e setRenderPipelineState:pMesh]; continue; } obj(o.suit); [e setFragmentTexture:models.letters atIndex:0]; mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) [e setRenderPipelineState:pMesh]; }
         for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
+            if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
+                Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
+                pod.tex=pod.pad=0;
+                obj(pod); mesh(e,R[i].m->cluster);
+                ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
+            }
             const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
             if(!extension) continue;
             Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
