@@ -124,6 +124,14 @@ struct Pursuit {
     }
 };
 
+struct RideFrameExtV2 {
+    float rainWet=0.f, trafficHour=13.f, pursuitEscape=0.f;
+    float wheelie=0.f, stoppie=0.f, driftAngle=0.f, burnout=0.f, popFlash=0.f;
+    float driftScore=0.f, outrunGap=0.f, fuel=1.f;
+    int32_t pursuitHeat=0, chronoSector=0, outrunRival=-1, carSignals=0;
+};
+static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 must stay fixed-size POD");
+
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
     std::vector<GridNav> carNav, rivalNav;
@@ -237,7 +245,7 @@ struct Race {
     void fall(int i,int by,float3 push,float keepBike=.72f,float keepRider=.78f); bool strike(int i,int kind);
     Input rival(int i);
     bool soles(int i,float3*toe) const;
-    void write(FILE*f,const std::vector<Event>&ev) const; bool read(FILE*f,int body=sizeof(Body),bool items=true);
+    void write(FILE*f,const std::vector<Event>&ev,int version=6) const; bool read(FILE*f,int body=sizeof(Body),bool items=true,int version=5,size_t extSize=0);
 private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void fights(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;

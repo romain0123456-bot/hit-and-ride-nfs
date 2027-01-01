@@ -17,7 +17,7 @@ jobs:
       - run: ./build.sh
       - name: Run simulation regressions
         run: |
-          clang++ -std=c++20 -O2 -iquote src tests/ride_test.cpp build/{career,citygrid,track,riders,race,rivals,items,crash,engine}.cpp.o -o build/ride_test
+          clang++ -std=c++20 -O2 -iquote src tests/ride_test.cpp build/{career,citygrid,track,riders,race,rivals,items,crash,engine}.cpp.o -lcompression -o build/ride_test
           build/ride_test
   linux:
     runs-on: ubuntu-latest
