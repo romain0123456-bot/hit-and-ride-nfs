@@ -1,5 +1,10 @@
 #ifdef __APPLE__
 #import <AVFoundation/AVFoundation.h>
+#elif defined(__linux__)
+#include <cstring>
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #endif
 #include "sound.h"
 #include "math.h"
@@ -211,6 +216,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
     playing.erase(std::remove_if(playing.begin(),playing.end(),[](const Shot&h){ return h.what==0; }),playing.end()); if(tune) beat=at/SR*tune->bpm/60; }
 
 bool decodeAudioFile(const std::string&path,Tune&out){
+    constexpr size_t MAX_FRAMES=48000u*600u; // cap at 10 min stereo to bound memory
 #ifdef __APPLE__
     @autoreleasepool {
         NSString*nsPath=[NSString stringWithUTF8String:path.c_str()];
@@ -225,7 +231,7 @@ bool decodeAudioFile(const std::string&path,Tune&out){
         AVAudioFrameCount totalFrames=(AVAudioFrameCount)file.length;
         if(totalFrames==0) return false;
         double ratio=48000.0/std::max(1.0,srcFmt.sampleRate);
-        AVAudioFrameCount estOut=(AVAudioFrameCount)(totalFrames*ratio)+4096;
+        size_t estOut=std::min(MAX_FRAMES,size_t(totalFrames*ratio)+4096);
         out.l.clear(); out.r.clear(); out.l.reserve(estOut); out.r.reserve(estOut);
         AVAudioConverter*conv=[[AVAudioConverter alloc]initFromFormat:srcFmt toFormat:dstFmt];
         if(!conv) return false;
@@ -234,7 +240,7 @@ bool decodeAudioFile(const std::string&path,Tune&out){
         AVAudioPCMBuffer*outBuf=[[AVAudioPCMBuffer alloc]initWithPCMFormat:dstFmt frameCapacity:(AVAudioFrameCount)(chunk*ratio+1024)];
         if(!inBuf||!outBuf) return false;
         __block bool eof=false;
-        while(!eof){
+        while(!eof&&out.l.size()<MAX_FRAMES){
             outBuf.frameLength=0; NSError*cErr=nil;
             AVAudioConverterOutputStatus st=[conv convertToBuffer:outBuf error:&cErr withInputFromBlock:^AVAudioBuffer*_Nullable(AVAudioPacketCount,AVAudioConverterInputStatus*outStatus){
                 if(eof){ *outStatus=AVAudioConverterInputStatus_EndOfStream; return nil; }
@@ -244,7 +250,7 @@ bool decodeAudioFile(const std::string&path,Tune&out){
                 return inBuf;
             }];
             if(cErr||st==AVAudioConverterOutputStatus_Error) break;
-            AVAudioFrameCount n=outBuf.frameLength;
+            size_t n=std::min(size_t(outBuf.frameLength),MAX_FRAMES-out.l.size());
             if(n>0){
                 const float*ch0=outBuf.floatChannelData[0], *ch1=outBuf.floatChannelData[1];
                 out.l.insert(out.l.end(),ch0,ch0+n);
@@ -254,6 +260,51 @@ bool decodeAudioFile(const std::string&path,Tune&out){
         }
         return !out.l.empty();
     }
+#elif defined(__linux__)
+    // Bounded external decode (mp3/m4a/wav) via ffmpeg without invoking a shell.
+    // Falls back cleanly to loadWavFallback() if ffmpeg is absent.
+    int pipefd[2];
+    if(pipe(pipefd)!=0) return false;
+    pid_t pid=fork();
+    if(pid<0){ close(pipefd[0]); close(pipefd[1]); return false; }
+    if(pid==0){
+        close(pipefd[0]);
+        dup2(pipefd[1],STDOUT_FILENO);
+        close(pipefd[1]);
+        int devnull=open("/dev/null",O_WRONLY);
+        if(devnull>=0){ dup2(devnull,STDERR_FILENO); close(devnull); }
+        const char*argv[]={"ffmpeg","-nostdin","-v","error","-i",path.c_str(),
+                           "-t","600","-f","f32le","-ac","2","-ar","48000","-",nullptr};
+        execvp("ffmpeg",const_cast<char*const*>(argv));
+        _exit(127);
+    }
+    close(pipefd[1]);
+    out.l.clear(); out.r.clear();
+    float buf[4096]; // 2048 stereo frames per read
+    size_t carry=0;
+    uint8_t*raw=reinterpret_cast<uint8_t*>(buf);
+    while(out.l.size()<MAX_FRAMES){
+        ssize_t got=read(pipefd[0],raw+carry,sizeof(buf)-carry);
+        if(got<=0) break;
+        size_t bytes=carry+size_t(got);
+        size_t frames=bytes/(2*sizeof(float));
+        size_t take=std::min(frames,MAX_FRAMES-out.l.size());
+        for(size_t i=0;i<take;++i){
+            out.l.push_back(std::clamp(buf[i*2],-1.f,1.f));
+            out.r.push_back(std::clamp(buf[i*2+1],-1.f,1.f));
+        }
+        size_t used=frames*2*sizeof(float);
+        carry=bytes-used;
+        if(carry>0) memmove(raw,raw+used,carry);
+    }
+    close(pipefd[0]);
+    int status=0;
+    waitpid(pid,&status,0);
+    if(!WIFEXITED(status)||WEXITSTATUS(status)!=0||out.l.empty()){
+        out.l.clear(); out.r.clear();
+        return false;
+    }
+    return true;
 #else
     (void)path; (void)out; return false;
 #endif

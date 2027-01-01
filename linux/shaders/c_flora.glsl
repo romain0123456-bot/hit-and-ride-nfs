@@ -39,7 +39,7 @@ void main(){ ImO o=imp_vs(uint(gl_VertexIndex),uint(gl_InstanceIndex)); gl_Posit
 #endif
 #ifdef E_imp_fs
 GB imp_fs(ImO v){
-    float lod=textureQueryLod(sampler2DArray(TEXA(0),smpC),v.uv).x; float4 a=texture(sampler2DArray(TEXA(0),smpC),float3(v.uv,v.layer),-.35f); if(a.a*(1+.30f*lod)<mix(.22f,.60f,ign(v.pos.xy,FRAME.jitter.z))) discard;
+    float lod=max(textureQueryLod(sampler2DArray(TEXA(0),smpC),v.uv).x,0.f); float4 a=texture(sampler2DArray(TEXA(0),smpC),float3(v.uv,v.layer),-.35f); if(a.a*(1+.30f*lod)<mix(.22f,.60f,ign(v.pos.xy,FRAME.jitter.z))) discard;
     float4 n=texture(sampler2DArray(TEXA(1),smpC),float3(v.uv,v.layer)); float3 t=n.xyz*2-1; if(FRAME.art.x==2) a.rgb=float3(1,.17f,0)/max(v.tint,.05f); return GB(float4(sqrt(saturate(a.rgb*v.tint)),n.w),float4(normalize(v.r*t.x+float3(0,t.y,0)+v.d*t.z),.60f),float4(0,0,.8f,0),motion(v.w,v.w));
 }
 layout(location=0) in float3 i_w; layout(location=1) in float3 i_r; layout(location=2) in float3 i_d; layout(location=3) in float2 i_uv; layout(location=4) in float3 i_tint; layout(location=5) flat in uint i_layer; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
