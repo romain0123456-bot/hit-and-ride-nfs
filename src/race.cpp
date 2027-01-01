@@ -822,9 +822,8 @@ void Race::move(int i,Input in){
     }
 }
 
-// Legacy combat functions disabled (Underground Moto has zero Road Rash combat)
+// Legacy strike hook kept disabled (Underground Moto has zero Road Rash combat)
 bool Race::strike(int,int){ return false; }
-void Race::fights(){}
 
 // handlebars and elbows: clean wheel-to-wheel rubbing physics without health/knockouts
 void Race::contact(){
