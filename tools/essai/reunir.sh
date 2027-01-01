@@ -12,10 +12,10 @@ while read -r branch commit what; do
     git -c user.name=essai -c user.email=essai@localhost merge -q -X ours --no-edit "$commit" -m "essai: $what"; echo "+ $what"
 done <<LIST
 claude/project-thread-8gst9f 5bda61f09a32d6fb1ed5d6be5ff9b4d224545ca7 career
-claude/project-thread-o11hep f3b2781ecbbc9c907cdcf003cf1d2641735d4504 bars
+claude/project-thread-o11hep 4589d218fe09c4f86f948199c5b261b342dbd388 bars
 claude/project-thread-3yxufh d0604ae5cf576c034383737533eb2244f1541e65 castle hill
-claude/project-thread-crgew2 663ff0fda709e6f93b815da0a11d302425cd16ad garages
-claude/project-thread-9kjk28 dec7dd6229a3035c925368961575fec60a872c36 monuments
+claude/project-thread-crgew2 fd70403ff95e290d1ea11183830aabc3ddd52680 garages
+claude/project-thread-9kjk28 b4e89f12ac54ce10a3b50ac83cd59e2673204180 monuments
 LIST
 git apply --index "$patch"; git -c user.name=essai -c user.email=essai@localhost commit -qm "essai: what the merges could not decide"; rm -f "$patch"
 echo "ready on the branch essai"
