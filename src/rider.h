@@ -24,7 +24,7 @@ struct Rider {
         const int limb=p.side>0?1:0; const float xs=p.side>0?-1:1; const bool swing=p.act==1&&p.tool; const float len=swing?.62f:p.act==2?.62f:.50f, env=p.act?sinf(3.1416f*std::pow(std::clamp(p.actT/len,0.f,1.f),.62f)):0;      // xs = his left is +x
         const float roll=p.side*env*(p.act==1?.20f:-.26f)+p.hurt*.34f, twist=p.act==1?-p.side*(p.actT<.12f?-.35f*env:.55f*env):0; Q sway=simd_mul(ax(roll*.33f,0,0,1),ax(twist*.33f,0,1,0)); Held H; H.at=v3(xs*34,112,20);
         for(size_t j=0;j<n;j++){ int q=s.parent[j]; if(q>=0){ R[j]=R[q]; P[j]=P[q]+simd_act(R[q],b[j]-b[q]); }
-            if((int)j==hips){ P[j]=v3(Lh*-12,st.hip.y-2*t-3.5f*fabsf(Lh),st.hip.z+3*t-p.brake*2); R[j]=hipR; }
+            if((int)j==hips){ P[j]=v3(Lh*-12,st.hip.y-2*t-3.5f*fabsf(Lh),st.hip.z+3*t+p.brake*1.5f); R[j]=hipR; }
             if((int)j==sp0||(int)j==sp1||(int)j==sp2) R[j]=simd_mul(R[j],simd_mul(ax(Lh*.050f,0,0,1),ax(.095f+.065f*t+breathe+buzz,1,0,0))), R[j]=simd_mul(sway,R[j]);
             if((int)j==neck) R[j]=simd_mul(R[j],ax(-.22f-.18f*t,1,0,0));
             if((int)j==head){ Q level=simd_mul(ax(p.hurt*.30f,0,0,1),simd_mul(ax(p.act?-p.side*env*.45f:0,0,1,0),simd_mul(ax(-p.lean*.22f,0,0,1),simd_mul(ax(-Lh*.42f-p.steer*.10f,0,1,0),ax(.04f+.12f*t+buzz*2,1,0,0))))); R[j]=level; }

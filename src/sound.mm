@@ -15,7 +15,9 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
     Scene n; n.world=world; n.muffle=muffle; n.music=music; const int R=int(g.b.size()); if(int(lastDist.size())!=R){ lastDist.assign(R,-1); cutT.assign(R,0); lastGear.assign(R,1); for(int&w:who) w=-1; } float3 f=normalize(at-eye), right=normalize(cross(v3(0,1,0),f)); std::vector<std::pair<float,int>> near; std::vector<Heard> h(R);
     bool upshift0=false;
     for(int i=0;i<R;i++){ const Body&b=g.b[i]; if(b.state==AWAY||(only>=0&&i!=only)){ lastDist[i]=-1; h[i]={}; near.push_back({0,i}); continue; } float3 to=v3(b.x,b.y+.6f,b.z)-eye; float d=length(to), vr=cut||lastDist[i]<0||dt<=0?0:std::clamp((d-lastDist[i])/dt,-95.f,95.f); lastDist[i]=d; if(b.gear!=lastGear[i]){ if(b.gear>lastGear[i]){ cutT[i]=transmission(bikeList()[b.bike].engine).shiftTime; if(i==0) upshift0=true; } play(CLUNK,.5f/(1+d*.25f)); lastGear[i]=b.gear; } cutT[i]-=dt; const int en=bikeList()[b.bike].engine; Heard&q=h[i]; q.bike=en; q.far=d; q.gain=1.25f/(1+d*.17f)*(d>260?std::max(0.f,1-(d-260)/90):1);
-        q.revs=bikeRpm(b.bike,b.rpm)*343/(343+vr); q.gas=cutT[i]>0?0:b.throttle; q.pan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/6),-1.f,1.f)*.85f; near.push_back({-q.gain,i}); }
+        q.revs=bikeRpm(b.bike,b.rpm)*343/(343+vr); q.gas=cutT[i]>0?0:b.throttle; q.pan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/6),-1.f,1.f)*.85f;
+        q.tune=(i==0||only==i)?std::clamp(g.playerTune.level[UP_ENGINE]*.22f+g.playerTune.level[UP_TURBO]*.12f+g.playerTune.exhaustMode*.12f,0.f,1.f):0.f;
+        near.push_back({-q.gain,i}); }
     std::sort(near.begin(),near.end()); int most=std::min(R,6); for(int&w:who){ bool keep=false; for(int k=0;k<most;k++) keep|=near[k].second==w; if(!keep) w=-1; } for(int k=0;k<most;k++){ int i=near[k].second; bool have=false; for(int w:who) have|=w==i; if(!have) for(int&w:who) if(w<0){ w=i; break; } } for(int k=0;k<6;k++) if(who[k]>=0) n.bike[k]=h[who[k]];
     float ve=cut||dt<=0?0:length(eye-lastEye)/dt; lastEye=eye; if(ve>130) ve=0; n.wind=std::clamp(ve/62,0.f,1.35f);
     if(R){
@@ -51,10 +53,12 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
     }
     // metal on tarmac, passing cars, the police
     for(int i=0;i<R;i++){ const Body&b=g.b[i]; if(b.state==FALL||b.state==LIE){ float d=length(v3(b.x,b.y,b.z)-eye); n.scrape+=std::min(1.f,b.speed/24)*(1-.6f*b.off)/(1+d*.10f); } }
-    const int C=int(g.car.size()); if(int(lastCar.size())!=C){ lastCar.assign(C,-1); for(int&w:cwho) w=-1; } std::vector<std::pair<float,int>> nc; std::vector<Scene::Pass> cp(C); for(int i=0;i<C;i++){ const Car&c=g.car[i]; float3 to=v3(c.x,c.y+.7f,c.z)-eye; float d=length(to), vr=cut||lastCar[i]<0||dt<=0?0:std::clamp((d-lastCar[i])/dt,-95.f,95.f); lastCar[i]=d; auto&q=cp[i]; q.gain=(.25f+std::min(1.f,c.v/16))*1.6f/(1+d*.22f+d*d*.004f); q.rate=343/(343+vr)*(.75f+c.v*.018f); q.pan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/5),-1.f,1.f)*.9f; q.size=c.model<carList().size()&&carList()[c.model].len>6?1:0; if(d<120) nc.push_back({d,i}); } std::sort(nc.begin(),nc.end());
+    const int C=int(g.car.size()); if(int(lastCar.size())!=C){ lastCar.assign(C,-1); for(int&w:cwho) w=-1; } std::vector<std::pair<float,int>> nc; std::vector<Scene::Pass> cp(C); for(int i=0;i<C;i++){ const Car&c=g.car[i]; if(c.hint<0&&fabsf(c.x)>1e5f){ lastCar[i]=-1; continue; } float3 to=v3(c.x,c.y+.7f,c.z)-eye; float d=length(to), vr=cut||lastCar[i]<0||dt<=0?0:std::clamp((d-lastCar[i])/dt,-95.f,95.f); lastCar[i]=d; auto&q=cp[i]; q.gain=(.25f+std::min(1.f,c.v/16))*1.6f/(1+d*.22f+d*d*.004f); q.rate=343/(343+vr)*(.75f+c.v*.018f); q.pan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/5),-1.f,1.f)*.9f; q.size=c.model<carList().size()&&carList()[c.model].len>6?1:0; if(d<120) nc.push_back({d,i}); } std::sort(nc.begin(),nc.end());
     { int m=std::min<int>(3,int(nc.size())); for(int&w:cwho){ bool keep=false; for(int k=0;k<m;k++) keep|=nc[k].second==w; if(!keep) w=-1; } for(int k=0;k<m;k++){ bool have=false; for(int w:cwho) have|=w==nc[k].second; if(!have) for(int&w:cwho) if(w<0){ w=nc[k].second; break; } } for(int k=0;k<3;k++) if(cwho[k]>=0) n.car[k]=cp[cwho[k]]; }
     if(const int unit=g.closestPatrol(); unit>=0){ const Body&b=g.b[unit]; float3 to=v3(b.x,b.y+1,b.z)-eye; float d=length(to), vr=cut||lastCop<0||dt<=0?0:std::clamp((d-lastCop)/dt,-70.f,70.f); lastCop=d; n.siren=1.15f/(1+d*.045f)*(b.state==RIDING?1:.5f); n.sirenRate=343/(343+vr); n.sirenPan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/6),-1.f,1.f)*.8f; } else lastCop=-1;
-    int bio=g.trk?g.trk->def.biome:0; bool wetRain=rainOn||(g.trk&&bio==3&&g.trk->def.wet>.7f); n.sea=bio==0?.7f:0; n.insects=bio==0?.5f:bio==1?.8f:0; n.hum=bio==3?1:0; n.rain=wetRain?(n.tunnel>.5f?.15f:1):0; int k=(newest.load()+1)&3; slot[k]=n; newest.store(k,std::memory_order_release); }
+    int bio=g.trk?g.trk->def.biome:0; bool wetRain=rainOn||(g.trk&&bio==3&&g.trk->def.wet>.7f);
+    const float citySea=(bio==3&&R)?(.62f*sstep(-290.f,-430.f,g.b[0].z)*(1.f-n.tunnel)):0.f;
+    n.sea=bio==0?.7f:citySea; n.insects=bio==0?.5f:bio==1?.8f:0; n.hum=bio==3?1:0; n.rain=wetRain?(n.tunnel>.5f?.15f:1):0; int k=(newest.load()+1)&3; slot[k]=n; newest.store(k,std::memory_order_release); }
 void Sound::play(int what,float power,float pan){ uint32_t k=put.load(); if(k-got>=30) return; queue[k&31]={what,power,pan,0,k*7919+13}; put.store(k+1,std::memory_order_release); }
 void Sound::song(std::shared_ptr<Tune> t){
     std::vector<std::shared_ptr<Tune>> list;
@@ -127,22 +131,25 @@ float Sound::oneShot(Shot&h){
 
 // ================================================================ 48,000 numbers a second
 void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
-    if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(1800,1.1f); pad2.set(360,1.3f); scrub1.set(440,1.05f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); turbo1.set(2800,2.8f); turbo2.set(4600,2.4f); }
+    if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(1800,1.1f); pad2.set(360,1.3f); scrub1.set(440,1.05f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); turbo1.set(2800,2.8f); turbo2.set(4600,2.4f); radioF.set(1650,1.35f); }
     const Scene g=slot[newest.load(std::memory_order_acquire)]; while(got!=put.load(std::memory_order_acquire)){ if(playing.size()<60) playing.push_back(queue[got&31]); got++; }
     // Do not release the previous samples in the real-time callback. The
     // main thread collects them. A pending switch can wait one frame.
     if(!retiredList.load()){
         if(auto*p=comingList.exchange(nullptr)){
+            if(tune&&tune->len()>0){
+                prevTune=tune; prevAt=at; xfade=1.f; tuneStatic=1.f;
+            }
             playlist.swap(*p);
             trackIdx=0; tune=playlist.empty()?nullptr:playlist[0];
-            at=0; fade=0;
+            at=0; fade=prevTune?1.f:0.f;
             if(tune) songBpm=tune->bpm;
             retiredList.store(p);
         }
     }
     if(back.exchange(false)){ at=0; fade=.9f; }
     for(int i=0;i<n;i++){
-        if((i&31)==0){ const float a=.045f; for(int k=0;k<6;k++){ auto&q=ear[k]; auto&w=g.bike[k]; if(w.gain>0&&(!have[k]||q.bike!=w.bike)){ if(!have[k]||q.gain<.004f){ eng[k].set(w.bike,k*7+3); q=w; q.gain=0; have[k]=true; } } bool same=q.bike==w.bike&&w.gain>0; q.revs+=((same?w.revs:q.revs)-q.revs)*a; q.gas+=(w.gas-q.gas)*a*2; q.gain+=((same?w.gain:0)-q.gain)*a; q.pan+=(w.pan-q.pan)*a; if(q.gain<1e-4f&&w.gain<=0) have[k]=false; farL[k].set(15000*expf(-w.far/110)+700); }
+        if((i&31)==0){ const float a=.045f; for(int k=0;k<6;k++){ auto&q=ear[k]; auto&w=g.bike[k]; if(w.gain>0&&(!have[k]||q.bike!=w.bike)){ if(!have[k]||q.gain<.004f){ eng[k].set(w.bike,k*7+3); q=w; q.gain=0; have[k]=true; } } bool same=q.bike==w.bike&&w.gain>0; q.revs+=((same?w.revs:q.revs)-q.revs)*a; q.gas+=(w.gas-q.gas)*a*2; q.gain+=((same?w.gain:0)-q.gain)*a; q.pan+=(w.pan-q.pan)*a; q.tune+=(w.tune-q.tune)*a; if(q.gain<1e-4f&&w.gain<=0) have[k]=false; farL[k].set(15000*expf(-w.far/110)+700); }
             auto go=[&](float&x,float y){ x+=(y-x)*.03f; }; go(s.wind,g.wind); go(s.gravel,g.gravel); go(s.skid,g.skid); go(s.roll,g.roll); go(s.sea,g.sea); go(s.hum,g.hum); go(s.rain,g.rain); go(s.insects,g.insects); go(s.muffle,g.muffle); go(s.scrape,g.scrape); go(s.siren,g.siren); go(s.sirenPan,g.sirenPan); go(s.sirenRate,g.sirenRate);
             go(s.brakePad,g.brakePad); go(s.brakeSpd,g.brakeSpd); go(s.frontLoad,g.frontLoad); go(s.wetRoad,g.wetRoad);
             go(s.turboSpool,g.turboSpool); go(s.tunnel,g.tunnel); go(s.nosBoost,g.nosBoost);
@@ -159,7 +166,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
             turbo1.set(2100.f+3800.f*s.turboSpool, 3.0f);
             turbo2.set(3600.f+4400.f*s.turboSpool, 2.4f);
         }
-        float l=0,rr=0,wet=0; for(int k=0;k<6;k++) if(have[k]){ auto&q=ear[k]; float x=farL[k](eng[k].tick(q.revs,std::clamp(q.gas,0.f,1.f)))*q.gain*.42f, p=(q.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x; }
+        float l=0,rr=0,wet=0; for(int k=0;k<6;k++) if(have[k]){ auto&q=ear[k]; float x=farL[k](eng[k].tick(q.revs,std::clamp(q.gas,0.f,1.f),q.tune))*q.gain*.42f, p=(q.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x; }
         const float a=r.n(), b=r.n(), gu=gusts(r.n())*60; gustV+=(gu-gustV)*.0002f; float bl=1+.35f*std::clamp(gustV,-1.f,1.f), w=s.wind*s.wind; wind1(a); wind2(b); float wx=wind1.bp*w*.36f*bl+wind2.bp*w*w*.035f; l+=wx+wind2.hp*w*w*.004f; rr+=wx*.9f+wind1.hp*w*w*.004f;
         l+=roll1(a)*s.roll*.75f; rr+=roll1.z*s.roll*.75f; if(s.gravel>.002f){ float gr=(r.u()<.05f?r.n()*4:0)+a*.35f; gravel1(gr); gravel2(gr); float x=(gravel1.bp+gravel2.bp*.6f)*s.gravel*.32f; l+=x; rr+=x*.85f; }
         // Realistic Turbocharger air-turbine spool rush (bandpassed compressor rush, zero harsh pure sine whistle)
@@ -210,8 +217,46 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         // Room reverb + concrete Tunnel reverb when riding inside a tunnel/underpass
         float e1,e2,t1,t2; room(wet,e1,e2); tunHall(wet*s.tunnel,t1,t2);
         l=(l+e1*.13f+t1*.52f*s.tunnel)*worG; rr=(rr+e2*.13f+t2*.52f*s.tunnel)*worG;
-        // Music playback with multi-track progression, tunnel ducking (-32%) and NOS sub-bass punch (+55% low end)
-        float ml=0,mr=0; if(tune&&tune->len()){ if(at>=tune->len()){ if(playlist.size()>1){ trackIdx=(trackIdx+1)%playlist.size(); tune=playlist[trackIdx]; songBpm=tune->bpm; fade=0; } at=0; } fade=std::min(1.f,fade+1/(SR*.8f)); const float tunDuck=1.f-.32f*s.tunnel; ml=mufL(tune->l[at])*fade*musG*.42f*tunDuck; mr=mufR(tune->r[at])*fade*musG*.42f*tunDuck; if(s.nosBoost>.02f){ ml+=subL(ml)*.55f*s.nosBoost; mr+=subR(mr)*.55f*s.nosBoost; } at++; }
+        // Music playback with smooth station crossfade, subtle FM tuning static, multi-track progression, tunnel ducking (-32%) and NOS sub-bass punch
+        float ml=0,mr=0;
+        if(tune&&tune->len()){
+            if(at>=tune->len()){ if(playlist.size()>1){ trackIdx=(trackIdx+1)%playlist.size(); tune=playlist[trackIdx]; songBpm=tune->bpm; fade=0; } at=0; }
+            fade=std::min(1.f,fade+1/(SR*.65f));
+            float rawL=tune->l[at], rawR=tune->r[at];
+            if(xfade>0.f){
+                xfade=std::max(0.f,xfade-1.f/(SR*.35f));
+                const float newW=1.f-xfade;
+                rawL*=newW; rawR*=newW;
+                if(prevTune&&prevTune->len()>0){
+                    if(prevAt>=prevTune->len()) prevAt=0;
+                    rawL+=prevTune->l[prevAt]*xfade;
+                    rawR+=prevTune->r[prevAt]*xfade;
+                    prevAt++;
+                }
+                if(xfade<=0.f) prevTune.reset();
+            }
+            if(tuneStatic>0.f){
+                tuneStatic=std::max(0.f,tuneStatic-1.f/(SR*.22f));
+                radioF(a);
+                const float env=sinf(tuneStatic*3.1415926f);
+                const float hiss=radioF.bp*env*.045f;
+                rawL+=hiss; rawR+=hiss*.92f;
+            }
+            const float tunDuck=1.f-.32f*s.tunnel;
+            ml=mufL(rawL)*fade*musG*.42f*tunDuck; mr=mufR(rawR)*fade*musG*.42f*tunDuck;
+            if(s.nosBoost>.02f){ ml+=subL(ml)*.55f*s.nosBoost; mr+=subR(mr)*.55f*s.nosBoost; }
+            at++;
+        } else if(xfade>0.f){
+            xfade=std::max(0.f,xfade-1.f/(SR*.25f));
+            if(prevTune&&prevTune->len()>0){
+                if(prevAt>=prevTune->len()) prevAt=0;
+                const float tunDuck=1.f-.32f*s.tunnel;
+                ml=mufL(prevTune->l[prevAt])*xfade*musG*.42f*tunDuck;
+                mr=mufR(prevTune->r[prevAt])*xfade*musG*.42f*tunDuck;
+                prevAt++;
+            }
+            if(xfade<=0.f) prevTune.reset();
+        }
         float pk=std::max(fabsf(l+ml),fabsf(rr+mr)); limit+=(std::min(1.f,.60f/std::max(pk,1e-5f))-limit)*(pk*limit>.60f?.08f:.00012f); auto soft=[](float x){ float a=fabsf(x); return a<.60f?x:copysignf(.60f+.11f*tanhf((a-.60f)/.11f),x);          /* never above .71: compressing the sound for a video adds a little on top */ }; L[i]=soft((l+ml)*limit); Rr[i]=soft((rr+mr)*limit); if(fl){ fl[i]=soft(l*limit); fr[i]=soft(rr*limit); } }
     playing.erase(std::remove_if(playing.begin(),playing.end(),[](const Shot&h){ return h.what==0; }),playing.end()); if(tune) beat=at/SR*tune->bpm/60; }
 

@@ -1,4 +1,5 @@
 #include "game.h"
+#include "pad.h"
 #include <cstdlib>
 #include <cstdio>
 #include <filesystem>
@@ -85,6 +86,30 @@ struct CareerTest {
         CHECK(cZoom.fov<c0.fov-4.f);
         CHECK(simd_distance(cOrb.eye,c0.eye)>2.f);
         CHECK(c0.eye.y>=10.3f&&cZoom.eye.y>=10.3f&&cOrb.eye.y>=10.3f);
+
+        // S1.12: Chase & Helmet (EYES) camera behavior at 3 speeds (50 / 140 / 240 km/h) + wheelie clearance.
+        {
+            Race rc; rc.trk=&flat; rc.b.resize(1);
+            rc.b[0].x=100; rc.b[0].y=10; rc.b[0].z=0; rc.b[0].yaw=1.5707963f; rc.b[0].s=100;
+            float chaseBack[3]{}, chaseFov[3]{}, eyeAtY[3]{};
+            const float spds[3]={50.f/3.6f, 140.f/3.6f, 240.f/3.6f};
+            for(int k=0;k<3;++k){
+                rc.b[0].speed=spds[k]; rc.b[0].throttle=.9f; rc.b[0].pitch=0.f;
+                CamRig rigC{}; Camera cc=cameraFor(rc,0,CHASE,rigC,1/60.f,0.f);
+                chaseBack[k]=100.f-cc.eye.x; chaseFov[k]=cc.fov;
+                CamRig rigE{}; Camera ce=cameraFor(rc,0,EYES,rigE,1/60.f,0.f);
+                eyeAtY[k]=ce.at.y-ce.eye.y;
+                CHECK(cc.eye.y>10.4f&&ce.eye.y>10.8f);
+            }
+            CHECK(chaseBack[0]<chaseBack[1]&&chaseBack[1]<chaseBack[2]);
+            CHECK(chaseFov[0]<chaseFov[1]&&chaseFov[1]<chaseFov[2]);
+            // At 240 km/h, 1st-person gaze lifts gently toward the horizon while keeping the 3D handlebar cluster in frame.
+            CHECK(eyeAtY[2]>eyeAtY[0]+.12f&&eyeAtY[2]<-2.0f);
+            // During a steep wheelie, chase camera pulls back & clears rider head cleanly.
+            rc.b[0].speed=30.f; rc.b[0].pitch=-.38f;
+            CamRig rigW{}; Camera cw=cameraFor(rc,0,CHASE,rigW,1/60.f,0.f);
+            CHECK((100.f-cw.eye.x)>chaseBack[1]&&cw.eye.y>11.8f);
+        }
 
         // S6.30 & S6.33: Full career economy simulation (losses, upgrades, 2nd bike, endgame, rematch anti-duplication & reload).
         {
@@ -241,6 +266,180 @@ struct CareerTest {
             CHECK(r2.tuningOf(STARTER_BIKE).finish==3&&r2.tuningOf(STARTER_BIKE).vinyl==1&&r2.cash()==900);
             CHECK(r2.tuningOf(0).finish==0);
             fs::remove_all(tmpDir);
+        }
+
+        // S7.37: Separate engine/FX and radio/music volume controls in Options.
+        {
+            Game v(renderer,"");
+            v.radioIdx=0; v.save.n["music"]=1.f;
+            v.save.n["vol_fx"]=4.f; v.save.n["vol_music"]=4.f;
+            v.sound.fxOn=1.f; v.sound.musicOn=1.f;
+            const auto opts=v.options();
+            CHECK(opts.size()==14&&std::string(opts[5].name)=="VOLUME MOTEUR"&&std::string(opts[6].name)=="VOLUME RADIO");
+            // Step Engine volume down to 75% without touching Radio volume.
+            v.setAudioVolume(false,-1);
+            CHECK(fabsf(v.sound.fxOn.load()-.75f)<.01f&&fabsf(v.sound.musicOn.load()-1.f)<.01f);
+            // Step Radio volume down to 50% without touching Engine volume.
+            v.setAudioVolume(true,-1); v.setAudioVolume(true,-1);
+            CHECK(fabsf(v.sound.fxOn.load()-.75f)<.01f&&fabsf(v.sound.musicOn.load()-.50f)<.01f);
+            // When Radio is OFF, changing Radio volume must keep musicOn muted at 0.
+            v.radioIdx=RADIO_OFF_IDX();
+            v.setAudioVolume(true,1);
+            CHECK(v.sound.musicOn.load()==0.f&&v.save.get("vol_music")==3.f);
+        }
+
+        // S6.32: Replayable Checkpoint Chrono — Gold/Silver/Bronze first-clear rewards, rematch cap,
+        // personal best persistence, and clean abandon recovery.
+        {
+            Game ch(renderer,"");
+            ch.bike=STARTER_BIKE;
+            ch.crew=CREW_APEX;
+            ch.save.n["cash"]=1000;
+            renderer.w->trk.def=trackList()[0]; // "city"
+            const ChronoTargets ct=chronoTargetsFor("city");
+            ch.race.mode=MODE_CHRONO;
+            ch.race.targetDist=ct.dist;
+            ch.race.chronoGold=ct.gold; ch.race.chronoSilver=ct.silver; ch.race.chronoBronze=ct.bronze;
+            ch.race.b.assign(1,{});
+            ch.race.nearMisses=0;
+
+            // Abandon mid-Chrono (b[0].done == 0): zero reward, zero PB/medal mutation, clean recovery.
+            ch.race.clock=25.f;
+            ch.race.b[0].done=0.f;
+            ch.gone();
+            ch.grantRewards(false,4,false);
+            CHECK(ch.cash()==1000&&ch.totalRep()==0&&ch.lastChronoMedal==0&&!ch.lastChronoNewBest);
+            CHECK(ch.save.get("chrono_best_city",0.f)==0.f&&ch.save.get("chrono_medal_city",0.f)==0.f);
+
+            // First clear with Bronze -> pays Bronze tier ($600 / 100 REP) & records PB.
+            ch.race.b[0].done=ct.bronze-1.f;
+            ch.grantRewards(true,3,false);
+            CHECK(ch.lastChronoMedal==1&&ch.lastChronoNewBest);
+            CHECK(ch.cash()==1000+chronoTierCash(1)&&ch.totalRep()==chronoTierRep(1));
+            CHECK(fabsf(ch.save.get("chrono_best_city")-(ct.bronze-1.f))<.01f&&ch.save.get("chrono_medal_city")==1.f);
+
+            // Replay slower Bronze -> rematch purse only ($250 / 40 REP), PB unchanged, no duplicate tier payout.
+            const int cashB=ch.cash(), repB=ch.totalRep();
+            ch.race.b[0].done=ct.bronze-.2f;
+            ch.grantRewards(true,3,false);
+            CHECK(ch.lastChronoMedal==1&&!ch.lastChronoNewBest);
+            CHECK(ch.cash()==cashB+250&&ch.totalRep()==repB+40);
+            CHECK(fabsf(ch.save.get("chrono_best_city")-(ct.bronze-1.f))<.01f);
+
+            // Upgrade directly to Gold -> pays ONLY Silver + Gold incremental delta ($900 + $1,500 = $2,400 / 400 REP) & updates PB.
+            const int cashPreG=ch.cash(), repPreG=ch.totalRep();
+            ch.race.b[0].done=ct.gold-2.f;
+            ch.grantRewards(true,1,false);
+            CHECK(ch.lastChronoMedal==3&&ch.lastChronoNewBest);
+            CHECK(ch.cash()==cashPreG+chronoTierCash(2)+chronoTierCash(3));
+            CHECK(ch.totalRep()==repPreG+chronoTierRep(2)+chronoTierRep(3));
+            CHECK(ch.save.get("chrono_medal_city")==3.f&&fabsf(ch.save.get("chrono_best_city")-(ct.gold-2.f))<.01f);
+
+            // Beat Gold PB again -> pays rematch + new-record bonus ($400 / 65 REP), never duplicating Gold tier.
+            const int cashPrePB=ch.cash(), repPrePB=ch.totalRep();
+            ch.race.b[0].done=ct.gold-3.5f;
+            ch.grantRewards(true,1,false);
+            CHECK(ch.lastChronoMedal==3&&ch.lastChronoNewBest);
+            CHECK(ch.cash()==cashPrePB+400&&ch.totalRep()==repPrePB+65);
+
+            // Persist & reload cleanly.
+            namespace fs=std::filesystem;
+            const fs::path tmpDir=fs::temp_directory_path()/("hr-chrono-test-"+std::to_string(getpid()));
+            fs::create_directories(tmpDir);
+            const std::string sp=(tmpDir/"chrono.txt").string();
+            ch.save.file=sp;
+            CHECK(ch.save.store());
+            Game ch2(renderer,"");
+            ch2.save.load(sp);
+            CHECK(ch2.save.get("chrono_medal_city")==3.f&&fabsf(ch2.save.get("chrono_best_city")-(ct.gold-3.5f))<.01f);
+            fs::remove_all(tmpDir);
+        }
+
+        // S7.34 & S7.38 (Gamepad-only UX): full controller navigation without mouse or keyboard-only dead-ends.
+        {
+            Game gp(renderer,"");
+            gp.pad=DUALSENSE;
+            gp.page=Game::HOME; gp.panel=Game::NOTHING;
+            gp.bike=STARTER_BIKE;
+            gp.manualGear=true;
+            const auto opts=gp.options();
+            CHECK(opts[7].value.find("R1/CARRÉ")!=std::string::npos);
+            CHECK(opts[8].note&&std::string(opts[8].note).find("Triangle")!=std::string::npos);
+
+            // Verify immediate DualSense detection & context-aware button mappings via padApplyState.
+            uint32_t was=0; double again=0; bool held=false;
+            auto pressPad=[&](uint32_t btn){
+                Keys k{}; PadState p{}; p.kind=DUALSENSE; p.down=btn;
+                padApplyState(gp,k,p,1.0,was,again,held);
+                PadState rel{}; rel.kind=DUALSENSE; Keys k0{};
+                padApplyState(gp,k0,rel,1.1,was,again,held);
+                return k;
+            };
+            auto hasKey=[](const Keys& k,int code){ for(int v:k.pressed) if(v==code) return true; return false; };
+            // Connected idle pad sets k.pad immediately on frame 1.
+            { Keys k0{}; PadState idle{}; idle.kind=DUALSENSE; padApplyState(gp,k0,idle,0.5,was,again,held); CHECK(k0.pad==DUALSENSE); }
+            // Home quick shortcuts: PAD_X -> Garage (K_B), PAD_BACK -> WorldMap (K_TAB).
+            CHECK(hasKey(pressPad(PAD_X),K_B));
+            CHECK(hasKey(pressPad(PAD_BACK),K_TAB));
+            // WorldMap: PAD_X -> Clear GPS (K_C), PAD_BACK -> Close (K_TAB).
+            gp.panel=Game::WORLDMAP;
+            CHECK(hasKey(pressPad(PAD_X),K_C));
+            CHECK(hasKey(pressPad(PAD_BACK),K_TAB));
+            // Pause: PAD_BACK -> Quick WorldMap (K_TAB), PAD_START -> Resume (K_ESC).
+            gp.page=Game::PAUSED; gp.panel=Game::NOTHING;
+            CHECK(hasKey(pressPad(PAD_BACK),K_TAB));
+            CHECK(hasKey(pressPad(PAD_START),K_ESC));
+            // Course Rapide (FREERIDE with freeIsRace=true): all 5 rows (Circuit, Mode, Time, Bike, Launch) reachable + PAD_START instant launch.
+            gp.page=Game::HOME; gp.freeIsRace=true; gp.gameMode=MODE_CIRCUIT; gp.open(Game::FREERIDE);
+            CHECK(gp.panel==Game::FREERIDE&&gp.freeRow==0);
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==1); // Mode row
+            CHECK(!gp.freeRideNav(pressPad(PAD_LEFT))&&gp.gameMode==MODE_CHRONO); // Wraps to Chrono!
+            CHECK(!gp.freeRideNav(pressPad(PAD_RIGHT))&&gp.gameMode==MODE_CIRCUIT);
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==2); // Time row
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==3); // Bike row
+            const int b0=gp.freeBikeIdx;
+            CHECK(!gp.freeRideNav(pressPad(PAD_RIGHT))&&gp.freeBikeIdx==(b0+1)%BIKES());
+            CHECK(!gp.freeRideNav(pressPad(PAD_DOWN))&&gp.freeRow==4); // Launch CTA row
+            CHECK(gp.freeRideNav(pressPad(PAD_START)));                // Instant launch via Options/Start
+            CHECK(!gp.freeRideNav(pressPad(PAD_B))&&gp.panel==Game::NOTHING);
+        }
+
+        // S4.24: Live Dyno tuning preview, cancel without saving, apply & reload persistence, and tradeoff hints.
+        {
+            Game d(renderer,"");
+            d.bike=STARTER_BIKE; d.crew=CREW_APEX; d.shopKind=1;
+            d.styleBeginDraft();
+            CHECK(!d.dynoDirty());
+            // Preview short vs long gearing in live draft without mutating saved tuning.
+            d.styleDraftTune.gearRatio=-1.f;
+            d.styleDraftTune.suspStiff=0.5f;
+            d.styleDraftTune.boostMap=2;
+            d.styleDraftTune.exhaustMode=2;
+            CHECK(d.dynoDirty()&&fabsf(d.tuningOf(STARTER_BIKE).gearRatio)<.01f);
+            const BikeBench bShort=benchBike(STARTER_BIKE,d.styleDraftTune,d.crew);
+            Tuning tLong=d.styleDraftTune; tLong.gearRatio=1.f;
+            const BikeBench bLong=benchBike(STARTER_BIKE,tLong,d.crew);
+            CHECK(bShort.sprint0100<bLong.sprint0100&&bShort.roll80>bLong.roll80&&bLong.topKmh>bShort.topKmh);
+            // Cancel restores clean state with zero save mutation.
+            d.styleCancelDraft();
+            CHECK(!d.dynoDirty()&&fabsf(d.tuningOf(STARTER_BIKE).gearRatio)<.01f);
+            // Apply in Performance Shop persists and survives save/reload.
+            d.styleBeginDraft();
+            d.styleDraftTune.gearRatio=.75f; d.styleDraftTune.suspStiff=-.5f;
+            d.styleDraftTune.boostMap=0; d.styleDraftTune.exhaustMode=2;
+            CHECK(d.dynoApplyDraft()&&!d.dynoDirty());
+            CHECK(fabsf(d.tuningOf(STARTER_BIKE).gearRatio-.75f)<.01f&&d.tuningOf(STARTER_BIKE).boostMap==0);
+            namespace fs=std::filesystem;
+            const fs::path tmpDir=fs::temp_directory_path()/("hr-dyno-test-"+std::to_string(getpid()));
+            fs::create_directories(tmpDir);
+            const std::string sp=(tmpDir/"dyno.txt").string();
+            d.save.file=sp; CHECK(d.save.store());
+            Game d2(renderer,""); d2.save.load(sp);
+            const Tuning rT=d2.tuningOf(STARTER_BIKE);
+            CHECK(fabsf(rT.gearRatio-.75f)<.01f&&fabsf(rT.suspStiff+.5f)<.01f&&rT.boostMap==0&&rT.exhaustMode==2);
+            fs::remove_all(tmpDir);
+            // All 9 Performance/Dyno rows provide clear non-empty French tradeoff hints.
+            for(int row=0;row<UP_COUNT+4;++row) CHECK(std::string(dynoRowHint(row,rT)).size()>20);
         }
     }
 };

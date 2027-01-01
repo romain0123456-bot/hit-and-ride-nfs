@@ -49,6 +49,7 @@ struct Game {
     float returnS=-1.f;                       // resume position in Azuria Bay when exiting a Shop/Pub/Meet
     float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
     int garageTab=0, garageRow=0, shedLight=0, missionScroll=0, lastCashGain=0, lastRepGain=0, lastStyleRep=0;
+    int lastChronoMedal=0; bool lastChronoNewBest=false; float lastChronoPrevBest=0.f;
     bool styleDraftOn=false;
     int styleDraftBike=-1, styleDraftPaint=0;
     Tuning styleDraftTune{};
@@ -65,9 +66,11 @@ struct Game {
     Look lookOf(int b) const;
     bool styleDirty() const;
     int styleBasketCost() const;
+    bool dynoDirty() const;
     void styleBeginDraft();
     void styleCancelDraft();
     bool styleBuyDraft();
+    bool dynoApplyDraft();
     void checkMagazineCover();
     int nextMission() const;
     bool unlockStyle(int tab,int option);
@@ -90,11 +93,13 @@ struct Game {
     void refuelAtStation(bool roadside=false);
     void saveGame(bool announce=true);
     void setRadio(int idx, bool announce=true);
+    void setAudioVolume(bool isMusic, int dir);
     void setTod(int t_);
     void setAutoCycle(bool on);
     void setCycleMode(int m);
     std::string dayClockText() const;
     void setManualGear(bool on);
+    bool freeRideNav(const Keys&k);
     void enterPoi(int poiIdx);
     void autoSetGps();
     float poiS(int poiIdx) const;
@@ -115,7 +120,7 @@ private:
     std::vector<std::future<void>> workers;
     std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
-    void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx);
+    void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx); void launchChrono(int trackIdx, bool freeMode=false);
     void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();
     void happened(const Event&e); void hear(const Race&g,const Event&e); void watch(float dt); void startLamps(const Race&g); void poiBeacons(); void grantRewards(bool won,int place,bool isOutrun);
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);

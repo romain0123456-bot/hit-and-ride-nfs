@@ -93,7 +93,7 @@ struct GridNav {
     int segment=0;
     bool committed=false;
     uint32_t alongsideTick=0;
-    float targetLane=0, signalT=0;
+    float targetLane=0, signalT=0, stuckT=0;
     int signalDir=0; // -1 = left blinker (passing lane), +1 = right blinker, 0 = off
     float2 curve[4]{}, waypoint{};
 };
@@ -123,6 +123,14 @@ struct Pursuit {
         ++written;
     }
 };
+
+struct RideFrameExtV2 {
+    float rainWet=0.f, trafficHour=13.f, pursuitEscape=0.f;
+    float wheelie=0.f, stoppie=0.f, driftAngle=0.f, burnout=0.f, popFlash=0.f;
+    float driftScore=0.f, outrunGap=0.f, fuel=1.f;
+    int32_t pursuitHeat=0, chronoSector=0, outrunRival=-1, carSignals=0;
+};
+static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 must stay fixed-size POD");
 
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
@@ -159,14 +167,26 @@ struct Race {
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
     float rainWet=0.f; // live rain surface wetness outside sheltered tunnels (0..1)
+    float trafficHour=13.f; // current 0..24h time for contextual traffic density & vehicle mix
     // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
     float fuel=1.f; bool fuelEnabled=false, lowFuel=false, outOfFuel=false;
     // Drag & manual shifting state
     float shiftLock=0, clutchLock=0;
     int highestGear=1;
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
+    // Replayable Checkpoint Time-Trial (Chrono) state
+    static constexpr int CHRONO_SECTORS=4;
+    int chronoSector=0;
+    float chronoGold=0, chronoSilver=0, chronoBronze=0;
+    float chronoSectorDelta=0, chronoSectorT=0;
+    int chronoMedalNow() const {
+        if(mode!=MODE_CHRONO||b.empty()) return 0;
+        const float refT=b[0].done>0?b[0].done:clock;
+        return chronoMedalFor(refT,{targetDist,chronoGold,chronoSilver,chronoBronze});
+    }
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
+    int rivalInvite=-1; float rivalInviteT=0, rivalInviteCd=0;
     bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
     bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
@@ -181,6 +201,13 @@ struct Race {
     };
     Roadwork roadwork;
     float roadworkAhead() const;
+    struct Incident {
+        bool active=false;
+        int edge=-1, dir=1, carIdx=-1;
+        float pos=0, lane=0, x=0, z=0, yaw=0;
+    };
+    Incident incident;
+    float incidentAhead() const;
     void enablePatrol();
     // Immutable for a race, shared by the interpolated and previous frames.
     struct RivalSetup { BikeSpec bike; int turbo; };
@@ -218,7 +245,7 @@ struct Race {
     void fall(int i,int by,float3 push,float keepBike=.72f,float keepRider=.78f); bool strike(int i,int kind);
     Input rival(int i);
     bool soles(int i,float3*toe) const;
-    void write(FILE*f,const std::vector<Event>&ev) const; bool read(FILE*f,int body=sizeof(Body),bool items=true);
+    void write(FILE*f,const std::vector<Event>&ev,int version=6) const; bool read(FILE*f,int body=sizeof(Body),bool items=true,int version=5,size_t extSize=0);
 private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void fights(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
@@ -232,4 +259,5 @@ private:
     void spawnGridCar(size_t idx, float minDist, float maxDist);
     void spawnGridRival(int idx);
     void initRoadwork();
+    void initIncident();
 };

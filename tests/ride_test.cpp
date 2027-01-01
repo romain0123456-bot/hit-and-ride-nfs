@@ -1,4 +1,5 @@
 #include "race.h"
+#include "ride.h"
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "save.h"
@@ -603,6 +604,62 @@ static void viewTest(){
         CHECK(slow<fast&&fast<fade&&fade<rideFov(b,helmet));
         b.speed=150;
         CHECK(rideFov(b,helmet)<100.f);
+    }
+    // S1.12: 3-speed FOV progression (50 / 140 / 240 km/h) & 1st-person horizon lift at speed.
+    {
+        const float spds[3]={50.f/3.6f, 140.f/3.6f, 240.f/3.6f};
+        float chaseFov[3]{}, helmFov[3]{}, gaze[3]{};
+        for(int k=0;k<3;++k){
+            Body q{}; q.speed=spds[k]; q.throttle=.8f;
+            chaseFov[k]=rideFov(q,false);
+            helmFov[k]=rideFov(q,true);
+            gaze[k]=eyesGazeDrop(q.speed);
+        }
+        CHECK(chaseFov[0]<chaseFov[1]&&chaseFov[1]<chaseFov[2]);
+        CHECK(helmFov[0]<helmFov[1]&&helmFov[1]<helmFov[2]);
+        CHECK(gaze[0]>gaze[1]&&gaze[1]>gaze[2]&&gaze[2]>=2.20f&&gaze[0]<=2.43f);
+    }
+    // S1.13: Rider posture IK (hands on grips, feet on pegs) & wheel contact on slopes / wheelie / stoppie across all 5 bikes.
+    for(int id=0;id<BIKES();++id){
+        const Seat& st=bikeList()[id].seat;
+        float3 J[15]{};
+        seatJoints(st,J);
+        for(int k=0;k<15;++k) CHECK(std::isfinite(J[k].x)&&std::isfinite(J[k].y)&&std::isfinite(J[k].z));
+        // Hands stay locked to handlebar grips (within ~7 cm wrist offset); feet sit directly on pegs.
+        for(int side=0;side<2;++side){
+            const float sg=side?1.f:-1.f;
+            const float3 grip=v3(sg*st.grip.x,st.grip.y,st.grip.z)*.01f;
+            const float3 peg=v3(sg*st.peg.x,st.peg.y,st.peg.z)*.01f;
+            CHECK(simd_distance(J[7+side],grip)<.08f);
+            CHECK(simd_distance(J[13+side],peg)<.005f);
+        }
+    }
+    // Wheel ground contact on flat, +10% uphill, and -10% downhill slopes, plus wheelie & stoppie pivot fidelity.
+    const float fZ=0.72f, rZ=-0.72f, rad=0.31f;
+    for(float grade:{0.f, .10f, -.10f}){
+        Body q{}; q.speed=25.f; q.grade=grade; q.y=10.f;
+        const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
+        const float4 fPatch=matrix_multiply(bp.stand,simd_make_float4(0,0,fZ,1));
+        const float4 rPatch=matrix_multiply(bp.stand,simd_make_float4(0,0,rZ,1));
+        const float fRoadY=10.f+fPatch.z*tanf(grade);
+        const float rRoadY=10.f+rPatch.z*tanf(grade);
+        CHECK(fabsf(fPatch.y-fRoadY)<.015f&&fabsf(rPatch.y-rRoadY)<.015f);
+    }
+    {
+        // Wheelie: rear wheel contact stays planted on ground while front lifts cleanly.
+        Body q{}; q.speed=25.f; q.pitch=-.35f; q.y=10.f;
+        const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
+        const float4 fPatch=matrix_multiply(bp.body,simd_make_float4(0,0,fZ,1));
+        const float4 rPatch=matrix_multiply(bp.body,simd_make_float4(0,0,rZ,1));
+        CHECK(bp.lift>.25f&&fabsf(rPatch.y-10.f)<.025f&&fPatch.y>10.40f);
+    }
+    {
+        // Stoppie: front wheel contact stays planted on ground while rear lifts cleanly.
+        Body q{}; q.speed=18.f; q.pitch=.25f; q.y=10.f;
+        const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
+        const float4 fPatch=matrix_multiply(bp.body,simd_make_float4(0,0,fZ,1));
+        const float4 rPatch=matrix_multiply(bp.body,simd_make_float4(0,0,rZ,1));
+        CHECK(bp.stoppie>.15f&&fabsf(fPatch.y-10.f)<.025f&&rPatch.y>10.25f);
     }
 }
 
@@ -1214,6 +1271,399 @@ static void roadworkTest(){
     CHECK(signaled&&clearedInOpen&&r1.car[0].v>10.f);
 }
 
+static void chronoTest(){
+    // S6.32: Replayable Checkpoint Time-Trial (MODE_CHRONO) — 4 sectors, 3 SPLIT events + FINISH,
+    // deterministic Gold/Silver/Bronze medal grading, solo with traffic and zero police.
+    Track tr=road();
+    tr.def=trackList()[1]; // coast
+    // Verify traffic budget (capped at 10) and solo / no-police setup.
+    {
+        Race rt; rt.startMode(tr,MODE_CHRONO,1,0.f,16,42,1600.f,0.f);
+        CHECK(rt.car.size()==10&&rt.b.size()==1);
+    }
+    Race r;
+    r.mine=1; // ICEPICK 1000
+    r.startMode(tr,MODE_CHRONO,1,0.f,0,42,1600.f,100.f);
+    CHECK(r.mode==MODE_CHRONO&&!r.roam&&r.b.size()==1&&r.car.empty());
+    CHECK(r.targetDist==1600.f&&r.chronoGold>0&&r.chronoSilver>r.chronoGold&&r.chronoBronze>r.chronoSilver);
+    const ChronoTargets ct{r.targetDist,r.chronoGold,r.chronoSilver,r.chronoBronze};
+    CHECK(chronoMedalFor(r.chronoGold-.5f,ct)==3);
+    CHECK(chronoMedalFor((r.chronoGold+r.chronoSilver)*.5f,ct)==2);
+    CHECK(chronoMedalFor((r.chronoSilver+r.chronoBronze)*.5f,ct)==1);
+    CHECK(chronoMedalFor(r.chronoBronze+5.f,ct)==0);
+    // Run the bike via autopilot through all 4 checkpoints to the finish.
+    int splits=0, finishes=0;
+    for(int step=0;step<8000&&!r.b[0].done;++step){
+        r.events.clear();
+        Input in=r.autopilot(0,99,70.f,1.f);
+        r.step(in);
+        for(const auto& e:r.events){
+            if(e.kind==SPLIT&&e.rider==0) splits++;
+            if(e.kind==FINISH&&e.rider==0) finishes++;
+        }
+    }
+    CHECK(splits==Race::CHRONO_SECTORS-1&&finishes==1);
+    CHECK(r.chronoSector==Race::CHRONO_SECTORS&&r.b[0].done>0.f);
+    CHECK(r.chronoMedalNow()==chronoMedalFor(r.b[0].done,ct));
+}
+
+static void trafficContextAndDeadlockTest(){
+    // S2.15 (part 2): Contextual time-of-day & district traffic density/mix within pool budget,
+    // plus car-car intersection broadside yield & anti-deadlock verification.
+    CHECK(trafficDensity(2.f)<.60f&&trafficDensity(13.f)==1.f&&trafficDensity(7.f)>trafficDensity(2.f));
+    Track city=road();
+    const auto& G=cityGrid();
+
+    // 1. Night density stays strictly lower than midday without ever growing car.size().
+    Race rDay, rNight;
+    rDay.trafficHour=13.f;
+    rNight.trafficHour=2.f;
+    rDay.startMode(city,MODE_ROAM,1,0,36,91);
+    rNight.startMode(city,MODE_ROAM,1,0,36,91);
+    CHECK(rDay.car.size()==36&&rNight.car.size()==36);
+    int activeDay=0, activeNight=0;
+    for(const auto& c:rDay.car) if(c.hint>=0) activeDay++;
+    for(const auto& c:rNight.car) if(c.hint>=0) activeNight++;
+    CHECK(activeDay>=30&&activeNight>=16&&activeNight<activeDay-8);
+
+    // 2. Night A8 mix excludes daytime-only icecream/schoolbus; Village spawns rural/coastal vehicles.
+    {
+        int a8Edge=-1, vilEdge=-1;
+        for(int i=0;i<int(G.edges.size());++i){
+            if(a8Edge<0&&G.edges[i].zone==3&&G.edges[i].len>300.f) a8Edge=i;
+            if(vilEdge<0&&G.edges[i].zone==2&&G.edges[i].len>120.f) vilEdge=i;
+        }
+        CHECK(a8Edge>=0&&vilEdge>=0);
+        auto countNear=[&](int edge,float hour,int& forbidden,int& villageFlavor){
+            Race r; r.trafficHour=hour;
+            r.startMode(city,MODE_ROAM,1,0,36,117);
+            float sx,sz,sy; G.edgePose(edge,G.edges[edge].len*.5f,1,0,sx,sz,sy);
+            r.placeAt(r.b[0],sx,sz,sy,0.f);
+            for(size_t i=0;i<r.car.size();++i) r.car[i].hint=-1;
+            Input hold; hold.manual=true;
+            r.step(hold);
+            forbidden=0; villageFlavor=0;
+            for(size_t i=0;i<r.car.size();++i){
+                if(r.car[i].hint<0) continue;
+                const std::string& id=carList()[r.car[i].model].id;
+                if(id=="icecream"||id=="schoolbus") forbidden++;
+                if(id=="offroad"||id=="ute"||id=="lifted"||id=="motorhome") villageFlavor++;
+            }
+        };
+        int forbNightA8=0, vilA8=0, forbVil=0, vilCount=0;
+        countNear(a8Edge,2.f,forbNightA8,vilA8);
+        countNear(vilEdge,13.f,forbVil,vilCount);
+        CHECK(forbNightA8==0&&vilCount>vilA8);
+    }
+
+    // 3. Intersection broadside conflict & anti-deadlock on a real perpendicular city junction.
+    int jNode=-1, e1=-1, e2=-1;
+    for(int ni=0;ni<int(G.nodes.size())&&jNode<0;++ni){
+        const auto& adj=G.nodes[ni].adj;
+        if(adj.size()<4) continue;
+        for(size_t a=0;a<adj.size()&&jNode<0;++a){
+            const auto& ea=G.edges[adj[a]];
+            if(ea.len<60.f||ea.signalFor(ea.b==ni?1:-1)>=0) continue; // unsignalized junction for pure car-car yield
+            float2 da=(ea.b==ni)?(ea.pts.back()-ea.pts[ea.pts.size()-2]):(ea.pts[0]-ea.pts[1]);
+            da/=std::max(1e-4f,simd_length(da));
+            for(size_t b=a+1;b<adj.size();++b){
+                const auto& eb=G.edges[adj[b]];
+                if(eb.len<60.f||eb.signalFor(eb.b==ni?1:-1)>=0) continue;
+                float2 db=(eb.b==ni)?(eb.pts.back()-eb.pts[eb.pts.size()-2]):(eb.pts[0]-eb.pts[1]);
+                db/=std::max(1e-4f,simd_length(db));
+                if(fabsf(simd_dot(da,db))<.25f){ jNode=ni; e1=adj[a]; e2=adj[b]; break; }
+            }
+        }
+    }
+    CHECK(jNode>=0&&e1>=0&&e2>=0);
+    Race r;
+    r.trafficHour=13.f;
+    r.startMode(city,MODE_ROAM,1,0,0,55);
+    // Park player 90 m away from junction so player doesn't interfere or trigger respawn.
+    r.placeAt(r.b[0],G.nodes[jNode].x+95.f,G.nodes[jNode].z+95.f,0.f,0.f);
+    r.car.resize(2); r.carNav.resize(2);
+    auto placeIncoming=[&](int idx,int eid,float distToNode,float speed){
+        const auto& e=G.edges[eid];
+        const int dir=(e.b==jNode)?1:-1;
+        GridNav& g=r.carNav[idx]; g={};
+        g.edge=eid; g.dir=dir;
+        g.pos=(dir>0)?(e.len-distToNode):distToNode;
+        g.lane=std::min(3.1f,e.halfW*.42f);
+        Car& c=r.car[idx]; c={}; c.model=0; c.hint=0; c.way=dir; c.v=speed; c.want=13.f;
+        G.edgePose(g.edge,g.pos,g.dir,g.lane,c.x,c.z,c.yaw);
+    };
+    // Both cars approach the perpendicular junction at the same distance & speed -> must yield & clear without deadlock!
+    placeIncoming(0,e1,24.f,12.f);
+    placeIncoming(1,e2,24.f,12.f);
+    Input hold; hold.manual=true;
+    float minSep=1e9f;
+    for(int step=0;step<1400;++step){
+        r.step(hold);
+        minSep=std::min(minSep,hypotf(r.car[0].x-r.car[1].x,r.car[0].z-r.car[1].z));
+    }
+    const float d0=hypotf(r.car[0].x-G.nodes[jNode].x,r.car[0].z-G.nodes[jNode].z);
+    const float d1=hypotf(r.car[1].x-G.nodes[jNode].x,r.car[1].z-G.nodes[jNode].z);
+    CHECK(minSep>3.2f&&d0>20.f&&d1>20.f&&r.car[0].v>5.f&&r.car[1].v>5.f);
+
+    // Deadlock recovery: both cars start nearly stopped face-to-side right at the junction entrance -> both must resolve & clear!
+    placeIncoming(0,e1,14.f,0.2f);
+    placeIncoming(1,e2,14.f,0.2f);
+    for(int step=0;step<1800;++step) r.step(hold);
+    const float d0b=hypotf(r.car[0].x-G.nodes[jNode].x,r.car[0].z-G.nodes[jNode].z);
+    const float d1b=hypotf(r.car[1].x-G.nodes[jNode].x,r.car[1].z-G.nodes[jNode].z);
+    CHECK(d0b>20.f&&d1b>20.f&&r.car[0].v>5.f&&r.car[1].v>5.f);
+}
+
+static void incidentAndSpontaneousDuelTest(){
+    // S2.18 (part 2): Deterministic seeded roadside breakdown with hazard lights (reusing pooled car slot)
+    // + spontaneous roaming rival invitation accepted in one press.
+    Track city=road();
+    const auto& G=cityGrid();
+    Race r1, r2;
+    r1.startMode(city,MODE_ROAM,5,0,20,109);
+    r2.startMode(city,MODE_ROAM,5,0,20,109);
+    CHECK(r1.incident.active&&r2.incident.active);
+    CHECK(r1.incident.edge==r2.incident.edge&&r1.incident.dir==r2.incident.dir);
+    CHECK(r1.incident.edge!=r1.roadwork.edge);
+    CHECK(!cityShelter(r1.incident.x,r1.incident.z));
+    CHECK(hypotf(r1.incident.x-r1.b[0].x,r1.incident.z-r1.b[0].z)>=180.f);
+    // Uses existing car pool slot with hazard blinkers (signalDir == 2) and stays stationary.
+    CHECK(r1.car.size()==20&&r1.incident.carIdx==19);
+    CHECK(r1.carNav[19].signalDir==2&&r1.car[19].v==0.f&&r1.car[19].brake>.9f);
+    // Approach detection reports accurate distance when riding toward the breakdown.
+    float ax,az,ay;
+    G.edgePose(r1.incident.edge,r1.incident.pos-float(r1.incident.dir)*80.f,r1.incident.dir,r1.incident.lane,ax,az,ay);
+    r1.placeAt(r1.b[0],ax,az,ay,24.f);
+    const float gapInc=r1.incidentAhead();
+    CHECK(gapInc>65.f&&gapInc<95.f);
+
+    // Spontaneous roaming rival encounter: place rival 1 32 m ahead after clock > 4 s -> triggers invite, accepted in 1 press.
+    r1.clock=6.f;
+    float rx,rz,ry;
+    G.edgePose(r1.incident.edge,r1.incident.pos-float(r1.incident.dir)*48.f,r1.incident.dir,r1.incident.lane-2.5f,rx,rz,ry);
+    r1.placeAt(r1.b[1],rx,rz,ry,22.f);
+    Input hold; hold.manual=true; hold.throttle=.4f;
+    r1.step(hold);
+    CHECK(r1.carNav[19].signalDir==2&&r1.car[19].v==0.f);
+    CHECK(r1.nearRival==1&&r1.rivalInvite==1&&r1.rivalInviteT>5.f);
+    CHECK(r1.challengeOutrun(r1.rivalInvite,250.f));
+    CHECK(r1.outrunRival==1&&r1.rivalInvite==-1);
+}
+
+static void collideParityTest(){
+    // Phase 5.1: Verify exact parity of spatially accelerated CityGrid::collide()
+    // across road corridors, plazas, static landmarks, runtime OBBs, and out-of-grid points.
+    const auto& G=cityGrid();
+    std::vector<CityGrid::SolidBox> runtime;
+    for(int i=0;i<160;++i){
+        float rx=-900.f+float((i*211)%3200), rz=-460.f+float((i*137)%960);
+        if(G.distFromAsphalt(rx,rz)>8.f) runtime.push_back(CityGrid::makeSolid(rx,rz,7.f,5.f,float(i)*.21f));
+    }
+    G.setRuntimeSolids(runtime);
+    uint32_t s=9876543u;
+    auto rnd=[&](){ s^=s<<13; s^=s>>17; s^=s<<5; return float(s>>8)/16777216.f; };
+    int hitCount=0;
+    for(int i=0;i<400;++i){
+        const auto& e=G.edges[size_t(i)%G.edges.size()];
+        float qx,qz,qy;
+        G.edgePose(int(size_t(i)%G.edges.size()),rnd()*e.len,1,(rnd()*2.f-1.f)*(e.halfW+6.5f),qx,qz,qy);
+        float x1=qx, z1=qz, pen1=0.f; float2 n1{};
+        const bool h1=G.collide(x1,z1,.65f,n1,pen1);
+        CHECK(std::isfinite(x1)&&std::isfinite(z1)&&std::isfinite(pen1));
+        if(h1){
+            hitCount++;
+            CHECK(pen1>0.f&&hypotf(n1.x,n1.y)>.99f);
+            // Pushing out once must never leave the point deeply embedded inside a static or runtime OBB.
+            float x2=x1, z2=z1, pen2=0.f; float2 n2{};
+            G.collide(x2,z2,.65f,n2,pen2);
+            CHECK(pen2<.05f);
+        }
+    }
+    CHECK(hitCount>30);
+    // Out-of-grid and large-radius fallback still resolves cleanly.
+    float ox=3500.f, oz=1200.f, openPen=0.f; float2 on{};
+    CHECK(G.collide(ox,oz,3.5f,on,openPen)&&openPen>0.f);
+    G.setRuntimeSolids({});
+}
+
+static void replayCodecTest(){
+    // Phase 5.3: Versioned Replay Codec V2 (KM06) round-trip, seek across 60-frame chunks,
+    // cross-platform RAW codec, incompatible codec rejection, and KM05/KM04 backwards-compatibility.
+    static_assert(sizeof(RideHead)==40,"RideHead size");
+    static_assert(sizeof(RideMetaV2)==176,"RideMetaV2 size");
+    static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 size");
+    Track t=road();
+    Race src;
+    src.mine=1;
+    src.playerCrew=CREW_PHANTOMS;
+    src.playerTune.level[UP_ENGINE]=3;
+    src.playerTune.level[UP_TURBO]=2;
+    src.playerTune.level[UP_TIRES]=3;
+    src.playerTune.neon=4;
+    src.playerTune.vinyl=3;
+    src.playerTune.gearRatio=.35f;
+    src.playerTune.suspStiff=-.40f;
+    src.playerTune.boostMap=2;
+    src.playerTune.exhaustMode=2;
+    src.startMode(t,MODE_ROAM,2,0,10,77,0,0);
+    src.roadwork.active=true; src.roadwork.edge=4; src.roadwork.dir=-1; src.roadwork.pos=120.f; src.roadwork.x0=10.f; src.roadwork.z0=20.f;
+    src.incident.active=true; src.incident.edge=7; src.incident.dir=1; src.incident.carIdx=9; src.incident.pos=240.f; src.incident.x=30.f; src.incident.z=-15.f;
+    if(src.carNav.size()<src.car.size()) src.carNav.resize(src.car.size());
+
+    const uint32_t expectedSeed=src.seed;
+    // 1. KM06 native compressed round-trip + multi-chunk seek + interpolation.
+    for(uint8_t codecMode : {nativeRideCodec(), uint8_t(RIDE_CODEC_RAW)}){
+        char* buf=nullptr; size_t len=0;
+        {
+            RideWriter w;
+            CHECK(w.open(open_memstream(&buf,&len),src,5,codecMode));
+            for(int f=0;f<75;++f){
+                src.t=float(f)/60.f;
+                src.clock=10.f+src.t;
+                src.b[0].x=100.f+float(f)*1.5f;
+                src.b[0].speed=25.f+float(f)*.1f;
+                src.rainWet=std::min(1.f,float(f)/80.f);
+                src.trafficHour=22.f+float(f)*.01f;
+                src.pursuit.heat=(f>=40)?3:1;
+                src.pursuit.escape=float(f)/100.f;
+                src.wheelie=.12f+float(f%15)*.02f;
+                src.stoppie=.05f;
+                src.driftAngle=-.24f;
+                src.burnout=.45f;
+                src.popFlash=(f%10==0)?.9f:0.f;
+                src.driftScore=float(f*50);
+                src.outrunGap=12.5f+float(f)*.5f;
+                src.fuel=1.f-float(f)*.005f;
+                src.chronoSector=f/25;
+                src.outrunRival=1;
+                if(src.carNav.size()>=10){
+                    src.carNav[0].signalDir=-1;
+                    src.carNav[1].signalDir=1;
+                    src.carNav[9].signalDir=2; // roadside breakdown bilateral hazards
+                }
+                std::vector<Event> ev;
+                if(f==0) ev.push_back({GO,0,1.f,-1});
+                if(f==65) ev.push_back({NEAR_MISS,0,.8f,-1});
+                w.add(src,ev);
+            }
+            w.close();
+        }
+        CHECK(buf&&len>sizeof(RideHead)+sizeof(RideMetaV2));
+        RideReader rd;
+        CHECK(rd.open(fmemopen(buf,len,"rb")));
+        CHECK(!rd.old&&rd.version==6&&rd.items&&rd.codec==codecMode);
+        CHECK(rd.h.paint==6&&rd.h.seed==expectedSeed&&std::string(rd.h.track)==t.def.id);
+        CHECK(rd.dataOffset==long(sizeof(RideHead)+sizeof(RideMetaV2)));
+        CHECK(rd.tuning().level[UP_ENGINE]==3&&rd.tuning().neon==4&&fabsf(rd.tuning().gearRatio-.35f)<1e-5f);
+        Race frame;
+        int count=0;
+        while(rd.next(frame)){
+            if(count==0){
+                CHECK(frame.mode==MODE_ROAM&&frame.roam&&frame.playerCrew==CREW_PHANTOMS);
+                CHECK(frame.playerTune.level[UP_TURBO]==2&&frame.playerTune.exhaustMode==2);
+                CHECK(frame.roadwork.active&&frame.roadwork.edge==4&&fabsf(frame.roadwork.pos-120.f)<1e-4f);
+                CHECK(frame.incident.active&&frame.incident.edge==7&&frame.incident.carIdx==9);
+                CHECK(frame.events.size()==1&&frame.events[0].kind==GO);
+            }
+            if(count==65){
+                CHECK(fabsf(frame.b[0].x-(100.f+65.f*1.5f))<1e-3f);
+                CHECK(fabsf(frame.rainWet-65.f/80.f)<1e-4f);
+                CHECK(fabsf(frame.trafficHour-(22.f+.65f))<1e-4f);
+                CHECK(frame.pursuit.heat==3&&fabsf(frame.pursuit.escape-.65f)<1e-4f);
+                CHECK(frame.chronoSector==2&&frame.outrunRival==1);
+                CHECK(frame.carNav.size()>=10&&frame.carNav[0].signalDir==-1&&frame.carNav[1].signalDir==1&&frame.carNav[9].signalDir==2);
+                CHECK(frame.events.size()==1&&frame.events[0].kind==NEAR_MISS);
+            }
+            count++;
+        }
+        CHECK(count==75);
+        // Seek across the 60-frame chunk boundary and verify exact restoration.
+        Race f65, f66, mid;
+        CHECK(rd.seek(65)&&rd.next(f65)&&rd.next(f66));
+        CHECK(fabsf(f65.b[0].x-(100.f+65.f*1.5f))<1e-3f&&f65.pursuit.heat==3&&f65.carNav[9].signalDir==2);
+        CHECK(fabsf(f66.b[0].x-(100.f+66.f*1.5f))<1e-3f);
+        between(f65,f66,.5f,mid);
+        CHECK(fabsf(mid.rainWet-.5f*(f65.rainWet+f66.rainWet))<1e-4f);
+        CHECK(fabsf(mid.pursuit.escape-.5f*(f65.pursuit.escape+f66.pursuit.escape))<1e-4f);
+        // Incompatible codec tag must be cleanly rejected at open().
+        if(codecMode==RIDE_CODEC_RAW){
+            std::vector<uint8_t> bad((uint8_t*)buf,(uint8_t*)buf+len);
+            auto* m=reinterpret_cast<RideMetaV2*>(bad.data()+sizeof(RideHead));
+            m->codec=(nativeRideCodec()==RIDE_CODEC_LZFSE)?RIDE_CODEC_ZSTD:RIDE_CODEC_LZFSE;
+            RideReader badRd;
+            CHECK(!badRd.open(fmemopen(bad.data(),bad.size(),"rb")));
+        }
+        free(buf);
+    }
+
+    // 2. Backwards compatibility: legacy KM05 stream (44-byte header only, v5 frames).
+    {
+        char* buf=nullptr; size_t len=0;
+        FILE* f=open_memstream(&buf,&len);
+        RideHead h5; memcpy(h5.magic,"KM05",4);
+        strncpy(h5.track,t.def.id.c_str(),18); h5.paint=3; h5.laps=2; h5.seed=55;
+        fwrite(&h5,sizeof h5,1,f);
+        for(int chunk=0;chunk<2;++chunk){
+            char* cm=nullptr; size_t cl=0;
+            FILE* mf=open_memstream(&cm,&cl);
+            const int frames=chunk==0?60:5;
+            for(int k=0;k<frames;++k){
+                const int idx=chunk*60+k;
+                src.t=float(idx)/60.f; src.b[0].x=50.f+float(idx);
+                std::vector<Event> ev; if(idx==62) ev.push_back({LAP,0,1.f,-1});
+                src.write(mf,ev,5);
+            }
+            fclose(mf);
+            std::vector<uint8_t> out(cl+4096);
+            const size_t enc=compression_encode_buffer(out.data(),out.size(),(const uint8_t*)cm,cl,nullptr,COMPRESSION_LZFSE);
+            CHECK(enc>0);
+            uint32_t zh[2]={uint32_t(cl),uint32_t(enc)};
+            fwrite(zh,8,1,f); fwrite(out.data(),1,enc,f);
+            free(cm);
+        }
+        fclose(f);
+        RideReader r5;
+        CHECK(r5.open(fmemopen(buf,len,"rb")));
+        CHECK(!r5.old&&r5.version==5&&r5.items&&r5.dataOffset==long(sizeof(RideHead)));
+        Race out; int n=0;
+        while(r5.next(out)) n++;
+        CHECK(n==65);
+        CHECK(r5.seek(62)&&r5.next(out)&&fabsf(out.b[0].x-112.f)<1e-3f&&out.events.size()==1&&out.events[0].kind==LAP);
+        free(buf);
+    }
+
+    // 3. Backwards compatibility: legacy KM04 stream (no items count in frame header).
+    {
+        char* buf=nullptr; size_t len=0;
+        FILE* f=open_memstream(&buf,&len);
+        RideHead h4; memcpy(h4.magic,"KM04",4);
+        strncpy(h4.track,t.def.id.c_str(),18); h4.paint=1; h4.laps=1; h4.seed=44;
+        fwrite(&h4,sizeof h4,1,f);
+        char* cm=nullptr; size_t cl=0;
+        FILE* mf=open_memstream(&cm,&cl);
+        src.t=1.f; src.clock=1.f; src.b[0].x=77.f;
+        float fh[4]={src.t,src.clock,0.f,0.f};
+        int32_t fc[3]={int32_t(src.b.size()),int32_t(src.car.size()),0};
+        fwrite(fh,sizeof fh,1,mf); fwrite(fc,12,1,mf);
+        fwrite(src.b.data(),sizeof(Body),src.b.size(),mf);
+        fwrite(src.car.data(),sizeof(Car),src.car.size(),mf);
+        fclose(mf);
+        std::vector<uint8_t> out(cl+4096);
+        const size_t enc=compression_encode_buffer(out.data(),out.size(),(const uint8_t*)cm,cl,nullptr,COMPRESSION_LZFSE);
+        CHECK(enc>0);
+        uint32_t zh[2]={uint32_t(cl),uint32_t(enc)};
+        fwrite(zh,8,1,f); fwrite(out.data(),1,enc,f);
+        free(cm);
+        fclose(f);
+        RideReader r4;
+        CHECK(r4.open(fmemopen(buf,len,"rb")));
+        CHECK(!r4.old&&r4.version==4&&!r4.items);
+        Race fr;
+        CHECK(r4.next(fr)&&fabsf(fr.b[0].x-77.f)<1e-3f&&fr.item.empty());
+        free(buf);
+    }
+}
+
 static void niceStreetsTest(){
     const auto& grid=cityGrid();
     int segments=0;
@@ -1241,6 +1691,11 @@ static void niceStreetsTest(){
 
 int main(){
     niceStreetsTest();
+    replayCodecTest();
+    collideParityTest();
+    incidentAndSpontaneousDuelTest();
+    trafficContextAndDeadlockTest();
+    chronoTest();
     gearAndOutrunTest();
     rivalStyleTest();
     roadworkTest();
@@ -1273,12 +1728,58 @@ int main(){
         CHECK(route.distance==direct.distance&&route.turnDir==direct.turnDir&&route.nextCue==direct.nextCue);
     }
     CHECK(gps.to(0,p.wx+45.f,p.wz,0).turnDir==3);
+    // S7.36: GPS route same-frame cache hit & tunnel routing coherence (Voie Mathis -> Bayview Village).
+    {
+        const float mx=-120.f, mz=mathisZ(mx);
+        const auto& r0=gps.to(14,mx,mz,1.5707963f);
+        const float dist0=r0.distance;
+        CHECK(r0.pts.size()>=4&&dist0>1800.f&&dist0<5000.f);
+        // Same pose across minimap + guidance card reuses cached route directly.
+        const auto& rSame=gps.to(14,mx,mz,1.5707963f);
+        CHECK(&rSame==&r0&&rSame.distance==dist0);
+        // Advancing east through the Voie Mathis tunnel reduces routed distance cleanly.
+        const auto& rMoved=gps.to(14,mx+180.f,mathisZ(mx+180.f),1.5707963f);
+        CHECK(rMoved.distance<dist0-100.f);
+    }
     for(int tile=0;tile<120;++tile){
         float buf[16*20]={};
         const float x0=float((tile*811)%7700-3850), z0=float((tile*73)%1800-900);
         grid.streetDistances(x0,z0,2,16,buf,20);
         for(int z=0;z<16;++z) for(int x=0;x<16;++x)
             CHECK(fabsf(buf[z*20+x]-grid.distToStreet(x0+2*x,z0+2*z))<.001f);
+    }
+    // Phase 5: Exact parity of spatial CityGrid::distToStreet against exhaustive edge scan.
+    {
+        auto brute=[&](float x,float z,int& outEdge){
+            float best=1e9f; outEdge=0;
+            const float2 p=simd_make_float2(x,z);
+            for(int ei=0;ei<int(grid.edges.size());++ei){
+                const auto& e=grid.edges[size_t(ei)];
+                for(size_t k=0;k+1<e.pts.size();++k){
+                    const float2 ab=e.pts[k+1]-e.pts[k];
+                    const float l2=simd_dot(ab,ab);
+                    const float u=l2>1e-8f?std::clamp(simd_dot(p-e.pts[k],ab)/l2,0.f,1.f):0.f;
+                    const float d=simd_distance(p,e.pts[k]+ab*u);
+                    if(d<best){ best=d; outEdge=ei; }
+                }
+            }
+            return best;
+        };
+        uint32_t s=987654321u;
+        auto rn=[&]{ s^=s<<13; s^=s>>17; s^=s<<5; return float(s>>8)/16777216.f; };
+        for(int q=0;q<1500;++q){
+            float x,z;
+            if(q<1000){
+                const int ei=q%int(grid.edges.size());
+                float yaw; grid.edgePose(ei,grid.edges[size_t(ei)].len*rn(),1,(rn()-.5f)*85.f,x,z,yaw);
+            } else {
+                x=-1700.f+rn()*5000.f; z=-950.f+rn()*2050.f;
+            }
+            int eFast=-1, eRef=-1;
+            const float dFast=grid.distToStreet(x,z,nullptr,&eFast);
+            const float dRef=brute(x,z,eRef);
+            CHECK(fabsf(dFast-dRef)<1e-4f&&eFast==eRef);
+        }
     }
     Body body; body.speed=25; body.grade=.12f; body.lean=.45f;
     auto tip=make_float4(exhaustSocket(1).tip,1);

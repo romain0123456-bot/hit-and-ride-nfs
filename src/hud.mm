@@ -9,7 +9,7 @@ static const char*const TH[9]={"","ER","E","E","E","E","E","E","E"};
 static float4 colourOf(int who,float a=1){ float3 c=riderList()[size_t(std::clamp(who,0,int(riderList().size())-1))].paint; float m=std::max(c.x,std::max(c.y,c.z)); c*=std::max(1.f,.42f/std::max(m,.01f)); return make_float4(c,a); }
 static void shade(UI&u,const std::string&s,float x,float y,float size,float4 c,Font f=BLACK_I,int al=0,float track=0){ float d=std::max(2.f,size*.028f); u.text(s,x+d,y+d*1.3f,size,rgb(0,.45f*c.w),f,al,track); u.text(s,x,y,size,c,f,al,track); }
 
-static int PAD=0; static Game::Page PAGE=Game::LOADING;
+static int PAD=0; static Game::Page PAGE=Game::LOADING; static int PANEL=Game::NOTHING;
 static const char* named(const char*k){
     auto is=[&](const char*q){ return !strcmp(k,q); };
     if(!PAD){
@@ -18,12 +18,19 @@ static const char* named(const char*k){
         if(is("UP DOWN")) return "HAUT/BAS";
         return k;
     }
-    const bool ps=PAD>1, ride=PAGE==Game::RIDE;
+    const bool ps=PAD>1, ride=PAGE==Game::RIDE&&PANEL==Game::NOTHING;
     if(is("ENTER")) return ps?"#x":"A"; if(is("ESC")) return ps?"#o":"B"; if(is("BACKSPACE")) return ps?"#s":"X";
     if(is("< >")) return ride?"STICK G":"CROIX"; if(is("UP DOWN")) return "CROIX"; if(is("UP")) return !ride?"CROIX HAUT":ps?"R2":"RT";
-    if(is("DOWN")) return ps?"L2":"LT"; if(is("B")&&PAGE==Game::SHED) return ps?"OPTIONS":"MENU"; if(is("SPACE")||is("B")) return ps?"#o":"B"; if(is("SHIFT")) return ps?"L1":"LB";
+    if(is("DOWN")) return ps?"L2":"LT";
+    if(is("B")&&PAGE==Game::SHED) return ps?"OPTIONS":"MENU";
+    if(is("B")&&PAGE==Game::HOME&&PANEL==Game::NOTHING) return ps?"#s":"X";
+    if(is("SPACE")&&PANEL==Game::FREERIDE) return ps?"OPTIONS":"MENU";
+    if(is("SPACE")||is("B")) return ps?"#o":"B";
+    if(is("SHIFT")) return ps?"L1":"LB";
     if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "CROIX HAUT";
-    if(is("N")) return ps?"#x":"A"; if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
+    if(is("N")) return ps?"#x":"A";
+    if(is("C")&&PANEL==Game::WORLDMAP) return ps?"#s":"X";
+    if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
     if(is("T")&&PAGE==Game::SHED) return PAD==3?"CREATE":ps?"SHARE":"VIEW";
     if(is("J/K")||is("Q/E")) return ride?"CROIX G/D":ps?"L1/R1":"LB/RB";
     if(is("TAB")) return PAGE==Game::SHED?(ps?"#s":"X"):PAD==3?"CREATE":ps?"SHARE":"VIEW";
@@ -43,7 +50,7 @@ bool Game::onScreen(float3 p,float Wd,float2&at,float&far) const { float4x4 V=lo
 
 // ================================================================ master draw
 void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
-    UI&u=R.ui; PAD=pad; PAGE=page; u.begin(R.OW,R.OH); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
+    UI&u=R.ui; PAD=pad; PAGE=page; PANEL=panel; u.begin(R.OW,R.OH); if(page==LOADING||!R.w){ drawLoading(u); drawWipe(u); R.blank(out,cb); return; }
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET));
     if(plain) {}
     else if(page==HOME) drawHome(u);
@@ -155,7 +162,7 @@ static void ugFooter(UI&u,std::initializer_list<std::pair<const char*,const char
     // Right side: Now Playing song + BPM (clickable to switch FM station)
     char rbuf[128];
     if(playing) snprintf(rbuf,sizeof rbuf,"EN LECTURE : '%s' - %.0f BPM",upper(songName(rs.songId)).c_str(),bpm);
-    else snprintf(rbuf,sizeof rbuf,"RADIO COUPÉE  [J / K]");
+    else snprintf(rbuf,sizeof rbuf,"RADIO COUPÉE  [%s]",PAD?(PAD>1?"L1 / R1":"LB / RB"):"J / K");
     const float rw=u.width(rbuf,20,BOLD_I,1)+56, rx=u.W-56-rw;
     const bool ov=canClick&&mouse.x>=rx&&mouse.x<=rx+rw&&mouse.y>=y0+8&&mouse.y<=y0+bh-8;
     if(ov&&click&&radioClicked) *radioClicked=true;
@@ -349,7 +356,7 @@ void Game::drawHome(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
-    ugFooter(u,{{"ENTER","SÉLECTIONNER"},{"ESC","RETOUR"},{"TAB","CARTE GPS"},{"J/K","RADIO"}},rs,playing,sound.songBpm.load(),in,&radClick,!panel,mouse,click);
+    ugFooter(u,{{"ENTER","SÉLECTIONNER"},{"B","GARAGE"},{"TAB","CARTE GPS"},{"J/K","RADIO"}},rs,playing,sound.songBpm.load(),in,&radClick,!panel,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 
     if(panel==LEAVE) drawLeave(u);
@@ -364,26 +371,27 @@ void Game::drawFreeRide(UI&u){
     u.text(freeIsRace?"COURSE RAPIDE  ·  CIRCUIT & MOTO":"BALADE LIBRE  ·  MODE EXPLORATION",u.W-M-230,75,22,UG_CYAN(in),BLACK_I,1,1.5f);
 
     const auto&L=trackList();
+    const int rMode=freeIsRace?1:-1, rTod=freeIsRace?2:1, rBike=freeIsRace?3:2, rGo=freeIsRace?4:3;
     // Section 1: Circuit, Mode (if Course Rapide) & Heure du jour
     const float sx=M, sy=222, sw=u.W-2*M, sh=332;
-    ugFrame(u,sx,sy,sw,sh,in,12,freeRow<=1?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
-    u.text("1. CHOISIR LE CIRCUIT & L'HEURE",sx+26,sy+38,24,freeRow<=1?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
+    ugFrame(u,sx,sy,sw,sh,in,12,freeRow<=rTod?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
+    u.text(freeIsRace?"1. CIRCUIT, MODE & HEURE":"1. CHOISIR LE CIRCUIT & L'HEURE",sx+26,sy+38,24,freeRow<=rTod?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
 
     if(freeIsRace){
         const float mx=sx+sw-720, my=sy+14, mw=320, mh=40;
-        const bool ov=over(mx,my,mw,mh);
-        if(ov&&click){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; sound.play(Sound::CLICK); }
-        ugFrame(u,mx,my,mw,mh,in,8,GOLD(1),UG_DARK(1));
-        u.text("MODE : <  "+std::string(modeName(gameMode))+"  >",mx+mw/2,my+27,20,GOLD(in),BLACK_I,1,1);
+        const bool ov=over(mx,my,mw,mh), sel=(freeRow==rMode);
+        if(ov){ freeRow=rMode; if(click){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; sound.play(Sound::CLICK); } }
+        ugFrame(u,mx,my,mw,mh,in,8,sel?GOLD(1):UG_CYAN(.75f),sel?UG_SEL(1):UG_DARK(1));
+        u.text("MODE : <  "+std::string(modeName(gameMode))+"  >",mx+mw/2,my+27,20,sel?W(in):GOLD(in),BLACK_I,1,1);
     }
 
     // Time of Day pill top-right inside Section 1
     {
         const float tx=sx+sw-380, ty=sy+14, tw=356, th=40;
-        const bool ov=over(tx,ty,tw,th);
-        if(ov){ freeRow=1; if(click){ setTod(tod+1); sound.play(Sound::CLICK); } }
-        ugFrame(u,tx,ty,tw,th,in,8,freeRow==1?GOLD(1):UG_CYAN(.7f),UG_DARK(1));
-        u.text("<  "+dayClockText()+"  >",tx+tw/2,ty+27,20,freeRow==1?GOLD(in):W(in),BLACK_I,1,1);
+        const bool ov=over(tx,ty,tw,th), sel=(freeRow==rTod);
+        if(ov){ freeRow=rTod; if(click){ setTod(tod+1); sound.play(Sound::CLICK); } }
+        ugFrame(u,tx,ty,tw,th,in,8,sel?GOLD(1):UG_CYAN(.7f),sel?UG_SEL(1):UG_DARK(1));
+        u.text("<  "+dayClockText()+"  >",tx+tw/2,ty+27,20,sel?GOLD(in):W(in),BLACK_I,1,1);
     }
 
     const int N=int(L.size()); const float gap=20, cw=(sw-52-(N-1)*gap)/N, ch=228, cy=sy+66;
@@ -393,7 +401,7 @@ void Game::drawFreeRide(UI&u){
         if(ov&&click){ freeRow=0; pick=i; sound.play(Sound::CLICK); }
         u.pic(i,cx,cy,cw,ch,9,simd_make_float4(1,1,1,sel?1.f:.62f));
         u.box(cx,cy,cw,ch,UG_DARK(sel?.25f:.62f),9);
-        if(sel) ugFrame(u,cx-2,cy-2,cw+4,ch+4,in,10,UG_CYAN(1),make_float4(0,0,0,0));
+        if(sel) ugFrame(u,cx-2,cy-2,cw+4,ch+4,in,10,freeRow==0?GOLD(1):UG_CYAN(1),make_float4(0,0,0,0));
         else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
         u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
         u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
@@ -403,16 +411,16 @@ void Game::drawFreeRide(UI&u){
 
     // Section 2: Choisir sa Moto (toutes débloquées en Balade Libre / Course Rapide!)
     const float by=sy+sh+22, bh=340;
-    ugFrame(u,sx,by,sw,bh,in,12,freeRow==2?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
-    u.text("2. CHOISIR SA MOTO (TOUTES DISPONIBLES)",sx+26,by+38,24,freeRow==2?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
+    ugFrame(u,sx,by,sw,bh,in,12,freeRow==rBike?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
+    u.text("2. CHOISIR SA MOTO (TOUTES DISPONIBLES)",sx+26,by+38,24,freeRow==rBike?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
 
     const int NB=BIKES(); const float bgap=16, bw=(sw-52-440-(NB-1)*bgap)/NB, bcy=by+64, bch=180;
     for(int i=0;i<NB;i++){
         const BikeSpec&B=bikeList()[size_t(i)];
         const bool sel=(i==freeBikeIdx); const float bx=sx+26+i*(bw+bgap);
         const bool ov=over(bx,bcy,bw,bch);
-        if(ov&&click){ freeRow=2; freeBikeIdx=i; sound.play(Sound::CLICK); }
-        if(sel) ugFrame(u,bx,bcy,bw,bch,in,10,UG_CYAN(1),UG_SEL(.92f));
+        if(ov&&click){ freeRow=rBike; freeBikeIdx=i; sound.play(Sound::CLICK); }
+        if(sel) ugFrame(u,bx,bcy,bw,bch,in,10,freeRow==rBike?GOLD(1):UG_CYAN(1),UG_SEL(.92f));
         else { u.box(bx,bcy,bw,bch,UG_DARK(.82f),10); u.box(bx,bcy,bw,bch,UG_STEEL(in),10,0,1.5f); }
         u.text(B.name,bx+bw/2,bcy+46,23,sel?W(in):UG_CYAN(in),BLACK_I,1);
         u.text(upper(B.kind),bx+bw/2,bcy+74,16,W(.72f),BOLD_I,1);
@@ -428,7 +436,7 @@ void Game::drawFreeRide(UI&u){
     // Launch CTA Button
     {
         const float lw=380, lh=58, lx=sx+26, ly=by+bh-76;
-        const bool ov=over(lx,ly,lw,lh), sel=(freeRow==3||ov);
+        const bool ov=over(lx,ly,lw,lh), sel=(freeRow==rGo||ov);
         if(ov&&click&&wipe<0){ launchFreeRide(); return; }
         ugFrame(u,lx,ly,lw,lh,in,10,sel?GREEN(1):UG_CYAN(1),sel?rgb(0x12784A,.95f):UG_SEL(1));
         u.text(freeIsRace?"LANCER LA COURSE >":"LANCER LA BALADE >",lx+lw/2,ly+38,26,W(in),BLACK_I,1,1);
@@ -437,7 +445,7 @@ void Game::drawFreeRide(UI&u){
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
-    ugFooter(u,{{"ENTER","CONFIRMER / LANCER"},{"UP DOWN","SECTION"},{"< >","CHANGER"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    ugFooter(u,{{"ENTER","CONFIRMER"},{"SPACE","LANCER"},{"UP DOWN","SECTION"},{"< >","CHANGER"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 }
 
@@ -599,16 +607,17 @@ void Game::drawShed(UI&u){
             u.text(eNames[k],tx+44,py+26,18,W(in),BLACK_I);
             u.text("<  "+eVals[k]+"  >",tx+pw-14,py+26,18,rgb(eHex[k],in),BOLD_I,2);
         }
-        // Live Dyno Test Bench Graph (Right side panel showing Stock vs Prepared HP & Torque curves + Bench Deltas)
-        const float dx=u.W-530, dy=482, dw=458, dh=348;
-        ugFrame(u,dx,dy,dw,dh,in,11,UG_CYAN(.9f),UG_DARK(.92f));
+        // Live Dyno Test Bench Graph (Right side panel showing Stock vs Prepared/Preview HP & Torque curves + Tradeoff hint)
+        const float dx=u.W-530, dy=452, dw=458, dh=418;
+        const bool dDirty=dynoDirty();
+        ugFrame(u,dx,dy,dw,dh,in,11,dDirty?GOLD(.95f):UG_CYAN(.9f),UG_DARK(.92f));
         const BikeSpec BS=tunedBike(bike,Tuning{},crew);
         const BikeSpec BT=tunedBike(bike,tu,crew);
         const float pScale=std::clamp(BT.power/std::max(1.f,BS.power),.85f,1.45f);
-        char dynoHdr[80];
-        snprintf(dynoHdr,sizeof dynoHdr,"BANC DYNO  ·  %.0f / %d TR/MIN",bikeRpm(bike,revs),bikeRedline(bike));
-        u.text(dynoHdr,dx+18,dy+30,20,UG_CYAN(in),BLACK_I,0,1);
-        const float gx=dx+24, gy=dy+48, gw=dw-48, gh=172;
+        char dynoHdr[96];
+        snprintf(dynoHdr,sizeof dynoHdr,"%s  ·  %.0f / %d TR/MIN",dDirty?"APERÇU DYNO":"BANC DYNO",bikeRpm(bike,revs),bikeRedline(bike));
+        u.text(dynoHdr,dx+18,dy+30,20,dDirty?GOLD(in):UG_CYAN(in),BLACK_I,0,1);
+        const float gx=dx+24, gy=dy+48, gw=dw-48, gh=160;
         u.box(gx,gy,gw,gh,rgb(0x030810,.95f),6);
         for(int g=1;g<=4;g++){
             u.line({simd_make_float2(gx,gy+gh*g/5.f),simd_make_float2(gx+gw,gy+gh*g/5.f)},1.f,W(.10f*in));
@@ -627,22 +636,38 @@ void Game::drawShed(UI&u){
         }
         if(fabsf(pScale-1.f)>.015f) u.line(hp0Pts,2.0f,W(.30f*in));
         u.line(tqPts,3.0f,GOLD(.90f*in));
-        u.line(hpPts,3.6f,UG_CYAN(.98f*in));
+        u.line(hpPts,3.6f,dDirty?GREEN(.98f*in):UG_CYAN(.98f*in));
         const float revX=gx+std::clamp(revs,0.f,1.f)*gw;
         u.line({simd_make_float2(revX,gy),simd_make_float2(revX,gy+gh)},2.2f,RED(.85f*in));
-        u.text("PUISSANCE",dx+24,dy+242,15,UG_CYAN(in),BOLD);
-        u.text("COUPLE",dx+126,dy+242,15,GOLD(in),BOLD);
-        if(fabsf(pScale-1.f)>.015f) u.text("ORIGINE",dx+208,dy+242,15,W(.50f*in),BOLD);
-        u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+242,14.5f,rgb(eHex[1],in),BOLD_I,2);
-        // Stock vs Prepared deterministic bench comparison readout
-        u.box(dx+18,dy+254,dw-36,78,rgb(0x050C17,.88f),6);
-        u.box(dx+18,dy+254,dw-36,78,UG_STEEL(.75f*in),6,0,1.f);
-        u.text("COMPARATIF ORIGINE  ->  PRÉPA",dx+28,dy+275,14.5f,GOLD(.95f*in),BLACK_I,0,1);
+        u.text("PUISSANCE",dx+24,dy+230,15,dDirty?GREEN(in):UG_CYAN(in),BOLD);
+        u.text("COUPLE",dx+126,dy+230,15,GOLD(in),BOLD);
+        if(fabsf(pScale-1.f)>.015f) u.text("ORIGINE",dx+208,dy+230,15,W(.50f*in),BOLD);
+        u.text(exhaustModeName(tu.exhaustMode),dx+dw-24,dy+230,14.5f,rgb(eHex[1],in),BOLD_I,2);
+        // Stock vs Prepared / Preview deterministic bench comparison readout
+        u.box(dx+18,dy+242,dw-36,78,rgb(0x050C17,.88f),6);
+        u.box(dx+18,dy+242,dw-36,78,dDirty?GOLD(.85f*in):UG_STEEL(.75f*in),6,0,1.f);
+        u.text(dDirty?"ORIGINE  ->  APERÇU DYNO (NON SAUVÉ)":"COMPARATIF ORIGINE  ->  PRÉPA",dx+28,dy+263,14.5f,GOLD(.95f*in),BLACK_I,0,1);
         char cmp1[96], cmp2[96];
         snprintf(cmp1,sizeof cmp1,"0-100 : %.2fs -> %.2fs   ·   R80 : +%.0f -> +%.0f",B0.sprint0100,F.sprint0100,B0.roll80,F.roll80);
         snprintf(cmp2,sizeof cmp2,"100-0 : %.1fm -> %.1fm   ·   R100 : %.1fm -> %.1fm",B0.stop100,F.stop100,B0.cornerR,F.cornerR);
-        u.text(cmp1,dx+28,dy+299,15.5f,W(.92f*in),BOLD_I);
-        u.text(cmp2,dx+28,dy+322,15.5f,UG_CYAN(.92f*in),BOLD_I);
+        u.text(cmp1,dx+28,dy+287,15.5f,W(.92f*in),BOLD_I);
+        u.text(cmp2,dx+28,dy+310,15.5f,UG_CYAN(.92f*in),BOLD_I);
+        // Clear mechanical tradeoff hint for the focused row
+        u.box(dx+18,dy+328,dw-36,76,rgb(0x071222,.92f),6);
+        u.box(dx+18,dy+328,dw-36,76,UG_CYAN(.45f*in),6,0,1.f);
+        u.text("EFFET MÉCANIQUE",dx+28,dy+348,13.5f,UG_CYAN(.95f*in),BLACK_I,0,1.5f);
+        const std::string hint=dynoRowHint(garageRow,tu);
+        const size_t cutAt=hint.size()>46?hint.rfind(' ',46):std::string::npos;
+        if(cutAt!=std::string::npos){
+            const std::string l1=hint.substr(0,cutAt), l2=hint.substr(cutAt+1);
+            const float f1=14.5f*std::min(1.f,(dw-56.f)/std::max(1.f,u.width(l1,14.5f,MEDIUM)));
+            const float f2=14.5f*std::min(1.f,(dw-56.f)/std::max(1.f,u.width(l2,14.5f,MEDIUM)));
+            u.text(l1,dx+28,dy+371,f1,W(.92f*in),MEDIUM);
+            u.text(l2,dx+28,dy+393,f2,W(.85f*in),MEDIUM);
+        } else {
+            const float f1=14.5f*std::min(1.f,(dw-56.f)/std::max(1.f,u.width(hint,14.5f,MEDIUM)));
+            u.text(hint,dx+28,dy+376,f1,W(.92f*in),MEDIUM);
+        }
     } else {
         y=516; const float vw=670, vh=54;
         struct VRow { const char* name; std::string val; uint32_t hex; };
@@ -679,9 +704,9 @@ void Game::drawShed(UI&u){
         u.text(nxt,mx+20,my+114,18,W(.88f*in),MEDIUM);
         if(earned>0){
             const float bx=mx+20, by=my+144, bw=mw-40, bh=50;
-            const bool hov=over(bx,by,bw,bh);
+            const bool hov=over(bx,by,bw,bh), sel=(garageRow==5||hov);
             if(hov&&click&&wipe<0){ magTier=earned-1; panel=MAGAZINE; sound.play(Sound::CHIME,.8f); }
-            ugFrame(u,bx,by,bw,bh,in,8,hov?W(1):GOLD(1),hov?rgb(0x9C6B08,.95f):UG_SEL(1));
+            ugFrame(u,bx,by,bw,bh,in,8,sel?W(1):GOLD(1),sel?rgb(0x9C6B08,.95f):UG_SEL(1));
             u.text("VOIR COUVERTURE MAGAZINE ★",bx+bw/2,by+33,21,W(in),BLACK_I,1);
         } else {
             u.text("Ajoute peinture, vinyle, néons ou jantes pour atteindre 2★",mx+20,my+158,17,UG_CYAN(.85f*in),SEMI);
@@ -708,7 +733,7 @@ void Game::drawShed(UI&u){
     }
     {
         const float rw=290, rx=u.W-72-rw; bool on=over(rx,y,rw,56);
-        const bool dirty=styleDirty();
+        const bool dirty=styleDirty(), dDirty=dynoDirty();
         const int basket=styleBasketCost();
         if(dirty&&owned&&(shopKind==0||shopKind==2)&&shopKind==garageTab){
             const bool afford=cash()>=basket&&garageUnlocked();
@@ -716,6 +741,11 @@ void Game::drawShed(UI&u){
             ugFrame(u,rx,y,rw,56,in,9,afford?GREEN(1):RED(.75f),afford?(on?rgb(0x12784A,.95f):UG_SEL(1)):UG_DARK(1));
             std::string lbl=basket>0?("ACHETER  "+moneyText(basket)):"APPLIQUER (GRATUIT)";
             u.text(lbl,rx+rw/2,y+38,22,afford?W(in):GOLD(in),BLACK_I,1);
+        } else if(dDirty&&owned&&shopKind==1&&garageTab==1){
+            const bool ok=garageUnlocked();
+            if(on&&click&&wipe<0) dynoApplyDraft();
+            ugFrame(u,rx,y,rw,56,in,9,ok?GREEN(1):RED(.75f),ok?(on?rgb(0x12784A,.95f):UG_SEL(1)):UG_DARK(1));
+            u.text("APPLIQUER DYNO",rx+rw/2,y+38,22,ok?W(in):GOLD(in),BLACK_I,1);
         } else if(owned||shopKind!=0){
             if(on&&click&&wipe<0){ styleCancelDraft(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE; lastOwnedBike=bike; save.n["bike"]=float(bike); save.store(); go([&]{ ride(); }); }
             ugFrame(u,rx,y,rw,56,in,9,on?GREEN(1):UG_CYAN(1),on?rgb(0x12784A,.95f):UG_SEL(1));
@@ -731,10 +761,10 @@ void Game::drawShed(UI&u){
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
     bool radClick=false;
     const char* lightTag=shedLight==1?"JOUR":shedLight==2?"NUIT":"LUMIÈRE";
-    const bool dirtyF=styleDirty();
+    const bool dirtyF=styleDirty()||dynoDirty();
     if(shopKind<0) ugFooter(u,{{"TAB","ONGLET"},{"ENTER","APERÇU"},{"< >","MOTO"},{"T",lightTag},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else if(garageTab==0||garageTab==2) ugFooter(u,{{"ENTER",owned?"APERÇU":"ACHETER"},{"B",dirtyF?"ACHETER":"PANIER"},{"T",lightTag},{"R","ROULER"},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    else ugFooter(u,{{"ENTER","MODIFIER"},{"< >","MOTO"},{"T",lightTag},{"R","ROULER"},{"ESC","SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else if(garageTab==0||garageTab==2) ugFooter(u,{{"ENTER",owned?"APERÇU":"ACHETER"},{"B",styleDirty()?"ACHETER":"PANIER"},{"T",lightTag},{"R","ROULER"},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
+    else ugFooter(u,{{"ENTER","MODIFIER"},{"B",dynoDirty()?"APPLIQUER":"DYNO"},{"< >","MOTO"},{"T",lightTag},{"ESC",dirtyF?"ANNULER":"SORTIR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
     if(radClick) setRadio(radioIdx+1,true);
 }
 
@@ -994,7 +1024,9 @@ void Game::drawGpsHud(UI&u,float a){
 
         const float twTop=u.width(topLine,22,BLACK_I,0.8f);
         const float twSub=u.width(subLine,16,BOLD_I,0.8f);
-        const float gw=std::clamp(std::max(twTop,twSub)+118.f, 430.f, 760.f);
+        // Fit cleanly between top-left rank/story and top-right clock/pursuit even in 4:3 or narrow windows.
+        const float maxGw=std::min(760.f, std::max(320.f, u.W - 880.f));
+        const float gw=std::clamp(std::max(twTop,twSub)+118.f, std::min(430.f,maxGw), maxGw);
         const float gh=72.f, gx=u.W/2-gw/2, gy=76.f;
         const float4 acc=gr.turnAround?GOLD(a):rgb(p.hex,a);
 
@@ -1023,8 +1055,9 @@ void Game::drawGpsHud(UI&u,float a){
             u.line({simd_make_float2(acx-10,acy-5), simd_make_float2(acx,acy-16), simd_make_float2(acx+10,acy-5)}, 4.5f, arCol);
         }
         float topSz=22.f; if(twTop>gw-104.f) topSz*=(gw-104.f)/twTop;
+        float subSz=16.f; if(twSub>gw-104.f) subSz*=(gw-104.f)/twSub;
         u.text(topLine, gx+84.f, gy+34.f, topSz, gr.turnAround?GOLD(a):W(a), BLACK_I, 0, 0.8f);
-        u.text(subLine, gx+84.f, gy+58.f, 16.f,  acc, BOLD_I, 0, 0.8f);
+        u.text(subLine, gx+84.f, gy+58.f, subSz, acc, BOLD_I, 0, 0.8f);
 
         // Clean 3D-projected HUD Waypoint Pin over the active GPS destination (zero light/bloom artifacts!)
         float2 pinAt; float pinFar=0.f;
@@ -1082,12 +1115,34 @@ void Game::drawModeHud(UI&u,float a){
 
     drawGpsHud(u,a);
 
-    // Sprint / Drag / Street X Drift Progress bar (below top pill)
-    if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT)&&race.targetDist>0){
+    // Sprint / Drag / Street X Drift / Chrono Progress bar (below top pill)
+    if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT||race.mode==MODE_CHRONO)&&race.targetDist>0){
         const float pct=std::clamp(me.prog/race.targetDist,0.f,1.f), bw=360, bx=u.W/2-bw/2, by=76;
-        char rem[64]; snprintf(rem,sizeof rem,"%.0f M RESTANTS",std::max(0.f,race.targetDist-me.prog));
-        u.box(bx,by,bw,12,K(.62f*a),3); u.box(bx,by,bw*pct,12,race.mode==MODE_DRIFT?rgb(0xFF4FBF,a):CYAN(a),3);
+        char rem[72];
+        if(race.mode==MODE_CHRONO) snprintf(rem,sizeof rem,"CHECKPOINT %d/%d  ·  %.0f M",std::min(race.chronoSector+1,Race::CHRONO_SECTORS),Race::CHRONO_SECTORS,std::max(0.f,race.targetDist-me.prog));
+        else snprintf(rem,sizeof rem,"%.0f M RESTANTS",std::max(0.f,race.targetDist-me.prog));
+        u.box(bx,by,bw,12,K(.62f*a),3);
+        const float4 barCol=race.mode==MODE_DRIFT?rgb(0xFF4FBF,a):race.mode==MODE_CHRONO?GOLD(a):CYAN(a);
+        u.box(bx,by,bw*pct,12,barCol,3);
+        if(race.mode==MODE_CHRONO){
+            for(int k=1;k<Race::CHRONO_SECTORS;++k) u.box(bx+bw*float(k)/float(Race::CHRONO_SECTORS)-1.f,by-2,2,16,W(.85f*a),1);
+        }
         shade(u,rem,u.W/2,by+36,23,W(.94f*a),BOLD_I,1);
+    }
+
+    // Live Chrono target medal badge & sector delta
+    if(race.mode==MODE_CHRONO){
+        const float curT=std::max(0.f,race.clock);
+        const int liveM=chronoMedalFor(curT>0.f?curT:0.01f,{race.targetDist,race.chronoGold,race.chronoSilver,race.chronoBronze});
+        const float nextLim=liveM>=3?race.chronoGold:liveM==2?race.chronoSilver:race.chronoBronze;
+        const char* nextNm=liveM>=3?"OR":liveM==2?"ARGENT":"BRONZE";
+        const float4 col=liveM>=3?GOLD(a):liveM==2?W(a):liveM==1?rgb(0xE08A3C,a):RED(a);
+        char cb[88];
+        snprintf(cb,sizeof cb,"%s < %s   ·   TEMPS %s",nextNm,clockText(nextLim).c_str(),clockText(curT).c_str());
+        const float pw=u.width(cb,26,BLACK_I)+44;
+        u.box(u.W/2-pw/2,126,pw,40,K(.76f*a),7,0,0,-.12f);
+        u.box(u.W/2-pw/2,126,pw,40,col,7,0,2.f,-.12f);
+        u.text(cb,u.W/2,155,26,col,BLACK_I,1);
     }
 
     // Keep the combo by the instruments in roam so it never covers the GPS.
@@ -1122,15 +1177,20 @@ void Game::drawModeHud(UI&u,float a){
         char gbuf[64]; snprintf(gbuf,sizeof gbuf,"%s  %+.0f M  /  %.0f M",norm>=0?"EN TÊTE":"POURSUITE",race.outrunGap,race.outrunTarget);
         shade(u,gbuf,u.W/2,by+52,28,norm>=0?CYAN(a):RED(a),BLACK_I,1);
     }
-    // Free Roam Outrun challenge prompt when near a roaming gang rider (if not at a Shop/Pub)
-    else if(race.mode==MODE_ROAM&&nearPoi<0&&race.nearRival>0&&race.nearRival<int(race.b.size())){
-        const std::string rname=riderList()[size_t(race.b[race.nearRival].who)].name;
-        const std::string prompt="APPEL DE PHARES · DÉFIER "+rname+" ($1,200)";
-        const float pw=keyWidth(u,"H",prompt,26);
-        const float by=u.H-(shown==EYES?440:152);
-        u.box(u.W/2-pw/2-22,by,pw+44,62,K(.78f*a),8,0,0,-.12f);
-        u.box(u.W/2-pw/2-22,by,pw+44,62,CYAN(.80f*a),8,0,2,-.12f);
-        keyCap(u,"H",prompt,u.W/2-pw/2,by+43,a,26);
+    // Free Roam Outrun challenge prompt when near a roaming gang rider (or active spontaneous invite!)
+    else if(race.mode==MODE_ROAM&&nearPoi<0){
+        const int cand=race.nearRival>0?race.nearRival:race.rivalInvite;
+        if(cand>0&&cand<int(race.b.size())){
+            const Who& rw=riderList()[size_t(race.b[cand].who)];
+            const std::string gang=crewList()[size_t(std::clamp(rw.crew,0,CREW_COUNT-1))].name;
+            const bool inv=(race.rivalInvite==cand&&race.rivalInviteT>0.f);
+            const std::string prompt=(inv?"DÉFI SPONTANÉ · ":"DÉFIER ")+rw.name+" ("+gang+")  ·  $1,200";
+            const float pw=keyWidth(u,"H",prompt,24);
+            const float by=u.H-(shown==EYES?440:152);
+            u.box(u.W/2-pw/2-22,by,pw+44,62,K(.82f*a),8,0,0,-.12f);
+            u.box(u.W/2-pw/2-22,by,pw+44,62,inv?GOLD(.90f*a):CYAN(.80f*a),8,0,2,-.12f);
+            keyCap(u,"H",prompt,u.W/2-pw/2,by+43,a,24);
+        }
     }
 
     // Drag Mode Manual Shift RPM Bar & Perfect Shift callout
@@ -1145,8 +1205,13 @@ void Game::drawModeHud(UI&u,float a){
         float fill=std::clamp(me.rpm,0.f,1.f);
         float4 col=(fill>=.80f&&fill<=.965f)?GREEN(a):(fill>.965f?RED(a):CYAN(a));
         u.box(bx,by,bw*fill,bh,col,2,0,0,-.18f);
-        const char* hint=race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE";
-        if(compact) hint=race.clock<0?"BURN · FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT":"X / R1 MONTER  ·  Z / CARRÉ DESCENDRE";
+        const bool ps=(PAD>1);
+        const char* hint=race.clock<0
+            ?(PAD?(ps?"DÉPART ZONE VERTE  ·  (L2 + L1 + R2 PUIS LÂCHE L1 = BURN PNEU)":"DÉPART ZONE VERTE  ·  (LT + LB + RT PUIS LÂCHE LB = BURN PNEU)"):"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)")
+            :(PAD?(ps?"DRAG 1000M BOÎTE MANUELLE  —  R1 MONTER  ·  CARRÉ DESCENDRE":"DRAG 1000M BOÎTE MANUELLE  —  RB MONTER  ·  X DESCENDRE"):"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE");
+        if(compact) hint=race.clock<0
+            ?(PAD?(ps?"BURN · L2 + L1 + R2 PUIS LÂCHE L1":"BURN · LT + LB + RT PUIS LÂCHE LB"):"BURN · FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT")
+            :(PAD?(ps?"R1 MONTER  ·  CARRÉ DESCENDRE":"RB MONTER  ·  X DESCENDRE"):"X / R1 MONTER  ·  Z / CARRÉ DESCENDRE");
         shade(u,hint,mid,by-14,20,W(.92f*a),BOLD_I,1);
         if(race.shiftMsgT>0){
             const char* sm=race.shiftQuality==2?"PASSAGE PARFAIT !":race.shiftQuality==1?"BON PASSAGE":race.shiftQuality==-2?"SURRÉGIME !":"TROP TÔT";
@@ -1156,15 +1221,15 @@ void Game::drawModeHud(UI&u,float a){
     }
     // Persistent compact FM Radio indicator bottom-left above minimap, or full Radio Tuner when switching stations
     const bool navigating=race.mode==MODE_ROAM&&R.w->trk.def.biome==CITY&&gpsPoi>=0;
-    if(radioToastT>0&&!navigating&&race.mode!=MODE_DRIFT) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
+    if(radioToastT>0&&!navigating&&race.mode!=MODE_DRIFT&&race.mode!=MODE_CHRONO) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
     else drawRadio(u,178,u.H-330,a*.85f,true);
 }
 
 void Game::drawAhead(UI&u){
-    const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*430, y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"FREINE",x,y+98,46,RED(a),BLACK_I,1,1); }
+    const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*std::min(430.f,u.W*.22f), y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"FREINE",x,y+98,46,RED(a),BLACK_I,1,1); }
     if(cop&&me.state!=AWAY&&!race.busted){
-        // Below the race timer, leaving the GPS, Outrun and horizon clear.
-        const float x=u.W-408, y=206, w=332;
+        // Below the race timer & combo bar, leaving the GPS, Outrun and horizon clear even on narrow screens.
+        const float x=u.W-408, y=race.passChain>0?214.f:206.f, w=332;
         const int heat=std::max(1,race.pursuit.heat);
         const float arrest=race.arrestProgress(), escape=race.pursuit.escape;
         u.box(x,y,w,82,K(.80f),6);
@@ -1196,6 +1261,14 @@ void Game::drawAhead(UI&u){
         u.box(x,y,w,38,K(.84f),6);
         u.box(x,y,w,38,GOLD(.82f),6,0,1.5f);
         u.text(warning,x+w*.5f,y+26,16.5f,GOLD(1),BLACK_I,1);
+    } else if(const float incGap=race.incidentAhead(); incGap>=0.f&&me.state==RIDING){
+        const float x=u.W-408, y=206, w=332;
+        char warning[64];
+        if(incGap>5.f) snprintf(warning,sizeof warning,"PANNE %.0f M  ·  DÉPASSE À GAUCHE",incGap);
+        else snprintf(warning,sizeof warning,"VÉHICULE EN PANNE  ·  VOIE DROITE");
+        u.box(x,y,w,38,K(.84f),6);
+        u.box(x,y,w,38,UG_FIRE(.86f),6,0,1.5f);
+        u.text(warning,x+w*.5f,y+26,16.5f,UG_FIRE(1),BLACK_I,1);
     }
     if(wrongT>.7f){ float w=u.width("CONTRESENS",70,BLACK_I)+90; u.box(u.W/2-w/2,u.H*.40f,w,108,O(.95f),7,0,0,-.18f); u.text("CONTRESENS",u.W/2,u.H*.40f+80,70,W(),BLACK_I,1); }
     if(lostT>1.1f||wrongT>2.5f){ float w=keyWidth(u,"R","REMISE EN PISTE",36); u.box(u.W/2-w/2-28,u.H*.60f-50,w+56,78,K(.70f),7); keyCap(u,"R","REMISE EN PISTE",u.W/2-w/2,u.H*.60f,1,36); }
@@ -1342,7 +1415,7 @@ void Game::drawHud(UI&u){
     // Top-right clock + Cash/Style
     { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
-      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":race.mode==MODE_CHRONO?"CHRONO":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.passChain>0){
           char label[80];
@@ -1562,7 +1635,7 @@ void Game::drawPause(UI&u){
         else if(i==3) val=dayClockText();
         else if(i==4) val=cycleModeName(cycleMode);
         else if(i==5) val=std::string(rs.freq)+" "+rs.name;
-        else if(i==6) val=race.mode==MODE_DRAG?"MANUELLE · DRAG":manualGear?"MANUELLE (X/Z)":"AUTOMATIQUE";
+        else if(i==6) val=race.mode==MODE_DRAG?"MANUELLE · DRAG":manualGear?(PAD?(PAD>1?"MANUELLE (R1/CARRÉ)":"MANUELLE (RB/X)"):"MANUELLE (X/Z)"):"AUTOMATIQUE";
         else if(i==7) val=cam==EYES?"1ÈRE PERSONNE":"3ÈME PERSONNE";
         else if(i==8) val=race.help?"ACTIVÉE":"DÉSACTIVÉE";
         else if(i==9) val="SAUVER";
@@ -1900,7 +1973,7 @@ void Game::drawMeet(UI&u){
     static const char* MEET_TAGS[4]={"PORT · OUTRUN","PLACE MASSÉNA","PROMENADE · SOIR","LIGNE DROITE · 1000M"};
     const auto&ML=missionList();
 
-    const float w=1040, h=700, x=u.W/2-w/2, y=u.H/2-h/2-10;
+    const float w=1040, h=764, x=u.W/2-w/2, y=u.H/2-h/2-10;
     ugFrame(u,x,y,w,h,1,14,rgb(0xFF42E8,1),UG_BG(1));
     u.box(x+12,y+4,w-24,6,rgb(0xFF42E8,1),3);
 
@@ -1908,7 +1981,7 @@ void Game::drawMeet(UI&u){
     u.text("BIKE MEET DU PORT",x+44,y+112,56,W(),BLACK_I);
     u.text("5 MOTOS CUSTOM SOUS LES NÉONS  ·  CHOISIS UN DÉFI ET LANCE LE DÉPART",x+44,y+148,20,UG_CYAN(.92f),BOLD_I);
 
-    const float rx=x+44, rw=w-88, ry0=y+182, rh=92, rst=104;
+    const float rx=x+44, rw=w-88, ry0=y+178, rh=86, rst=96;
     for(int i=0;i<4;i++){
         const int mi=MEET_MIS[i];
         if(mi<0||mi>=int(ML.size())) continue;
@@ -1924,21 +1997,41 @@ void Game::drawMeet(UI&u){
         else { u.box(rx,ry,rw,rh,UG_DARK(.80f),10); u.box(rx,ry,rw,rh,UG_STEEL(1),10,0,1.2f); }
         u.box(rx+2,ry+8,8,rh-16,rgb(cr.hex,1),2);
 
-        u.box(rx+22,ry+12,172,22,rgb(cr.hex,.92f),4);
-        u.text(MEET_TAGS[i],rx+108,ry+28,13.5f,K(),BLACK_I,1);
-        u.text(std::string(m.title)+(done?"   [TERMINÉE]":""),rx+208,ry+32,26,done?GREEN():W(),BLACK_I);
-        u.text(m.brief,rx+22,ry+64,18.5f,W(.78f),MEDIUM);
+        u.box(rx+22,ry+10,172,22,rgb(cr.hex,.92f),4);
+        u.text(MEET_TAGS[i],rx+108,ry+26,13.5f,K(),BLACK_I,1);
+        u.text(std::string(m.title)+(done?"   [TERMINÉE]":""),rx+208,ry+30,25,done?GREEN():W(),BLACK_I);
+        u.text(m.brief,rx+22,ry+60,18,W(.78f),MEDIUM);
 
-        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod),rx+rw-24,ry+34,18,UG_CYAN(.92f),BOLD_I,2);
+        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod),rx+rw-24,ry+32,18,UG_CYAN(.92f),BOLD_I,2);
         const int rewCash=done?missionRematchCash(m):m.cash, rewRep=done?missionRematchRep(m):m.rep;
-        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",rx+rw-24,ry+68,22,done?UG_CYAN():GOLD(),BLACK_I,2);
+        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",rx+rw-24,ry+64,21,done?UG_CYAN():GOLD(),BLACK_I,2);
+    }
+    // 5th replayable challenge: Chrono Checkpoints (Azuria Bay -> A8)
+    {
+        const float ry=ry0+4*rst;
+        const bool sel=(row==4), ov=over(rx,ry,rw,rh);
+        if(ov){
+            row=4;
+            if(click&&wipe<0){ click=false; sound.play(Sound::CHIME,.9f); launchChrono(0,false); return; }
+        }
+        if(sel) ugFrame(u,rx,ry,rw,rh,1,10,GOLD(1),UG_SEL(1));
+        else { u.box(rx,ry,rw,rh,UG_DARK(.80f),10); u.box(rx,ry,rw,rh,UG_STEEL(1),10,0,1.2f); }
+        u.box(rx+2,ry+8,8,rh-16,GOLD(1),2);
+        u.box(rx+22,ry+10,172,22,GOLD(.95f),4);
+        u.text("CHRONO · 4 SECT.",rx+108,ry+26,13.5f,K(),BLACK_I,1);
+        const int bestM=std::clamp(int(save.get("chrono_medal_city",0.f)),0,3);
+        const float pb=save.get("chrono_best_city",0.f);
+        u.text(std::string("CHRONO EXPRESS · AZURIA BAY")+(bestM>0?"   ["+std::string(chronoMedalName(bestM))+"]":""),rx+208,ry+30,25,bestM>=3?GOLD():W(),BLACK_I);
+        u.text("Contre-la-montre 3 600 m à checkpoints : vise Or / Argent / Bronze & bats ton record !",rx+22,ry+60,18,W(.78f),MEDIUM);
+        u.text(pb>0.f?("RECORD  "+clockText(pb)):"AUCUN RECORD",rx+rw-24,ry+32,18,UG_CYAN(.92f),BOLD_I,2);
+        u.text(bestM>=3?"PRIME RECORD / REVANCHE":"JUSQU'À $3,000   +500 REP",rx+rw-24,ry+64,21,GOLD(),BLACK_I,2);
     }
 
     // Bottom buttons
-    const float bw=340, bh=54, by=y+h-76;
+    const float bw=340, bh=54, by=y+h-72;
     const float bx1=u.W/2-bw-14, bx2=u.W/2+14;
     bool ov1=over(bx1,by,bw,bh), ov2=over(bx2,by,bw,bh);
-    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
+    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); if(row==4) launchChrono(0,false); else launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
     if(ov2&&click){ click=false; panel=NOTHING; sound.play(Sound::CLICK); return; }
     ugFrame(u,bx1,by,bw,bh,1,9,rgb(0xFF42E8,1),ov1?rgb(0xFF42E8,.90f):UG_SEL(1));
     u.text("LANCER CE DÉFI",bx1+bw/2,by+36,22,W(),BLACK_I,1);
@@ -2015,15 +2108,15 @@ void Game::drawMissions(UI&u){
 void Game::drawSettings(UI&u){
     const float M=72, w=std::min(960.f,u.W*.58f); u.fade(0,0,u.W*.74f,u.H,UG_DARK(.94f),K(0)); u.fade(0,u.H-190,u.W,190,K(0),UG_DARK(.85f),true);
     ugLogo(u,M,20,340,1); u.box(M,154,64,5,UG_CYAN(),2); u.text("OPTIONS · CYCLE 24H & BOÎTE DE VITESSES",M+78,163,22,W(.92f),BOLD_I,0,2.5f);
-    const auto L=options(); const int N=int(L.size()); const float y0=182, st=62, h=53;
-    ugFrame(u,M-14,y0-12,w+28,N*st+18,1,12,UG_CYAN(.7f),UG_BG(.7f));
+    const auto L=options(); const int N=int(L.size()); const float y0=180, st=54, h=47;
+    ugFrame(u,M-14,y0-10,w+28,N*st+14,1,12,UG_CYAN(.7f),UG_BG(.7f));
     for(int i=0;i<N;i++){
         const float y=y0+i*st; if(!typing&&over(M,y,w,h)){ if(click){ row=i; change(i,1); } } const bool on=i==row, write=on&&typing;
         if(on) ugFrame(u,M,y,w,h,1,8,UG_CYAN(1),UG_SEL(1));
         else { u.box(M,y,w,h,UG_DARK(.78f),8); u.box(M,y,w,h,UG_STEEL(1),8,0,1.2f); }
-        u.text(L[size_t(i)].name,M+24,y+25,21,W(.95f),BLACK_I,0,1); u.text(L[size_t(i)].note,M+24,y+44,16,W(.70f),MEDIUM);
-        if(!write) u.text((i>1&&i<N-1&&on?"<  ":"")+L[size_t(i)].value+(i>1&&i<N-1&&on?"  >":""),M+w-24,y+35,22,i==N-1?GREEN():i==2?GOLD():(on?W():UG_CYAN()),BOLD_I,2,1);
-        else { const std::string&d=draft; const float tw=std::max(60.f,u.width(d,30,BOLD_I,1)), x=M+w-36-tw; u.box(x-16,y+6,tw+36,h-12,UG_DARK(.9f),5); u.text(d,x,y+38,30,W(),BOLD_I,0,1); const float cx=x+u.width(d.substr(0,size_t(caret)),30,BOLD_I,1)+(caret?1:0); if(sinf(t*7)>-.35f) u.box(cx,y+11,4,h-22,UG_CYAN(),1); }
+        u.text(L[size_t(i)].name,M+24,y+22,20,W(.95f),BLACK_I,0,1); u.text(L[size_t(i)].note,M+24,y+40,15,W(.70f),MEDIUM);
+        if(!write) u.text((i>1&&i<N-1&&on?"<  ":"")+L[size_t(i)].value+(i>1&&i<N-1&&on?"  >":""),M+w-24,y+31,21,i==N-1?GREEN():i==2?GOLD():(on?W():UG_CYAN()),BOLD_I,2,1);
+        else { const std::string&d=draft; const float tw=std::max(60.f,u.width(d,28,BOLD_I,1)), x=M+w-36-tw; u.box(x-16,y+5,tw+36,h-10,UG_DARK(.9f),5); u.text(d,x,y+34,28,W(),BOLD_I,0,1); const float cx=x+u.width(d.substr(0,size_t(caret)),28,BOLD_I,1)+(caret?1:0); if(sinf(t*7)>-.35f) u.box(cx,y+9,4,h-18,UG_CYAN(),1); }
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
@@ -2087,6 +2180,22 @@ void Game::drawResult(UI&u){
         char score[80];
         snprintf(score,sizeof score,"%.0f / %.0f POINTS",race.driftScore,race.driftTarget);
         u.text(score,x+4,286,32,W(in),BOLD_I);
+    } else if(race.mode==MODE_CHRONO){
+        const int m=lastChronoMedal;
+        const float4 mCol=m>=3?GOLD(in):m==2?W(in):m==1?rgb(0xE08A3C,in):RED(in);
+        const std::string title=m>=3?"MÉDAILLE D'OR !":m==2?"MÉDAILLE D'ARGENT !":m==1?"MÉDAILLE DE BRONZE !":"HORS TEMPS";
+        u.text(title,x,234,74,mCol,BLACK_I);
+        std::string line="TEMPS  "+clockText(b.done);
+        if(lastChronoNewBest) line+="   ·   NOUVEAU RECORD !";
+        u.text(line,x+4,284,32,lastChronoNewBest?UG_CYAN(in):W(in),BOLD_I);
+        const float cx=u.W-520, cy=136;
+        ugFrame(u,cx,cy,450,280,in,12,mCol,UG_BG(.88f));
+        u.text("BARÈME CHRONO",cx+28,cy+44,24,UG_CYAN(in),BLACK_I,0,1.5f);
+        u.text("OR",cx+28,cy+96,26,GOLD(in),BLACK_I); u.text(clockText(race.chronoGold),cx+422,cy+96,28,GOLD(in),BLACK_I,2);
+        u.text("ARGENT",cx+28,cy+142,26,W(in),BLACK_I); u.text(clockText(race.chronoSilver),cx+422,cy+142,28,W(in),BLACK_I,2);
+        u.text("BRONZE",cx+28,cy+188,26,rgb(0xE08A3C,in),BLACK_I); u.text(clockText(race.chronoBronze),cx+422,cy+188,28,rgb(0xE08A3C,in),BLACK_I,2);
+        const float pb=save.get("chrono_best_"+T.def.id,0.f);
+        u.text("RECORD PERSO",cx+28,cy+244,22,UG_CYAN(in),BOLD_I); u.text(pb>0.f?clockText(pb):"--:--.--",cx+422,cy+244,26,UG_CYAN(in),BLACK_I,2);
     } else {
         const std::string p=std::to_string(b.place);
         float w=u.text(p,x-6,276,176,b.place<=3?UG_CYAN(in):W(in),BLACK_I,0,-3);

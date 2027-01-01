@@ -50,9 +50,9 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
             py=pivY+dy*cp-dz*sp; pz=pivZ+dy*sp+dz*cp;
         }
         const float cl=cosf(b.lean),sl=sinf(b.lean),cg=cosf(b.grade),sg=sinf(b.grade), x=px*cl+py*sl, y=py*cl-px*sl, z=pz, sh=b.shake*.012f+(b.nitro>0?.004f:0);
-        const float lookPitch=b.grade-b.pitch*.45f;
+        const float lookPitch=b.grade-b.pitch*(b.pitch>0.f?.28f:.45f);
         c.eye=pos+rt*x+v3(0,y*cg+z*sg,0)+f*(z*cg-y*sg)+v3(vnoise(t*13,1)-.5f,vnoise(t*15,2)-.5f,vnoise(t*14,3)-.5f)*sh;
-        c.at=c.eye+f*10+rt*(b.lean*1.6f)-v3(0,2.42f-sinf(lookPitch)*10,0); m.fov+=(rideFov(b,true)-m.fov)*k(5); c.fov=m.fov; c.roll=m.roll; }
+        c.at=c.eye+f*10+rt*(b.lean*1.6f)-v3(0,eyesGazeDrop(v)-sinf(lookPitch)*10,0); m.fov+=(rideFov(b,true)-m.fov)*k(5); c.fov=m.fov; c.roll=m.roll; }
     if(mode==ROADSIDE){ if(b.s>m.postS+34||b.s<m.postS-160||m.fresh){ m.postS=T.wrapS(b.s+95); int i=int(m.postS/40); float sd=h01(i,5)<.5f?-1:1; m.post=T.at(m.postS,sd*(T.def.half+2.6f)); m.post.y=std::max(m.post.y,T.ground(m.post.x,m.post.z))+.55f+1.5f*h01(i,6); } c.eye=m.post; c.at=pos+v3(0,.85f,0); float d=length(c.at-c.eye); c.fov=std::clamp(2*atanf(3.4f/std::max(d,3.f))*57.3f,8.f,58.f); }
     if(mode==ORBIT){ float a=t*.16f+.6f; c.eye=pos+v3(sinf(a)*4.6f,1.15f+.35f*sinf(t*.11f),cosf(a)*4.6f); c.at=pos+v3(0,.72f,0); c.fov=44; }
     if(mode==DRONE){ float a=b.yaw+2.65f+sinf(t*.17f)*.75f, r=9.5f+1.5f*sinf(t*.23f); m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(1.6f),6.2831853f); float3 want=v3(sinf(m.yaw)*r,2.0f+.9f*sinf(t*.19f+1),cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(3); c.eye=pos+m.off; c.at=pos+f*3.5f+v3(0,.9f,0); c.fov=50; }
@@ -69,7 +69,12 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         if((b.state==RUN&&b.stateT>.3f)||b.state==MOUNT){ const float3 w=v3(b.x-p.x,0,b.z-p.z); const float l=length(w), near_=b.state==MOUNT?1:sstep(7,2.2f,l); float3 u=l>.3f?w/l:f; u=u*(1-near_)+f*near_; u=length(u)>.05f?normalize(u):f; const float goal=atan2f(-u.x,-u.z)+(b.tip>0?-.55f:.55f)*(b.state==MOUNT?1-sstep(.9f,1.7f,b.stateT)*.8f:.6f), now_=atan2f(to.x,to.z), turn=std::clamp(remainderf(goal-now_,6.2831853f)*(1-expf(-dt*2.4f)),-2.6f*dt,2.6f*dt); to=v3(sinf(now_+turn),0,cosf(now_+turn))*d; e.x=m.aim.x+to.x; e.z=m.aim.z+to.z; want=std::clamp(d,3.7f,b.state==MOUNT?3.9f:4.4f); }
         float3 g=m.aim+to/d*want; g.y=m.aim.y+1.05f; float q=k(d>6.4f?14:3.5f); e.x+=(g.x-e.x)*q; e.z+=(g.z-e.z)*q; e.y+=(g.y-e.y)*k(3); m.eye=e; c.eye=e; c.at=m.aim; m.fov+=(54-m.fov)*k(3); c.fov=m.fov; c.roll=0; }
     else if(m.back>0){ m.back=std::max(0.f,m.back-dt/.8f); float u=m.back*m.back*(3-2*m.back); c.at+=(m.look-c.at)*u; }
-    if(mode!=ROADSIDE){ float gh=std::max(T.map(c.eye.x,c.eye.z),T.roadDist(c.eye.x,c.eye.z)<T.def.half+3?T.ground(c.eye.x,c.eye.z):-99.f)+.40f; if(c.eye.y<gh) c.eye.y=gh; }
+    if(mode!=ROADSIDE){
+        const float gh=(!T.h.empty()&&!T.dist.empty())
+            ? (std::max(T.map(c.eye.x,c.eye.z),T.roadDist(c.eye.x,c.eye.z)<T.def.half+3?T.ground(c.eye.x,c.eye.z):-99.f)+.40f)
+            : (T.ground(c.eye.x,c.eye.z,T.project(c.eye.x,c.eye.z,-1))+.40f);
+        if(c.eye.y<gh) c.eye.y=gh;
+    }
     if(T.def.biome==CITY){ float cx=c.eye.x, cz=c.eye.z; cityGrid().clampCamera(cx,cz); c.eye.x=cx; c.eye.z=cz; }      // never inside any of the 30 city building blocks
     m.fresh=false; if(mode!=CRASH) m.eye=c.eye; m.look=c.at; return c;
 }

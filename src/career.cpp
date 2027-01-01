@@ -3,7 +3,7 @@
 #include "math.h"
 
 const char* modeName(int mode){
-    static const char* const N[MODE_COUNT]={"BALADE LIBRE","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT"};
+    static const char* const N[MODE_COUNT]={"BALADE LIBRE","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT","CHRONO"};
     return N[std::clamp(mode,0,MODE_COUNT-1)];
 }
 const char* modeDesc(int mode){
@@ -13,9 +13,41 @@ const char* modeDesc(int mode){
         "Sprint point-à-point rapide entre quartiers. Le premier à la ligne gagne.",
         "Drag 1000 m sur la ligne droite officielle d'Azuria Bay : boîte manuelle & trafic !",
         "Duel 1v1 en ville (appel de phares H) : prends 250 m d'avance pour gagner.",
-        "Street X / Drift : enchaîne les glisses contrôlées & frôlements de murs pour scorer !"
+        "Street X / Drift : enchaîne les glisses contrôlées & frôlements de murs pour scorer !",
+        "Contre-la-montre à checkpoints : enchaîne les 4 secteurs et vise la médaille d'Or !"
     };
     return D[std::clamp(mode,0,MODE_COUNT-1)];
+}
+
+ChronoTargets chronoTargetsFor(const std::string& trackId, float distOverride){
+    float dist=3600.f, goldSpeedMs=46.f; // ~165 km/h average for Gold on fast coastal/city corridors
+    if(trackId=="coast"){ dist=3600.f; goldSpeedMs=47.f; }
+    else if(trackId=="desert"){ dist=3600.f; goldSpeedMs=44.f; }
+    else if(trackId=="alpine"){ dist=3200.f; goldSpeedMs=41.f; }
+    if(distOverride>400.f) dist=distOverride;
+    const float gold=roundf((dist/goldSpeedMs)*10.f)/10.f;
+    const float silver=roundf((gold*1.12f)*10.f)/10.f;
+    const float bronze=roundf((gold*1.26f)*10.f)/10.f;
+    return {dist,gold,silver,bronze};
+}
+int chronoMedalFor(float finishTime, const ChronoTargets& ct){
+    if(finishTime<=0.f) return 0;
+    if(finishTime<=ct.gold) return 3;
+    if(finishTime<=ct.silver) return 2;
+    if(finishTime<=ct.bronze) return 1;
+    return 0;
+}
+const char* chronoMedalName(int medal){
+    static const char* const N[4]={"HORS TEMPS","BRONZE","ARGENT","OR"};
+    return N[std::clamp(medal,0,3)];
+}
+int chronoTierCash(int medal){
+    static const int C[4]={0,600,900,1500};
+    return C[std::clamp(medal,0,3)];
+}
+int chronoTierRep(int medal){
+    static const int R[4]={0,100,150,250};
+    return R[std::clamp(medal,0,3)];
 }
 
 const char* todName(int tod){
@@ -38,6 +70,14 @@ const char* dayPhaseName(float hour){
     if(hour >= 9.5f && hour < 17.5f) return "JOUR";
     if(hour >= 17.5f && hour < 21.2f) return "SOIR";
     return "NUIT";
+}
+
+float trafficDensity(float hour){
+    hour -= floorf(hour / 24.f) * 24.f;
+    if(hour >= 9.5f && hour <= 18.5f) return 1.0f;
+    if(hour >= 5.0f && hour < 9.5f) return lerpf(0.55f, 1.0f, (hour - 5.0f) / 4.5f);
+    if(hour > 18.5f && hour <= 23.0f) return lerpf(1.0f, 0.55f, (hour - 18.5f) / 4.5f);
+    return 0.55f;
 }
 
 DayLight evalDayCycle(float hour, int biome){
@@ -223,6 +263,31 @@ const char* boostMapName(int m){
 const char* exhaustModeName(int m){
     static const char* const N[EXHAUST_MODE_COUNT]={"STOCK (SOBRE)","POPS & BANGS","ANTI-LAG (RAFALE)"};
     return N[std::clamp(m,0,EXHAUST_MODE_COUNT-1)];
+}
+const char* dynoRowHint(int row, const Tuning& t){
+    if(row==UP_ENGINE) return "MOTEUR : +puissance haut régime, V.Max en hausse & timbre d'échappement plus expressif.";
+    if(row==UP_TURBO)  return "TURBO / NOS : +1 bouteille NOS (max 4), boost plus fort & recharge accélérée.";
+    if(row==UP_BRAKES) return "FREINS : distance 100->0 raccourcie sur sec & pluie, freinages plus tardifs.";
+    if(row==UP_TIRES)  return "PNEUS : +angle en courbe, freinage sec/pluie amélioré (tunnels toujours secs).";
+    if(row==UP_WEIGHT) return "ALLÈGEMENT : 0-100 & reprises plus vifs, changements d'angle plus rapides.";
+    if(row==UP_COUNT){
+        if(t.gearRatio<-.15f) return "BOÎTE COURTE : 0-100 & reprises +vives (Drag/Ville) · V.Max autoroute réduite.";
+        if(t.gearRatio>.15f)  return "BOÎTE LONGUE : V.Max Autoroute A8 en hausse · accélérations plus progressives.";
+        return "BOÎTE ÉQUILIBRÉE : compromis polyvalent Ville, Promenade & Autoroute A8.";
+    }
+    if(row==UP_COUNT+1){
+        if(t.suspStiff<-.15f) return "SUSP. SOUPLE : wheelings & bosses plus faciles · stabilité haute vitesse réduite.";
+        if(t.suspStiff>.15f)  return "SUSP. FERME : précision en courbe rapide & freinage · wheelings moins vifs.";
+        return "SUSP. STREET : compromis confort urbain et tenue en virage rapide.";
+    }
+    if(row==UP_COUNT+2){
+        if(t.boostMap==0) return "CARTO ÉCO / COUPLE : motricité douce sous la pluie & sorties de virages propres.";
+        if(t.boostMap==2) return "CARTO RACE : souffle turbo & pointe max — plus exigeant sur chaussée mouillée.";
+        return "CARTO STREET : équilibre relances rapides et contrôle sur sec comme sous pluie.";
+    }
+    if(t.exhaustMode==0) return "ÉCHAPPEMENT STOCK : sonorité propre et discrète sans crépitements.";
+    if(t.exhaustMode==2) return "ANTI-LAG : maintien de pression turbo au lâcher de gaz & rafales à l'échappement.";
+    return "POPS & BANGS : crépitements sportifs à la décélération et aux rétrogradages.";
 }
 const std::vector<AccentSpec>& accentList(){
     static const std::vector<AccentSpec> L={
