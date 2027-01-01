@@ -40,7 +40,8 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
     if(mode==EYES){ m.roll+=(-b.lean*.75f-m.roll)*k(10); const float3 e=eyesOf(b); m.off=m.fresh?e:m.off+(e-m.off)*k(18);
         // Apply the exact same wheelie / stoppie pivot rotation as renderer.mm so 1st-person visor stays locked to the helmet!
         const float wh=std::max(0.f,-b.pitch-.05f), stp=std::max(0.f,b.pitch-.06f);
-        float px=m.off.x, py=m.off.y, pz=m.off.z+0.10f; // +10 cm forward to sit cleanly in front of the helmet visor
+        // Keep the bars in peripheral view as the rider hangs off the seat.
+        float px=m.off.x*.32f, py=m.off.y, pz=m.off.z-.10f;
         if(wh>.005f){
             const float pivY=0.31f, pivZ=-0.72f, dy=py-pivY, dz=pz-pivZ, cp=cosf(b.pitch), sp=sinf(b.pitch);
             py=pivY+dy*cp-dz*sp; pz=pivZ+dy*sp+dz*cp;
@@ -51,7 +52,7 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         const float cl=cosf(b.lean),sl=sinf(b.lean),cg=cosf(b.grade),sg=sinf(b.grade), x=px*cl+py*sl, y=py*cl-px*sl, z=pz, sh=b.shake*.012f+(b.nitro>0?.004f:0);
         const float lookPitch=b.grade-b.pitch*.45f;
         c.eye=pos+rt*x+v3(0,y*cg+z*sg,0)+f*(z*cg-y*sg)+v3(vnoise(t*13,1)-.5f,vnoise(t*15,2)-.5f,vnoise(t*14,3)-.5f)*sh;
-        c.at=c.eye+f*10+rt*(b.lean*1.6f)-v3(0,1.95f-sinf(lookPitch)*10,0); m.fov+=(rideFov(b,true)-m.fov)*k(5); c.fov=m.fov; c.roll=m.roll; }
+        c.at=c.eye+f*10+rt*(b.lean*1.6f)-v3(0,2.42f-sinf(lookPitch)*10,0); m.fov+=(rideFov(b,true)-m.fov)*k(5); c.fov=m.fov; c.roll=m.roll; }
     if(mode==ROADSIDE){ if(b.s>m.postS+34||b.s<m.postS-160||m.fresh){ m.postS=T.wrapS(b.s+95); int i=int(m.postS/40); float sd=h01(i,5)<.5f?-1:1; m.post=T.at(m.postS,sd*(T.def.half+2.6f)); m.post.y=std::max(m.post.y,T.ground(m.post.x,m.post.z))+.55f+1.5f*h01(i,6); } c.eye=m.post; c.at=pos+v3(0,.85f,0); float d=length(c.at-c.eye); c.fov=std::clamp(2*atanf(3.4f/std::max(d,3.f))*57.3f,8.f,58.f); }
     if(mode==ORBIT){ float a=t*.16f+.6f; c.eye=pos+v3(sinf(a)*4.6f,1.15f+.35f*sinf(t*.11f),cosf(a)*4.6f); c.at=pos+v3(0,.72f,0); c.fov=44; }
     if(mode==DRONE){ float a=b.yaw+2.65f+sinf(t*.17f)*.75f, r=9.5f+1.5f*sinf(t*.23f); m.yaw=m.fresh?a:remainderf(m.yaw+remainderf(a-m.yaw,6.2831853f)*k(1.6f),6.2831853f); float3 want=v3(sinf(m.yaw)*r,2.0f+.9f*sinf(t*.19f+1),cosf(m.yaw)*r); m.off=m.fresh?want:m.off+(want-m.off)*k(3); c.eye=pos+m.off; c.at=pos+f*3.5f+v3(0,.9f,0); c.fov=50; }

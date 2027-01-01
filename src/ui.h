@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <algorithm>
 enum Font { BLACK_I, BOLD_I, SEMI, MEDIUM, BLACK, BOLD, MEDIUM_I, SEMI_I, FONTS };
 enum Icon { PIN, ROADWAY, BENDS, LAPS, WATCH, FLAG, CUP };
 inline float4 rgb(uint32_t h,float a=1){ auto L=[](float c){ return c<=.04045f?c/12.92f:powf((c+.055f)/1.055f,2.4f); }; return simd_make_float4(L((h>>16&255)/255.f),L((h>>8&255)/255.f),L((h&255)/255.f),a); }
@@ -23,6 +24,30 @@ struct UI {
     void makeLogo(const std::string&a,const std::string&b); float logo(float x,float y,float w,float4 a,float4 b);      // the name of the game, second word painted with a dry brush; returns its height
     void setPic(int slice,const std::string&file);          // slices 0..7: pictures of roads, dark at the bottom where their name stands; 8..11: as they are, with holes
     struct Seen { float x0,y0,x1,y1; std::string s; }; std::vector<Seen> seen; bool watch=false;          // tests: where every piece of text was written
+    // Keep fine dial markings at output resolution after temporal upscaling.
+    // Use the very same steering transform and lens as the 3D housing.
+    struct Mark { size_t vertex, label; };
+    Mark mark() const { return {v.size(),seen.size()}; }
+    Mark dashBegin{},dashEnd{};
+    void projectDash(const float4x4& clip){
+        auto project=[&](float x,float y){
+            const auto h=simd_mul(clip,simd_make_float4(x,y,0,1));
+            const float w=std::max(.1f,h.w);
+            return simd_make_float2((1+h.x/w)*W*.5f,(1-h.y/w)*H*.5f);
+        };
+        for(size_t i=dashBegin.vertex;i<dashEnd.vertex;++i){
+            auto& p=v[i].pos;
+            p=project(p.x,p.y);
+        }
+        // --layout inspects screen-space bounds, including the rotated corners.
+        for(size_t i=dashBegin.label;i<dashEnd.label;++i){
+            auto& t=seen[i];
+            const auto a=project(t.x0,t.y0), b=project(t.x1,t.y0);
+            const auto c=project(t.x0,t.y1), d=project(t.x1,t.y1);
+            t.x0=std::min({a.x,b.x,c.x,d.x}); t.x1=std::max({a.x,b.x,c.x,d.x});
+            t.y0=std::min({a.y,b.y,c.y,d.y}); t.y1=std::max({a.y,b.y,c.y,d.y});
+        }
+    }
     void encode(id<MTLRenderCommandEncoder> e,int ring);
     id<MTLRenderPipelineState> pipe; id<MTLTexture> atlas, pics, art; id<MTLDevice> dev;
 private:
