@@ -12,14 +12,14 @@ struct EngineSpec { int cyl; float fire[4]; float idle,redline; float pipe,muffl
 const EngineSpec& engineSpec(int bike);
 
 struct Engine {
-    void set(int bike,uint32_t seed); float tick(float revs,float gas,float tune=0.f);      // revs a minute, throttle (0..1), upgrade timbre (0=stock..1=stage3)
+    void set(int bike,uint32_t seed); float tick(float revs,float gas,float tune=0.f,bool limiter=false);      // revs a minute, throttle (0..1), upgrade timbre (0=stock..1=stage3)
 private:
-    EngineSpec e{}; snd::Dice r{1}; double turn=0; float strength[4]={1,1,1,1}, hot[4]={}, closedTime=0, load=0, out1=0; int last[4]={-1,-1,-1,-1};
+    EngineSpec e{}; snd::Dice r{1}; double turn=0; float strength[4]={1,1,1,1}, hot[4]={}, closedTime=0, cutPhase=0, load=0, out1=0; int last[4]={-1,-1,-1,-1};
     snd::Delay head[4]={snd::Delay(1024),snd::Delay(1024),snd::Delay(1024),snd::Delay(1024)}, tail{2048}, box[3]={snd::Delay(1024),snd::Delay(1024),snd::Delay(1024)}, air{1024};
     snd::Low1 hl[4],tl,bl[3],soft,gust,al; snd::Filter body,intake,edge; snd::High1 dc{28}; snd::Low1 smooth{9000};
 };
 
-struct Heard { float revs=0,gas=0,gain=0,pan=0,far=0,tune=0; int bike=0; };          // one engine as heard from the camera
+struct Heard { float revs=0,gas=0,gain=0,pan=0,far=0,tune=0; int bike=0; bool limiter=false; };          // one engine as heard from the camera
 struct Scene {                                                               // what the picture tells the sound, 60 times a second
     Heard bike[6]; struct Pass { float gain=0,pan=0,rate=1,size=0; } car[3]; float siren=0,sirenPan=0,sirenRate=1;      // cars and the police, rate = pitch change because they move
     float wind=0,gravel=0,skid=0,roll=0,sea=0,hum=0,insects=0,rain=0,scrape=0,world=1,music=1,muffle=0;

@@ -7,8 +7,15 @@ const EngineSpec& engineSpec(int b){ static const EngineSpec L[]={
     {2,{0,.4375f,0,0},880,5900,.95f,.34f,.55f,.22f,.12f,1.0f},             // V-twin: two beats close together, then a gap
     {2,{0,.375f,0,0},1100,8300,.78f,.38f,.55f,.40f,.22f,.80f},             // twin with a 270-degree crank
     {1,{0,0,0,0},1500,9400,.66f,.30f,.80f,.45f,.25f,.70f} }; return L[std::clamp(b,0,4)]; }
-void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); closedTime=0; r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760); }
-float Engine::tick(float revs,float gas,float tune){
+void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); closedTime=cutPhase=0; r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760); }
+float Engine::tick(float revs,float gas,float tune,bool limiter){
+    // Cut whole combustion events in groups. The pipe still rings out
+    // between firings, so there is no hard gate on the speaker signal.
+    if(limiter){
+        cutPhase+=(10.f+1.35f*e.cyl)/SR;
+        cutPhase-=floorf(cutPhase);
+    }else cutPhase=0;
+    const bool skipIgnition=limiter&&cutPhase<.39f;
     tune=std::clamp(tune,0.f,1.f);
     load+=(gas-load)*.0026f; turn+=revs/120/SR; if(turn>=1) turn-=1; const float hi=std::clamp((revs-e.idle)/(e.redline-e.idle),0.f,1.05f); float sum=0, breath=0, hiss=r.n();
     // A quickshifter interrupts combustion for 55–110 ms. Do not treat
@@ -20,7 +27,7 @@ float Engine::tick(float revs,float gas,float tune){
             float uneven=.06f+.18f*(1-load)*(1-hi*.55f); strength[c]=1+uneven*r.n()+(c==1?-.07f:c==2?.05f:0); hot[c]=0;
             // Natural off-throttle exhaust overrun burble (throaty low pops, richer with upgraded exhaust)
             if(decel&&r.u()<burbleP){ strength[c]*=1.18f+.27f*r.u(); hot[c]=.46f; }
-            if(hi>1.0f&&r.u()<.48f) strength[c]=.08f; } last[c]=k;
+            if(skipIgnition) strength[c]=.04f; } last[c]=k;
         float x=p*720, open=x/(15+8*hi), blow=x<250?open*expf(1-open):0, push=x<225?sinf(x/225*3.14159f):0;
         // Richer asymmetric combustion pulse + chesty fundamental exhaust push
         float puff=strength[c]*(blow*(.34f+.66f*load)+push*(.28f+.18f*load+.16f*hot[c]));

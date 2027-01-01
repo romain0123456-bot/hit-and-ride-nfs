@@ -506,9 +506,28 @@ static void motorTest(){
         Input coast; coast.manual=true;
         Input clutch=gas; clutch.clutch=1;
         reset(0,1);
-        for(int j=0;j<12;++j) r.step(clutch);
+        int limitTick=0;
+        for(int j=1;j<=12;++j){
+            r.step(clutch);
+            if(!limitTick && r.b[0].rpm>=1.f) limitTick=j;
+        }
         m.blip=bikeRpm(i,r.b[0].rpm);
-        CHECK(m.blip>e.idle&&m.blip<e.redline&&fabsf(r.b[0].speed)<.1f);
+        CHECK(limitTick>0 && limitTick<=10);
+        CHECK(m.blip>=e.redline && m.blip<=1.016f*e.redline && fabsf(r.b[0].speed)<.1f);
+        printf("Clutch %s limiter %.1f ms\n",spec.name.c_str(),1000.f*limitTick*DT);
+        reset(0,1);
+        Input partial=clutch;
+        partial.throttle=0;
+        for(int j=0;j<20;j++) r.step(partial);
+        CHECK(fabsf(bikeRpm(i,r.b[0].rpm)-e.idle)<1);
+        partial.throttle=.45f;
+        for(int j=0;j<60;j++) r.step(partial);
+        CHECK(r.b[0].rpm>.3f && r.b[0].rpm<.65f);
+        reset(17,3);
+        for(int j=0;j<10;j++) r.step(clutch);
+        CHECK(r.b[0].rpm>=1 && r.b[0].speed<=17.01f);
+        r.step(gas);
+        CHECK(r.clutchLock==0 && r.b[0].rpm<1);
         reset(0,1);
         for(int j=1;j<=720;++j){
             r.step(gas);
