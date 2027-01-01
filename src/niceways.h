@@ -17,6 +17,7 @@ struct NiceWays {
     bool on(float x,float z,float y,Hit* out=nullptr) const;            // on the carriageway, or in the air just above it
     bool collide(float& x,float& z,float y,float r,float2& n,float& pen,bool& aloft) const;                      // parapets, tunnel walls, pillars; aloft = the houses below do not matter
     bool parapet(const Way& w,size_t i,float sd) const;                 // is there one here, or does another road begin
+    bool beside(const Way& w,float2 p,float y,float2 d) const;          // does another road, one may ride on to, lie at this place
     bool near(float x,float z,float pad) const;                         // any fast road above, below or through this place
     float carve(float x,float z,float land) const;                      // the land mesh, out of the way of roads in a cutting or a tunnel
 private:
@@ -62,16 +63,19 @@ bool NiceWays::find(float x,float z,float y,float up,float down,Hit& out) const 
 float NiceWays::stand(float x,float z,float y,float land) const { Hit h; if(!find(x,z,y,STEP_UP,1e9f,h)) return land; if(y-h.h<1.2f) return h.h; return land<=y+STEP_UP+.6f?std::max(h.h,land):h.h; }
 bool NiceWays::on(float x,float z,float y,Hit* out) const { Hit h; if(!find(x,z,y,STEP_UP,6,h)) return false; if(out) *out=h; return true; }
 bool NiceWays::near(float x,float z,float pad) const { bool any=false; each(x,z,[&](const Hit&h){ any|=fabsf(h.side)<h.half+std::min(pad,4.f); }); return any; }
+bool NiceWays::beside(const Way& w,float2 p,float y,float2 d) const { bool open=false; const int me=int(&w-&ways[0]); each(p.x,p.y,[&](const Hit&h){ if(h.way!=me&&fabsf(h.side)<h.half-.1f&&fabsf(h.h-y)<1.3f&&(simd_dot(h.dir,d)>-.3f||w.turn||ways[size_t(h.way)].turn)) open=true; }); return open; }
 bool NiceWays::parapet(const Way& w,size_t i,float sd) const {
-    const size_t N=w.at.size(); const auto&q=w.at[i]; if((w.openA&&q.s<9)||(w.openB&&w.at[N-1].s-q.s<9)) return false; const auto&a=w.at[i?i-1:0],&b=w.at[std::min(N-1,i+1)]; const float2 d=simd_normalize(simd_make_float2(b.p.x-a.p.x,b.p.z-a.p.z)),r=simd_make_float2(d.y,-d.x); bool open=false; const int me=int(&w-&ways[0]);
-    each(q.p.x+r.x*sd*(q.half+.45f),q.p.z+r.y*sd*(q.half+.45f),[&](const Hit&h){ if(h.way!=me&&fabsf(h.side)<h.half-.1f&&fabsf(h.h-q.p.y)<1.3f&&(simd_dot(h.dir,d)>-.3f||w.turn||ways[size_t(h.way)].turn)) open=true; }); return !open;
+    const size_t N=w.at.size(); const auto&q=w.at[i]; if((w.openA&&q.s<9)||(w.openB&&w.at[N-1].s-q.s<9)) return false; const auto&a=w.at[i?i-1:0],&b=w.at[std::min(N-1,i+1)]; const float2 d=simd_normalize(simd_make_float2(b.p.x-a.p.x,b.p.z-a.p.z)),r=simd_make_float2(d.y,-d.x);
+    return !beside(w,simd_make_float2(q.p.x,q.p.z)+r*(sd*(q.half+.45f)),q.p.y,d);
 }
 bool NiceWays::collide(float& x,float& z,float y,float r,float2& n,float& pen,bool& aloft) const {
     bool hit=false; aloft=false; n=simd_make_float2(0,0); pen=0; auto push=[&](float2 d,float by){ x+=d.x*by; z+=d.y*by; if(!hit||by>pen){ n=d; pen=by; } hit=true; };
     Hit h; if(on(x,z,y,&h)){
         const auto&w=ways[size_t(h.way)]; const auto&q=w.at[size_t(h.seg)]; aloft=true; const float lim=h.half-r-.05f, sd=h.side<0?-1:1;
         bool room=false; each(x,z,[&](const Hit&k){ room|=fabsf(k.side)<=k.half-r-.05f&&k.h<y+STEP_UP&&k.h>y-WALL-.3f; });
-        if(!room&&fabsf(h.side)>lim&&y-h.h<WALL+.2f&&(q.tunnel||parapet(w,size_t(h.seg),sd))) push(simd_make_float2(-h.dir.y,h.dir.x)*sd,fabsf(h.side)-lim);
+        const float2 out=simd_make_float2(h.dir.y,-h.dir.x)*sd; const bool end=(w.openA&&h.s<9)||(w.openB&&w.at.back().s-h.s<9);
+        // the opening towards another road counts only where that road really lies: between two points of the line it may be over already
+        if(!room&&fabsf(h.side)>lim&&y-h.h<WALL+.2f&&(q.tunnel||parapet(w,size_t(h.seg),sd)||(!end&&!beside(w,simd_make_float2(x,z)+out*(h.half+.45f-fabsf(h.side)),h.h,h.dir)))) push(simd_make_float2(-h.dir.y,h.dir.x)*sd,fabsf(h.side)-lim);
         return hit;
     }
     // from below or from the side: the flank of a ramp, where there is no room to ride under it

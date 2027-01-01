@@ -120,7 +120,7 @@ void Game::drawHome(UI&u){
     struct MRow { const char* label; std::string val; };
     const MRow rows[9]={
         {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURIA · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
-        {"BALADE LIBRE",             "CHOISIR CIRCUIT & MOTO"},
+        {"BALADE LIBRE",             "LE VRAI NICE, RUE PAR RUE"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
         {"CARTE DU MONDE & GPS",     cityGrid().real?"NICE 1:1":"AZURIA BAY + A8 + VILLAGE"},
