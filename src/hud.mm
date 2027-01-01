@@ -11,13 +11,23 @@ static void shade(UI&u,const std::string&s,float x,float y,float size,float4 c,F
 
 static int PAD=0; static Game::Page PAGE=Game::LOADING;
 static const char* named(const char*k){
-    if(!PAD) return k; const bool ps=PAD>1, ride=PAGE==Game::RIDE; auto is=[&](const char*q){ return !strcmp(k,q); };
+    auto is=[&](const char*q){ return !strcmp(k,q); };
+    if(!PAD){
+        if(is("ENTER")) return "ENTRÉE"; if(is("ESC")) return "ÉCHAP"; if(is("BACKSPACE")) return "RETOUR";
+        if(is("SPACE")) return "ESPACE"; if(is("UP")) return "HAUT"; if(is("DOWN")) return "BAS";
+        if(is("UP DOWN")) return "HAUT/BAS";
+        return k;
+    }
+    const bool ps=PAD>1, ride=PAGE==Game::RIDE;
     if(is("ENTER")) return ps?"#x":"A"; if(is("ESC")) return ps?"#o":"B"; if(is("BACKSPACE")) return ps?"#s":"X";
-    if(is("< >")) return ride?"LEFT STICK":"D-PAD"; if(is("UP DOWN")) return "D-PAD"; if(is("UP")) return !ride?"D-PAD UP":ps?"R2":"RT";
+    if(is("< >")) return ride?"STICK G":"CROIX"; if(is("UP DOWN")) return "CROIX"; if(is("UP")) return !ride?"CROIX HAUT":ps?"R2":"RT";
     if(is("DOWN")) return ps?"L2":"LT"; if(is("SPACE")||is("B")) return ps?"#o":"B"; if(is("SHIFT")) return ps?"L1":"LB";
-    if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "D-PAD UP";
-    if(is("N")) return ps?"#x":"A"; if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"D-PAD DOWN":ps?"#t":"Y";
-    if(is("J/K")||is("Q/E")) return "D-PAD L/R"; if(is("TAB")) return PAGE==Game::SHED?(ps?"#s":"X"):PAD==3?"CREATE":ps?"SHARE":"VIEW"; return k;
+    if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "CROIX HAUT";
+    if(is("N")) return ps?"#x":"A"; if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
+    if(is("T")&&PAGE==Game::SHED) return PAD==3?"CREATE":ps?"SHARE":"VIEW";
+    if(is("J/K")||is("Q/E")) return ride?"CROIX G/D":ps?"L1/R1":"LB/RB";
+    if(is("TAB")) return PAGE==Game::SHED?(ps?"#s":"X"):PAD==3?"CREATE":ps?"SHARE":"VIEW";
+    return k;
 }
 static float capWidth(UI&u,const char*k,float s){ return *k=='#'?s*.86f:u.width(k,s,BOLD); }
 static void capText(UI&u,const char*k,float cx,float y,float s,float a){
@@ -134,10 +144,10 @@ static void ugFooter(UI&u,std::initializer_list<std::pair<const char*,const char
         const float kw=capWidth(u,k,20)+22, kh=34;
         const float cy=y0+(bh-kh)*.5f;
         float4 capBg=W(.94f*a);
-        if(!strcmp(k,"A")||!strcmp(k,"ENTER")) capBg=GREEN(.92f*a);
-        else if(!strcmp(k,"B")||!strcmp(k,"ESC")) capBg=RED(.90f*a);
-        else if(!strcmp(k,"X")||!strcmp(k,"TAB")) capBg=UG_CYAN(.92f*a);
-        else if(!strcmp(k,"Y")||!strcmp(k,"J/K")) capBg=GOLD(.92f*a);
+        if(!strcmp(kp.first,"ENTER")) capBg=GREEN(.92f*a);
+        else if(!strcmp(kp.first,"ESC")) capBg=RED(.90f*a);
+        else if(!strcmp(kp.first,"TAB")) capBg=UG_CYAN(.92f*a);
+        else if(!strcmp(kp.first,"J/K")||!strcmp(kp.first,"T")) capBg=GOLD(.92f*a);
         u.box(x,cy,kw,kh,capBg,6);
         capText(u,k,x+kw*.5f,cy+24,20,a);
         x+=kw+10+u.text(kp.second,x+kw+10,y0+40,21,W(.92f*a),BOLD_I,0,1)+26;
@@ -1099,7 +1109,7 @@ void Game::drawModeHud(UI&u,float a){
         u.box(bx,by,bw*fill,bh,col,2,0,0,-.18f);
         shade(u,race.clock<0?"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)":"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE",u.W/2,by-14,20,W(.92f*a),BOLD_I,1);
         if(race.shiftMsgT>0){
-            const char* sm=race.shiftQuality==2?"PERFECT SHIFT!":race.shiftQuality==1?"GOOD SHIFT":race.shiftQuality==-2?"OVERREV!":"EARLY SHIFT";
+            const char* sm=race.shiftQuality==2?"PASSAGE PARFAIT !":race.shiftQuality==1?"BON PASSAGE":race.shiftQuality==-2?"SURRÉGIME !":"TROP TÔT";
             float4 sc=race.shiftQuality==2?GREEN(a):race.shiftQuality==1?CYAN(a):RED(a);
             shade(u,sm,u.W/2,by-50,42,sc,BLACK_I,1);
         }
@@ -1199,7 +1209,7 @@ void Game::drawHud(UI&u){
     // Top-right clock + Cash/Style
     { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
-      std::string hdr=race.mode==MODE_ROAM?"FREE ROAM   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.passChain>0){
           char label[80];
@@ -1208,7 +1218,7 @@ void Game::drawHud(UI&u){
           u.box(rx-260,193,260,5,K(.75f*hud),2);
           u.box(rx-260,193,260*std::clamp(race.passTime/Race::passWindow,0.f,1.f),5,CYAN(hud),2);
       } else if(race.nearMisses>0) u.text("FRÔLEMENTS  "+std::to_string(race.nearMisses),rx,184,26,GOLD(.90f*hud),BOLD_I,2,1);
-      else u.text("BEST  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
+      else u.text("MEILLEUR  "+clockText(best0),rx,184,28,W(.75f*hud),BOLD_I,2,1);
       if(!cop&&deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); float a=std::min(1.f,deltaT*2), w=u.width(d,42,BLACK_I)+40; bool good=delta<=0; u.box(rx-w,206,w,58,good?CYAN(a):K(.75f*a),6,0,0,-.14f); u.text(d,rx-w/2,248,42,good?K(a):W(a),BLACK_I,1); } }
     // Countdown 3-2-1-GO
     if(race.clock<0&&race.clock>-3){ int c=int(-race.clock)+1; float f=-race.clock-int(-race.clock), z=1+.5f*powf(f,6), a=smooth01(f*5); std::string s=std::to_string(c); u.text(s,u.W/2+6,u.H*.46f+8,300*z,rgb(0,.35f*a),BLACK_I,1); u.text(s,u.W/2,u.H*.46f,300*z,c==1?CYAN(a):W(a),BLACK_I,1); }
@@ -1247,7 +1257,7 @@ void Game::drawHud(UI&u){
         u.box(x+10+272*std::clamp(angle/zone.limit,0.f,1.f),y+28,4,15,accent,2);
     } else if(race.powerSlide>.18f||race.rearSlide>.18f){
         const bool pwr=(race.powerSlide>=race.rearSlide);
-        snprintf(s,sizeof s,"%s  %.0f°",pwr?"POWER DRIFT":"REAR SLIDE",fabsf(race.driftAngle)*57.2958f);
+        snprintf(s,sizeof s,"%s  %.0f°",pwr?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",fabsf(race.driftAngle)*57.2958f);
         const float ww=u.width(s,24,BLACK_I)+32;
         u.box(cx-ww/2,cy-R-58,ww,38,pwr?CYAN(.94f):rgb(0xFF7B00,.94f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
@@ -1479,7 +1489,7 @@ void Game::drawWorldMap(UI&u){
         if(rtag.size()) u.text(rtag,lx+lw-16,ry+23,15.5f,isGps?GOLD():!found?CYAN():locked?RED():GREEN(),BLACK_I,2);
     }
     if(maxScroll>0){
-        char scb[40]; snprintf(scb,sizeof scb,"LIEUX %d–%d / %d  (UP / DOWN)",scroll+1,std::min(N,scroll+vis),N);
+        char scb[40]; snprintf(scb,sizeof scb,"LIEUX %d–%d / %d  (HAUT / BAS)",scroll+1,std::min(N,scroll+vis),N);
         u.text(scb,lx+lw/2,ly0+vis*rowSt+12,14.5f,W(.55f),BOLD_I,1);
     }
 

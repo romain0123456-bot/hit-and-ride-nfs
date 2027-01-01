@@ -352,7 +352,7 @@ void Game::ask(int i,int timeOfDay,bool models){
     const TrackDef def=trackList()[size_t(i)];
     lock.unlock();
     auto job=[this,models,myJob,def,i,timeOfDay]{
-        if(models){ step="Loading motorcycles & garage"; prog=.05f; R.loadModels(); }
+        if(models){ step="Chargement des motos & du garage"; prog=.05f; R.loadModels(); }
         auto w=R.build(def,[&](float f,const char*s){ if(worldJob.load()==myJob){ prog=.20f+f*.80f; step=s; } });
         if(worldJob.load()==myJob){
             std::lock_guard<std::mutex> lk(nextMu);
@@ -800,11 +800,11 @@ void Game::happened(const Event&e){
         else { say("DUEL GAGNÉ !",2.6f,true); }
     }
     if(e.kind==OUTRUN_LOSE&&race.mode==MODE_ROAM){ grantRewards(false,2,true); say("DUEL PERDU · RIVAL ÉCHAPPÉ",2.6f); }
-    if(race.roam&&(e.kind==LAP||e.kind==SPLIT)){ if(e.kind==LAP){ best0=best0>0?std::min(best0,e.power):e.power; say("CITY LOOP  "+clockText(e.power),2.6f); save.store(); } return; }
+    if(race.roam&&(e.kind==LAP||e.kind==SPLIT)){ if(e.kind==LAP){ best0=best0>0?std::min(best0,e.power):e.power; say("TOUR DE VILLE  "+clockText(e.power),2.6f); save.store(); } return; }
     if(e.kind==FELL){ slowT=.55f; }
     if(e.kind==BUSTED){ save.store(); bustAt=race.clock; page=RESULT; pageT=0; lastShot=-1; slowT=0; toastT=0; if(tape) tail=170; return; }
     if(e.kind==SPLIT){ int k=std::clamp(race.b[0].sect-1,0,1); split[k]=e.power; std::string key="s"+std::to_string(k)+"_"+id; if(save.n.count(key)&&best0>0){ delta=e.power-save.n[key]; haveDelta=true; deltaT=3.5f; } }
-    if(e.kind==LAP){ lapList.push_back(e.power); haveDelta=best0>0; delta=e.power-best0; deltaT=4.5f; if(best0<=0||e.power<best0){ bool first=best0<=0; best0=e.power; record=true; save.n["best_"+id]=e.power; for(int k=0;k<2;k++) save.n["s"+std::to_string(k)+"_"+id]=split[k]; save.store(); say((first?"FIRST LAP  ":"NEW BEST LAP  ")+clockText(e.power),3.2f,!first); sound.play(Sound::CHIME); } else if(race.b[0].lap<race.laps) say(race.b[0].lap==race.laps-1?"LAST LAP":"LAP "+std::to_string(race.b[0].lap+1)); }
+    if(e.kind==LAP){ lapList.push_back(e.power); haveDelta=best0>0; delta=e.power-best0; deltaT=4.5f; if(best0<=0||e.power<best0){ bool first=best0<=0; best0=e.power; record=true; save.n["best_"+id]=e.power; for(int k=0;k<2;k++) save.n["s"+std::to_string(k)+"_"+id]=split[k]; save.store(); say((first?"PREMIER TOUR  ":"RECORD DU TOUR  ")+clockText(e.power),3.2f,!first); sound.play(Sound::CHIME); } else if(race.b[0].lap<race.laps) say(race.b[0].lap==race.laps-1?"DERNIER TOUR":"TOUR "+std::to_string(race.b[0].lap+1)); }
     if(e.kind==FINISH){
         const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.mode==MODE_DRIFT)?(race.driftScore>=race.driftTarget):(race.b[0].place==1);
         if(demo==ME&&!replay) grantRewards(won,race.b[0].place,race.mode==MODE_OUTRUN);
