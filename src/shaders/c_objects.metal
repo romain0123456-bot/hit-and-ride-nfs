@@ -100,7 +100,7 @@ static void bikeCustom(float3 p,float3 N,float3 V,int pad,bool painted,thread fl
         }
         if(fin==0){ rough=min(rough,.16f); coat=max(coat,.90f); }
         else if(fin==1){ metal=.04f; rough=.66f; coat=.05f; }
-        else if(fin==2){ float flk=vnoise(p.x*640.f+p.z*480.f,p.y*640.f); metal=.78f; rough=clamp(.13f+(flk-.5f)*.04f,.08f,.22f); coat=1.f; c*=.97f+.06f*flk; }
+        else if(fin==2){ float nv=saturate(dot(N,V)); metal=.84f; rough=mix(.10f,.16f,nv); coat=1.f; c*=mix(1.06f,.96f,nv); }
         else if(fin==3){ float nv=saturate(dot(N,V)); float fr=pow(1.f-nv,1.75f); float3 shift2=mix(ac,float3(.08f,.86f,.98f),.45f); c=mix(c,mix(ac,shift2,smoothstep(.35f,.90f,fr)),fr*.86f); metal=.68f; rough=.11f; coat=1.f; }
         else if(fin==4){ c=mix(c,float3(.86f,.88f,.92f),.54f); metal=.96f; rough=.065f; coat=1.f; }
     } else if(isWheel){

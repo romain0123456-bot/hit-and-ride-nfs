@@ -23,13 +23,13 @@ template<class Fill,class Type>
 static void niceSigns(Fill fill,Type text){
     for(int i=0;i<8;i++){
         float x=256+448*(i%4), y=1792+128*(i/4);
-        fill(x,y,i==0?0x772032:i==1?0x192735:0x104479);
+        fill(x,y,i==0?0x3A0C16:i==1?0x192735:0x104479);
         text(niceNames[i],3,x+224,y+90,73,i<2?0xFFEAC1:0xFFFFFF,417,0);
     }
 }
-static void plaque(Geo& g,float3 p,float3 right,float width,int i){
+static void plaque(Geo& g,float3 p,float3 right,float width,int i,uint8_t glow=128){
     float x=256+448*(i%4), y=1792+128*(i/4);
-    board(g,p,width,width*.22f,right,v3(0,1,0),{(x+3)/2048,(y+3)/2048,(x+445)/2048,(y+125)/2048},{0,140,128,0});
+    board(g,p,width,width*.22f,right,v3(0,1,0),{(x+3)/2048,(y+3)/2048,(x+445)/2048,(y+125)/2048},{0,140,glow,0});
 }
 static R4 shopR(int i){ return {(i%4)*.25f+.001f,(i/4)*96/2048.f+.001f,(i%4)*.25f+.249f,((i/4)*96+96)/2048.f-.001f}; } static R4 bladeR(int i){ return {i/16.f+.001f,.25f,i/16.f+.0615f,.4995f}; } static R4 bigR(int i){ return {(i%4)*.25f,(1024+(i/4)*256)/2048.f,(i%4)*.25f+.25f,(1280+(i/4)*256)/2048.f}; } static R4 wayR(int i){ return {i*.25f,.75f,i*.25f+.25f,.875f}; } static const R4 ARR={.001f,.876f,.124f,.999f}, ARL={.124f,.876f,.001f,.999f};
 #ifdef __APPLE__
@@ -324,6 +324,94 @@ static Spec specFor(int d,int seed,bool belleEpoque=false){
 bool cityBend(const Track&T,int i,int side){ float sg=side?1:-1; for(int q=-14;q<=14;q+=2) if(T.curv[T.wrap(i+q)]*sg<-1/85.f) return true; return false; }
 static void barriers(const Track&T,int c,Geo&P,Geo&E){ (void)T; (void)c; (void)P; (void)E; }
 static void lamp(Geo&P,std::vector<Light>&L,float3 p,float3 in,float reach,float3 col,float power){ float yw=yawOf(in); u8x4 k={46,56,52,255}; const float H=8.4f; tube(P,{p-v3(0,.3f,0),p+v3(0,1.1f,0)},.14f,.12f,10,k,DM); tube(P,{p+v3(0,1.1f,0),p+v3(0,H-1,0),p+in*.25f+v3(0,H-.35f,0),p+in*.9f+v3(0,H,0),p+in*reach+v3(0,H+.12f,0)},.075f,.045f,10,k,DM); float3 h=p+in*(reach+.28f)+v3(0,H+.12f,0); box(P,h,v3(.72f,.14f,.36f),yw,k,DM); box(P,h-v3(0,.07f,0),v3(.58f,.08f,.28f),yw,pack(col,255),{0,55,160,255}); L.push_back({make_float4(h-v3(0,.25f,0),30),make_float4(col*power,0),make_float4(0,-1,0,.10f)}); }
+// Iconic Nice Promenade des Anglais Belle-Époque twin-globe warm candélabre
+static void promLamp(Geo&P,std::vector<Light>&L,float3 p,float3 side,float3 col,float power,bool addDynamicLight=true){
+    const u8x4 ivory={224,222,216,255}, base={188,186,180,255}, globe={255,198,108,255};
+    const float H=7.6f;
+    tube(P,{p-v3(0,.25f,0),p+v3(0,1.15f,0)},.19f,.13f,10,base,DM);
+    tube(P,{p+v3(0,1.15f,0),p+v3(0,H,0)},.10f,.068f,10,ivory,DM);
+    // Decorative twin-arm Belle-Époque brackets + luminous warm globes
+    for(float s : {-1.f, 1.f}){
+        float3 tip=p+side*(s*.82f)+v3(0,H+.34f,0);
+        tube(P,{p+v3(0,H-.38f,0),p+side*(s*.46f)+v3(0,H-.08f,0),tip-v3(0,.22f,0)},.045f,.032f,8,ivory,DM);
+        lathe(P,tip-v3(0,.22f,0),{simd_make_float2(.08f,0),simd_make_float2(.26f,.16f),simd_make_float2(.28f,.30f),simd_make_float2(.19f,.46f),simd_make_float2(.05f,.54f)},10,[&](int){ return globe; },{0,30,175,255});
+    }
+    // Central finial globe
+    lathe(P,p+v3(0,H+.26f,0),{simd_make_float2(.08f,0),simd_make_float2(.24f,.15f),simd_make_float2(.25f,.28f),simd_make_float2(.16f,.42f),simd_make_float2(.04f,.48f)},10,[&](int){ return globe; },{0,30,175,255});
+    if(addDynamicLight)
+        L.push_back({make_float4(p+v3(0,H-.15f,0),34),make_float4(col*power,0),make_float4(0,-1,0,.04f)});
+}
+// Iconic Port de Nice yellow lattice gantry crane (A-frame legs, diagonal bracing, cab & angled jib boom)
+static void portLatticeCrane(Geo&P,float3 base,float yaw){
+    const u8x4 yel={236,184,36,255}, yelD={198,148,24,255}, cabGlass={48,74,92,255}, cable={46,50,56,255};
+    const u8x4 cm={125,95,0,0};
+    const float3 fwd=v3(sinf(yaw),0,cosf(yaw)), rt=v3(fwd.z,0,-fwd.x), up=v3(0,1,0);
+    auto at=[&](float x,float y,float z){ return base+rt*x+up*y+fwd*z; };
+    const float bX=4.6f, bZ=4.6f, tX=2.2f, tZ=2.2f, pH=13.5f;
+    // 4 splayed steel A-frame portal legs + horizontal rings + X-bracing
+    const float sx[4]={-1,1,1,-1}, sz[4]={-1,-1,1,1};
+    for(int i=0;i<4;i++){
+        tube(P,{at(sx[i]*bX,0,sz[i]*bZ),at(sx[i]*tX,pH,sz[i]*tZ)},.44f,.34f,8,yel,cm);
+        int j=(i+1)&3;
+        tube(P,{at(sx[i]*bX*.75f,4.5f,sz[i]*bZ*.75f),at(sx[j]*bX*.75f,4.5f,sz[j]*bZ*.75f)},.22f,.22f,6,yelD,cm);
+        tube(P,{at(sx[i]*tX,pH,sz[i]*tZ),at(sx[j]*tX,pH,sz[j]*tZ)},.28f,.28f,6,yel,cm);
+        tube(P,{at(sx[i]*bX*.75f,4.5f,sz[i]*bZ*.75f),at(sx[j]*tX,pH,sz[j]*tZ)},.14f,.14f,6,yelD,cm);
+        tube(P,{at(sx[j]*bX*.75f,4.5f,sz[j]*bZ*.75f),at(sx[i]*tX,pH,sz[i]*tZ)},.14f,.14f,6,yelD,cm);
+    }
+    // Slewing deck + machinery house + operator cab
+    box(P,at(0,pH+1.1f,0),v3(5.4f,1.6f,5.6f),yaw,yel,cm);
+    box(P,at(0,pH+3.6f,-1.8f),v3(4.2f,3.6f,5.2f),yaw,yelD,cm);
+    box(P,at(1.6f,pH+3.2f,2.6f),v3(2.2f,2.6f,2.6f),yaw,yel,cm);
+    box(P,at(1.6f,pH+3.3f,3.95f),v3(1.8f,1.4f,.12f),yaw,cabGlass,{25,35,0,0});
+    // Tall angled lattice jib boom rising forward toward the harbour water + apex A-frame
+    const float3 j0=at(0,pH+2.6f,2.2f), j1=at(0,pH+22.5f,17.5f), apex=at(0,pH+11.5f,-1.2f);
+    for(float dx : {-1.15f, 1.15f}){
+        tube(P,{j0+rt*dx, j1+rt*(dx*.45f)},.22f,.15f,6,yel,cm);
+        tube(P,{j0+rt*dx-up*1.2f, j1+rt*(dx*.45f)-up*.7f},.18f,.13f,6,yelD,cm);
+        tube(P,{at(dx*1.4f,pH+5.0f,-2.2f), apex+rt*(dx*.7f)},.20f,.16f,6,yel,cm);
+        tube(P,{apex+rt*(dx*.7f), j1+rt*(dx*.45f)},.10f,.09f,6,cable,SM);
+    }
+    for(int s=1;s<=6;s++){
+        float u=float(s)/7.f;
+        float3 m0=j0+(j1-j0)*u, m1=j0+(j1-j0)*(u+.12f);
+        float w=lerpf(1.15f,.52f,u);
+        tube(P,{m0-rt*w, m0+rt*w},.10f,.10f,5,yelD,cm);
+        tube(P,{m0-rt*w, m1+rt*w-up*.9f},.09f,.09f,5,yelD,cm);
+        tube(P,{m0+rt*w, m1-rt*w-up*.9f},.09f,.09f,5,yelD,cm);
+    }
+    // Suspended steel hoist cable + yellow hook block & red aviation beacon
+    tube(P,{j1, j1-up*14.5f},.06f,.05f,6,cable,SM);
+    box(P,j1-up*15.0f,v3(.75f,1.1f,.55f),yaw,yel,cm);
+    box(P,j1+up*.6f,v3(.65f,.65f,.65f),yaw,{255,48,28,255},{0,30,230,255});
+}
+// Lightweight Vauban pedestrian barrier + cheering street-race spectator silhouette
+static void crowdBarrier(Geo&P,float3 c,float yaw){
+    const u8x4 galv={172,178,184,255};
+    const float3 rt=v3(cosf(yaw),0,-sinf(yaw)), up=v3(0,1,0);
+    tube(P,{c-rt*1.25f+up*1.08f, c+rt*1.25f+up*1.08f},.032f,.032f,6,galv,SM);
+    tube(P,{c-rt*1.25f+up*.20f,  c+rt*1.25f+up*.20f}, .028f,.028f,6,galv,SM);
+    for(float x : {-1.22f, -.74f, -.25f, .25f, .74f, 1.22f})
+        tube(P,{c+rt*x+up*(fabsf(x)>1.1f?0.f:.20f), c+rt*x+up*1.08f},.024f,.024f,5,galv,SM);
+}
+static void spectator(Geo&P,float3 p,float yaw,int seed){
+    static const u8x4 TOPS[7]={{232,232,236,255},{36,42,52,255},{196,42,46,255},{42,96,156,255},{228,156,44,255},{48,128,84,255},{138,52,148,255}};
+    static const u8x4 PANTS[3]={{44,62,92,255},{32,34,40,255},{142,126,104,255}};
+    static const u8x4 SKIN[3]={{218,176,144,255},{196,150,118,255},{152,108,78,255}};
+    const u8x4 top=TOPS[seed%7], leg=PANTS[(seed/7)%3], sk=SKIN[(seed/3)%3], hair={42,32,26,255};
+    const float sc=.94f+.12f*h01(seed,19);
+    const float3 fwd=v3(sinf(yaw),0,cosf(yaw)), rt=v3(fwd.z,0,-fwd.x), up=v3(0,1,0);
+    // Legs, torso, arms (some raised/holding phone camera!), head
+    for(float s : {-1.f, 1.f})
+        tube(P,{p+rt*(s*.11f*sc), p+rt*(s*.10f*sc)+up*(.84f*sc)},.085f*sc,.095f*sc,6,leg,{0,210,0,0});
+    box(P,p+up*(1.15f*sc),v3(.40f*sc,.58f*sc,.23f*sc),yaw,top,{0,200,0,0});
+    for(float s : {-1.f, 1.f}){
+        const bool cheer=(seed%3==0 && s>0) || (seed%5==1);
+        float3 sh=p+rt*(s*.24f*sc)+up*(1.38f*sc);
+        float3 hand=cheer?(sh+fwd*(.24f*sc)+up*(.26f*sc)):(sh+rt*(s*.04f*sc)-up*(.46f*sc));
+        tube(P,{sh,hand},.058f*sc,.046f*sc,5,(seed&1)?top:sk,{0,195,0,0});
+    }
+    lathe(P,p+up*(1.50f*sc),{simd_make_float2(.07f*sc,0),simd_make_float2(.11f*sc,.11f*sc),simd_make_float2(.10f*sc,.21f*sc),simd_make_float2(.03f*sc,.25f*sc)},8,[&](int k){ return k>=2?hair:sk; },{0,190,0,0});
+}
 
 // One shared, double-ended three-section set. Body, bellows, glazing and
 // wheels are baked together so only one extra draw per visible car is needed.
@@ -774,7 +862,7 @@ void buildCity(const Track&T,CityGeo&O){
         // 4A. HÔTEL NEGRESCO — iconic Belle-Époque white palace + rose-pink dome facing Promenade des Anglais!
         const float nx=-348.f, nz=-434.f, ny=G.elevation(nx, nz), nyw=-0.14f;
         int bk=blk(v3(nx,ny,nz)); Geo& P=O.bPlain[bk];
-        const u8x4 whiteW={244,238,226,255}, creamW={234,224,206,255}, roseDome={206,96,108,255}, goldT={234,194,94,255}, warmW={255,224,154,255};
+        const u8x4 whiteW={244,238,226,255}, creamW={234,224,206,255}, roseDome={206,96,108,255}, goldT={234,194,94,255}, warmW={255,204,116,255};
         float3 nRt=v3(cosf(nyw),0,-sinf(nyw)), nFw=v3(sinf(nyw),0,cosf(nyw));
         box(P, v3(nx, ny+9.5f, nz), v3(56.f, 20.f, 20.f), nyw, whiteW, {0,180,0,0});
         box(P, v3(nx, ny+2.2f, nz)-nFw*9.92f, v3(44.f, 4.4f, .14f), nyw, creamW, {0,175,0,0}); // Belle-Époque ground veranda
@@ -793,8 +881,10 @@ void buildCity(const Track&T,CityGeo&O){
             std::vector<float3> rib;
             for(auto p:roof) rib.push_back(rotunda+out*(p.x+.035f)+up*p.y);
             tube(P,rib,.08f,.035f,5,creamW,SM);
-            for(int j=0;j<4;++j)
-                box(P,rotunda+out*6.99f+up*(6.55f+3.65f*j),v3(1.38f,2.5f,.14f),yawOf(along(out)),glass,{34,42,0,0});
+            for(int j=0;j<4;++j){
+                const bool litW=((i+j*3)%4!=0);
+                box(P,rotunda+out*6.99f+up*(6.55f+3.65f*j),v3(1.38f,2.5f,.14f),yawOf(along(out)),litW?warmW:glass,litW?u8x4{0,38,78,255}:u8x4{34,42,0,0});
+            }
         }
         for(int i=0;i<8;i++){
             float a=2.1f+.375f*i;
@@ -813,8 +903,9 @@ void buildCity(const Track&T,CityGeo&O){
                 for(int fl=0;fl<5;++fl){
                     auto w=bay+up*(6.55f+fl*3.65f);
                     if(fl==4) w-=normal*1.35f;
+                    const bool litW=((fl*5+i*3)%4!=0);
                     box(P,w,v3(1.94f,2.84f,.26f),yaw,whiteW,DM);
-                    box(P,w+normal*.15f,v3(1.61f,2.50f,.12f),yaw,(fl+i)%4?glass:warmW,{20,52,36,255});
+                    box(P,w+normal*.15f,v3(1.61f,2.50f,.12f),yaw,litW?warmW:glass,litW?u8x4{0,38,74,255}:u8x4{24,42,0,0});
                     box(P,w+normal*.23f,v3(.09f,2.5f,.1f),yaw,whiteW,DM);
                     box(P,w+up*1.36f,v3(2.42f,.22f,.62f),yaw,creamW,DM);
                     if(fl!=1 && fl!=3) continue;
@@ -832,9 +923,16 @@ void buildCity(const Track&T,CityGeo&O){
         box(P,entrance+up*4.4f-nFw*2.35f,v3(12,.44f,5),nyw,{142,26,41,255},DM);
         for(float side:{-5.3f,5.3f})
             tube(P,{entrance+nRt*side-nFw*4.3f,entrance+nRt*side-nFw*4.3f+up*4.4f},.16f,.12f,8,goldT,SM);
-        plaque(O.bNeon[bk],entrance+up*4.6f-nFw*4.9f,nRt,9,0);
+        // Illuminated Belle-Époque "LE NEGRESCO" signs: entrance canopy + iconic glowing rooftop crown below the rose dome!
+        plaque(O.bNeon[bk],entrance+up*4.6f-nFw*4.9f,nRt,9.5f,0,115);
+        plaque(O.bNeon[bk],rotunda+up*21.6f-nFw*7.2f,nRt,13.5f,0,105);
+        plaque(O.bNeon[bk],rotunda+up*21.6f-nRt*5.2f-nFw*5.2f,normalize(nRt-nFw),12.5f,0,105);
         builtSolids.push_back(CityGrid::makeSolid(rotunda.x,rotunda.z,6,6,nyw));
-        O.lamps.push_back({make_float4(v3(nx,ny+12.f,nz)-nFw*14.f,42), make_float4(v3(1,.82f,.56f)*360,0), make_float4(0,-1,0,-1)});
+        // Warm golden Belle-Époque palace uplighting bathing the cream stone facade, rotunda & rose dome!
+        O.lamps.push_back({make_float4(rotunda-nFw*10.f-nRt*6.f+up*12.f,46), make_float4(v3(1,.82f,.52f)*540,0), make_float4(0,-1,0,-1)});
+        O.lamps.push_back({make_float4(rotunda-nFw*5.f-nRt*4.f+up*25.f,34),  make_float4(v3(1,.78f,.48f)*360,0), make_float4(0,-1,0,-1)});
+        O.lamps.push_back({make_float4(v3(nx,ny+12.f,nz)-nFw*14.f,44),       make_float4(v3(1,.82f,.54f)*480,0), make_float4(0,-1,0,-1)});
+        O.lamps.push_back({make_float4(v3(nx,ny+12.f,nz)+nRt*18.f-nFw*14.f,42), make_float4(v3(1,.82f,.54f)*420,0), make_float4(0,-1,0,-1)});
         builtSolids.push_back(CityGrid::makeSolid(nx, nz, 28.f, 10.4f, nyw));
         bldCount++;
 
@@ -994,9 +1092,12 @@ void buildCity(const Track&T,CityGeo&O){
                     }
                 }
 
-                // 5.9 Continuous warm golden streetlight ribbon curving cleanly around the whole Baie des Anges!
+                // 5.9 Continuous iconic Belle-Époque warm golden twin-globe candélabre ribbon curving along Baie des Anges!
                 float3 lp = v3(px, py+.1f, pz) + sea*3.0f;
-                if(int(s)%48 < 24){
+                const float3 warmProm = v3(1.f, .76f, .40f);
+                if(isProm){
+                    promLamp(P, O.lamps, lp, sea, warmProm, 560.f, (int(s)%48 < 24));
+                } else if(int(s)%48 < 24){
                     lamp(P, O.lamps, lp, -sea, 2.2f, SOD, 520);
                 } else {
                     tube(P, {lp, lp+v3(0,6.6f,0)}, .11f, .07f, 6, {44,54,50,255}, DM);
@@ -1472,11 +1573,18 @@ void buildCity(const Track&T,CityGeo&O){
             builtSolids.push_back(CityGrid::makeSolid(ex, ez, 24.f, 11.5f, 0.f));
             bldCount++;
         }
-        // Port breakwater quay & 18 docked Riviera yachts/sailboats in the turquoise harbour basin
+        // Port breakwater quay, mooring bollards, iconic yellow lattice port crane & 20 docked Riviera yachts/sailboats!
         int pb = blk(v3(950.f, 1.f, -545.f));
-        box(O.bPlain[pb], v3(955.f, 1.2f, -548.f), v3(120.f, 3.4f, 12.f), 0.10f, {206,198,184,255}, {0,210,0,0});
-        for(int k=0;k<18;k++){
-            float yx = 865.f + (k%9)*24.f + (k/9)*11.f, yz = -568.f - (k/9)*38.f - (k%3)*18.f;
+        box(O.bPlain[pb], v3(955.f, 1.2f, -548.f), v3(145.f, 3.4f, 12.f), 0.10f, {206,198,184,255}, {0,210,0,0});
+        // Stone quay coping & cast-iron mooring bollards along the harbour pier
+        for(float bx_=-62.f; bx_<=62.f; bx_+=14.f){
+            float3 bp=v3(955.f+bx_, 2.95f, -543.5f-bx_*.10f);
+            tube(O.bPlain[pb], {bp, bp+v3(0,.62f,0)}, .22f, .26f, 8, {54,58,64,255}, SM);
+        }
+        // Iconic Port de Nice Yellow Lattice Crane towering over the harbour pier!
+        portLatticeCrane(O.bPlain[blk(v3(1018.f, 2.8f, -552.f))], v3(1018.f, 2.8f, -552.f), -1.85f);
+        for(int k=0;k<20;k++){
+            float yx = 855.f + (k%10)*22.f + (k/10)*10.f, yz = -568.f - (k/10)*36.f - (k%3)*16.f;
             int yb = blk(v3(yx, 0.f, yz)); Geo& YP = O.bPlain[yb];
             float yw = 0.22f + (k%2)*2.9f;
             float sc = 0.85f + 0.35f*R(k, 72);
@@ -1553,6 +1661,21 @@ void buildCity(const Track&T,CityGeo&O){
             box(P, v3(mx+11.f,my+3.8f,mz-6.f), v3(.32f,7.6f,.32f), 0, STEEL, SM);
             box(P, v3(mx-11.f,my+7.6f,mz-6.f), v3(1.2f,.55f,.55f), 0, ambN, {0,25,220,255});
             box(P, v3(mx+11.f,my+7.6f,mz-6.f), v3(1.2f,.55f,.55f), 0, ambN, {0,25,220,255});
+            // Vauban steel crowd barriers & cheering spectators lining the Port Bike Meet / Start-Line quay!
+            const float3 mRt=v3(cosf(.12f),0,-sinf(.12f)), mFw=v3(sinf(.12f),0,cosf(.12f));
+            for(int k=0;k<7;k++){
+                float off=(k-3)*2.7f;
+                float3 bc=v3(mx,my+.28f,mz)-mRt*13.4f+mFw*off;
+                crowdBarrier(P,bc,.12f+1.5708f);
+                spectator(P,bc-mRt*.78f+mFw*((k&1)?.35f:-.35f),.12f+1.5708f,510+k*3);
+                if(k%2==0) spectator(P,bc-mRt*1.15f+mFw*-.55f,.12f+1.5708f,580+k*5);
+            }
+            for(int k=0;k<6;k++){
+                float off=(k-2.5f)*2.7f;
+                float3 bc=v3(mx,my+.28f,mz)+mRt*13.4f+mFw*off;
+                crowdBarrier(P,bc,.12f-1.5708f);
+                spectator(P,bc+mRt*.78f+mFw*((k&1)?-.30f:.30f),.12f-1.5708f,640+k*3);
+            }
         }
 
         // Mediterranean hills forest canopy: Mont Boron / Mont Alban wooded ridge, Colline de Cimiez & Fabron/Baumettes western hills!

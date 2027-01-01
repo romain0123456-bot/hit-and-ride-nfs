@@ -364,7 +364,10 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
                 const auto&FL=flameList(); const FlameSpec&fs=FL[std::clamp(lk.flame,0,int(FL.size())-1)];
                 const float3 fcol=fs.core*.50f+fs.outer*.85f;
                 const float3 exP=MUL(M,make_float4(exhaustSocket(bikeList()[B[i].bike].model).tip,1)).xyz;
-                addLight(far-14,{make_float4(exP,5.8f+2.8f*flameAmt),make_float4(fcol*(nightNow>.25f?(52.f+16.f*wetNow):18.f)*flameAmt,0),f4(0,0,0,-1)});
+                const float fNight=sstep(.20f,.65f,nightNow);
+                const float fGain=(fNight*(16.f+7.f*wetNow)+1.4f*(1.f-fNight))*flameAmt;
+                if(fGain>.35f)
+                    addLight(far-14,{make_float4(exP,2.8f+1.4f*flameAmt),make_float4(fcol*fGain,0),f4(0,0,0,-1)});
             }
         } }
     if(nightNow>.25f) for(size_t i=0;i<shown.size();i+=2){ const float3 at=shown[i].o.model.columns[3].xyz; const float d=dist(at); if(d<45) addLight(d+18,{make_float4(at+normalize(c.eye-at)*1.1f+v3(0,.5f,0),4),make_float4(v3(1,.95f,.88f)*5.f,0),f4(0,0,0,-1)}); }          // so that one can see what it is
