@@ -736,7 +736,7 @@ void Game::homeAction(int r, int dir){
         if(st==0){
             launchMission(0);                                                       // Ch.1 Premier Tour Promenade
         } else if(st==1){
-            launchCityRoam(findPoi("pub_redline"), "CH.2 · GPS -> REDLINE PUB · REJOINS UN GANG !");
+            launchCityRoam(findPoi("pub_apex"), "CH.2 · GPS -> AZURA BAY MC · REJOINS UN GANG !");
         } else if(st==2){
             race.fuel=std::min(race.fuel, 0.16f); save.n["fuel"]=race.fuel;
             launchCityRoam(findPoi("gas_prom"), "CH.3 · RÉSERVE ESSENCE -> STATION PROMENADE (GPS) !");
@@ -941,7 +941,13 @@ void Game::panelKeys(const Keys&k){
     }
     if(panel==PUB){
         if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); return; }
-        if(hit(K_ENTER,K_SPACE)){ joinCrew(pubCrew); }
+        if(hit(K_UP,13)||hit(K_DOWN,1)){ row=row?0:1; sound.play(Sound::CLICK); }
+        if(hit(K_ENTER,K_SPACE)){
+            const int race_=gangMission(pubCrew);
+            if(row==1){ panel=NOTHING; sound.play(Sound::CLICK); }
+            else if(crew!=pubCrew) joinCrew(pubCrew);
+            else if(race_>=0){ sound.play(Sound::CHIME,.9f); launchMission(race_); }
+        }
         return;
     }
     if(panel==MEET){
@@ -966,7 +972,7 @@ void Game::panelKeys(const Keys&k){
             const auto&PL=cityPoisOf("nice");
             for(int i=0;i<int(PL.size());i++) if(PL[size_t(i)].kind==POI_PUB&&PL[size_t(i)].param==row){ gpsPoi=i; break; }
             panel=NOTHING; sound.play(Sound::CHIME,.8f);
-            if(gpsPoi>=0) say("GPS -> "+std::string(PL[size_t(gpsPoi)].name)+" · ROULE JUSQU'AU PUB !",3.0f,true);
+            if(gpsPoi>=0) say("GPS -> "+std::string(PL[size_t(gpsPoi)].name)+" · ROULE JUSQU'AU BAR !",3.0f,true);
             pick=townTrack(); gameMode=MODE_ROAM; roam=true; returnS=-1.f; hasReturnPos=false;
             save.n["mode"]=float(MODE_ROAM); save.n["roam"]=1.f; save.store();
             if(loaded==pick) go([&]{ ride(); });
@@ -1038,7 +1044,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                 if(hit(K_ENTER,K_SPACE)){
                     if(shopKind==0&&!ownsBike(bike)){
                         int price=bikePrice(bike);
-                        if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB POUR ACHETER",2.2f); }
+                        if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN BAR POUR ACHETER",2.2f); }
                         else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); styleBeginDraft(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("MOTO ACHETÉE : "+bikeList()[size_t(bike)].name+" !",2.2f,true); }
                         else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(price)+" POUR CETTE MOTO",2.0f); }
                     } else {
@@ -1060,7 +1066,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                 if(hit(K_ENTER,K_SPACE)){
                     if(garageRow<UP_COUNT){
                         if(shopKind<0){ say("APERÇU · REJOINS LE GARAGE PERFORMANCE EN VILLE",2.f); sound.play(Sound::CLUNK,.6f); }
-                        else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
+                        else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN BAR D'ABORD",2.0f); }
                         else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("ACHÈTE CETTE MOTO À L'ATELIER PEINTURE",2.0f); }
                         else {
                             Tuning t0=tuningOf(bike); int cur=t0.level[garageRow];

@@ -91,6 +91,7 @@ struct Game {
     float crewRep(int c) const { return c>=0?save.get("crew_rep_"+std::to_string(c),0):0; }
     bool missionDone(int idx) const;
     void joinCrew(int idx);
+    int gangMission(int c) const;             // the gang's next race: the first it sponsors that is not won yet, else the first one again
     void refuelAtStation(bool roadside=false);
     void saveGame(bool announce=true);
     void setRadio(int idx, bool announce=true);

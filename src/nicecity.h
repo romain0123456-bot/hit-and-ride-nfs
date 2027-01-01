@@ -3,6 +3,7 @@
 #pragma once
 #include "nicemap.h"
 #include "niceways.h"
+#include "career.h"
 
 namespace nicetown {
 constexpr int FAR_N=32, NEAR_N=64; constexpr float FAR_M=256, NEAR_M=128;                       // blocks: walls and roofs are seen from anywhere, details only from nearby
@@ -77,6 +78,7 @@ static void frontage(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,i
         for(int j=0;j<=5;j++){ const float3 q=r+t*((win+.2f)*(j/5.f-.5f)); quad(P,q,q+t*.03f,q+up*.86f,q+t*.03f+up*.86f,iron,DM); }
     }
 }
+#include "barfront.h"
 static void houses(const CityGrid& G,CityGeo& O){
     const NiceMap& M=*G.real; int shops=0;
     for(size_t hi=0;hi<M.houses.size();hi++){
@@ -88,8 +90,8 @@ static void houses(const CityGrid& G,CityGeo& O){
             const auto& w=M.sides[size_t(h.side0+i)]; if(w.hidden) continue; const float len=simd_distance(w.a,w.b); if(len<.25f) continue; const float3 a=v3(w.a.x,0,w.a.y),b=v3(w.b.x,0,w.b.y); Spec z=s; z.unit=std::clamp(int(roundf(6.4f/s.bay)),1,15); int bays=baysOf(len,z); if(len<2.1f){ z.nf=0; z.gk=0; bays=1; } else if(len<9){ bays=std::max(1,int(roundf(len/s.bay))); z.unit=std::clamp(bays,1,15); }
             const float y0=std::min(w.low,base-.3f)<h.lo-.5f?std::min(h.lo-1.f,base-1.f):w.low; const bool front=(w.street==1||(w.street&&busy))&&len>4&&h.use!=2&&z.gk>0; if(!front) z.gk=0;
             wall(F,a,b,y0,y1,base,bays,z,front);
-            if(w.street&&len>3.4f&&h.near){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); frontage(O.bPlain[nb],a,b,base,y1,z,bays,front);
-                if(front&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
+            if(w.street&&len>3.4f&&h.near&&!isBarWall(G,h.side0+i)){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); frontage(O.bPlain[nb],a,b,base,y1,z,bays,front);
+                if(front&&len>6.5f&&len<32&&h01(seed+i,5)<.52f&&!isBarWall(G,h.side0+i)){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
         }
         static const u8x4 TILES[4]={{182,92,58,255},{190,104,66,255},{168,84,54,255},{186,112,70,255}}; const u8x4 col=tiled?TILES[seed&3]:!h.near?TILES[(seed>>2)&3]:h01(seed,9)<.5f?u8x4{150,144,136,255}:u8x4{168,158,146,255}; const u8x4 mr={0,214,0,0};
         if(!palace) for(size_t k=0;k+2<h.tri.size();k+=3){ float3 v[3]; for(int j=0;j<3;j++){ const auto q=h.tri[k+size_t(j)]; v[j]=v3(h.roof[q].x,h.top+(tiled&&h.up[q]?h.rise:0),h.roof[q].y); } float3 n=cross(v[1]-v[0],v[2]-v[0]); const float l=length(n); if(l<1e-5f) continue; n/=n.y<0?-l:l; const uint32_t o=uint32_t(P.v.size()); for(auto&p:v){ Vtx x={}; x.p={p.x,p.y,p.z}; x.n={n.x,n.y,n.z}; x.col=col; x.mr=mr; P.v.push_back(x); } for(uint32_t j=0;j<3;j++) P.i.push_back(o+j); }
@@ -125,7 +127,7 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "nicebridges.h"
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); fastRoads(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); fastRoads(G,O); barFronts(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }

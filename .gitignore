@@ -3,6 +3,7 @@ assets/*
 !assets/cards/
 !assets/nice/
 !assets/radio/
+!assets/bars/
 rides/
 *.mp4
 build/

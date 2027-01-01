@@ -174,7 +174,7 @@ void Game::drawGpsHud(UI&u,float a){
         } else if(isShop){
             action="ENTRER  "+std::string(p.name);
         } else if(p.kind==POI_PUB){
-            action="ENTRER  "+std::string(p.name)+"  (PUB DE GANG)";
+            action="ENTRER  "+std::string(p.name)+"  (BAR DE GANG)";
         } else {
             action="LANCER  "+std::string(p.name);
         }
@@ -184,7 +184,7 @@ void Game::drawGpsHud(UI&u,float a){
         u.box(bx,by,bw,bh,K(.86f*a),9,0,0,-.12f);
         u.box(bx,by,bw,bh,locked?RED(.90f*a):rgb(p.hex,.95f*a),9,0,2.5f,-.12f);
         keyCap(u,"H",action,u.W/2-pw/2,by+43,a,27);
-        if(locked) u.text("BLOQUÉ — ROULE JUSQU'À UN PUB POUR REJOINDRE UN GANG !",u.W/2,by+74,19,GOLD(a),BOLD_I,1);
+        if(locked) u.text("BLOQUÉ — ROULE JUSQU'À UN BAR POUR REJOINDRE UN GANG !",u.W/2,by+74,19,GOLD(a),BOLD_I,1);
     }
 }
 

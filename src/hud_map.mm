@@ -198,7 +198,7 @@ void Game::drawWorldMap(UI&u){
         else { u.box(lx,ry,lw,rowH,UG_DARK((ov?.85f:.74f)),8); u.box(lx,ry,lw,rowH,isGps?GOLD(.85f):UG_STEEL(1),8,0,isGps?2.2f:1.2f); }
         u.box(lx+2,ry+6,8,rowH-12,rgb(colHex,1),2);
 
-        const char* tag=!found?"?":(isShop?"SHOP":isPub?"PUB":isGas?"GAZ":isMeet?"MEET":p.kind==POI_PLACE?"LIEU":"COURSE");
+        const char* tag=!found?"?":(isShop?"SHOP":isPub?"BAR":isGas?"GAZ":isMeet?"MEET":p.kind==POI_PLACE?"LIEU":"COURSE");
         u.box(lx+18,ry+6,64,20,rgb(colHex,.90f),4);
         u.text(tag,lx+50,ry+21,13.5f,K(),BLACK_I,1);
         u.text(found?p.name:"SHOP CACHÉ (?)",lx+92,ry+23,19.5f,found?W():W(.76f),BLACK_I);
@@ -429,7 +429,7 @@ void Game::drawWorldMap(UI&u){
             {0x00E5FF,"SHOPS",true},
             {cityGrid().real?0x70C8FFu:0x28F068u,cityGrid().real?"LIEUX":"AUTOROUTE A8",!cityGrid().real},
             {0xFF3850,"DRAG 1000M",true},
-            {0xFF8C1A,"PUBS GANGS",false},
+            {0xFF8C1A,"BARS GANGS",false},
             {0xFFCC28,"STATIONS",true},
             {0xFF42E8,"BIKE MEET",false}
         };

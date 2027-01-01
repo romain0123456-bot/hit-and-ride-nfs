@@ -232,6 +232,11 @@ void Game::refuelAtStation(bool roadside){
         say("PLEIN D'ESSENCE TERMINÉ !  (100% · -$"+std::to_string(paid)+")",2.4f,true);
     }
 }
+int Game::gangMission(int c) const {
+    const auto&L=missionList(); int first=-1;
+    for(int i=0;i<int(L.size());i++) if(L[size_t(i)].crew==c){ if(!missionDone(i)) return i; if(first<0) first=i; }
+    return first;
+}
 void Game::joinCrew(int idx){
     idx=std::clamp(idx,0,CREW_COUNT-1);
     const bool firstGang=(crew<0);
@@ -311,7 +316,7 @@ void Game::enterPoi(int poiIdx){
         }
         if(!garageUnlocked()){
             sound.play(Sound::CLUNK,.85f);
-            say("REJOINS UN GANG DANS UN PUB POUR UTILISER LES ATELIERS !",3.0f,true);
+            say("REJOINS UN GANG DANS UN BAR POUR UTILISER LES ATELIERS !",3.0f,true);
             return;
         }
         const int tab=p.param;
@@ -319,7 +324,7 @@ void Game::enterPoi(int poiIdx){
         go([this,tab]{ shed(tab); });
     } else if(p.kind==POI_PUB){
         pubCrew=std::clamp(p.param,0,CREW_COUNT-1);
-        open(PUB);
+        go([this]{ open(PUB); });
     } else if(p.kind==POI_MISSION){
         if(p.param==1){ launchMission(storyStage()==4?nextMission():(missionsDoneCount()>=16?19:3)); }        // Départ Place Masséna (m04 / Finale m20)
         else if(p.param==2){ launchMission(6); }                              // Drag 1000m Ligne Droite (m07)
