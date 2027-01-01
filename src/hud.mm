@@ -1131,7 +1131,8 @@ void Game::drawAhead(UI&u){
             u.text(warning,x+w*.5f,y+110,16,GOLD(1),BLACK_I,1);
         }
         const float fill=arrest>0?arrest:escape;
-        u.text(arrest>0?"INTERPELLATION":escape>0?"ÉVASION":"POURSUITE",x+16,y+60,18,
+        const bool hidden=escape>0&&race.pursuit.sightLost&&copGap<120.f+15.f*heat;
+        u.text(arrest>0?"INTERPELLATION":hidden?"HORS DE VUE":escape>0?"ÉVASION":"POURSUITE",x+16,y+60,18,
                arrest>0?RED():escape>0?CYAN():W(.82f),BOLD_I);
         u.box(x+16,y+67,w-32,6,W(.22f),2);
         if(fill>0) u.box(x+16,y+67,(w-32)*fill,6,arrest>0?RED():CYAN(),2);

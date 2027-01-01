@@ -21,7 +21,7 @@ Pour tester la police, utilise la balade en carrière. Maintiens environ 120 km/
 | 2 | Après 14 s de poursuite | 150 m |
 | 3 | Après 28 s de poursuite | 165 m |
 
-Les renforts dépendent de la vitesse, du contact et de la place disponible. Garde tes distances avec la moto de police la plus proche pendant cinq secondes pour t’échapper. Si elle revient, la jauge redescend. Une interpellation termine un Sprint ou un Circuit. En balade, elle met fin à la poursuite sans retirer d’argent.
+Les renforts dépendent de la vitesse, du contact et de la place disponible. Garde tes distances avec la moto de police la plus proche pendant cinq secondes pour t’échapper, ou coupe la ligne de vue derrière un pâté d’immeubles ou dans un tunnel (l’indicateur passe à **HORS DE VUE**). Si une patrouille reprend le contact visuel, la jauge redescend. Après une chute, la distance affichée et l’interpellation se rapportent au pilote au sol plutôt qu’à la moto glissée plus loin. Une interpellation termine un Sprint ou un Circuit. En balade, elle met fin à la poursuite sans retirer d’argent.
 
 ## Rivaux
 

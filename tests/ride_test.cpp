@@ -285,6 +285,56 @@ static void pursuitTest(){
         CHECK(r.busted==(mode==MODE_SPRINT));
         CHECK(std::count_if(r.events.begin(),r.events.end(),[](auto e){return e.kind==BUSTED;})==1);
     }
+    // Downed rider: patrol proximity must track the rider's body (focus), not the slid bike.
+    r.startMode(t,MODE_ROAM,1,0,0,77);
+    r.enablePatrol();
+    r.pursuit.heat=1;
+    put(0,500,0);
+    r.b[0].state=LIE;
+    r.doll[0].p[0]=v3(r.b[0].x-50.f,r.b[0].y+.45f,r.b[0].z);
+    r.placeAt(r.b[COP()],r.doll[0].p[0].x-6.f,r.doll[0].p[0].z,0,0);
+    r.placeAt(r.b[COP()+1],r.b[0].x+10.f,r.b[0].z,0,0);
+    CHECK(r.closestPatrol()==COP());
+
+    // Line-of-sight vs distance: a patrol on a nearby parallel city street (< 135 m)
+    // separated by city blocks loses sight and advances escape until visual contact returns.
+    r.startMode(t,MODE_ROAM,1,0,0,77);
+    r.enablePatrol();
+    r.pursuit.heat=1;
+    const float tx=-120.f, tz=mathisZ(tx);
+    float cx=0, cz=0, cyaw=0;
+    bool foundStreet=false;
+    for(int ei=0;ei<int(grid.edges.size())&&!foundStreet;++ei){
+        const auto& ed=grid.edges[ei];
+        if(ed.len<40.f) continue;
+        for(float s=20.f;s<ed.len-20.f;s+=20.f){
+            float ux,uz,uy;
+            grid.edgePose(ei,s,1,2.5f,ux,uz,uy);
+            const float dist=hypotf(ux-tx,uz-tz);
+            if(dist>55.f&&dist<115.f&&!cityShelter(ux,uz)){
+                cx=ux; cz=uz; cyaw=uy; foundStreet=true; break;
+            }
+        }
+    }
+    CHECK(foundStreet);
+    r.placeAt(r.b[0],tx,tz,1.5707963f,0);
+    r.placeAt(r.b[COP()],cx,cz,cyaw,0);
+    CHECK(!r.patrolSeesPlayer(COP()));
+    for(int i=0;i<180;++i){
+        r.placeAt(r.b[0],tx,tz,1.5707963f,0);
+        r.placeAt(r.b[COP()],cx,cz,cyaw,0);
+        r.step(in);
+    }
+    CHECK(r.pursuit.sightLost&&r.pursuit.escape>.18f&&r.pursuit.escape<.35f);
+    // Patrol enters direct line of sight -> contact regained, escape gauge drains.
+    const float prevEsc=r.pursuit.escape;
+    for(int i=0;i<30;++i){
+        r.placeAt(r.b[0],tx,tz,1.5707963f,0);
+        r.placeAt(r.b[COP()],tx-25.f,tz,1.5707963f,0);
+        r.step(in);
+    }
+    CHECK(r.patrolSeesPlayer(COP())&&!r.pursuit.sightLost&&r.pursuit.escape<prevEsc-.08f);
+
     // A bike 20 m ahead only requires braking here if it is coming towards us.
     r.startMode(t,MODE_ROAM,2,0,0,77);
     r.enablePatrol();

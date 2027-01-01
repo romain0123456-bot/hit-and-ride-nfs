@@ -850,7 +850,8 @@ void Game::watch(float dt){
     copGap=999;
     if(unit>=0){
         const Body& other=race.b[unit];
-        copGap=hypotf(b.x-other.x,b.z-other.z);
+        const float3 mePos=race.focus(0);
+        copGap=hypotf(mePos.x-other.x,mePos.z-other.z);
     }
 }
 

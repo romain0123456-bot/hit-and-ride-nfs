@@ -100,6 +100,7 @@ struct Pursuit {
     Point trail[capacity]{};
     int written=0, cursor[units]{}, heat=0;
     float offence=0, escape=0, nextUnit=0;
+    bool sightLost=false;
     const Point& at(int id) const { return trail[id%capacity]; }
     void trace(const Body& me){
         if(written){
@@ -171,6 +172,7 @@ struct Race {
         return preparation && i>0 && i<=int(preparation->size()) ? &(*preparation)[i-1] : nullptr;
     }
     int closestPatrol() const;
+    bool patrolSeesPlayer(int i) const;
     bool isBlocker(int i) const { return i>=COP()+Pursuit::units; }
     float arrestProgress() const {
         return std::clamp(caught/(b[0].state==RIDING?2.8f:PACK.arrest),0.f,1.f);
