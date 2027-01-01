@@ -15,6 +15,14 @@ struct CityMapRect {
     float2 pt(float wx, float wz) const { return simd_make_float2(ox + (wx - x0) * sc, oy + (y0 - wz) * sc); }
 };
 
+// Radar rim: double glowing cyan ring with four ticks.
+static void radarRim(UI&u,float cx,float cy,float r){
+    for(int g=0;g<5;g++) u.arc(cx,cy,r+8.f+g*3.f,0,6.2832f,5.f,UG_CYAN(.17f-.032f*g));
+    u.arc(cx,cy,r+8,0,6.2832f,3.8f,rgb(0x6FE6FF,.96f));
+    u.arc(cx,cy,r-2,0,6.2832f,2.4f,UG_CYAN(.80f));
+    for(int k=0;k<4;k++){ const float2 d=simd_make_float2(sinf(k*1.5708f),-cosf(k*1.5708f)), c=simd_make_float2(cx,cy); u.line({c+d*(r-11),c+d*(r+8)},4.f,rgb(0xC8F6FF,.95f)); }
+}
+
 // The real town has thousands of streets: the ones worth seeing on a map this small, with no more points than it can show.
 struct MapStreet { std::vector<float2> pts; int rank; };
 static const std::vector<MapStreet>& mapStreets(const CityGrid& G){
@@ -41,8 +49,7 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
         // Crisp zoomed-in local Sat-Nav GPS radar centered on the player (~680 m span so every street & GPS turn is crystal clear!)
         // A round window that turns with the bike: what is up on the map is ahead on the road.
         const float rad0=r, in=rad0-5.f, cenX=cx, cenY=cy; const float cs=cosf(me.yaw), sn=sinf(me.yaw);
-        for(int g=0;g<5;g++) u.arc(cx,cy,rad0+2.f+g*3.2f,0,6.2832f,5.f,UG_CYAN(.20f-.038f*g));
-        u.box(cx-rad0,cy-rad0,rad0*2,rad0*2,rgb(0x06121F,.90f),rad0);
+        u.box(cx-rad0-8,cy-rad0-8,rad0*2+16,rad0*2+16,rgb(0x0A2C3A,.76f),rad0+8);
 
         const float spanW=720.f;
         const float sc=rad0*2.f/spanW;
@@ -74,7 +81,7 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
             const auto& e=G.edges[size_t(ei)];
             if(e.pts.size()<2||e.maxX<me.x-spanW*.6f||e.minX>me.x+spanW*.6f||e.maxZ<me.z-spanW*.6f||e.minZ>me.z+spanW*.6f) continue;
             const bool isDrag=(ei==G.dragEdgeIdx);
-            float4 col=isDrag?rgb(0xFF4252,.92f):(e.zone==3)?rgb(0x36F0A0,.88f):(e.zone==1)?CYAN(.86f):(e.zone==2)?GOLD(e.isMain?.88f:.72f):(e.seafront?rgb(0xE8F8FF,.90f):W(e.isMain?.76f:e.pedestrian?.24f:.52f));
+            float4 col=isDrag?rgb(0xFF4252,.92f):(e.zone==3)?rgb(0x36F0A0,.88f):(e.zone==1)?CYAN(.86f):(e.zone==2)?GOLD(e.isMain?.88f:.72f):(e.seafront?rgb(0xD4F4FC,.88f):rgb(0x9AD6E4,e.isMain?.76f:e.pedestrian?.22f:.48f));
             float lw=(e.zone==1||e.zone==3||isDrag)?5.2f:(e.isMain?4.2f:2.8f);
             for(size_t k=0;k+1<e.pts.size();k++){
                 float2 a=toRadar(e.pts[k].x,e.pts[k].y), b=toRadar(e.pts[k+1].x,e.pts[k+1].y), ca, cb;
@@ -94,8 +101,8 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
                 for(size_t k=0;k+1<gr.pts.size();k++){
                     float2 a=toRadar(gr.pts[k].x,gr.pts[k].y), b=toRadar(gr.pts[k+1].x,gr.pts[k+1].y), ca, cb;
                     if(clipSeg(a,b,ca,cb)){
-                        u.line({ca,cb},9.5f,rgb(gp.hex,.42f));
-                        u.line({ca,cb},4.8f,GOLD(.98f));
+                        u.line({ca,cb},13.f,UG_CYAN(.30f));
+                        u.line({ca,cb},7.f,rgb(0x4FE3FF,.98f));
                     }
                 }
             }
@@ -117,35 +124,35 @@ void Game::drawMap(UI&u,float cx,float cy,float r){
                 u.box(m.x-sz,m.y-sz,sz*2,sz*2,rgb(poi.hex,1),rad);
             }
         }
-        // Roaming rivals & Player heading triangle
-        for(int k=int(race.b.size())-1;k>=0;k--){
+        // Rivals: red dots with a dark outline. Player: a cyan arrow head.
+        for(int k=int(race.b.size())-1;k>0;k--){
             if(race.b[k].state==AWAY) continue;
-            bool pol=race.b[k].who==COP(); bool orv=(k==race.outrunRival);
-            float2 m=toRadar(race.b[k].x,race.b[k].z);
-            if(k&&!inBox(m)) continue;
-            float q=k?(orv?7.f:pol?6.5f:4.8f):7.5f;
-            if(k==0){
-                float2 fw=simd_make_float2(0,-1);
-                float2 rt_=simd_make_float2(-fw.y,fw.x);
-                u.line({m-fw*6.f-rt_*7.f, m+fw*14.f, m-fw*6.f+rt_*7.f}, 3.2f, W(.98f));
-            }
-            u.box(m.x-q-1.8f,m.y-q-1.8f,q*2+3.6f,q*2+3.6f,k?K(.85f):W(),q+1.8f);
-            u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol?(sinf(t*16)>0?BLUE():RED()):k?colourOf(race.b[k].who):CYAN(),q);
+            const bool pol=race.b[k].who==COP(), orv=(k==race.outrunRival);
+            const float2 m=toRadar(race.b[k].x,race.b[k].z);
+            if(!inBox(m)) continue;
+            const float q=orv?8.f:6.5f;
+            u.box(m.x-q-2.4f,m.y-q-2.4f,q*2+4.8f,q*2+4.8f,rgb(0x08121A,.95f),q+2.4f);
+            u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol&&sinf(t*16)>0?BLUE():rgb(0xFF3B30),q);
         }
-        // North compass pill + current street label on the rim
-        u.arc(cx,cy,rad0,0,6.2832f,3.4f,UG_CYAN(.95f));
-        { const float2 n=simd_make_float2(-sn,-cs)*(rad0-1.f)+simd_make_float2(cx,cy); u.box(n.x-11,n.y-11,22,22,rgb(0x06121F,1),11); u.box(n.x-11,n.y-11,22,22,UG_CYAN(.95f),11,0,1.8f); u.text("N",n.x,n.y+6,16,W(.95f),BLACK_I,1); }
+        {
+            const float2 c=simd_make_float2(cenX,cenY), tip=c+simd_make_float2(0,-19), lf=c+simd_make_float2(-13,14), rg=c+simd_make_float2(13,14), notch=c+simd_make_float2(0,6);
+            u.line({tip,lf,notch,rg},5.f,rgb(0x08121A,.9f),true);
+            for(int k=0;k<=8;k++){ const float f=k/8.f; u.line({tip,lf+(notch-lf)*f},2.6f,rgb(0x4FE3FF)); u.line({tip,notch+(rg-notch)*f},2.6f,rgb(0x4FE3FF)); }
+            u.line({tip,lf,notch,rg},1.6f,rgb(0xE6FCFF),true);
+        }
+        radarRim(u,cx,cy,rad0);
         return;
     }
 
     int i=std::max(0,loaded); auto&s=shapeOf(i); std::vector<float2> p; for(auto&q:s.p) p.push_back(simd_make_float2(cx+q.x*r,cy-q.y*r));
-    u.line(p,10,rgb(0,.35f),true); u.line(p,5,W(.92f),true); float2 a=p[0],d=simd_normalize(p[1]-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*10,a+n*10},4,W());
+    u.box(cx-r-8,cy-r-8,r*2+16,r*2+16,rgb(0x0A2C3A,.76f),r+8); radarRim(u,cx,cy,r); for(auto&q:p) q=simd_make_float2(cx,cy)+(q-simd_make_float2(cx,cy))*.78f;
+    u.line(p,10,rgb(0,.35f),true); u.line(p,5,rgb(0xD4F4FC,.92f),true); float2 a=p[0],d=simd_normalize(p[1]-a),n=simd_make_float2(-d.y,d.x); u.line({a-n*10,a+n*10},4,W());
     for(int k=int(race.b.size())-1;k>=0;k--){
         if(race.b[k].state==AWAY) continue; bool pol=race.b[k].who==COP(); bool orv=(k==race.outrunRival);
         float f=race.b[k].s/R.w->trk.len*p.size(); int j=int(f); float2 m=p[j%p.size()]+(p[(j+1)%p.size()]-p[j%p.size()])*(f-j);
-        float q=k?(orv?11:pol?9:7):12;
-        u.box(m.x-q-2.5f,m.y-q-2.5f,q*2+5,q*2+5,k?K(.85f):W(),q+2.5f);
-        u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol?(sinf(t*16)>0?BLUE():RED()):k?colourOf(race.b[k].who):CYAN(),q);
+        float q=k?(orv?9:7):9;
+        u.box(m.x-q-2.5f,m.y-q-2.5f,q*2+5,q*2+5,k?rgb(0x08121A,.95f):W(),q+2.5f);
+        u.box(m.x-q,m.y-q,q*2,q*2,orv?GOLD():pol&&sinf(t*16)>0?BLUE():k?rgb(0xFF3B30):rgb(0x4FE3FF),q);
     }
 }
 

@@ -2,23 +2,56 @@
 #include "hud_common.h"
 
 // ================================================================ WHILE RIDING (PURE NFSU2 HUD — ANALOG GAUGES, GPS, FUEL, SHOPS, GAS & BIKE MEET)
+static float4 ICE(float a=1){ return rgb(0x6FE6FF,a); } static float4 GLASS(float a=1){ return rgb(0x07121C,.76f*a); }
+// A thin glowing cyan line that goes from colour strength a to strength b.
+static void glowLine(UI&u,float x,float y,float w,float a,float b){ u.fade(x,y-4,w,8,UG_CYAN(.14f*a),UG_CYAN(.14f*b)); u.fade(x,y-1.2f,w,2.4f,UG_CYAN(.95f*a),UG_CYAN(.95f*b)); }
+// Top-left band that fades out to the right: cyan label, white value.
+static void sideBand(UI&u,float y,float h,const char*label,const std::string&value,float a){
+    const float w=390, m=w*.52f;
+    u.fade(0,y,m,h,GLASS(a),GLASS(a)); u.fade(m,y,w-m,h,GLASS(a),GLASS(0));
+    for(float yy:{y,y+h}){ glowLine(u,0,yy,m,a,.85f*a); glowLine(u,m,yy,w-m,.85f*a,0); }
+    const float size=h*.80f, base=y+h*.5f+size*.35f;
+    shade(u,value,64+u.width(label,size,BLACK_I)+14,base,size,W(a)); shade(u,label,64,base,size,ICE(a));
+}
+// Band fading at both ends, for the name of the street.
+static void streetBand(UI&u,const std::string&name,float a){
+    const float size=36*std::min(1.f,760/std::max(1.f,u.width(name,36,BOLD_I,.5f))), w=std::max(700.f,u.width(name,size,BOLD_I,.5f)+230), e=w*.24f, x=u.W/2-w/2, y=46, h=50;
+    u.fade(x,y,e,h,GLASS(0),GLASS(a)); u.fade(x+e,y,w-2*e,h,GLASS(a),GLASS(a)); u.fade(x+w-e,y,e,h,GLASS(a),GLASS(0));
+    for(float yy:{y,y+h}){ glowLine(u,x,yy,e,0,a); glowLine(u,x+e,yy,w-2*e,a,a); glowLine(u,x+w-e,yy,e,a,0); }
+    shade(u,name,u.W/2,y+h*.5f+size*.35f,size,W(a),BOLD_I,1,.5f);
+}
+// Gold two-line badge left of the cockpit dial, tied to it by a thin cyan line.
+static void comboBadge(UI&u,float right,float y,float join,const std::string&big,const std::string&label,float4 c,float meter=-1,float4 mc=UG_CYAN(1)){
+    const float w=std::max({210.f,u.width(big,46,BLACK_I)+60,u.width(label,23,BOLD_I)+60}), x=right-w;
+    u.fade(x,y,w*.45f,80,GLASS(0),GLASS(c.w)); u.fade(x+w*.45f,y,w*.55f,80,GLASS(c.w),GLASS(c.w));
+    for(float yy:{y,y+80}){ glowLine(u,x,yy,w*.6f,0,.8f*c.w); glowLine(u,x+w*.6f,yy,w*.4f,.8f*c.w,.8f*c.w); }
+    glowLine(u,right,y+80,std::max(0.f,join-right),.8f*c.w,.8f*c.w);
+    shade(u,big,right-14,y+44,46,c,BLACK_I,2); shade(u,label,right-14,y+70,23,W(c.w),BOLD_I,2);
+    if(meter>=0){ u.box(x+w*.35f,y+88,w*.65f-14,5,W(.22f),2); u.box(x+w*.35f,y+88,(w*.65f-14)*std::min(1.f,meter),5,mc,2); }
+}
+static std::string points(float v){ const int n=int(v); char b[24]; if(n>=1000) snprintf(b,sizeof b,"+%d %03d",n/1000,n%1000); else snprintf(b,sizeof b,"+%d",n); return b; }
+
 void Game::drawTags(UI&u){
-    struct Tag{ float far; int i; float2 at; }; std::vector<Tag> v;
+    struct Tag{ float far; int i; float2 at; float w=0,s=0; }; std::vector<Tag> v, put;
     for(int i=1;i<int(view.b.size());i++){ const Body&b=view.b[i]; if(b.state==AWAY) continue; float3 p=view.focus(i); p.y+=b.state==RIDING?1.95f-.35f*fabsf(b.lean):1.5f; Tag q; q.i=i; if(onScreen(p,u.W,q.at,q.far)&&q.far<140) v.push_back(q); }
     std::sort(v.begin(),v.end(),[](auto&a,auto&b){ return a.far<b.far; });
-    for(auto&q:v){
-        const Body&b=view.b[q.i]; bool pol=b.who==COP(), orv=(q.i==race.outrunRival), nearC=(q.i==race.nearRival);
-        float a=std::clamp((140-q.far)/45,0.f,1.f)*(q.far<14?1:.82f), s=std::clamp(32-q.far*.20f,19.f,28.f);
-        const std::string&n=riderList()[size_t(b.who)].name; float w=u.width(n,s,BOLD_I), x=q.at.x, y=std::max(72.f,q.at.y);
-        if(shown==EYES && (x<w/2+16 || x>u.W-w/2-16 || y>u.H*.65f)) continue; // keep tags clear of the cockpit
-        if(orv||nearC){
-            float4 bg=orv?GOLD(.92f*a):CYAN(.90f*a);
-            u.box(x-w/2-12,y-s*.94f,w+24,s*1.24f,bg,5,0,0,-.14f); u.text(n,x,y,s,K(a),BLACK_I,1);
-        } else {
-            float4 c=pol?(sinf(t*16)>0?rgb(0x7FB0FF,a):rgb(0xFF9A8E,a)):W(a);
-            u.text(n,x+1.5f,y+2,s,rgb(0,.55f*a),BOLD_I,1); u.text(n,x,y,s,c,BOLD_I,1);
-            u.box(x-w/2-14,y-s*.62f,7,s*.62f,colourOf(b.who,a),2,0,0,-.2f);
-        }
+    for(auto q:v){          // nearest first: a tag that would cover another one moves up, twice at most; a far pack shows only its first names
+        q.s=std::clamp(32-q.far*.20f,20.f,28.f); q.w=u.width(riderList()[size_t(view.b[q.i].who)].name,q.s,BOLD_I)+24;
+        float x=q.at.x, y=std::max(150.f,q.at.y); const float h=q.s*1.25f+14;          // y = point of the chevron
+        if(shown==EYES && (x<q.w/2+4 || x>u.W-q.w/2-4 || y>u.H*.65f)) continue; // keep tags clear of the cockpit
+        if(fabsf(x-u.W/2)<360+q.w/2) y=std::max(y,190+h);          // and under the top bands
+        if(shown==EYES){ if(x<390+q.w/2) y=std::max(y,252+h); } else if(race.mode!=MODE_ROAM && x<350+q.w/2 && y<490+h) continue;          // or clear of the ranking list
+        bool hit=true; for(int again=0;again<3&&hit;again++){ hit=false; for(const auto&o:put) if(fabsf(o.at.x-x)<(o.w+q.w)/2+4 && fabsf(o.at.y-y)<h){ y=o.at.y-h; hit=true; } }
+        if(hit||put.size()>=3) continue;
+        q.at=simd_make_float2(x,y); put.push_back(q);
+    }
+    for(auto it=put.rbegin();it!=put.rend();++it){
+        const Tag&q=*it; const Body&b=view.b[q.i]; const bool pol=b.who==COP(), orv=(q.i==race.outrunRival), nearC=(q.i==race.nearRival);
+        const float a=std::clamp((140-q.far)/45,0.f,1.f)*(q.far<14?1:.90f), x=q.at.x, y=q.at.y, h=q.s*1.25f, top=y-13-h;
+        u.box(x-q.w/2,top,q.w,h,rgb(0x0A1018,.80f*a),7);
+        if(orv||nearC||pol) u.box(x-q.w/2,top,q.w,h,pol?(sinf(t*16)>0?BLUE(a):RED(a)):orv?GOLD(a):ICE(a),7,0,2);
+        u.text(riderList()[size_t(b.who)].name,x,top+h*.5f+q.s*.34f,q.s,W(a),BOLD_I,1);
+        u.line({simd_make_float2(x-11,y-9),simd_make_float2(x,y),simd_make_float2(x+11,y-9)},4,W(a));
     }
 }
 
@@ -46,15 +79,15 @@ void Game::drawGpsHud(UI&u,float a){
                 ? std::string("Prochaine course · ")+missionList()[size_t(activeMission)].title
                 : "Toutes les courses sont terminées !";
         }
-        const float bw=std::min(540.f, std::max(u.width(ch,17,BLACK_I), u.width(ob,15,SEMI))+36.f);
-        u.box(34,24,bw,54,K(.72f*a),7,0,0,-.08f);
-        u.box(34,24,bw,54,GOLD(.55f*a),7,0,1.5f,-.08f);
-        u.text(ch,50,45,17,GOLD(.95f*a),BLACK_I);
+        const float bw=std::min(540.f, std::max(u.width(ch,17,BLACK_I), u.width(ob,15,SEMI))+36.f), top=shown==EYES?204.f:24.f;
+        u.box(34,top,bw,54,K(.72f*a),7,0,0,-.08f);
+        u.box(34,top,bw,54,GOLD(.55f*a),7,0,1.5f,-.08f);
+        u.text(ch,50,top+21,17,GOLD(.95f*a),BLACK_I);
         float obs=15.f; if(u.width(ob,obs,SEMI)>bw-28.f) obs*=(bw-28.f)/u.width(ob,obs,SEMI);
-        u.text(ob,50,67,obs,W(.88f*a),SEMI);
+        u.text(ob,50,top+43,obs,W(.88f*a),SEMI);
     }
     // Bottom-left above local GPS radar: TAB World Map & GPS shortcut chip
-    {
+    if(shown!=EYES){
         const float kw=keyWidth(u,"TAB","CARTE & GPS",20);
         u.box(178-kw/2-12,u.H-438,kw+24,36,K(.66f*a),6,0,0,-.10f);
         u.box(178-kw/2-12,u.H-438,kw+24,36,CYAN(.42f*a),6,0,1.5f,-.10f);
@@ -82,49 +115,42 @@ void Game::drawGpsHud(UI&u,float a){
                                  : ("TOUT DROIT  ·  "+std::string(turnBuf)+"  ->  "+gr.nextStreet);
         const std::string subLine="GPS  ·  "+std::string(p.name)+"   ·   RESTE "+totBuf;
 
-        const float twTop=u.width(topLine,22,BLACK_I,0.8f);
-        const float twSub=u.width(subLine,16,BOLD_I,0.8f);
-        // Fit cleanly between top-left rank/story and top-right clock/pursuit even in 4:3 or narrow windows.
-        const float maxGw=std::min(760.f, std::max(320.f, u.W - 880.f));
-        const float gw=std::clamp(std::max(twTop,twSub)+118.f, std::min(430.f,maxGw), maxGw);
-        const float gh=72.f, gx=u.W/2-gw/2, gy=76.f;
+        const float twTop=u.width(topLine,19,BLACK_I,0.8f);
+        const float twSub=u.width(subLine,14,BOLD_I,0.8f);
+        const float maxGw=std::min(620.f, std::max(320.f, u.W - 880.f));
+        const float gw=std::clamp(std::max(twTop,twSub)+76.f, std::min(360.f,maxGw), maxGw);
+        const float gh=48.f, gx=u.W/2-gw/2, gy=130.f;
         const float4 acc=gr.turnAround?GOLD(a):rgb(p.hex,a);
 
-        u.box(gx,gy,gw,gh,rgb(0x06101B,.86f*a),9,0,0,-.08f);
-        u.box(gx,gy,gw,gh,acc,9,0,2.2f,-.08f);
-        // Left vector icon box (crisp high-contrast Sat-Nav directional arrow!)
-        const float ix=gx+12.f, iy=gy+10.f, iw=56.f, ih=52.f;
-        u.box(ix,iy,iw,ih,rgb(0x0B1D30,.95f*a),7);
-        u.box(ix,iy,iw,ih,acc,7,0,1.4f);
-        const float acx=ix+iw*.5f, acy=iy+ih*.5f;
+        u.box(gx,gy,gw,gh,rgb(0x06101B,.72f*a),9);
+        u.box(gx,gy,gw,gh,make_float4(acc.x,acc.y,acc.z,.70f*acc.w),9,0,1.5f);
+        const float acx=gx+29.f, acy=gy+gh*.5f;
         const float4 arCol=gr.turnAround?GOLD(a):UG_CYAN(a);
+        auto arrow=[&](std::initializer_list<float2> pts,float4 c){ std::vector<float2> q; for(float2 d:pts) q.push_back(simd_make_float2(acx+d.x*.72f,acy+d.y*.72f)); u.line(q,3.6f,c); };
+        auto P=[](float x,float y){ return simd_make_float2(x,y); };
         if(gr.turnDir==1){ // Turn RIGHT arrow
-            u.line({simd_make_float2(acx-10,acy+16), simd_make_float2(acx-10,acy-4), simd_make_float2(acx+13,acy-4)}, 4.5f, arCol);
-            u.line({simd_make_float2(acx+5,acy-13),  simd_make_float2(acx+15,acy-4), simd_make_float2(acx+5,acy+5)},  4.5f, arCol);
+            arrow({P(-10,16),P(-10,-4),P(13,-4)},arCol); arrow({P(5,-13),P(15,-4),P(5,5)},arCol);
         } else if(gr.turnDir==-1){ // Turn LEFT arrow
-            u.line({simd_make_float2(acx+10,acy+16), simd_make_float2(acx+10,acy-4), simd_make_float2(acx-13,acy-4)}, 4.5f, arCol);
-            u.line({simd_make_float2(acx-5,acy-13),  simd_make_float2(acx-15,acy-4), simd_make_float2(acx-5,acy+5)},  4.5f, arCol);
+            arrow({P(10,16),P(10,-4),P(-13,-4)},arCol); arrow({P(-5,-13),P(-15,-4),P(-5,5)},arCol);
         } else if(gr.turnDir==2){ // U-Turn arrow
-            u.line({simd_make_float2(acx+9,acy+15), simd_make_float2(acx+9,acy-9), simd_make_float2(acx-9,acy-9), simd_make_float2(acx-9,acy+12)}, 4.2f, GOLD(a));
-            u.line({simd_make_float2(acx-16,acy+4), simd_make_float2(acx-9,acy+14), simd_make_float2(acx-2,acy+4)}, 4.2f, GOLD(a));
+            arrow({P(9,15),P(9,-9),P(-9,-9),P(-9,12)},GOLD(a)); arrow({P(-16,4),P(-9,14),P(-2,4)},GOLD(a));
         } else if(gr.turnDir==3){ // Arrived target bullseye
-            u.box(acx-12,acy-12,24,24,GREEN(a),12,0,3.2f);
-            u.box(acx-5,acy-5,10,10,GREEN(a),5);
+            u.box(acx-10,acy-10,20,20,GREEN(a),10,0,2.6f);
+            u.box(acx-4,acy-4,8,8,GREEN(a),4);
         } else { // Straight UP arrow
-            u.line({simd_make_float2(acx,acy+17), simd_make_float2(acx,acy-15)}, 4.5f, arCol);
-            u.line({simd_make_float2(acx-10,acy-5), simd_make_float2(acx,acy-16), simd_make_float2(acx+10,acy-5)}, 4.5f, arCol);
+            arrow({P(0,17),P(0,-15)},arCol); arrow({P(-10,-5),P(0,-16),P(10,-5)},arCol);
         }
-        float topSz=22.f; if(twTop>gw-104.f) topSz*=(gw-104.f)/twTop;
-        float subSz=16.f; if(twSub>gw-104.f) subSz*=(gw-104.f)/twSub;
-        u.text(topLine, gx+84.f, gy+34.f, topSz, gr.turnAround?GOLD(a):W(a), BLACK_I, 0, 0.8f);
-        u.text(subLine, gx+84.f, gy+58.f, subSz, acc, BOLD_I, 0, 0.8f);
+        float topSz=19.f; if(twTop>gw-70.f) topSz*=(gw-70.f)/twTop;
+        float subSz=14.f; if(twSub>gw-70.f) subSz*=(gw-70.f)/twSub;
+        u.text(topLine, gx+56.f, gy+23.f, topSz, gr.turnAround?GOLD(a):W(a), BLACK_I, 0, 0.8f);
+        u.text(subLine, gx+56.f, gy+40.f, subSz, acc, BOLD_I, 0, 0.8f);
 
         // Clean 3D-projected HUD Waypoint Pin over the active GPS destination (zero light/bloom artifacts!)
         float2 pinAt; float pinFar=0.f;
         const float3 pinW=v3(p.wx, G.elevation(p.wx,p.wz)+4.2f, p.wz);
         if(onScreen(pinW, u.W, pinAt, pinFar) && pinFar>18.f && pinFar<1800.f){
             const float px_=std::clamp(pinAt.x, 90.f, u.W-90.f);
-            const float py_=std::clamp(pinAt.y, 165.f, u.H-150.f);
+            const float py_=std::clamp(pinAt.y, 210.f, u.H-150.f);
             const float dSz=10.f+1.8f*sinf(t*5.5f);
             u.line({simd_make_float2(px_,py_-dSz), simd_make_float2(px_+dSz,py_), simd_make_float2(px_,py_+dSz), simd_make_float2(px_-dSz,py_), simd_make_float2(px_,py_-dSz)}, 2.8f, acc);
             u.box(px_-3.5f, py_-3.5f, 7.f, 7.f, W(a), 3.5f);
@@ -168,17 +194,16 @@ void Game::drawModeHud(UI&u,float a){
     const Body&me=race.b[0];
     const bool city=(R.w->trk.def.biome==CITY);
     const std::string street=city?(cityGrid().onFastRoad(me.x,me.z,me.y)?std::string("VOIE PIERRE MATHIS"):cityGrid().streetName(me.x,me.z)):"", quarter=city?cityGrid().districtName(me.x,me.z):"";
-    const std::string distTxt=city?(street.empty()||street==quarter?quarter:street+"  ·  "+quarter):R.w->trk.def.name;
-    const std::string topTxt=std::string(modeName(race.mode))+"  ·  "+distTxt+"  ·  "+dayClockText();
-    const float tw=u.width(topTxt,22,BOLD_I,1)+48;
-    u.box(u.W/2-tw/2,24,tw,42,K(.70f*a),6,0,0,-.12f);
-    u.text(topTxt,u.W/2,53,22,CYAN(a),BOLD_I,1,1);
+    const std::string place=city?(street.empty()?quarter:street):R.w->trk.def.name;
+    streetBand(u,place+(R.w->trk.def.id=="nice"?" - NICE":""),a);
+    const std::string under=race.mode==MODE_ROAM?dayClockText():std::string(modeName(race.mode))+"  ·  "+dayClockText(); const float uw=u.width(under,18,BOLD_I,1)+28;
+    u.box(u.W/2-uw/2,101,uw,23,GLASS(.75f*a),6); u.text(under,u.W/2,118,18,W(.90f*a),BOLD_I,1,1);
 
     drawGpsHud(u,a);
 
     // Sprint / Drag / Street X Drift / Chrono Progress bar (below top pill)
     if((race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT||race.mode==MODE_CHRONO)&&race.targetDist>0){
-        const float pct=std::clamp(me.prog/race.targetDist,0.f,1.f), bw=360, bx=u.W/2-bw/2, by=76;
+        const float pct=std::clamp(me.prog/race.targetDist,0.f,1.f), bw=360, bx=u.W/2-bw/2, by=134;
         char rem[72];
         if(race.mode==MODE_CHRONO) snprintf(rem,sizeof rem,"CHECKPOINT %d/%d  ·  %.0f M",std::min(race.chronoSector+1,Race::CHRONO_SECTORS),Race::CHRONO_SECTORS,std::max(0.f,race.targetDist-me.prog));
         else snprintf(rem,sizeof rem,"%.0f M RESTANTS",std::max(0.f,race.targetDist-me.prog));
@@ -201,9 +226,9 @@ void Game::drawModeHud(UI&u,float a){
         char cb[88];
         snprintf(cb,sizeof cb,"%s < %s   ·   TEMPS %s",nextNm,clockText(nextLim).c_str(),clockText(curT).c_str());
         const float pw=u.width(cb,26,BLACK_I)+44;
-        u.box(u.W/2-pw/2,126,pw,40,K(.76f*a),7,0,0,-.12f);
-        u.box(u.W/2-pw/2,126,pw,40,col,7,0,2.f,-.12f);
-        u.text(cb,u.W/2,155,26,col,BLACK_I,1);
+        u.box(u.W/2-pw/2,182,pw,40,K(.76f*a),7,0,0,-.12f);
+        u.box(u.W/2-pw/2,182,pw,40,col,7,0,2.f,-.12f);
+        u.text(cb,u.W/2,211,26,col,BLACK_I,1);
     }
 
     // Keep the combo by the instruments in roam so it never covers the GPS.
@@ -211,11 +236,11 @@ void Game::drawModeHud(UI&u,float a){
         char sb[72]; snprintf(sb,sizeof sb,"DRIFT  %.0f  /  %.0f PTS",race.driftScore,race.driftTarget);
         const bool met=race.driftScore>=race.driftTarget;
         const float pw=u.width(sb,30,BLACK_I)+44;
-        u.box(u.W/2-pw/2,130,pw,44,K(.74f*a),7,0,0,-.12f);
-        u.box(u.W/2-pw/2,130,pw,44,met?GREEN(.9f*a):rgb(0xFF4FBF,.9f*a),7,0,2.f,-.12f);
-        u.text(sb,u.W/2,162,30,met?GREEN(a):W(a),BLACK_I,1);
+        u.box(u.W/2-pw/2,182,pw,44,K(.74f*a),7,0,0,-.12f);
+        u.box(u.W/2-pw/2,182,pw,44,met?GREEN(.9f*a):rgb(0xFF4FBF,.9f*a),7,0,2.f,-.12f);
+        u.text(sb,u.W/2,214,30,met?GREEN(a):W(a),BLACK_I,1);
     }
-    if(race.driftChain>40.f){
+    if(race.driftChain>40.f&&shown!=EYES){
         char cb[96];
         snprintf(cb,sizeof cb,"+%.0f PTS   ×%.1f%s%s",race.driftChain,race.driftMul,
                  race.controlledDrift()?"   MAÎTRISE ×1,25":"",race.driftWallBonus?"   BORD ×1,5":"");
@@ -229,7 +254,7 @@ void Game::drawModeHud(UI&u,float a){
 
     // Outrun Duel tug-of-war gap meter (dedicated Outrun OR seamless Free Roam duel!)
     if(race.outrunRival>0&&race.outrunRival<int(race.b.size())){
-        const float bw=460, bx=u.W/2-bw/2, by=80;
+        const float bw=460, bx=u.W/2-bw/2, by=138;
         const float norm=std::clamp(race.outrunGap/std::max(1.f,race.outrunTarget),-1.f,1.f);
         u.box(bx-6,by-6,bw+12,32,K(.78f*a),6,0,0,-.12f);
         u.box(u.W/2-2,by-6,4,32,W(.65f*a),1);
@@ -280,17 +305,19 @@ void Game::drawModeHud(UI&u,float a){
             shade(u,sm,mid,by-50,42,sc,BLACK_I,1);
         }
     }
-    // Persistent compact FM Radio indicator bottom-left above minimap, or full Radio Tuner when switching stations
+    // FM radio: full tuner under the GPS when switching; small chip above the map (in the cockpit only while switching)
     const bool navigating=race.mode==MODE_ROAM&&R.w->trk.def.biome==CITY&&gpsPoi>=0;
-    if(radioToastT>0&&!navigating&&race.mode!=MODE_DRIFT&&race.mode!=MODE_CHRONO) drawRadio(u,u.W/2,172,std::min(1.f,radioToastT*2.2f)*a,false);
-    else drawRadio(u,178,u.H-330,a*.85f,true);
+    const bool bar=race.targetDist>0&&(race.mode==MODE_SPRINT||race.mode==MODE_DRAG||race.mode==MODE_DRIFT||race.mode==MODE_CHRONO);
+    if(radioToastT>0&&!navigating&&!bar) drawRadio(u,u.W/2,206,std::min(1.f,radioToastT*2.2f)*a,false);
+    else if(shown!=EYES) drawRadio(u,178,u.H-330,a*.85f,true);
+    else if(radioToastT>0) drawRadio(u,194,u.H-346,std::min(1.f,radioToastT*2.2f)*a,true);
 }
 
 void Game::drawAhead(UI&u){
     const Body&me=race.b[0]; if(bendT>.01f&&page!=RESULT){ float a=bendT*(hard?.72f+.28f*sinf(t*20):.90f), x=u.W/2+bend*std::min(430.f,u.W*.22f), y=u.H*.285f; chevrons(u,x+bend*8*sinf(t*7),y,86,bend,hard?3:2,hard?RED(a):W(a),K(.40f*bendT)); if(hard) shade(u,"FREINE",x,y+98,46,RED(a),BLACK_I,1,1); }
     if(cop&&me.state!=AWAY&&!race.busted){
         // Below the race timer & combo bar, leaving the GPS, Outrun and horizon clear even on narrow screens.
-        const float x=u.W-408, y=race.passChain>0?214.f:206.f, w=332;
+        const float x=u.W-408, y=shown==EYES?52.f:race.passChain>0?214.f:206.f, w=332;
         const int heat=std::max(1,race.pursuit.heat);
         const float arrest=race.arrestProgress(), escape=race.pursuit.escape;
         u.box(x,y,w,82,K(.80f),6);
@@ -315,7 +342,7 @@ void Game::drawAhead(UI&u){
         u.box(x+16,y+67,w-32,6,W(.22f),2);
         if(fill>0) u.box(x+16,y+67,(w-32)*fill,6,arrest>0?RED():CYAN(),2);
     } else if(const float rwGap=race.roadworkAhead(); rwGap>=0.f&&me.state==RIDING){
-        const float x=u.W-408, y=206, w=332;
+        const float x=u.W-408, y=shown==EYES?52.f:206.f, w=332;
         char warning[64];
         if(rwGap>5.f) snprintf(warning,sizeof warning,"CHANTIER %.0f M  ·  VOIE GAUCHE",rwGap);
         else snprintf(warning,sizeof warning,"CHANTIER EN COURS  ·  VOIE GAUCHE");
@@ -323,7 +350,7 @@ void Game::drawAhead(UI&u){
         u.box(x,y,w,38,GOLD(.82f),6,0,1.5f);
         u.text(warning,x+w*.5f,y+26,16.5f,GOLD(1),BLACK_I,1);
     } else if(const float incGap=race.incidentAhead(); incGap>=0.f&&me.state==RIDING){
-        const float x=u.W-408, y=206, w=332;
+        const float x=u.W-408, y=shown==EYES?52.f:206.f, w=332;
         char warning[64];
         if(incGap>5.f) snprintf(warning,sizeof warning,"PANNE %.0f M  ·  DÉPASSE À GAUCHE",incGap);
         else snprintf(warning,sizeof warning,"VÉHICULE EN PANNE  ·  VOIE DROITE");
@@ -338,27 +365,17 @@ void Game::drawAhead(UI&u){
 void Game::drawKeys(UI&u,float a){
     if(a<=0) return; struct Kk{ const char*k,*n; };
     const bool man=race.usesManualGears();
-    const Kk row[2][6]={
-        {{"UP","ACCÉLÉRER"},{"DOWN","FREIN AVANT"},{"SPACE","FREIN ARRIÈRE"},{"SHIFT","EMBRAYAGE / WHEELING"},{nullptr,nullptr}},
-        {{"N","NOS"},{"TAB","CARTE GPS"}, {man?"X":"C",man?"MONTER":"CAMÉRA"}, {man?"Z":"J/K",man?"DESCENDRE":"RADIO FM"},{nullptr,nullptr}}
-    };
-    float y=u.H-(shown==EYES?410:310); u.fade(0,y-74,u.W,82,K(0),K(.62f*a),true); u.fade(0,y+8,u.W,62,K(.62f*a),K(.62f*a)); u.fade(0,y+70,u.W,60,K(.62f*a),K(0),true);
-    for(const auto& r:row){
-        auto width=[&](float size){
-            float w=-size*1.3f;
-            for(const auto& q:r){ if(!q.k) break; w+=keyWidth(u,q.k,q.n,size)+size*1.3f; }
-            return w;
-        };
-        // Leave the map and instruments visible on both sides.
-        const float space=std::max(480.f,u.W-1000.f);
-        const float size=std::clamp(24.f*space/width(24),16.f,24.f);
-        float x=(u.W-width(size))*.5f;
-        for(const auto& q:r){ if(!q.k) break; x+=keyCap(u,q.k,q.n,x,y,a,size); }
-        y+=58;
-    }
+    const Kk row[8]={{"UP","GAZ"},{"DOWN","FREIN"},{"SPACE","FREIN AR."},{"SHIFT","WHEELING"},{"N","NOS"},{"TAB","CARTE"},{man?"X":"C",man?"MONTER":"CAMÉRA"},{man?"Z":"J/K",man?"DESCENDRE":"RADIO"}};
+    // Between the map and the dial, at the very bottom: never on the road.
+    const float left=350, right=u.W-(shown==EYES?390:540), y=u.H-22;
+    auto width=[&](float size){ float w=-size*1.3f; for(const auto&q:row) w+=keyWidth(u,q.k,q.n,size)+size*1.3f; return w; };
+    const float size=std::min(17.f,17.f*(right-left-20)/width(17)), w=width(size);
+    float x=(left+right-w)*.5f;
+    u.box(x-14,y-size*1.35f,w+28,size*2.05f,K(.55f*a),8);
+    for(const auto&q:row) x+=keyCap(u,q.k,q.n,x,y,a,size);
 }
 
-static void chaseDial(UI& u,const Race& race,float cx,float cy,float R,float t);
+static void rideDial(UI& u,const Race& race,float cx,float cy,float R,float t,bool eyes);
 
 // The helmet instruments follow the bike being ridden, including loaners and replays.
 static void helmetDash(UI& u,const Race& race){
@@ -444,11 +461,7 @@ static void helmetDash(UI& u,const Race& race){
 
 void Game::drawHud(UI&u){
     const Body&me=race.b[0]; const float hud=smooth01((race.clock+3.0f)*2);
-    if(race.clock<0) drawKeys(u,smooth01((race.clock+5.2f)*2)*smooth01(-race.clock*2));
-    else if(race.roam&&pageT<6.5f){
-        const float visible=1.f-sstep(5.f,15.f,me.speed);
-        drawKeys(u,visible*smooth01(pageT*2)*smooth01((6.5f-pageT)*2));
-    }
+    drawKeys(u,smooth01((race.clock+5.2f)*2)*smooth01((4-(race.clock-(race.roam?3:0)))*2));          // gone after 4 s of riding
     if(hud<=0){
         shade(u,R.w->trk.def.name,96,150,88,W(smooth01((race.clock+5.4f)*3)));
         u.text(std::string(modeName(race.mode))+"  ·  "+dayClockText(),100,200,36,CYAN(smooth01((race.clock+5.2f)*3)),BOLD_I,0,2);
@@ -472,10 +485,21 @@ void Game::drawHud(UI&u){
             }
         }
     }
-    drawMap(u,178,u.H-172,126); drawList(u,hud); drawModeHud(u,hud);
+    const bool helmet=shown==EYES;
+    if(helmet) drawMap(u,196,u.H-182,134); else drawMap(u,178,u.H-172,126);
+    if(!helmet) drawList(u,hud);
+    drawModeHud(u,hud);
+    const std::string now=race.clock<=0?std::string("0:00.00"):clockText(std::max(.001f,race.clock-me.lapT0));
+    if(helmet){          // cockpit: two bands top left, and a slim third one for the time on laps
+        const int n=field(); const std::string pos=std::to_string(me.place)+" / "+std::to_string(n);
+        if(race.mode==MODE_ROAM){ sideBand(u,52,62,"CASH:",moneyText(cash()),hud); sideBand(u,126,62,"TEMPS:",now,hud); }
+        else if(race.mode==MODE_CIRCUIT){ sideBand(u,52,62,"POS:",pos,hud); sideBand(u,126,62,"TOUR:",std::to_string(std::min(me.lap+1,race.laps))+" / "+std::to_string(race.laps),hud); sideBand(u,200,40,"TEMPS:",now,hud); }
+        else if(n>1){ sideBand(u,52,62,"POS:",pos,hud); sideBand(u,126,62,"TEMPS:",now,hud); }
+        else { sideBand(u,52,62,"TEMPS:",now,hud); sideBand(u,126,62,"RECORD:",clockText(best0),hud); }
+        if(!cop&&deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); const float a=std::min(1.f,deltaT*2); shade(u,d,64,292,42,delta<=0?ICE(a):GOLD(a),BLACK_I); }
+    }
     // Top-right clock + Cash/Style
-    { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
-      std::string now=clockText(std::max(.001f,race.clock<=0?.001f:race.clock-me.lapT0)); if(race.clock<=0) now="0:00.00";
+    else { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
       std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":race.mode==MODE_CHRONO?"CHRONO":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.passChain>0){
@@ -494,12 +518,27 @@ void Game::drawHud(UI&u){
 
     // ================================================================ MOTORCYCLE ANALOG + DIGITAL TACHOMETER & SPEEDOMETER CLUSTER
     const Body&b=race.b[0]; char s[64];
-    const bool helmet=shown==EYES;
-    const float cx=u.W-212, cy=u.H-206, R=148;
-    const float gx=helmet?u.W-170:cx-R-164, gw=108;
-    u.fade(u.W-560,u.H-420,560,420,K(0),K(.42f));
+    const float R=helmet?132.f:148.f, cx=u.W-(helmet?208.f:212.f), cy=u.H-(helmet?190.f:206.f);
+    const float gx=cx-R-164, gw=108;
+    if(!helmet) u.fade(u.W-560,u.H-420,560,420,K(0),K(.42f));
 
-    // Burnout / Wheelie / Stoppie / Power-Slide / Rear-Brake Slide live badge right above the tachometer
+    // Live badge: burnout, wheelie, stoppie, slides, drift points, clean passes
+    if(helmet){
+        const float right=cx-R-48, y=cy-92, join=cx-R-30; char big[48];
+        if(race.burnout>.04f){ snprintf(big,sizeof big,"%.0f %%",race.burnout*100.f); snprintf(s,sizeof s,"BURNOUT · %.0f°C",race.tireTemp); comboBadge(u,right,y,join,big,s,UG_FIRE()); }
+        else if(race.burnArm>.25f&&race.clutchSlip>.5f) comboBadge(u,right,y,join,"PRÊT BURN","LÂCHE L’EMBRAYAGE",GOLD());
+        else if(race.wheelie>.08f||race.stoppie>.08f){
+            const bool frontUp=race.wheelie>race.stoppie;
+            const float angle=frontUp?race.wheelie:race.stoppie;
+            const auto& zone=frontUp?Race::frontLift:Race::rearLift;
+            const char* cue=race.highLift()?(frontUp?" · FREIN AR.":" · RELÂCHE"):race.balanced()?" · NOS ×1,5":"";
+            snprintf(big,sizeof big,"%.0f°",angle*57.2958f);
+            comboBadge(u,right,y,join,big,std::string(frontUp?"WHEELIE":"STOPPIE")+cue,race.highLift()?RED():race.balanced()?GREEN():GOLD(),angle/zone.limit,race.balanced()?GREEN():race.highLift()?RED():UG_CYAN(1));
+        }
+        else if(race.driftChain>40.f){ snprintf(s,sizeof s,"DRIFT ×%.1f%s",race.driftMul,race.controlledDrift()?" · MAÎTRISE":race.driftWallBonus?" · BORD":""); comboBadge(u,right,y,join,points(race.driftChain),s,GOLD(),race.driftHoldT/Race::driftWindow); }
+        else if(race.powerSlide>.18f||race.rearSlide>.18f){ snprintf(big,sizeof big,"%.0f°",fabsf(race.driftAngle)*57.2958f); comboBadge(u,right,y,join,big,race.powerSlide>=race.rearSlide?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",GOLD()); }
+        else if(race.passChain>0){ snprintf(big,sizeof big,"SÉRIE %d",race.passChain); snprintf(s,sizeof s,"SPEED COMBO · NOS ×%.2f",race.nosMultiplier()); comboBadge(u,right,y,join,big,s,GOLD(),race.passTime/Race::passWindow); }
+    } else {
     if(race.burnout>.04f){
         snprintf(s,sizeof s,"BURNOUT  %.0f%%  ·  %.0f°C",race.burnout*100.f,race.tireTemp);
         const float ww=u.width(s,24,BLACK_I)+32;
@@ -531,12 +570,13 @@ void Game::drawHud(UI&u){
         u.box(cx-ww/2,cy-R-58,ww,38,pwr?CYAN(.94f):rgb(0xFF7B00,.94f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);
     }
-    // Compact Fuel Gauge (when fuelEnabled) + Rear Tire Temperature pill (left of tachometer)
-    if(race.fuelEnabled){
+    }
+    // Compact Fuel Gauge (in the cockpit only when low) + Rear Tire Temperature pill (left of tachometer)
+    if(race.fuelEnabled&&(!helmet||race.lowFuel||race.outOfFuel)){
         const float f01=std::clamp(race.fuel,0.f,1.f);
         const bool blink=(race.lowFuel && sinf(t*12.f)>0.f);
         const float4 fc=race.outOfFuel?RED(.98f):(race.lowFuel?(blink?RED(.98f):GOLD(.95f)):GREEN(.92f));
-        const float fw=116, fh=36, fxP=helmet?gx-132:cx-R-fw-18, fyP=cy+R-82;
+        const float fw=116, fh=36, fxP=helmet?cx-R-48-fw:cx-R-fw-18, fyP=helmet?cy+20:cy+R-82;
         u.box(fxP,fyP,fw,fh,K(.82f),5,0,0,-.14f);
         u.box(fxP,fyP,fw,fh,fc,5,0,1.5f,-.14f);
         char fb[36];
@@ -547,36 +587,32 @@ void Game::drawHud(UI&u){
         u.box(fxP+10,fyP+23,fw-20,7,W(.16f),2);
         if(f01>.005f) u.box(fxP+10,fyP+23,(fw-20)*f01,7,fc,2);
     }
+    if(helmet){
+        u.dashBegin=u.mark();
+        helmetDash(u,race);          // the bike's own display, part of the 3D handlebar
+        u.dashEnd=u.mark();
+        rideDial(u,race,cx,cy,R,t,true);
+        return;
+    }
     {
         char tb[28]; snprintf(tb,sizeof tb,"PNEU %.0f°C",race.tireTemp);
         const float4 tc=(race.tireTemp>112.f)?RED(.95f):(race.tireTemp>=62.f?GREEN(.95f):CYAN(.85f));
-        const float tw=116, th=28, txP=helmet?gx-132:gx-4, tyP=helmet?cy+R-40:cy+R-18;
+        const float tw=116, th=28, txP=gx-4, tyP=cy+R-18;
         u.box(txP,tyP,tw,th,K(.76f),5,0,0,-.14f);
         u.box(txP,tyP,tw,th,tc,5,0,1.4f,-.14f);
         u.text(tb,txP+tw/2,tyP+20,16,tc,BLACK_I,1);
     }
-
-    if(helmet){
-        u.dashBegin=u.mark();
-        helmetDash(u,race);
-        u.dashEnd=u.mark();
-        const float charge=b.nitro>0?b.nitro/NITRO_T:race.nosCharge/100.f;
-        u.box(gx-132,cy-8,240,9,K(.8f),3);
-        if(charge>0) u.box(gx-132,cy-8,240*std::min(1.f,charge),9,b.nitro>0?CYAN():GOLD(),3);
-    } else {
-        chaseDial(u,race,cx,cy,R,t);
-    }
+    rideDial(u,race,cx,cy,R,t,false);
     // NOS bottles above Gear box
     {
         const int capT=race.playerTune.maxTanks();
-        const float ty=cy-(helmet?40:132);
+        const float ty=cy-132;
         for(int i=0;i<capT;i++){ const bool full=i<b.tanks; tank(u,gx+gw-14-i*28,ty,34,full?CYAN():W(.22f)); }
         if(b.nitro>0) shade(u,"NOS!",gx-72,ty+10,24,CYAN(.85f+.15f*sinf(t*28)),BLACK_I);
         else if(b.tanks>0) keyCap(u,"N","NOS",gx-84,ty+8,.85f*hud,16);
-        else if(helmet) u.text("NOS",gx-72,ty+8,20,W(.82f),BOLD_I);
     }
     // Gear Indicator + Transmission Mode Pill
-    if(!helmet){
+    {
         const float gy=cy-96, gh=104;
         u.box(gx,gy,gw,gh,K(.82f),8,0,0,-.08f);
         u.box(gx,gy,gw,gh,race.usesManualGears()?GOLD(.70f):CYAN(.55f),8,0,2,-.08f);
@@ -604,84 +640,54 @@ void Game::drawHud(UI&u){
     }
 }
 
-static void chaseDial(UI& u,const Race& race,float cx,float cy,float R,float t){
+// The one round dial of both views: tachometer with a double glowing ring, speed, and the curved NOS gauge on its left.
+static void rideDial(UI& u,const Race& race,float cx,float cy,float R,float t,bool eyes){
     const Body& b=race.b[0]; char s[64];
-    // Circular Dial Housing
-    u.box(cx-R-14,cy-R-14,(R+14)*2,(R+14)*2,K(.82f),R+14);
-    for(int g=0;g<5;g++) u.arc(cx,cy,R+14.f+g*3.2f,0,6.2832f,5.f,UG_CYAN(.18f-.034f*g));
-    u.arc(cx,cy,R+12,0,6.2832f,3.2f,UG_CYAN(.92f));
+    const float k=R/132;
+    auto P=[&](float ang,float r){ return simd_make_float2(cx+sinf(ang)*r,cy-cosf(ang)*r); };
+    u.box(cx-R-8,cy-R-8,(R+8)*2,(R+8)*2,rgb(0x06141E,.74f),R+8);
+    for(int g=0;g<4;g++) u.arc(cx,cy,R+8+g*3.f,0,6.2832f,5.f,UG_CYAN(.17f-.04f*g));
+    u.arc(cx,cy,R+8,0,6.2832f,3.6f,ICE(.96f));
+    u.arc(cx,cy,R-1,0,6.2832f,1.6f,UG_CYAN(.55f));
+
     // Nitro along the left of the dial: what is in the bottle, or how far the next one is filled
     {
-        const float n0=-2.45f, n1=-.62f, k=b.nitro>0?std::min(1.f,b.nitro/3.4f):b.tanks>0?1.f:std::clamp(race.nosCharge/100.f,0.f,1.f), q=b.nitro>0?.80f+.20f*sinf(t*30):.92f;
-        u.arc(cx,cy,R+30,n0,n1,13,K(.62f)); u.arc(cx,cy,R+30,n0,n1,2.f,UG_CYAN(.45f));
-        if(k>.01f){ const float4 c=b.nitro>0||b.tanks>0?UG_CYAN(q):GOLD(.92f); u.arc(cx,cy,R+30,n0,n0+(n1-n0)*k,11,c); u.arc(cx,cy,R+30,n0,n0+(n1-n0)*k,20,simd_make_float4(c.x,c.y,c.z,.20f*c.w)); }
+        const float n0=-2.50f, n1=-.62f, r=R+26*k, f=b.nitro>0?std::min(1.f,b.nitro/3.4f):b.tanks>0?1.f:std::clamp(race.nosCharge/100.f,0.f,1.f), q=b.nitro>0?.80f+.20f*sinf(t*30):.94f;
+        u.arc(cx,cy,r,n0,n1,14*k,rgb(0x06141E,.66f)); u.arc(cx,cy,r+9*k,n0,n1,2.f,UG_CYAN(.75f));
+        if(f>.01f){ const float4 c=b.nitro>0||b.tanks>0?UG_CYAN(q):GOLD(.92f); u.arc(cx,cy,r,n0,n0+(n1-n0)*f,11*k,c); u.arc(cx,cy,r,n0,n0+(n1-n0)*f,20*k,simd_make_float4(c.x,c.y,c.z,.20f*c.w)); }
+        const float lx=cx-R*.84f, ly=cy+R+20*k;
+        shade(u,"NOS",lx,ly,32*k,b.nitro>0?UG_CYAN(.8f+.2f*sinf(t*28)):W(),BLACK_I,2);
+        if(eyes) for(int i=0;i<race.playerTune.maxTanks();i++){ const float x=lx-u.width("NOS",32*k,BLACK_I)-16-i*15; u.box(x,ly-16*k,10,10,i<b.tanks?UG_CYAN(1):W(.25f),5); }
+        // outer arc on the right, red at the bottom
+        u.arc(cx,cy,r,.70f,1.55f,2.f,UG_CYAN(.60f)); u.arc(cx,cy,r,1.65f,2.45f,8*k,RED(.80f));
     }
 
-    // Sweeping Tachometer Arc (-2.35 rad bottom-left -> +2.05 rad lower-right)
-    const float a0=-2.35f, a1=2.05f, span=a1-a0;
+    // Scale: one number per thousand turns (one in two on very high revving engines), red near the limit
+    const float a0=-2.44f, span=4.62f;
     const float redline=bikeRedline(b.bike);
-    const int maxK=std::max(8,int(ceilf(redline/1000.f)));
-    const float rpmNorm=std::clamp(b.rpm,0.f,1.03f);
-    const float realRpm=bikeRpm(b.bike,b.rpm);
-    const float aNow=a0+span*std::clamp(realRpm/(float(maxK)*1000.f),0.f,1.f);
-    const float aRed=a0+span*std::clamp((redline*.86f)/(float(maxK)*1000.f),0.f,1.f);
-
-    // Base track + Redline zone + Drag green shift zone + Active RPM sweep
-    u.arc(cx,cy,R-14,a0,a1,13,W(.14f));
-    u.arc(cx,cy,R-14,aRed,a1,13,RED(.42f));
-    if(race.mode==MODE_DRAG){
-        const float aG0=a0+span*.78f, aG1=a0+span*.94f;
-        u.arc(cx,cy,R-14,aG0,aG1,13,GREEN(.48f));
-    }
-    const bool inRed=(rpmNorm>.86f);
-    const bool inDragGreen=(race.mode==MODE_DRAG&&rpmNorm>=.80f&&rpmNorm<=.965f);
-    if(aNow>a0+.02f) u.arc(cx,cy,R-14,a0,aNow,13,inRed?RED():inDragGreen?GREEN():CYAN());
-
-    // Numbered RPM ticks around dial (every 1k tick, label every 2k)
-    for(int k=0;k<=maxK;k++){
-        const float f=float(k)/float(maxK), ang=a0+span*f;
-        const bool major=(k%2==0||k==maxK), redT=(float(k)*1000.f>=redline*.86f);
-        const float rOut=R-4, rIn=major?R-25:R-19;
-        u.line({simd_make_float2(cx+sinf(ang)*rIn,cy-cosf(ang)*rIn),simd_make_float2(cx+sinf(ang)*rOut,cy-cosf(ang)*rOut)},major?3.5f:2.f,redT?RED(.92f):W(major?.88f:.45f));
-        if(major){
-            const float rTxt=R-41;
-            snprintf(s,sizeof s,"%d",k);
-            u.text(s,cx+sinf(ang)*rTxt,cy-cosf(ang)*rTxt+7,19,redT?RED(.95f):W(.82f),BOLD_I,1);
-        }
+    const int maxK=std::max(8,int(ceilf(redline/1000.f))), step=maxK>12?2:1;
+    const float rpmNorm=std::clamp(b.rpm,0.f,1.03f), fNow=std::clamp(bikeRpm(b.bike,b.rpm)/(maxK*1000.f),0.f,1.f);
+    const float aNow=a0+span*fNow, aRed=a0+span*std::clamp((redline*.86f)/(maxK*1000.f),0.f,1.f);
+    u.arc(cx,cy,R-6,aRed,a0+span,7*k,RED(.85f));
+    if(race.mode==MODE_DRAG) u.arc(cx,cy,R-6,a0+span*.78f,a0+span*.94f,7*k,GREEN(.75f));
+    if(fNow>.01f) u.arc(cx,cy,R-6,a0,std::min(aNow,aRed),3.f,ICE(.85f));
+    for(int i=0;i<=maxK*4;i++){
+        const float f=float(i)/(maxK*4), ang=a0+span*f; const bool major=i%4==0, red=ang>=aRed-.01f;
+        u.line({P(ang,R-(major?22:16)*k),P(ang,R-10*k)},major?3.f:1.4f,red?RED(.95f):W(major?.95f:.55f));
+        if(major&&(i/4)%step==0){ const float2 q=P(ang,R-36*k); snprintf(s,sizeof s,"%d",i/4); u.text(s,q.x,q.y+8*k,22*k,red?RED():W(.94f),BOLD_I,1); }
     }
 
-    // Shift Light LED at top of dial
-    const bool shiftFlash=(rpmNorm>.88f)&&(sinf(t*28)>0||rpmNorm>.95f);
-    u.box(cx-7,cy-R+34,14,14,shiftFlash?(rpmNorm>.95f?RED():CYAN()):W(.15f),7);
+    // Hub rings, red needle, shift light
+    u.arc(cx,cy,38*k,0,6.2832f,6*k,UG_CYAN(.18f)); u.arc(cx,cy,38*k,0,6.2832f,2.6f,ICE(.90f));
+    u.arc(cx,cy,23*k,0,6.2832f,2.f,UG_CYAN(.80f));
+    const float2 tip=P(aNow,R-18*k), foot=P(aNow,12*k);
+    u.line({foot,tip},9*k,RED(.28f)); u.line({foot,tip},4.6f*k,RED()); u.line({P(aNow,40*k),tip},1.4f,rgb(0xFFB0A0,.9f));
+    u.box(cx-8*k,cy-8*k,16*k,16*k,ICE(.95f),8*k);
+    if(rpmNorm>.88f&&(sinf(t*28)>0||rpmNorm>.95f)) u.box(cx-6,cy-62*k,12,12,rpmNorm>.95f?RED():UG_CYAN(1),6);
 
-    // Sweeping Analog Needle + Center Hub
-    {
-        float2 tip=simd_make_float2(cx+sinf(aNow)*(R-20),cy-cosf(aNow)*(R-20));
-        float2 tail=simd_make_float2(cx-sinf(aNow)*18,cy+cosf(aNow)*18);
-        u.line({tail,tip},5.5f,RED(.95f));
-        u.line({tail,tip},2.2f,W(.95f));
-        u.box(cx-10,cy-10,20,20,K(.95f),10);
-        u.box(cx-6,cy-6,12,12,W(.90f),6);
-    }
-
-    // Digital RPM readout (upper center inside dial) + Big Digital KM/H (lower center)
-    snprintf(s,sizeof s,"%d RPM",int(roundf(realRpm/50.f))*50);
-    u.text(s,cx,cy-34,22,inRed?RED():CYAN(.92f),BOLD_I,1);
+    // Gear (behind the bike it has its own box), then the speed
+    if(eyes){ snprintf(s,sizeof s,"%d",b.gear); shade(u,b.speed<-.05f?"R":s,cx+62*k,cy+12*k,38*k,rgb(0x8FD4E4),BLACK_I,1); }
     snprintf(s,sizeof s,"%.0f",fabsf(b.speed)*3.6f);
-    u.text(s,cx+2,cy+60,86,rgb(0,.45f),BLACK_I,1,-2);
-    u.text(s,cx,cy+57,86,W(),BLACK_I,1,-2);
-    u.text("KM/H",cx,cy+84,21,W(.74f),BOLD_I,1,2);
-
-    // NOS active / Style recharge strip tucked cleanly at bottom of dial
-    {
-        const float nbw=148, nbx=cx-nbw/2, nby=cy+102;
-        u.box(nbx,nby,nbw,8,W(.16f),3);
-        if(b.nitro>0){
-            const float k=std::min(1.f,b.nitro/3.4f), q=.75f+.25f*sinf(t*30);
-            u.box(nbx,nby,nbw*k,8,CYAN(q),3);
-        } else {
-            u.box(nbx,nby,nbw*std::clamp(race.nosCharge/100.f,0.f,1.f),8,GOLD(.92f),3);
-        }
-    }
+    shade(u,s,cx,cy+94*k,74*k,W(),BLACK_I,1,-1);
+    u.text("km/h",cx,cy+117*k,23*k,ICE(.92f),BOLD_I,1,1);
 }
-
