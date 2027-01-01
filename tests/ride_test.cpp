@@ -1214,7 +1214,33 @@ static void roadworkTest(){
     CHECK(signaled&&clearedInOpen&&r1.car[0].v>10.f);
 }
 
+static void niceStreetsTest(){
+    const auto& grid=cityGrid();
+    int segments=0;
+    for(const auto& road:grid.edges){
+        if(std::string(road.name)!="COURS SALEYA") continue;
+        ++segments;
+        const auto d=road.pts.back()-road.pts.front();
+        CHECK(d.x>140 && fabsf(d.y)<.15f*d.x);
+        CHECK(!road.isMain && road.halfW<6.f);
+    }
+    CHECK(segments==2);
+    // The market should be reachable in both directions from the quay.
+    for(float x:{80.f,655.f}){
+        float z=x<100?-425.f:-458.f;
+        const auto route=grid.route(x,z,0,350,-375);
+        CHECK(route.pts.size()>=3 && route.distance>270 && route.distance<520);
+    }
+    for(const auto& node:grid.nodes){
+        if(node.zone!=0) continue;
+        float x=node.x,z=node.z;
+        float2 normal; float penetration;
+        CHECK(!grid.collide(x,z,.55f,normal,penetration));
+    }
+}
+
 int main(){
+    niceStreetsTest();
     gearAndOutrunTest();
     rivalStyleTest();
     roadworkTest();
