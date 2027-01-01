@@ -938,7 +938,8 @@ void Race::step(const Input&p){
             k.wheel+=k.speed*DT/.31f;
             continue;
         }
-        move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:24) : k.done ? autopilot(i,99,24) : rival(i));
+        const float runoff=std::string(trk->def.route)=="sommet"?0.f:24.f;          // on top of the hill one stops and looks
+        move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:runoff) : k.done ? autopilot(i,99,runoff) : rival(i));
     }
     resolveCarCollisions();
     if(clock>0){ contact(); updateOutrun(); }

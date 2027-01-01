@@ -350,7 +350,7 @@ void Game::update(float dt,const Keys&k){
     }
     if(winter::on()&&!race.b.empty()){                   // the sun of the first mission sinks as one climbs, and after the arrival the town lights up
         if(page==RIDE&&race.targetDist>0) dayTime=std::max(dayTime>winter::DARK?winter::START:dayTime,winter::START+(winter::ARRIVE-winter::START)*std::clamp(race.b[0].prog/race.targetDist,0.f,1.f));
-        else if(page==RESULT) dayTime=std::min(winter::DARK,dayTime+dt*.04f);
+        else if(page==RESULT) dayTime=std::min(winter::DARK,dayTime+dt*(dayTime<17.12f?.007f:.025f));
         else if(page==PAUSED) {}
         tod=hourToTod(dayTime);
     }

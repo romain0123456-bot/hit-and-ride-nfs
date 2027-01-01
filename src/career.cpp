@@ -371,7 +371,7 @@ const char* storyChapterTitle(int stage){
 }
 const char* storyObjectiveText(int stage){
     static const char* const O[7]={
-        "Démarre sur ta Nineteen 500 et boucle ta 1re mission sur la Promenade des Anglais.",
+        "Démarre sur ta Nineteen 500 et monte au sommet de la colline du Château avant le coucher du soleil.",
         "Mission 1 réussie ! File au Pub d'un gang (GPS) pour l'intégrer et débloquer les Ateliers.",
         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
         "Rejoins la course du soir sur la Promenade des Anglais au coucher du soleil !",
@@ -386,7 +386,7 @@ const std::vector<MissionSpec>& missionList(){
     // every mission is driven in the town: its route (see niceRoutes in nicegrid.h) and how far along it the start line is
     static const std::vector<MissionSpec> L={
         // Ch.1 — Premiers Tours de Roue
-        {"m01","PREMIER TOUR · PROMENADE",      "nice",   MODE_SPRINT,  TOD_MORNING, CREW_APEX,     1500, 250, 2400.f,  500.f, 3, "Débute sur ta Nineteen 500 au lever du jour sur la Promenade des Anglais.", "mer"},
+        {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
         // Ch.3/4 — Soirée sur la Promenade & premiers runs
         {"m02","SOIRÉE SUR LA PROMENADE",       "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 3000.f,  500.f, 5, "Course au coucher du soleil sur la Promenade des Anglais face à la Baie !", "mer"},
         {"m03","BOUCLE DU CARRÉ D'OR",          "nice",   MODE_CIRCUIT, TOD_DAY,     CREW_REDLINE,  2300, 360,    2.f,  100.f, 6, "2 tours en plein jour entre la Promenade et le boulevard Victor Hugo.", "carre"},

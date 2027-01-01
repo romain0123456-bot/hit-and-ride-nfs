@@ -119,8 +119,20 @@ static const std::vector<NiceRoute>& niceRoutes() {
     };
     return R;
 }
+// a point every two metres, then the corners eased the way the long lap of the map is
+static std::vector<float2> niceEased(const std::vector<float2>& line) {
+    const size_t N = line.size(); std::vector<float> at(N + 1, 0.f);
+    for (size_t i = 0; i < N; i++) at[i+1] = at[i] + simd_distance(line[i], line[(i+1) % N]);
+    const int n = std::max(8, int(at[N] / 2.f)); std::vector<float2> even(size_t(n), f2(0,0));
+    for (int i = 0, j = 0; i < n; i++) { const float s = i * at[N] / n; while (at[size_t(j)+1] < s) j++; even[size_t(i)] = line[size_t(j)] + (line[(size_t(j)+1) % N] - line[size_t(j)]) * ((s - at[size_t(j)]) / std::max(1e-6f, at[size_t(j)+1] - at[size_t(j)])); }
+    float g[17]; float sum = 0; for (int q = -8; q <= 8; q++) sum += g[q+8] = expf(-q * q / (2.f * 2.6f * 2.6f));
+    std::vector<float2> out(size_t(n), f2(0,0));
+    for (int i = 0; i < n; i++) for (int q = -8; q <= 8; q++) out[size_t(i)] += even[size_t(((i + q) % n + n) % n)] * (g[q+8] / sum);
+    return out;
+}
 std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
     if (!real) return {};
+    if (route == "sommet") return niceEased(chateau::climb());
     const NiceRoute* want = nullptr; for (const auto& r : niceRoutes()) if (route == r.id) want = &r;
     if (!want) return real->lap;
     // the states: a street and a direction (2*street, +1 against the drawing). Dead ends and what only leads into them are no place for a loop
@@ -193,15 +205,7 @@ std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
         const auto& pts = edges[size_t(i)].pts;
         for (size_t k = 0; k < pts.size(); k++) { const float2 q = pts[w > 0 ? k : pts.size() - 1 - k]; if (line.empty() || simd_distance(line.back(), q) > .01f) line.push_back(q); }
     }
-    // a point every two metres, then the corners eased the way the long lap of the map is
-    const size_t N = line.size(); std::vector<float> at(N + 1, 0.f);
-    for (size_t i = 0; i < N; i++) at[i+1] = at[i] + simd_distance(line[i], line[(i+1) % N]);
-    const int n = std::max(8, int(at[N] / 2.f)); std::vector<float2> even(size_t(n), f2(0,0));
-    for (int i = 0, j = 0; i < n; i++) { const float s = i * at[N] / n; while (at[size_t(j)+1] < s) j++; even[size_t(i)] = line[size_t(j)] + (line[(size_t(j)+1) % N] - line[size_t(j)]) * ((s - at[size_t(j)]) / std::max(1e-6f, at[size_t(j)+1] - at[size_t(j)])); }
-    float g[17]; float sum = 0; for (int q = -8; q <= 8; q++) sum += g[q+8] = expf(-q * q / (2.f * 2.6f * 2.6f));
-    std::vector<float2> out(size_t(n), f2(0,0));
-    for (int i = 0; i < n; i++) for (int q = -8; q <= 8; q++) out[size_t(i)] += even[size_t(((i + q) % n + n) % n)] * (g[q+8] / sum);
-    return out;
+    return niceEased(line);
 }
 
 static int niceDistrict(const CityGrid& G, float x, float z) {
