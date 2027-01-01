@@ -110,18 +110,25 @@ static void globeLamp(Geo&P,int l){
     for(float k:{-1.f,1.f}){ tube(P,{v3(0,H-.75f,0),v3(0,H-.55f,k*.42f),v3(0,H-.12f,k*.72f)},.04f,.032f,l?3:6,grey,DM); globe(v3(0,H+.25f,k*.72f)); } globe(v3(0,H+.95f,0));
 }
 // ---------------------------------------------------------------- palm trees: a slim rough trunk and a full round head of feathered fronds
-// flat faces in a diamond pattern, as the scars of the old leaves leave them
-static void palmTrunk(Geo&g,float H,int sides,int rings){
-    auto at=[&](int i,int k){ const float q=i/float(rings),y=-.4f+q*(H+.4f),a=(k%sides+.5f*(i&1))*6.2831853f/sides;
-        float r=.236f-.048f*q+.09f*expf(-std::max(y,0.f)*2.6f)+.14f*std::max(0.f,1-fabsf(y-H+.25f)/.75f); if(sides>4) r*=(i&1?1.08f:.94f)+.08f*(h01(i,k%sides)-.5f); return v3(.34f*q*q+r*cosf(a),y,r*sinf(a)); };
-    for(int i=0;i<rings;i++) for(int k=0;k<sides;k++){
-        const float3 a=at(i,k),b=at(i,k+1),c=at(i+1,k),d=at(i+1,k+1); const float3 t[2][3]={{a,(i&1)?d:b,c},{(i&1)?a:b,(i&1)?b:d,(i&1)?d:c}};
-        for(int f=0;f<2;f++){ float3 n=normalize(cross(t[f][1]-t[f][0],t[f][2]-t[f][0])); const float3 out_=(t[f][0]+t[f][1]+t[f][2])/3.f-v3(.34f*(i/float(rings))*(i/float(rings)),0,0); if(n.x*out_.x+n.z*out_.z<0) n=-n;
-            const u8x4 col=dim({116,96,76,255},.84f+.32f*h01(i*sides+k,f+21)); const uint32_t o=uint32_t(g.v.size()); for(const float3&p:t[f]){ Vtx v={}; v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z}; v.col=col; v.mr={0,230,0,0}; g.v.push_back(v); } for(uint32_t j:{0u,1u,2u}) g.i.push_back(o+j); }
+// from nearby the scars of the old leaves: dark scales in a spiral, each standing off the trunk at its top edge; from further off a smooth dark trunk
+static void palmTrunk(Geo&g,float H,int sides,int rings,bool scales){
+    auto mid=[&](float y){ const float q=std::max(0.f,y)/H; return .34f*q*q; };
+    auto round_=[&](float y){ const float q=std::clamp(y/H,0.f,1.f); return .285f-.055f*q+.10f*expf(-std::max(y,0.f)*2.2f)+.13f*std::max(0.f,1-fabsf(y-H+.2f)/.8f); };
+    auto at=[&](float y,float a,float off){ const float r=round_(y)+off; return v3(mid(y)+r*cosf(a),y,r*sinf(a)); };
+    auto put=[&](float3 p,float a,float up,u8x4 col){ const float3 n=normalize(v3(cosf(a),up,sinf(a))); Vtx v={}; v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z}; v.col=col; v.mr={0,222,0,0}; g.v.push_back(v); return uint32_t(g.v.size()-1); };
+    auto face=[&](uint32_t a,uint32_t b,uint32_t c,uint32_t d){ for(uint32_t k:{a,b,c,b,d,c}) g.i.push_back(k); };
+    const u8x4 bark={76,60,47,255},crack={30,23,18,255},worn={100,82,64,255}; const float step=(H+.4f)/rings;
+    for(int i=0;i<rings;i++){ const float y=-.4f+i*step,spin=scales?i*.5f:0;
+        for(int k=0;k<sides;k++){ const float a=(k+spin)*6.2831853f/sides,b=a+6.2831853f/sides;
+            if(!scales){ const u8x4 far_=dim(bark,.86f); face(put(at(y,a,0),a,0,far_),put(at(y,b,0),b,0,far_),put(at(y+step,a,0),a,0,far_),put(at(y+step,b,0),b,0,far_)); continue; }
+            const float r=h01(i*sides+k,21),out_=.016f+.020f*r,m=(a+b)*.5f; const u8x4 low=dim(bark,.62f+.25f*r),high=dim(r>.8f?worn:bark,.95f+.35f*h01(i*sides+k,22)); const float top=y+step*(1.02f+.14f*r);
+            const uint32_t A=put(at(y,a,-.006f),a,-.25f,low),B=put(at(y,b,-.006f),b,-.25f,low),M=put(at(y-step*.35f,m,.002f),m,-.25f,low),C=put(at(top,a+.02f,out_*.55f),a,-.1f,high),D=put(at(top,b-.02f,out_*.55f),b,-.1f,high),E=put(at(top+step*.10f,m,out_),m,-.1f,high);
+            for(uint32_t q:{M,B,A, A,B,E, A,E,C, B,D,E}) g.i.push_back(q);
+            const uint32_t F=put(at(top,a,-.02f),a,1.2f,crack),G=put(at(top,b,-.02f),b,1.2f,crack); for(uint32_t q:{C,E,F, E,G,F, E,D,G}) g.i.push_back(q); }          // the edge, and the dark gap behind it
     }
 }
 static void palmTree(Geo&g,int l){
-    const float H=8.0f; palmTrunk(g,H,l==0?9:l==1?6:4,l==0?30:l==1?5:2);
+    const float H=8.0f; palmTrunk(g,H,l==0?11:l==1?7:4,l==0?62:l==1?9:3,l==0);
     const float3 top=v3(.34f,H+.05f,0); const u8x4 deep={52,80,36,255},light={116,142,60,255},dry={132,104,62,255},straw={176,148,92,255};
     const int fronds=l==0?52:l==1?26:9;
     for(int k=0;k<fronds;k++){
@@ -130,6 +137,9 @@ static void palmTree(Geo&g,int l){
         frond(g,top+v3(cosf(a),0,sinf(a))*.16f,a,el,bend,len,l==0?6:l==1?4:2,l==0?66:l==1?25:3,l==0?.085f:l==1?.23f:1.0f,l==0?.74f:l==1?.80f:1.15f,col,tip,k*17+3);
     }
     if(l==0) for(int k=0;k<9;k++) frond(g,top-v3(0,.35f,0),k*.698f+.3f,-.35f-.25f*h01(k,23),1.0f,2.2f+.7f*h01(k,24),5,22,.06f,.5f,dry,straw,k*29+7);
+    // dates hang under the crown, on orange stalks
+    if(l<2) for(int k=0;k<5;k++){ const float a=k*1.2566f+.5f; const float3 o=v3(cosf(a),0,sinf(a)),b=top+o*.25f-v3(0,.15f,0),e=top+o*(.95f+.2f*h01(k,31))-v3(0,.55f+.3f*h01(k,32),0); const u8x4 stalk={196,118,38,255},date={184,96,30,255},m={0,170,0,0};
+        tube(g,{b,(b+e)*.5f+v3(0,.16f,0),e},.022f,.016f,3,stalk,m); for(int j=0;j<(l?4:12);j++){ const float q=j*2.4f; const float3 t=e+v3(cosf(q)*.17f*h01(k*17+j,33),-.25f-.42f*h01(k*17+j,34),sinf(q)*.17f*h01(k*17+j,35)); tube(g,{e,(e+t)*.5f+v3(cosf(q),0,sinf(q))*.05f,t},l?.05f:.022f,l?.05f:.032f,l?3:4,date,m); } }
 }
 // ---------------------------------------------------------------- Le Negresco: white walls, pink mansard roof, the dome on the corner of the Rue de Rivoli
 static bool isNegresco(const NiceMap::House& h){ return fabsf(h.c.x+640.2f)<5&&fabsf(h.c.y+480.6f)<5; }
