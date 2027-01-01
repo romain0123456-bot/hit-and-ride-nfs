@@ -3,6 +3,7 @@
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "tram.h"
+#include "promenade.h"
 #include "save.h"
 #include "gps_routes.h"
 #include "ride_weather.h"
@@ -1717,7 +1718,28 @@ static void niceStreetsTest(){
     }
 }
 
+static void promenadeTest(){
+    Stroll w{v3(100,6,-450),v3(.8f,0,.6f),v3(1,1,1),1.4f,0};
+    auto prev=w.sample(-.01f);
+    bool seen[Stroll::frames]={};
+    for(int i=0;i<3200;i++){
+        auto p=w.sample(i*.01f);
+        CHECK(p.frame>=0 && p.frame<Stroll::frames);
+        seen[p.frame]=true;
+        auto at=p.model.columns[3].xyz;
+        auto step=at-prev.model.columns[3].xyz;
+        CHECK(fabsf(length(step)-.014f)<.0001f);
+        CHECK(dot(step,p.model.columns[2].xyz)>.0139f);
+        CHECK(fabsf(dot(at-w.center,w.axis))<9.63f);
+        CHECK(fabsf(dot(at-w.center,cross(v3(0,1,0),w.axis)))<.63f);
+        CHECK(at.y==w.center.y);
+        prev=p;
+    }
+    for(bool active:seen) CHECK(active);
+}
+
 int main(){
+    promenadeTest();
     niceStreetsTest();
     tramTest();
     replayCodecTest();

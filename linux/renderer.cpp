@@ -224,15 +224,27 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     auto plants=[&](id<MTLRenderCommandEncoder> e,std::initializer_list<int> ds_,bool sh){ for(size_t k=0;k<fl.kind.size();k++){ auto&P=fl.kind[k]; e->setVertexBytes(&P.info,sizeof(ImpInfo),1); for(int d:ds_){ int di=int(k)*FloraSet::DRAWS+d, l=int(wo.floraDraws[di].list)%6; e->setVertexBuffer(floraI,size_t(FloraSet::offset(int(k),l))*sizeof(Inst),3); if(d==4||d>=7){ e->drawPrimitives(MTLPrimitiveTypeTriangle,floraA,di*32); continue; } int lod=d<2?0:1; bool leaf=d&1; if(d>=5) leaf=d==6; const Mesh&m=leaf?P.leaf[lod]:P.wood[lod]; if(!m.count) continue; e->setVertexBuffer(m.vb,0,2); if(!sh){ float lf=leaf; e->setFragmentBytes(&lf,4,1); e->setFragmentTexture(m.base,0); } e->drawIndexedPrimitives(MTLPrimitiveTypeTriangle,MTLIndexTypeUInt32,m.ib,0,floraA,di*32); } } };
     auto carWheel=[&](const Auto&a,const CarWheel&w){ Obj x=a.o; float4x4 W=translate(w.at); x.model=MUL(a.o.model,MUL(W,rot(a.wheel,v3(1,0,0)))); x.prev=MUL(a.o.prev,MUL(W,rot(a.wheel0,v3(1,0,0)))); return x; };
     auto carShade=[&](id<MTLRenderCommandEncoder> e,const Auto&a){ e->setVertexBytes(&a.o,sizeof(Obj),1); for(auto&p:a.m->body) if(!p.lamp) mesh(e,p.m[a.lod?2:1]); mesh(e,a.m->far); };
+    auto walkerShadows=[&](id<MTLRenderCommandEncoder> e,float3 center,float radius){
+        for(const auto& w:props.walkers){
+            if(simd_distance(w.center,center)>radius+10) continue;
+            const auto pose=w.sample(now);
+            Obj person=plain;
+            person.model=person.prev=pose.model;
+            e->setVertexBytes(&person,sizeof(Obj),1);
+            mesh(e,props.steps[pose.frame]);
+        }
+    };
     // ---- shadows of everything that stands on the land (the hills' own shadows were worked out when the track loaded)
     if(nightNow<.99f) for(int i=0;i<(farSh?3:2);i++){ MTLRenderPassDescriptor r; r.depthAttachment.texture=shadow; r.depthAttachment.slice=i; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear; r.alone=i>0; stamp(&r,i==0?"1 shadow near":i==1?"1 shadow middle":"1 shadow far"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setDepthBias(-1.5f,-2.0f,-.01f); e->setVertexBytes(&f.shadow[i],64,0); e->setVertexBytes(&now,4,4);
         e->setRenderPipelineState(sMesh); e->setVertexBuffer(skins,0,3); if(i<2) for(auto&o:R) if(o.near){ int l=i==0&&o.lod==0?1:2; for(int k=0;k<4;k++){ e->setVertexBytes(&o.part[k],sizeof(Obj),1); mesh(e,o.m->part[l][k]); } if(!vw.bare){ e->setVertexBuffer(skins,o.jo,3); e->setVertexBytes(&o.suit,sizeof(Obj),1); mesh(e,models.suit[l]); mesh(e,models.helmet[l]); } if(o.held){ e->setVertexBytes(&o.tool,sizeof(Obj),1); mesh(e,*o.held); } if(o.cop){ e->setVertexBytes(&o.part[0],sizeof(Obj),1); mesh(e,copKit); } } if(i<2) for(auto&x:shown) if(dist(x.o.model.columns[3].xyz)<80){ e->setVertexBytes(&x.o,sizeof(Obj),1); mesh(e,*x.m); } if(i<2) for(auto&a:A) if(a.near) carShade(e,a);
+        if(i<2) walkerShadows(e,c.eye,i==0?45.f:95.f);
         e->setVertexBytes(&plain,sizeof(Obj),1); for(auto s:near_){ if(i<2&&dist(s->c)-s->r>(i==0?45.f:160.f)) continue;
             mesh(e,s->plain); mesh(e,s->front); mesh(e,s->signs); }
         for(auto&b:bt) for(auto&p:b.k->lod[std::min(2,b.lod+1)]){ if(!b.k->shade||(b.lod==2&&i==0)) continue; Obj x=plain; x.kind=p.kind; e->setRenderPipelineState(p.kind==2?sInstA:sInst); e->setVertexBytes(&x,sizeof x,1); if(p.kind==2) e->setFragmentTexture(p.m.base,0); e->setVertexBuffer(instB[ring],b.off*sizeof(Inst),3); mesh(e,p.m,b.n); }
         if(flora){ if(i==0){ e->setRenderPipelineState(sFlora); plants(e,{5,6},true); } else { e->setRenderPipelineState(sImp); e->setFragmentTexture(fl.impA,0); e->setVertexBytes(&f.sun,16,5); plants(e,{i==1?7:8},true); } }
         e->endEncoding(); }
     if(nightNow>=.99f) for(int i=0;i<3;i++) if(f.lampSh[i]>=0){ MTLRenderPassDescriptor r; r.depthAttachment.texture=shadow; r.depthAttachment.slice=i; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear; r.alone=i>0; stamp(&r,"1 shadow lamps"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setVertexBytes(&f.shadow[i],64,0); e->setVertexBytes(&now,4,4); e->setRenderPipelineState(lampShadow); e->setVertexBuffer(skins,0,3);
+        walkerShadows(e,lampAt[i],34.f);
         for(auto&o:R) if(o.near&&simd_distance(o.part[0].model.columns[3].xyz,lampAt[i])<34){ int l=o.lod==0?1:2; for(int k=0;k<4;k++){ e->setVertexBytes(&o.part[k],sizeof(Obj),1); mesh(e,o.m->part[l][k]); } if(!vw.bare){ e->setVertexBuffer(skins,o.jo,3); e->setVertexBytes(&o.suit,sizeof(Obj),1); mesh(e,models.suit[l]); mesh(e,models.helmet[l]); } } for(auto&a:A) if(a.near&&simd_distance(a.o.model.columns[3].xyz,lampAt[i])<38) carShade(e,a); e->setVertexBytes(&plain,sizeof(Obj),1); for(auto s:near_) if(simd_distance(s->c,lampAt[i])<s->r+34){ mesh(e,s->plain); mesh(e,s->front); mesh(e,s->signs); } e->endEncoding(); }
     // ---- surfaces
     { MTLRenderPassDescriptor r; id<MTLTexture> tx[5]={g0,g1,g2,vel,em}; for(int i=0;i<5;i++){ r.colorAttachments[i].texture=tx[i]; r.colorAttachments[i].loadAction=i==4&&nightNow>.12f?MTLLoadActionClear:MTLLoadActionDontCare; } r.depthAttachment.texture=depth; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear;
@@ -258,6 +270,16 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
         for(int k=0;k<3;k++) e->setFragmentTexture(white,k); { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; use(pMeshL); obj(x); e->setFragmentTexture(props.signs,0); for(auto s:seen_) mesh(e,s->signs); }
+        for(const auto& w:props.walkers){
+            if(dist(w.center)>100 || !inView(w.center,11)) continue;
+            const auto pose=w.sample(now);
+            Obj person=plain;
+            person.kind=6;
+            person.model=pose.model;
+            person.prev=hold?person.model:w.sample(prev.eye.w).model;
+            person.tint=make_float4(w.shirt,1);
+            use(pMesh); obj(person); mesh(e,props.steps[pose.frame]);
+        }
         if(props.tram.count) for(int line=0;line<2;++line){
             const auto run=niceTram(line);
             const auto pos=run.position(now);
@@ -311,6 +333,8 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     { MTLRenderPassDescriptor r; r.colorAttachments[0].texture=hdr; r.colorAttachments[0].loadAction=MTLLoadActionDontCare; r.width=W; r.height=H; stamp(&r,"4 light"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setRenderPipelineState(pLight); e->setBytes(&f,sizeof f,0); e->setFragmentBuffer(wo.lampB,0,1); e->setFragmentBuffer(wo.lampCells,0,2); Light dummy={}; if(nm) e->setFragmentBytes(ml.data(),nm*sizeof(Light),3); else e->setFragmentBytes(&dummy,sizeof dummy,3); e->setFragmentBytes(&nm,4,4); id<MTLTexture> tx[14]={g0,g1,g2,depth,shadow,wo.sky,wo.env,wo.envD,wo.hill,last,airT,hold?black:bloom[1],hold?black:bloom[2],em}; for(int i=0;i<14;i++) e->setFragmentTexture(tx[i],i); e->drawPrimitives(MTLPrimitiveTypeTriangle,0,3);
         std::vector<Sprite> spr; auto patch=[&](float3 at,float3 N,float yaw,float hw,float hl,float a){ spr.push_back({make_float4(at,hw),make_float4(N,a),f4(yaw,3,hl/hw,0)}); };          // where wheels touch the road
         for(int i=0;i<n;i++) if(R[i].near&&B[i].state==RIDING&&!B[i].air){ const Body&b=B[i]; float3 at=v3(b.x,b.y,b.z), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)), fd=v3(sinf(b.yaw)*cosf(b.grade),sinf(b.grade),cosf(b.yaw)*cosf(b.grade)); if(dist(at)>70) continue; auto h=[&](float m){ return trk->ground(b.x+rt.x*m,b.z+rt.z*m,trk->project(b.x+rt.x*m,b.z+rt.z*m,b.hint)); }; rt.y=(h(.35f)-h(-.35f))/.70f; float3 N=normalize(cross(fd,rt)); float sl=sinf(b.lean); const float swExt=-.14f*float(std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2)); patch(at+rt*(sl*.42f),N,b.yaw,.40f+.22f*fabsf(sl),1.02f-swExt*.5f,.46f); for(float z:{R[i].m->fw.z,R[i].m->rw.z+swExt}) patch(at+fd*z+rt*(sl*.075f),N,b.yaw,z>0?.125f:.155f,.30f,.86f); }
+        for(const auto& w:props.walkers) if(dist(w.center)<88 && inView(w.center,11))
+            patch(w.sample(now).model.columns[3].xyz,v3(0,1,0),0,.41f,.48f,.65f);
         for(auto&a:A) if(a.near&&a.d<80){ const float4x4&M=a.o.model; float3 N=M.columns[1].xyz; patch(M.columns[3].xyz,N,a.c->yaw,a.m->wid*.56f,a.m->len*.50f,.62f); for(auto&w:a.m->wheel) patch(MUL(M,f4(w.at.x,0,w.at.z,1)).xyz,N,a.c->yaw,.20f,.38f,.80f); }
         if(drawing==1) spr.clear(); else if(vw.sprites) spr.insert(spr.end(),vw.sprites->begin(),vw.sprites->end()); spr.insert(spr.end(),shine.begin(),shine.end()); float lampGlow=sstep(.22f,.68f,nightNow); if(lampGlow>.01f) for(auto&l:props.lamps) if(l.dir.w>-1&&l.posR.w>15){ float d=dist(l.posR.xyz); if(d>6.f&&d<180.f&&inView(l.posR.xyz,1.f)) spr.push_back({make_float4(l.posR.xyz+v3(0,.04f,0),.58f),make_float4(l.col.xyz/std::max(1e-4f,length(l.col.xyz)),.28f*lampGlow*sstep(8.f,22.f,d)*(1-d/180.f)),f4(0,1,1,0)}); }
         if(spr.size()&&drawing!=1){ int ns=std::min<int>(6000,int(spr.size())); memcpy(sprB[ring]->contents,spr.data(),ns*sizeof(Sprite)); e->setRenderPipelineState(pSprite); e->setVertexBytes(&f,sizeof f,0); e->setVertexBuffer(sprB[ring],0,1); e->setFragmentTexture(depth,0); e->setFragmentTexture(noise,1); e->drawPrimitives(MTLPrimitiveTypeTriangle,0,6,ns); }
