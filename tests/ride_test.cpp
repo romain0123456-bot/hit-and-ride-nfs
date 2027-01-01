@@ -994,7 +994,79 @@ static void overtakeTest(){
     }
 }
 
+static void gearAndOutrunTest(){
+    // 1. Final drive ratio (-1 short/drag, 0 stock, +1 long/highway) across all 5 bikes:
+    // short gives faster launch/roll-on & lower Vmax; long trades launch for genuinely higher Vmax.
+    Track flat=road();
+    flat.def=trackList()[1]; flat.def.half=60.f; flat.def.wet=0.f;
+    for(int id=0;id<BIKES();++id){
+        float t100[3]{}, roll[3]{}, vmax[3]{}, drag970[3]{};
+        const float ratios[3]={-1.f, 0.f, 1.f};
+        for(int k=0;k<3;++k){
+            Race r; r.mine=id; r.playerTune.gearRatio=ratios[k];
+            r.startMode(flat,MODE_ROAM,1,0,0,13);
+            r.place(r.b[0],500,0,0);
+            Input gas; gas.manual=true; gas.throttle=1.f;
+            float dist=0;
+            for(int step=1;step<=4200;++step){
+                r.step(gas);
+                dist+=r.b[0].speed*DT;
+                const float kmh=r.b[0].speed*3.6f;
+                vmax[k]=std::max(vmax[k],kmh);
+                if(!t100[k]&&kmh>=100.f) t100[k]=step*DT;
+                if(!drag970[k]&&dist>=970.f) drag970[k]=step*DT;
+            }
+            Race ro; ro.mine=id; ro.manualGear=true; ro.playerTune.gearRatio=ratios[k];
+            ro.startMode(flat,MODE_ROAM,1,0,0,13);
+            ro.place(ro.b[0],500,0,80.f/3.6f);
+            ro.b[0].gear=3;
+            for(int step=0;step<120;++step) ro.step(gas);
+            roll[k]=(ro.b[0].speed-80.f/3.6f)*3.6f;
+        }
+        printf("GEAR %-13s | short 0-100 %.2fs 970m %.2fs roll +%.1f vmax %.1f | stock %.2fs %.2fs +%.1f %.1f | long %.2fs %.2fs +%.1f %.1f\n",
+               bikeList()[id].name.c_str(),
+               t100[0],drag970[0],roll[0],vmax[0],
+               t100[1],drag970[1],roll[1],vmax[1],
+               t100[2],drag970[2],roll[2],vmax[2]);
+        CHECK(t100[0]<t100[1]&&t100[1]<t100[2]);
+        CHECK(roll[0]>roll[1]&&roll[1]>roll[2]);
+        CHECK(drag970[0]<drag970[2]);
+        CHECK(vmax[0]<vmax[1]&&vmax[2]>vmax[1]+8.f);
+    }
+
+    // 2. Outrun in open city: a 90-degree turn onto a cross street cannot create a fake lead;
+    // resuming parallel heading restores the true gap and awards OUTRUN_WIN at target distance.
+    Track city=road();
+    Race r;
+    r.startMode(city,MODE_ROAM,2,0,0,19);
+    const int edge=cityGrid().a8Edges.front();
+    float x,z,yaw;
+    cityGrid().edgePose(edge,450,1,7,x,z,yaw);
+    r.placeAt(r.b[0],x,z,yaw,30.f);
+    r.placeAt(r.b[1],x-15.f,z,yaw,30.f);
+    r.clock=2.f;
+    CHECK(r.challengeOutrun(1,200.f));
+    Input hold; hold.manual=true;
+    // Turn 90 degrees perpendicular to the rival, 120 m off to the side -> gap must stay 0.
+    r.placeAt(r.b[1],x,z,1.5707963f,25.f);
+    r.placeAt(r.b[0],x,z+120.f,0.f,25.f);
+    r.step(hold);
+    CHECK(fabsf(r.outrunGap)<1.f&&r.outrunRival==1);
+    // Resume parallel heading 120 m ahead -> gap immediately reflects ~120 m.
+    r.placeAt(r.b[1],x,z,1.5707963f,25.f);
+    r.placeAt(r.b[0],x+120.f,z,1.5707963f,25.f);
+    r.step(hold);
+    CHECK(r.outrunGap>115.f&&r.outrunGap<125.f&&r.outrunRival==1);
+    // Push past 200 m parallel lead -> clean OUTRUN_WIN.
+    r.events.clear();
+    r.placeAt(r.b[1],x,z,1.5707963f,25.f);
+    r.placeAt(r.b[0],x+215.f,z,1.5707963f,25.f);
+    r.step(hold);
+    CHECK(r.outrunRival==-1&&std::any_of(r.events.begin(),r.events.end(),[](const Event& e){ return e.kind==OUTRUN_WIN; }));
+}
+
 int main(){
+    gearAndOutrunTest();
     overtakeTest();
     tireTest();
     stuntTest();
