@@ -1290,6 +1290,67 @@ int main() {
                   "Decoded WAV waveform/name invalid (peak=%.2f,%.2f name=%s)", peakL, peakR, tunes.empty() ? "" : tunes[0]->name.c_str());
             fs::remove_all(tmpDir);
         }
+
+        // 16h. Evolving Engine Timbre (Stock vs Stage 3) & Smooth Radio Crossfade / BPM Sync
+        {
+            for (int bIdx = 0; bIdx < 5; ++bIdx) {
+                Engine eStock, eTuned;
+                eStock.set(bIdx, 42);
+                eTuned.set(bIdx, 42);
+                const float rpm = engineSpec(bIdx).idle + (engineSpec(bIdx).redline - engineSpec(bIdx).idle) * .72f;
+                snd::Filter hi0(1200.f, 1.f), hi1(1200.f, 1.f);
+                double e0 = 0.0, e1 = 0.0;
+                float pk0 = 0.f, pk1 = 0.f;
+                const int N = 48000 / 3; // 0.33 s
+                for (int i = 0; i < N; ++i) {
+                    const float s0 = eStock.tick(rpm, 1.f, 0.f);
+                    const float s1 = eTuned.tick(rpm, 1.f, 1.f);
+                    CHECK(std::isfinite(s0) && std::isfinite(s1), "Non-finite engine sample on bike %d", bIdx);
+                    pk0 = std::max(pk0, fabsf(s0));
+                    pk1 = std::max(pk1, fabsf(s1));
+                    hi0(s0); hi1(s1);
+                    if (i > 4000) { e0 += hi0.bp * hi0.bp; e1 += hi1.bp * hi1.bp; }
+                }
+                CHECK(pk0 < 1.5f && pk1 < 1.5f && e1 > e0 * 1.08,
+                      "Bike %d Stage 3 timbre did not brighten/growl (e0=%.4f e1=%.4f pk1=%.2f)", bIdx, e0, e1, pk1);
+            }
+
+            // Radio crossfade smoothness & playlist BPM progression
+            Sound snd;
+            snd.fxOn = 0.f; snd.musicOn = 1.f;
+            auto makeTone = [](float hz, float bpm, int len, const char* nm) {
+                auto t = std::make_shared<Tune>();
+                t->bpm = bpm; t->name = nm; t->l.resize(len); t->r.resize(len);
+                for (int i = 0; i < len; ++i) {
+                    const float v = 0.45f * sinf(6.2831853f * hz * float(i) / 48000.f);
+                    t->l[i] = v; t->r[i] = v;
+                }
+                return t;
+            };
+            Race dummy; dummy.trk = &cityNight; dummy.b.resize(1);
+            snd.listen(dummy, v3(0, 2, 0), v3(0, 2, 10), 1/60.f, 0.f, 0.f, 1.f, true);
+            snd.songs({makeTone(220.f, 118.f, 9600, "T1"), makeTone(330.f, 142.f, 9600, "T2")});
+            std::vector<float> L(4800), R(4800);
+            snd.render(L.data(), R.data(), nullptr, nullptr, 4800);
+            CHECK(fabsf(snd.songBpm.load() - 118.f) < .5f, "Initial radio BPM mismatch: %.1f", snd.songBpm.load());
+            snd.collectSongs(); // main-thread cleanup before next station switch
+            // Switch station mid-song: verify smooth crossfade (no harsh click) and immediate BPM update.
+            snd.songs({makeTone(520.f, 134.f, 4800, "S2A"), makeTone(440.f, 150.f, 9600, "S2B")});
+            const float prevEnd = L.back();
+            snd.render(L.data(), R.data(), nullptr, nullptr, 4800);
+            CHECK(fabsf(snd.songBpm.load() - 134.f) < .5f, "Switched station BPM mismatch: %.1f", snd.songBpm.load());
+            float maxStep = fabsf(L[0] - prevEnd), maxAbs = 0.f;
+            for (size_t i = 0; i < L.size(); ++i) {
+                CHECK(std::isfinite(L[i]) && std::isfinite(R[i]), "Non-finite radio sample");
+                maxAbs = std::max(maxAbs, std::max(fabsf(L[i]), fabsf(R[i])));
+                if (i) maxStep = std::max(maxStep, fabsf(L[i] - L[i - 1]));
+            }
+            CHECK(maxStep < 0.12f && maxAbs <= 0.72f, "Radio switch click or clipping (step=%.3f peak=%.3f)", maxStep, maxAbs);
+            // Advance past S2A (4800 frames) -> playlist automatically rolls to S2B (150 BPM).
+            snd.render(L.data(), R.data(), nullptr, nullptr, 4800);
+            CHECK(fabsf(snd.songBpm.load() - 150.f) < .5f, "Playlist rollover BPM mismatch: %.1f", snd.songBpm.load());
+            printf("[16h] Audio: 5-bike Stage 3 timbre & smooth FM crossfade/BPM sync OK (step=%.4f peak=%.3f)\n", maxStep, maxAbs);
+        }
     }
 
     if (failures == 0) {
