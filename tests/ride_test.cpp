@@ -1164,9 +1164,60 @@ static void rivalStyleTest(){
     CHECK(nosRl<nosJk);
 }
 
+static void roadworkTest(){
+    // S2.18: Deterministic seeded city roadwork zone on A8 — reproducible per seed,
+    // never spawns on player or inside a tunnel, leaves passing lane open, and diverts traffic cleanly.
+    Track city=road();
+    const auto& grid=cityGrid();
+    Race r1, r2;
+    r1.startMode(city,MODE_ROAM,1,0,0,73);
+    r2.startMode(city,MODE_ROAM,1,0,0,73);
+    CHECK(r1.roadwork.active&&r2.roadwork.active);
+    CHECK(r1.roadwork.edge==r2.roadwork.edge&&r1.roadwork.dir==r2.roadwork.dir&&fabsf(r1.roadwork.pos-r2.roadwork.pos)<.01f);
+    CHECK(hypotf(r1.roadwork.x0-r1.b[0].x,r1.roadwork.z0-r1.b[0].z)>=180.f);
+    CHECK(!cityShelter(r1.roadwork.x0,r1.roadwork.z0)&&!cityShelter(r1.roadwork.x1,r1.roadwork.z1));
+    // Verify passing lane stays open asphalt along the entire work zone.
+    for(int k=0;k<=4;++k){
+        float xo,zo,yo;
+        grid.edgePose(r1.roadwork.edge,r1.roadwork.pos+float(r1.roadwork.dir)*r1.roadwork.len*(float(k)/4.f),
+                      r1.roadwork.dir,r1.roadwork.openLane,xo,zo,yo);
+        CHECK(grid.distFromAsphalt(xo,zo)<=0.f);
+    }
+    // Verify HUD approach detection when player approaches in the same direction.
+    float ax,az,ay;
+    grid.edgePose(r1.roadwork.edge,r1.roadwork.pos-float(r1.roadwork.dir)*90.f,r1.roadwork.dir,r1.roadwork.openLane,ax,az,ay);
+    r1.placeAt(r1.b[0],ax,az,ay,28.f);
+    const float ahead=r1.roadworkAhead();
+    CHECK(ahead>75.f&&ahead<105.f);
+    // Place an approaching traffic car on the closed right lane 105 m before roadwork ->
+    // it must signal left, merge into the open passing lane before the cones, and clear the work zone.
+    r1.car.resize(1); r1.carNav.resize(1);
+    Car& c=r1.car[0]; GridNav& g=r1.carNav[0];
+    c={}; c.model=0; c.hint=0; c.v=c.want=25.f; c.way=r1.roadwork.dir;
+    g={}; g.edge=r1.roadwork.edge; g.dir=r1.roadwork.dir;
+    g.pos=r1.roadwork.pos-float(r1.roadwork.dir)*105.f;
+    g.lane=r1.roadwork.closedLane;
+    grid.edgePose(g.edge,g.pos,g.dir,g.lane,c.x,c.z,c.yaw);
+    // Park player on opposite carriageway so car doesn't yield to player or respawn.
+    float ox,oz,oy;
+    grid.edgePose(r1.roadwork.edge,r1.roadwork.pos,r1.roadwork.dir,-r1.roadwork.closedLane,ox,oz,oy);
+    r1.placeAt(r1.b[0],ox,oz,oy+3.14159265f,0.f);
+    Input hold; hold.manual=true;
+    bool signaled=false, clearedInOpen=false;
+    for(int step=0;step<1400;++step){
+        r1.step(hold);
+        if(r1.carNav[0].signalDir==-1) signaled=true;
+        const float rel=(g.dir>0)?(r1.carNav[0].pos-r1.roadwork.pos):(r1.roadwork.pos-r1.carNav[0].pos);
+        if(rel>10.f&&rel<r1.roadwork.len-10.f&&fabsf(r1.carNav[0].lane-r1.roadwork.openLane)<.6f) clearedInOpen=true;
+        if(rel>r1.roadwork.len+15.f) break;
+    }
+    CHECK(signaled&&clearedInOpen&&r1.car[0].v>10.f);
+}
+
 int main(){
     gearAndOutrunTest();
     rivalStyleTest();
+    roadworkTest();
     overtakeTest();
     tireTest();
     stuntTest();

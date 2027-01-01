@@ -173,6 +173,14 @@ struct Race {
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
     Pursuit pursuit;
+    struct Roadwork {
+        bool active=false;
+        int edge=-1, dir=1;
+        float pos=0, len=75.f, closedLane=0, openLane=0;
+        float x0=0, z0=0, x1=0, z1=0, yaw=0;
+    };
+    Roadwork roadwork;
+    float roadworkAhead() const;
     void enablePatrol();
     // Immutable for a race, shared by the interpolated and previous frames.
     struct RivalSetup { BikeSpec bike; int turbo; };
@@ -223,4 +231,5 @@ private:
     void updateOutrun();
     void spawnGridCar(size_t idx, float minDist, float maxDist);
     void spawnGridRival(int idx);
+    void initRoadwork();
 };

@@ -1176,6 +1176,14 @@ void Game::drawAhead(UI&u){
                arrest>0?RED():escape>0?CYAN():W(.82f),BOLD_I);
         u.box(x+16,y+67,w-32,6,W(.22f),2);
         if(fill>0) u.box(x+16,y+67,(w-32)*fill,6,arrest>0?RED():CYAN(),2);
+    } else if(const float rwGap=race.roadworkAhead(); rwGap>=0.f&&me.state==RIDING){
+        const float x=u.W-408, y=206, w=332;
+        char warning[64];
+        if(rwGap>5.f) snprintf(warning,sizeof warning,"CHANTIER %.0f M  ·  VOIE GAUCHE",rwGap);
+        else snprintf(warning,sizeof warning,"CHANTIER EN COURS  ·  VOIE GAUCHE");
+        u.box(x,y,w,38,K(.84f),6);
+        u.box(x,y,w,38,GOLD(.82f),6,0,1.5f);
+        u.text(warning,x+w*.5f,y+26,16.5f,GOLD(1),BLACK_I,1);
     }
     if(wrongT>.7f){ float w=u.width("CONTRESENS",70,BLACK_I)+90; u.box(u.W/2-w/2,u.H*.40f,w,108,O(.95f),7,0,0,-.18f); u.text("CONTRESENS",u.W/2,u.H*.40f+80,70,W(),BLACK_I,1); }
     if(lostT>1.1f||wrongT>2.5f){ float w=keyWidth(u,"R","REMISE EN PISTE",36); u.box(u.W/2-w/2-28,u.H*.60f-50,w+56,78,K(.70f),7); keyCap(u,"R","REMISE EN PISTE",u.W/2-w/2,u.H*.60f,1,36); }

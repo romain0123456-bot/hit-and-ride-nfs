@@ -909,6 +909,28 @@ void Game::poiBeacons(){
             lamps.push_back({make_float4(v3(p.wx,gy+2.8f,p.wz),isGps?18.f:13.f),make_float4(col*(isGps?11.f:7.f),0),simd_make_float4(0,0,0,-1)});
         }
     }
+    // Seeded city roadwork zone: row of alternating flashing amber warning beacons along the closed right lane.
+    if(race.roadwork.active){
+        const auto& rw=race.roadwork;
+        const float mx=.5f*(rw.x0+rw.x1), mz=.5f*(rw.z0+rw.z1);
+        const float d=hypotf(mx-px,mz-pz);
+        if(d<360.f){
+            const float fade=sstep(360.f,240.f,d);
+            for(int k=0;k<6;++k){
+                const float u=float(k)/5.f;
+                const float bx=rw.x0+(rw.x1-rw.x0)*u, bz=rw.z0+(rw.z1-rw.z0)*u;
+                const float by=G.elevation(bx,bz)+.92f;
+                const float blink=((int(t*4.5f)+k)&1)?.95f:.25f;
+                const float3 amb=v3(1.f,.56f,.04f)*blink*fade;
+                glow.push_back({make_float4(v3(bx,by,bz),.62f),make_float4(amb*2.2f,1),simd_make_float4(0,1,0,0)});
+                glow.push_back({make_float4(v3(bx,by,bz),.22f),make_float4(amb*6.5f+v3(.4f,.25f,.05f)*blink*fade,1),simd_make_float4(0,1,0,0)});
+            }
+            if(d<220.f){
+                const float ly=G.elevation(rw.x0,rw.z0)+2.2f;
+                lamps.push_back({make_float4(v3(rw.x0,ly,rw.z0),26.f),make_float4(v3(1.f,.52f,.04f)*14.f*fade,0),simd_make_float4(0,0,0,-1)});
+            }
+        }
+    }
 }
 
 void Game::launchFreeRide(){

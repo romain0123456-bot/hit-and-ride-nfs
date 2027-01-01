@@ -106,6 +106,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
             c.v=c.want=12.f+4.f*rnd(); c.s=0; c.d=0; c.hint=0;
         }
     } else if(openCity()){
+        initRoadwork();
         size_t used=0;
         for(size_t i=0;i<car.size();++i){
             if(used!=i) car[used]=car[i];
@@ -114,8 +115,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         }
         // Keep the arrays aligned if an exceptionally dense street is full.
         car.resize(used); carNav.resize(used);
-    }
-    else { for(auto&c:car) enter(c,c.way>0?230:250,AHEAD); }
+    } else { roadwork={}; for(auto&c:car) enter(c,c.way>0?230:250,AHEAD); }
     copAt=(cop>0&&(mode==MODE_CIRCUIT||mode==MODE_SPRINT))?PACK.first+45*rnd():0;
     item.clear();
     // Give the player full starting NOS bottles according to garage Turbo/NOS level
