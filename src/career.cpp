@@ -72,6 +72,14 @@ const char* dayPhaseName(float hour){
     return "NUIT";
 }
 
+float trafficDensity(float hour){
+    hour -= floorf(hour / 24.f) * 24.f;
+    if(hour >= 9.5f && hour <= 18.5f) return 1.0f;
+    if(hour >= 5.0f && hour < 9.5f) return lerpf(0.55f, 1.0f, (hour - 5.0f) / 4.5f);
+    if(hour > 18.5f && hour <= 23.0f) return lerpf(1.0f, 0.55f, (hour - 18.5f) / 4.5f);
+    return 0.55f;
+}
+
 DayLight evalDayCycle(float hour, int biome){
     hour -= floorf(hour / 24.f) * 24.f;
     const bool city = (biome == CITY);

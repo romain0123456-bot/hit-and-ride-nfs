@@ -112,14 +112,11 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         }
     } else if(openCity()){
         initRoadwork();
-        size_t used=0;
+        const size_t activeCars=car.empty()?0:std::clamp<size_t>(size_t(roundf(float(car.size())*trafficDensity(trafficHour))),1,car.size());
         for(size_t i=0;i<car.size();++i){
-            if(used!=i) car[used]=car[i];
-            spawnGridCar(used,65.f,380.f);
-            if(car[used].hint>=0) ++used;
+            if(i<activeCars) spawnGridCar(i,65.f,380.f);
+            if(car[i].hint<0){ car[i].x=1e6f; car[i].z=1e6f; car[i].v=0.f; }
         }
-        // Keep the arrays aligned if an exceptionally dense street is full.
-        car.resize(used); carNav.resize(used);
     } else { roadwork={}; for(auto&c:car) enter(c,c.way>0?230:250,AHEAD); }
     copAt=(cop>0&&(mode==MODE_CIRCUIT||mode==MODE_SPRINT))?PACK.first+45*rnd():0;
     item.clear();
