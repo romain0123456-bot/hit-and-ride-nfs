@@ -1738,7 +1738,45 @@ static void promenadeTest(){
     for(bool active:seen) CHECK(active);
 }
 
+static void motorcycleAudio(){
+    Race r;
+    Body b;
+    b.speed=38; r.frontBrakeNow=1;
+    auto straight=tyreMix(r,b);
+    CHECK(straight.pad>.9f && straight.load>.9f && straight.slip==0);
+    r.rearSlide=.7f;
+    CHECK(tyreMix(r,b).slip>.6f);
+    r.stoppie=.15f;
+    CHECK(tyreMix(r,b).slip==0);
+    b.air=1;
+    CHECK(tyreMix(r,b).pad==0 && tyreMix(r,b).load==0);
+    b.air=0; b.speed=0; r.stoppie=0;
+    CHECK(tyreMix(r,b).pad==0 && tyreMix(r,b).slip==0);
+    r.burnout=.8f;
+    CHECK(tyreMix(r,b).slip>.7f);
+    b.state=FALL;
+    CHECK(tyreMix(r,b).slip==0);
+
+    using moto::Cue;
+    for(auto cue:{Cue::ShiftUp,Cue::ShiftDown,Cue::Pop,Cue::Valve,Cue::Injection}){
+        for(int i=0;i<5;i++){
+            moto::Transient f;
+            f.set(cue,engineSpec(i).depth,.9f,i%3,37+i);
+            CHECK(f.tick(0)==0);
+            float peak=0,prev=0;
+            for(int k=1;k<=int(f.duration()*snd::SR)+1;k++){
+                float x=f.tick(k/snd::SR);
+                CHECK(std::isfinite(x) && fabsf(x-prev)<.25f);
+                peak=std::max(peak,fabsf(x));
+                prev=x;
+            }
+            CHECK(peak>.005f && peak<.85f && prev==0);
+        }
+    }
+}
+
 int main(){
+    motorcycleAudio();
     promenadeTest();
     niceStreetsTest();
     tramTest();
