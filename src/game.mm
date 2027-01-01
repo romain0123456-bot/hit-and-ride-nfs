@@ -838,8 +838,9 @@ void Game::update(float dt,const Keys&k){
     }
     flashT=std::max(0.f,flashT-dt);
     if(wantChallenge&&page==RIDE&&race.mode==MODE_ROAM){
+        const int targetRival=race.nearRival>0?race.nearRival:race.rivalInvite;
         if(nearPoi>=0&&R.w&&R.w->trk.def.biome==CITY){ enterPoi(nearPoi); wantChallenge=false; return; }
-        else if(race.nearRival>0&&race.challengeOutrun(race.nearRival,250.f)){ flashT=.55f; say("APPEL DE PHARES ! DUEL OUTRUN 250 M !",2.6f,true); }
+        else if(targetRival>0&&race.challengeOutrun(targetRival,250.f)){ flashT=.55f; say("APPEL DE PHARES ! DUEL OUTRUN 250 M !",2.6f,true); }
     }
     wantChallenge=false;
 
@@ -1095,6 +1096,22 @@ void Game::poiBeacons(){
                 const float ly=G.elevation(rw.x0,rw.z0)+2.2f;
                 lamps.push_back({make_float4(v3(rw.x0,ly,rw.z0),26.f),make_float4(v3(1.f,.52f,.04f)*14.f*fade,0),simd_make_float4(0,0,0,-1)});
             }
+        }
+    }
+    // Seeded roadside breakdown: warning triangle + flashing hazard amber glow behind the stopped vehicle.
+    if(race.incident.active){
+        const auto& inc=race.incident;
+        const float d=hypotf(inc.x-px,inc.z-pz);
+        if(d<320.f){
+            const float fade=sstep(320.f,200.f,d);
+            const float blink=(fmodf(t,.72f)<.36f)?1.f:.18f;
+            const float sn=sinf(inc.yaw), cs=cosf(inc.yaw);
+            const float tx=inc.x-sn*8.5f, tz=inc.z-cs*8.5f;
+            const float ty=G.elevation(tx,tz)+.55f;
+            const float3 amb=v3(1.f,.44f,.04f)*blink*fade;
+            glow.push_back({make_float4(v3(tx,ty,tz),.55f),make_float4(amb*2.4f,1),simd_make_float4(0,1,0,0)});
+            glow.push_back({make_float4(v3(inc.x,G.elevation(inc.x,inc.z)+.95f,inc.z),.70f),make_float4(amb*1.9f,1),simd_make_float4(0,1,0,0)});
+            if(d<160.f) lamps.push_back({make_float4(v3(inc.x,G.elevation(inc.x,inc.z)+1.5f,inc.z),18.f),make_float4(amb*12.f,0),simd_make_float4(0,0,0,-1)});
         }
     }
 }

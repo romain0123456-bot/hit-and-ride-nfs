@@ -185,6 +185,7 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
         }
         float yaw;
         const auto pos=trafficPose(G,g,yaw);
+        if(incident.active&&hypotf(pos.x-incident.x,pos.y-incident.z)<26.f) continue;
         const float d=simd_distance(pos,player);
         if(d<minDist||d>(tries<48?maxDist:440.f)) continue;
         bool overlap=false;
@@ -293,6 +294,64 @@ float Race::roadworkAhead() const {
     const float ahead=dx*sn+dz*cs;
     const float side=fabsf(dx*cs-dz*sn);
     if(side>15.f||ahead<-roadwork.len||ahead>240.f) return -1.f;
+    return std::max(0.f,ahead);
+}
+
+void Race::initIncident(){
+    incident={};
+    if(!openCity()||b.empty()) return;
+    const CityGrid& G=cityGrid();
+    const auto& PL=cityPoiList();
+    struct Cand { int edge, dir; float pos, lane; };
+    std::vector<Cand> cands;
+    for(int ei=0;ei<int(G.edges.size());++ei){
+        if(roadwork.active&&ei==roadwork.edge) continue;
+        const auto& e=G.edges[size_t(ei)];
+        if(e.len<130.f||e.halfW<6.8f) continue;
+        for(int dir:{1,-1}){
+            const float pos=e.len*.5f;
+            const float lane=divided(e)?laneFor(e,false):std::min(e.halfW-1.55f,laneFor(e,false)+1.2f);
+            float ix,iz,iyaw, px,pz,pyaw;
+            G.edgePose(ei,pos,dir,lane,ix,iz,iyaw);
+            G.edgePose(ei,pos,dir,std::max(-e.halfW+2.2f,lane-3.4f),px,pz,pyaw);
+            if(cityShelter(ix,iz)||G.distFromAsphalt(ix,iz)>0.f||G.distFromAsphalt(px,pz)>0.f) continue;
+            if(hypotf(ix-b[0].x,iz-b[0].z)<180.f) continue;
+            bool clear=true;
+            for(const auto& poi:PL) if(hypotf(ix-poi.wx,iz-poi.wz)<65.f){ clear=false; break; }
+            if(clear) cands.push_back({ei,dir,pos,lane});
+        }
+    }
+    if(cands.empty()) return;
+    uint32_t h=(seed^0x85EBCA6Bu)*0xC2B2AE35u; h^=h>>16;
+    const Cand& pick=cands[h%cands.size()];
+    incident.active=true;
+    incident.edge=pick.edge;
+    incident.dir=pick.dir;
+    incident.pos=pick.pos;
+    incident.lane=pick.lane;
+    G.edgePose(pick.edge,pick.pos,pick.dir,pick.lane,incident.x,incident.z,incident.yaw);
+    if(car.size()>=8){
+        // Reuse the last pooled car slot so the breakdown adds zero extra vehicle budget or draw calls.
+        const int idx=int(car.size())-1;
+        incident.carIdx=idx;
+        Car& c=car[size_t(idx)];
+        GridNav& g=carNav[size_t(idx)];
+        g={}; g.edge=pick.edge; g.dir=pick.dir; g.pos=pick.pos; g.lane=pick.lane; g.signalDir=2;
+        c={}; c.model=int(h%std::min<size_t>(carList().size(),6)); c.tint=int((h>>8)%97);
+        c.x=incident.x; c.z=incident.z; c.yaw=incident.yaw; c.y=G.elevation(c.x,c.z)+.042f;
+        c.way=pick.dir; c.v=0.f; c.want=0.f; c.brake=1.f; c.stop=1e6f; c.hint=0;
+    }
+}
+
+float Race::incidentAhead() const {
+    if(!incident.active||!openCity()||b.empty()) return -1.f;
+    const Body& me=b[0];
+    if(cosf(me.yaw-incident.yaw)<.70f) return -1.f;
+    const float sn=sinf(incident.yaw), cs=cosf(incident.yaw);
+    const float dx=incident.x-me.x, dz=incident.z-me.z;
+    const float ahead=dx*sn+dz*cs;
+    const float side=fabsf(dx*cs-dz*sn);
+    if(side>13.f||ahead<-14.f||ahead>210.f) return -1.f;
     return std::max(0.f,ahead);
 }
 
@@ -549,6 +608,11 @@ void Race::traffic(){
             }
             GridNav& g=carNav[ci];
             g.hornCd=std::max(0.f,g.hornCd-DT);
+            if(incident.active&&int(ci)==incident.carIdx){
+                c.x=incident.x; c.z=incident.z; c.yaw=incident.yaw; c.v=0.f; c.brake=1.f; c.stop=1e6f; c.hint=0;
+                g.signalDir=2; g.stuckT=0.f;
+                continue;
+            }
             const size_t activeCars=car.empty()?0:std::clamp<size_t>(size_t(roundf(float(car.size())*trafficDensity(trafficHour))),1,car.size());
             if(ci>=activeCars){
                 if(c.hint<0) continue;

@@ -1413,7 +1413,44 @@ static void trafficContextAndDeadlockTest(){
     CHECK(d0b>20.f&&d1b>20.f&&r.car[0].v>5.f&&r.car[1].v>5.f);
 }
 
+static void incidentAndSpontaneousDuelTest(){
+    // S2.18 (part 2): Deterministic seeded roadside breakdown with hazard lights (reusing pooled car slot)
+    // + spontaneous roaming rival invitation accepted in one press.
+    Track city=road();
+    const auto& G=cityGrid();
+    Race r1, r2;
+    r1.startMode(city,MODE_ROAM,5,0,20,109);
+    r2.startMode(city,MODE_ROAM,5,0,20,109);
+    CHECK(r1.incident.active&&r2.incident.active);
+    CHECK(r1.incident.edge==r2.incident.edge&&r1.incident.dir==r2.incident.dir);
+    CHECK(r1.incident.edge!=r1.roadwork.edge);
+    CHECK(!cityShelter(r1.incident.x,r1.incident.z));
+    CHECK(hypotf(r1.incident.x-r1.b[0].x,r1.incident.z-r1.b[0].z)>=180.f);
+    // Uses existing car pool slot with hazard blinkers (signalDir == 2) and stays stationary.
+    CHECK(r1.car.size()==20&&r1.incident.carIdx==19);
+    CHECK(r1.carNav[19].signalDir==2&&r1.car[19].v==0.f&&r1.car[19].brake>.9f);
+    // Approach detection reports accurate distance when riding toward the breakdown.
+    float ax,az,ay;
+    G.edgePose(r1.incident.edge,r1.incident.pos-float(r1.incident.dir)*80.f,r1.incident.dir,r1.incident.lane,ax,az,ay);
+    r1.placeAt(r1.b[0],ax,az,ay,24.f);
+    const float gapInc=r1.incidentAhead();
+    CHECK(gapInc>65.f&&gapInc<95.f);
+
+    // Spontaneous roaming rival encounter: place rival 1 32 m ahead after clock > 4 s -> triggers invite, accepted in 1 press.
+    r1.clock=6.f;
+    float rx,rz,ry;
+    G.edgePose(r1.incident.edge,r1.incident.pos-float(r1.incident.dir)*48.f,r1.incident.dir,r1.incident.lane-2.5f,rx,rz,ry);
+    r1.placeAt(r1.b[1],rx,rz,ry,22.f);
+    Input hold; hold.manual=true; hold.throttle=.4f;
+    r1.step(hold);
+    CHECK(r1.carNav[19].signalDir==2&&r1.car[19].v==0.f);
+    CHECK(r1.nearRival==1&&r1.rivalInvite==1&&r1.rivalInviteT>5.f);
+    CHECK(r1.challengeOutrun(r1.rivalInvite,250.f));
+    CHECK(r1.outrunRival==1&&r1.rivalInvite==-1);
+}
+
 int main(){
+    incidentAndSpontaneousDuelTest();
     trafficContextAndDeadlockTest();
     chronoTest();
     gearAndOutrunTest();

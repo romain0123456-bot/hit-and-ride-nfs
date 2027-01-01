@@ -178,6 +178,7 @@ struct Race {
     }
     // Outrun duel state (dedicated Outrun mode OR seamless Free Roam street duel)
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
+    int rivalInvite=-1; float rivalInviteT=0, rivalInviteCd=0;
     bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
     bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
@@ -192,6 +193,13 @@ struct Race {
     };
     Roadwork roadwork;
     float roadworkAhead() const;
+    struct Incident {
+        bool active=false;
+        int edge=-1, dir=1, carIdx=-1;
+        float pos=0, lane=0, x=0, z=0, yaw=0;
+    };
+    Incident incident;
+    float incidentAhead() const;
     void enablePatrol();
     // Immutable for a race, shared by the interpolated and previous frames.
     struct RivalSetup { BikeSpec bike; int turbo; };
@@ -243,4 +251,5 @@ private:
     void spawnGridCar(size_t idx, float minDist, float maxDist);
     void spawnGridRival(int idx);
     void initRoadwork();
+    void initIncident();
 };
