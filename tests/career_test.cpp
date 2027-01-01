@@ -182,6 +182,14 @@ struct CareerTest {
             CHECK(reloaded.ownsBike(secondBike)&&reloaded.save.get("career_complete")>.5f);
             fs::remove_all(tmpDir);
         }
+
+        // S7.38: French localization sanity checks (no leftover English labels in career modes & parts).
+        CHECK(std::string(modeName(MODE_ROAM))=="BALADE LIBRE");
+        CHECK(std::string(partName(UP_ENGINE))=="MOTEUR / ECU");
+        CHECK(std::string(partName(UP_BRAKES))=="FREINS");
+        CHECK(std::string(partName(UP_TIRES))=="PNEUS & SUSP.");
+        CHECK(std::string(partName(UP_WEIGHT))=="ALLÈGEMENT");
+        CHECK(std::string(stageName(0))=="ORIGINE"&&std::string(stageName(3))=="EXTRÊME");
     }
 };
 int main(){

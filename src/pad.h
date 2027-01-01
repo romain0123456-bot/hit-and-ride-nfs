@@ -29,7 +29,7 @@ template<class Game,class Keys> void padToKeys(Game&G,Keys&k,double now,bool her
         held=true; again=now+.38; return;
     }
     key(PAD_A,ENTER); key(PAD_Y,AGAIN); key(PAD_B,ESC); key(PAD_L1,RAD_PREV); key(PAD_R1,RAD_NEXT);
-    if(G.panel==Game::WORLDMAP) key(PAD_BACK,TAB);
+    if(G.panel==Game::WORLDMAP||(G.page==Game::HOME&&G.panel==Game::NOTHING)) key(PAD_BACK,TAB);
     if(G.page==Game::SHED){ key(PAD_X,TAB); key(PAD_Y,BACK); key(PAD_BACK,LIGHT); }
     if(G.page==Game::PAUSED) key(PAD_START,ESC); else if(G.page==Game::HOME) key(PAD_START,ENTER); if(G.typing&&hit&PAD_X) k.typed+=char(8);
     const int to=p.down&PAD_LEFT||p.x<-.55f?LEFT:p.down&PAD_RIGHT||p.x>.55f?RIGHT:p.down&PAD_UP||p.y>.55f?UP:p.down&PAD_DOWN||p.y<-.55f?DOWN:-1; if(to<0) held=false; else if(!held||now>again){ k.pressed.push_back(to); again=now+(held?.15:.38); held=true; } }
