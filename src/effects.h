@@ -49,6 +49,20 @@ struct Effects {
         }
         return sky*(1-night)+c*night;
     }
+    // a wheel at speed: light dust on dry ground, grains when it brakes or leaves the tarmac. hard = braking 0..1, off = beside the road 0..1, far = 1 near .. 0 far
+    void tyre(float3 at,float3 f,float3 r,float v,float hard,float off,float far,float3 L,float dt){
+        const float rush=sstep(7.f,42.f,v), loose=std::max(off,hard*.8f); const float3 dust=L*(off>.3f?v3(1.75f,1.45f,1.08f):v3(1.95f,1.80f,1.60f));
+        for(int k=int((30.f*rush+34.f*loose*std::min(1.f,v/10))*far*dt+R());k>0;k--){ Puff q={}; q.p=at-f*(R()*v*dt)+r*(Q()*.07f)+v3(0,.07f,0); q.v=f*(v*(.42f+.38f*R()))+r*(Q()*(.35f+.9f*rush))+v3(0,.25f+.60f*R()+.5f*loose,0);
+            q.rot=R()*6.3f; q.spin=Q()*1.3f; q.seed=R()*9; q.life=.50f+.60f*R(); q.age=.13f*q.life; q.s0=.15f; q.s1=.60f+.75f*rush+.5f*loose*R(); q.a=.15f+.20f*rush+.14f*loose; q.grav=-.05f; q.drag=2.3f; q.col=dust; add(q); }
+        if(loose>.15f) for(int k=int(46.f*loose*far*std::min(1.f,v/9)*dt+R());k>0;k--){ Puff q={}; q.p=at+r*(Q()*.06f)+v3(0,.05f,0); q.v=f*(v*(.35f+.45f*R()))+r*(Q()*1.9f)+v3(0,.9f+2.3f*R(),0); q.life=.25f+.30f*R(); q.s0=.014f+.014f*R(); q.s1=q.s0; q.a=1.3f; q.grav=9.8f; q.drag=.7f; q.seed=R()*9; q.col=L*v3(.34f,.29f,.23f)*(.5f+R()); add(q); }
+    }
+    void water(float3 at,float3 f,float3 r,float v,float far,float3 L,float dt){          // the same wheel on a wet road: a low fan and fine mist
+        const float rush=sstep(4.f,34.f,v); for(int k=int(30.f*rush*far*dt+R());k>0;k--){ Puff q={}; const bool fan=R()<.4f; q.p=at-f*(R()*v*dt)+v3(0,.10f,0); q.v=f*(v*(.30f+.25f*R()))+r*(Q()*(fan?2.6f:1.2f))+v3(0,fan?.8f+R():.7f+1.5f*rush*R(),0); q.rot=R()*6.3f; q.spin=Q(); q.seed=R()*9; q.life=fan?.26f:.55f+.35f*R(); q.s0=fan?.07f:.16f; q.s1=fan?.42f:1.1f+1.0f*rush; q.a=fan?.24f:.11f; q.grav=fan?7.f:1.2f; q.drag=fan?1.1f:2.2f; q.col=L*(fan?2.2f:1.5f); add(q); } }
+    // the cars near the camera, two rear wheels each
+    void traffic(const Race&g,const World&w,float dt,float3 eye,bool rainOn){
+        if(dt<=0||w.trk.def.biome!=CITY) return; const bool wet=rainOn||w.trk.def.wet>.7f;
+        for(const auto&k:g.car){ if(k.v<6.f||fabsf(k.x)>1e5f) continue; const float3 at=v3(k.x,k.y,k.z); const float d=length(at-eye); if(d>52.f) continue; const float far=1.f-.75f*sstep(14.f,52.f,d); const float3 f=v3(sinf(k.yaw),0,cosf(k.yaw)), r=v3(f.z,0,-f.x), L=lightAt(w,at+v3(0,.7f,0)); const bool dry=!wet||cityGrid().inTunnel(k.x,k.z);
+            for(float s:{-.74f,.74f}){ const float3 p=at-f*1.35f+r*s; if(dry) tyre(p,f,r,k.v,std::clamp((k.brake-.4f)*1.6f,0.f,1.f),0,far*.7f,L,dt); else water(p,f,r,k.v,far,L,dt); } } }
     // what the wheels throw up, for every bike near the camera
     void ride(const Race&g,const World&w,float dt,float3 eye,bool rainOn=false){
         const Track&T=w.trk; owed.resize(g.b.size(),0); if(dt<=0) return;
@@ -114,6 +128,7 @@ struct Effects {
                 }
                 continue;
             }
+            if(wet<.5f&&!b.air&&!covered){ const float near_=1.f-.75f*sstep(18.f,80.f,length(at-eye)), hard=std::clamp((b.brake-.35f)*1.5f,0.f,1.f); const float3 L0=lightAt(w,back+v3(0,.7f,0)); tyre(back,f,r,v,hard*.7f,dirt,near_,L0,dt); tyre(at+forward*.72f,f,r,v,hard,dirt,near_*.5f,L0,dt); }
             float burn=std::max(std::clamp((b.brake-.75f)*4,0.f,1.f)*(1-wet), slideSmoke*(1-.50f*wet))*(1-dirt)*std::clamp((v-6)/12,0.f,1.f);
             const float sprayLod=1.f-.80f*sstep(24.f,88.f,length(at-eye));
             const float3 bikeNeon=(i==0)?plNeon:(b.who>=0&&b.who<int(riderList().size())&&b.who!=COP()&&riderList()[size_t(b.who)].crew>=0?crewList()[size_t(riderList()[size_t(b.who)].crew)].colour*.85f:v3(0,0,0));
@@ -191,4 +206,4 @@ struct Effects {
 };
 // everything loose in the air for one camera: clouds, sparks, skidmarks, rain. Used by the game and by the recorder
 struct Show { Effects fx; std::vector<Sprite> spr; float rain=0; float3 last=v3(0,0,0);
-    void step(const Race&g,const World&w,float dt,const Camera&c,bool cut,bool rainOn=false){ const float3 eye=c.eye, prev=last, move=cut||dt<1e-5f||length(eye-last)>6?v3(0,0,0):(eye-last)/dt; last=eye; if(cut){ fx.all.clear(); if(length(eye-prev)>120.f) fx.skids.clear(); } if(fx.hour>=0) fx.daylight=evalDayCycle(fx.hour,w.trk.def.biome); fx.popFlash=std::max(0.f,fx.popFlash-dt); fx.ride(g,w,dt,eye,rainOn); if(dt>0){ fx.bangs(g,w,eye); fx.collected(g,eye); } fx.step(dt); spr.clear(); fx.draw(spr,c,move,std::min(dt,.02f)*.7f); fx.glowing(g,spr,c,g.t); float in=((rainOn||(w.trk.def.biome==CITY&&w.trk.def.wet>.7f))&&!w.trk.roofed(g.b[0].s))?1.f:0.f; rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };
+    void step(const Race&g,const World&w,float dt,const Camera&c,bool cut,bool rainOn=false){ const float3 eye=c.eye, prev=last, move=cut||dt<1e-5f||length(eye-last)>6?v3(0,0,0):(eye-last)/dt; last=eye; if(cut){ fx.all.clear(); if(length(eye-prev)>120.f) fx.skids.clear(); } if(fx.hour>=0) fx.daylight=evalDayCycle(fx.hour,w.trk.def.biome); fx.popFlash=std::max(0.f,fx.popFlash-dt); fx.ride(g,w,dt,eye,rainOn); fx.traffic(g,w,dt,eye,rainOn); if(dt>0){ fx.bangs(g,w,eye); fx.collected(g,eye); } fx.step(dt); spr.clear(); fx.draw(spr,c,move,std::min(dt,.02f)*.7f); fx.glowing(g,spr,c,g.t); float in=((rainOn||(w.trk.def.biome==CITY&&w.trk.def.wet>.7f))&&!w.trk.roofed(g.b[0].s))?1.f:0.f; rain=cut?in:rain+(in-rain)*(1-expf(-dt*5)); } };

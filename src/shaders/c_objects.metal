@@ -121,7 +121,9 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
     if((ob.tex&4)&&!own){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3||(ob.tex&8)?1:m.r; rough=m.g; metal=m.b; }
     if((ob.tex&2)&&!own) N=tipped(N,v.w,v.uv,Nt.sample(smpR,v.uv,bias(lb)).rgb*2-1);
     if(ob.kind==1) leathers(v.b,int(v.mr.w*255+.5f),B,ob,c,N,rough,coat);
+    if(ob.kind==1&&v.mr.w*255.f<19.5f) trans=.14f;          // thin leather and cloth: a little light comes through the edges
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,normalize(v.n),metal,c,N,rough);
+    if(ob.kind==6&&v.mr.w<.5f){ const int leaf=int(v.mr.y*255.f+.5f); if(leaf==206||leaf==216||(leaf==210&&c.g>c.r&&c.g>c.b*1.3f)) trans=.7f; else if(leaf==200) trans=.45f; }          // fronds and leaves, cloth of awnings and parasols
     // Riviera stone setts (150) and timber (151). World-space joints stay
     // continuous between city blocks. Fade subpixel grooves before filtering.
     int surfaceTag=int(v.mr.w*255.f+.5f);
