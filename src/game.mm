@@ -51,10 +51,95 @@ Tuning Game::tuningOf(int b) const {
     t.exhaustMode=std::clamp(int(save.get("exh_"+id,1.f)),0,EXHAUST_MODE_COUNT-1);
     return t;
 }
-Look Game::lookOf(int b) const {
-    const Paint& p=paintList()[size_t(paintNow(b))];
-    const Tuning tu=tuningOf(b);
+Look Game::lookFor(int b, const Tuning& tu, int paintIdx) const {
+    const Paint& p=paintList()[size_t(std::clamp(paintIdx,0,int(paintList().size())-1))];
+    (void)b;
     return {p.paint,p.suit,p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load()};
+}
+Look Game::lookOf(int b) const {
+    return lookFor(b, tuningOf(b), paintNow(b));
+}
+void Game::styleBeginDraft(){
+    styleDraftBike=std::clamp(bike,0,BIKES()-1);
+    styleDraftPaint=paintNow(styleDraftBike);
+    styleDraftTune=tuningOf(styleDraftBike);
+    styleDraftOn=true;
+}
+void Game::styleCancelDraft(){
+    if(styleDraftBike>=0&&styleDraftBike<BIKES()){
+        styleDraftPaint=paintNow(styleDraftBike);
+        styleDraftTune=tuningOf(styleDraftBike);
+    }
+    styleDraftOn=false;
+}
+bool Game::styleDirty() const {
+    if(!styleDraftOn||styleDraftBike!=bike) return false;
+    const Tuning s=tuningOf(bike);
+    return styleDraftPaint!=paintNow(bike)||styleDraftTune.finish!=s.finish||styleDraftTune.vinyl!=s.vinyl||
+           styleDraftTune.vinylCol!=s.vinylCol||styleDraftTune.rimCol!=s.rimCol||styleDraftTune.swingarm!=s.swingarm||
+           styleDraftTune.neon!=s.neon||styleDraftTune.neonMode!=s.neonMode||styleDraftTune.rimNeon!=s.rimNeon||
+           styleDraftTune.flame!=s.flame;
+}
+int Game::styleBasketCost() const {
+    if(!styleDirty()) return 0;
+    const Tuning s=tuningOf(bike);
+    int total=0;
+    if(styleDraftPaint!=paintNow(bike))     total+=styleCost(0,0);
+    if(styleDraftTune.finish!=s.finish)     total+=styleCost(0,1);
+    if(styleDraftTune.vinyl!=s.vinyl)       total+=styleCost(0,2);
+    if(styleDraftTune.vinylCol!=s.vinylCol) total+=styleCost(0,3);
+    if(styleDraftTune.rimCol!=s.rimCol)     total+=styleCost(0,4);
+    if(styleDraftTune.swingarm!=s.swingarm) total+=styleCost(0,5);
+    if(styleDraftTune.neon!=s.neon)         total+=styleCost(2,0);
+    if(styleDraftTune.neonMode!=s.neonMode) total+=styleCost(2,1);
+    if(styleDraftTune.rimNeon!=s.rimNeon)   total+=styleCost(2,2);
+    if(styleDraftTune.flame!=s.flame)       total+=styleCost(2,3);
+    return total;
+}
+bool Game::styleBuyDraft(){
+    if(!styleDirty()) return false;
+    if(!garageUnlocked()||!ownsBike(bike)||(shopKind!=0&&shopKind!=2)){
+        sound.play(Sound::CLUNK,.8f);
+        say("MOTO POSSÉDÉE ET ATELIER EN VILLE REQUIS",2.2f);
+        return false;
+    }
+    const Tuning s=tuningOf(bike);
+    const bool hasTab0=(styleDraftPaint!=paintNow(bike)||styleDraftTune.finish!=s.finish||styleDraftTune.vinyl!=s.vinyl||
+                        styleDraftTune.vinylCol!=s.vinylCol||styleDraftTune.rimCol!=s.rimCol||styleDraftTune.swingarm!=s.swingarm);
+    const bool hasTab2=(styleDraftTune.neon!=s.neon||styleDraftTune.neonMode!=s.neonMode||
+                        styleDraftTune.rimNeon!=s.rimNeon||styleDraftTune.flame!=s.flame);
+    if((shopKind==0&&hasTab2)||(shopKind==2&&hasTab0)){
+        sound.play(Sound::CLUNK,.8f);
+        say("PIÈCES D'UN AUTRE ATELIER DANS L'APERÇU",2.2f);
+        return false;
+    }
+    const int total=styleBasketCost();
+    if(total>cash()){
+        sound.play(Sound::CLUNK,.85f);
+        say("SOLDE INSUFFISANT · $"+std::to_string(total),2.2f);
+        return false;
+    }
+    const std::string& bid=bikeList()[size_t(bike)].id;
+    auto markKit=[&](int tab,int opt){
+        save.n["kit_"+bid+"_"+std::to_string(tab)+"_"+std::to_string(opt)]=1.f;
+    };
+    if(total>0) save.n["cash"]=float(cash()-total);
+    if(styleDraftPaint!=paintNow(bike)){ save.n["paint_"+bid]=float(styleDraftPaint); markKit(0,0); }
+    if(styleDraftTune.finish!=s.finish){ save.n["fin_"+bid]=float(styleDraftTune.finish); markKit(0,1); }
+    if(styleDraftTune.vinyl!=s.vinyl){ save.n["vin_"+bid]=float(styleDraftTune.vinyl); markKit(0,2); }
+    if(styleDraftTune.vinylCol!=s.vinylCol){ save.n["vcol_"+bid]=float(styleDraftTune.vinylCol); markKit(0,3); }
+    if(styleDraftTune.rimCol!=s.rimCol){ save.n["rcol_"+bid]=float(styleDraftTune.rimCol); markKit(0,4); }
+    if(styleDraftTune.swingarm!=s.swingarm){ save.n["swg_"+bid]=float(styleDraftTune.swingarm); markKit(0,5); }
+    if(styleDraftTune.neon!=s.neon){ save.n["neon_"+bid]=float(styleDraftTune.neon); markKit(2,0); }
+    if(styleDraftTune.neonMode!=s.neonMode){ save.n["nmod_"+bid]=float(styleDraftTune.neonMode); markKit(2,1); }
+    if(styleDraftTune.rimNeon!=s.rimNeon){ save.n["rneo_"+bid]=float(styleDraftTune.rimNeon); markKit(2,2); }
+    if(styleDraftTune.flame!=s.flame){ save.n["flame_"+bid]=float(styleDraftTune.flame); markKit(2,3); }
+    save.store();
+    styleBeginDraft();
+    sound.play(Sound::CHIME,.9f);
+    say(total>0?("PERSONNALISATION ACHETÉE (-$"+std::to_string(total)+")"):"PERSONNALISATION APPLIQUÉE",2.2f,true);
+    checkMagazineCover();
+    return true;
 }
 // One purchase per bike and category. Changing colour within a kit stays free.
 int Game::styleCost(int tab,int option) const {
@@ -1209,11 +1294,14 @@ void Game::shed(int kind){
     for(int i=0;i<BIKES();i++) race.b[i].bike=i;
     was=race; view=race;
     want=bike; rolled=want-.55f; since=0; blip=0; revs=idleRatio(bikeList()[bike].engine); for(float&x:bar) x=0; toastT=0; cut=true;
+    styleBeginDraft();
 }
 void Game::shedPage(const Keys&k,float dt,bool busy){
     const int n=BIKES(); auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; }; const int was=want; since+=dt;
     const std::string& bid=bikeList()[size_t(bike)].id;
+    if(!styleDraftOn||styleDraftBike!=bike) styleBeginDraft();
     auto exitShop=[&](bool forceRide){
+        styleCancelDraft();
         if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
         lastOwnedBike=bike; save.n["bike"]=float(bike); save.store();
         if(forceRide||returnS>=0.f){ blip=1.2f; go([&]{ ride(); }); }
@@ -1234,31 +1322,26 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
             }
             if(hit(K_LEFT,0)) want--;
             if(hit(K_RIGHT,2)) want++;
-            if(shopKind<0&&hit(K_ENTER,K_SPACE)){
-                say("APERÇU · REJOINS UN ATELIER EN VILLE",2.f);
-                sound.play(Sound::CLUNK,.6f);
-            } else if(garageTab==0){
+            if(garageTab==0){
                 // BODY, PAINT & LOOK SHOP (6 rows: Paint, Finish, Vinyl, Vinyl Accent, Anodized Rims, Drag Swingarm)
                 const int PROWS=6;
                 if(hit(K_UP,13)){ garageRow=(garageRow+PROWS-1)%PROWS; sound.play(Sound::CLICK); }
                 if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%PROWS; sound.play(Sound::CLICK); }
                 if(hit(K_ENTER,K_SPACE)){
-                    if(!ownsBike(bike)){
+                    if(shopKind==0&&!ownsBike(bike)){
                         int price=bikePrice(bike);
                         if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB POUR ACHETER",2.2f); }
-                        else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("MOTO ACHETÉE : "+bikeList()[size_t(bike)].name+" !",2.2f,true); }
+                        else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); styleBeginDraft(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("MOTO ACHETÉE : "+bikeList()[size_t(bike)].name+" !",2.2f,true); }
                         else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(price)+" POUR CETTE MOTO",2.0f); }
-                    } else if(!garageUnlocked()){
-                        sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f);
-                    } else if(unlockStyle(0,garageRow)){
-                        Tuning t0=tuningOf(bike);
-                        if(garageRow==0){ int c=(paintNow(bike)+1)%int(paintList().size()); save.n["paint_"+bid]=float(c); }
-                        else if(garageRow==1){ save.n["fin_"+bid]=float((t0.finish+1)%FINISH_COUNT); }
-                        else if(garageRow==2){ save.n["vin_"+bid]=float((t0.vinyl+1)%VINYL_COUNT); }
-                        else if(garageRow==3){ save.n["vcol_"+bid]=float((t0.vinylCol+1)%int(accentList().size())); }
-                        else if(garageRow==4){ save.n["rcol_"+bid]=float((t0.rimCol+1)%int(accentList().size())); }
-                        else if(garageRow==5){ save.n["swg_"+bid]=float((t0.swingarm+1)%SWINGARM_COUNT); blip=.8f; }
-                        save.store(); sound.play(Sound::CLICK); checkMagazineCover();
+                    } else {
+                        // Free live 3D preview before buying; confirm with B / Acheter button or cancel with ESC.
+                        if(garageRow==0) styleDraftPaint=(styleDraftPaint+1)%int(paintList().size());
+                        else if(garageRow==1) styleDraftTune.finish=(styleDraftTune.finish+1)%FINISH_COUNT;
+                        else if(garageRow==2) styleDraftTune.vinyl=(styleDraftTune.vinyl+1)%VINYL_COUNT;
+                        else if(garageRow==3) styleDraftTune.vinylCol=(styleDraftTune.vinylCol+1)%int(accentList().size());
+                        else if(garageRow==4) styleDraftTune.rimCol=(styleDraftTune.rimCol+1)%int(accentList().size());
+                        else if(garageRow==5){ styleDraftTune.swingarm=(styleDraftTune.swingarm+1)%SWINGARM_COUNT; blip=.8f; }
+                        sound.play(Sound::CLICK);
                     }
                 }
             } else if(garageTab==1){
@@ -1267,28 +1350,29 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                 if(hit(K_UP,13)){ garageRow=(garageRow+TROWS-1)%TROWS; sound.play(Sound::CLICK); }
                 if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%TROWS; sound.play(Sound::CLICK); }
                 if(hit(K_ENTER,K_SPACE)){
-                    if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
+                    if(shopKind<0){ say("APERÇU · REJOINS LE GARAGE PERFORMANCE EN VILLE",2.f); sound.play(Sound::CLUNK,.6f); }
+                    else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN PUB D'ABORD",2.0f); }
                     else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("ACHÈTE CETTE MOTO À L'ATELIER PEINTURE",2.0f); }
                     else if(garageRow<UP_COUNT){
                         Tuning t0=tuningOf(bike); int cur=t0.level[garageRow];
                         if(cur>=3){ sound.play(Sound::CLICK); say("STAGE MAXIMUM INSTALLÉ",1.5f); }
                         else {
                             int cost=partCost(garageRow,cur+1);
-                            if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(garageRow)]=float(cur+1); save.store(); blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(garageRow))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
+                            if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(garageRow)]=float(cur+1); save.store(); styleBeginDraft(); blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(garageRow))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
                             else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(cost),1.8f); }
                         }
                     } else if(garageRow==UP_COUNT){
                         float g=tuningOf(bike).gearRatio+.25f; if(g>1.05f) g=-1.f;
-                        save.n["gear_"+bid]=roundf(g*4.f)/4.f; save.store(); blip=.75f; sound.play(Sound::CLICK);
+                        save.n["gear_"+bid]=roundf(g*4.f)/4.f; save.store(); styleBeginDraft(); blip=.75f; sound.play(Sound::CLICK);
                     } else if(garageRow==UP_COUNT+1){
                         float s=tuningOf(bike).suspStiff+.25f; if(s>1.05f) s=-1.f;
-                        save.n["susp_"+bid]=roundf(s*4.f)/4.f; save.store(); sound.play(Sound::CLICK);
+                        save.n["susp_"+bid]=roundf(s*4.f)/4.f; save.store(); styleBeginDraft(); sound.play(Sound::CLICK);
                     } else if(garageRow==UP_COUNT+2){
                         int bm=(tuningOf(bike).boostMap+1)%BOOST_MAP_COUNT;
-                        save.n["bmap_"+bid]=float(bm); save.store(); blip=1.05f; sound.play(Sound::CLICK);
+                        save.n["bmap_"+bid]=float(bm); save.store(); styleBeginDraft(); blip=1.05f; sound.play(Sound::CLICK);
                     } else {
                         int ex=(tuningOf(bike).exhaustMode+1)%EXHAUST_MODE_COUNT;
-                        save.n["exh_"+bid]=float(ex); save.store(); blip=1.15f;
+                        save.n["exh_"+bid]=float(ex); save.store(); styleBeginDraft(); blip=1.15f;
                         if(ex>=1) sound.play(Sound::BACKFIRE, ex==2?1.0f:.75f); else sound.play(Sound::CLICK);
                     }
                 }
@@ -1298,23 +1382,27 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
                 if(hit(K_UP,13)){ garageRow=(garageRow+VROWS-1)%VROWS; sound.play(Sound::CLICK); }
                 if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%VROWS; sound.play(Sound::CLICK); }
                 if(hit(K_ENTER,K_SPACE)){
-                    if(garageRow<4&&!unlockStyle(2,garageRow)){ sound.play(Sound::CLUNK,.8f); }
-                    else if(garageRow==0){ int nv=(tuningOf(bike).neon+1)%int(neonList().size()); save.n["neon_"+bid]=float(nv); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
-                    else if(garageRow==1){ int nm=(tuningOf(bike).neonMode+1)%NEON_MODE_COUNT; save.n["nmod_"+bid]=float(nm); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
-                    else if(garageRow==2){ int rn=1-tuningOf(bike).rimNeon; save.n["rneo_"+bid]=float(rn); save.store(); sound.play(Sound::CLICK); checkMagazineCover(); }
-                    else if(garageRow==3){ int fv=(tuningOf(bike).flame+1)%int(flameList().size()); save.n["flame_"+bid]=float(fv); save.store(); blip=1.0f; sound.play(Sound::CLICK); checkMagazineCover(); }
-                    else { setTod(tod+1); sound.play(Sound::CLICK); }
+                    if(garageRow==0) styleDraftTune.neon=(styleDraftTune.neon+1)%int(neonList().size());
+                    else if(garageRow==1) styleDraftTune.neonMode=(styleDraftTune.neonMode+1)%NEON_MODE_COUNT;
+                    else if(garageRow==2) styleDraftTune.rimNeon=1-styleDraftTune.rimNeon;
+                    else if(garageRow==3){ styleDraftTune.flame=(styleDraftTune.flame+1)%int(flameList().size()); blip=1.0f; }
+                    else { setTod(tod+1); }
+                    sound.play(Sound::CLICK);
                 }
             }
+            if(hit(K_B)&&styleDirty()) styleBuyDraft();
             if(hit(K_T)){ shedLight=(shedLight+1)%3; sound.play(Sound::CLICK); }
             if(hit(K_R)) exitShop(true);
-            if(hit(K_ESC)) exitShop(false);
+            if(hit(K_ESC)){
+                if(styleDirty()){ styleCancelDraft(); styleBeginDraft(); sound.play(Sound::CLICK); say("APERÇU ANNULÉ",1.6f); }
+                else exitShop(false);
+            }
         }
     }
     shedYaw=remainderf(shedYaw+k.camX*2.1f*dt,6.2831853f);
     shedPitch=std::clamp(shedPitch+k.camY*1.1f*dt,-.22f,.45f);
     shedZoom=std::clamp(shedZoom+k.camZoom*1.6f*dt,-.35f,1.f);
-    if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; since=0; blip=0; sound.play(Sound::CLICK); }
+    if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; styleBeginDraft(); since=0; blip=0; sound.play(Sound::CLICK); }
     const float b0=since-.42f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f); const bool gas=blip>0?blip>.55f:(b0>.05f&&b0<.27f)||(b0>.62f&&b0<.95f); blip=std::max(0.f,blip-dt); revs=freeRev(bikeList()[bike].engine,revs,gas?1.f:0.f,dt);
     Spot P=SPOT[std::clamp(R.w->trk.def.biome,0,3)]; if(spot>=0){ P.s=spot; P.back=spotBack; P.d=P.back?-2.4f:2.4f; } const Track&T=R.w->trk; const float gap=2.95f; rolled+=(want-rolled)*(1-expf(-dt*5.5f)); float3 at=T.at(P.s,P.d); float yaw=T.dir(T.wrap(int(P.s/T.ds)))+(P.back?float(M_PI):0);
     shedLooks.resize(n);
@@ -1323,7 +1411,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
         const float s=P.s-(P.back?-1:1)*q*gap, go_=(P.back?-1:1)*race.gap(s,b.s), w=b.wheel+(fabsf(go_)<4?go_/.31f:0);
         race.place(b,s,P.d,0); if(P.back){ b.yaw+=float(M_PI); b.grade=-b.grade; }
         b.wheel=w; b.weapon=FIST; b.lean=-.17f; b.steer=-3.6f*smooth01(1-fabsf(q)*.8f)-.6f; b.rpm=i==bike&&since>.42f?revs:idleRatio(bikeList()[i].engine); b.throttle=i==bike&&gas?1:0; b.shake=i==bike?revs*.10f:0;
-        shedLooks[i]=lookOf(i);
+        shedLooks[i]=(i==bike&&styleDraftOn&&styleDraftBike==bike)?lookFor(i,styleDraftTune,styleDraftPaint):lookOf(i);
     }
     glow.clear(); lamps.clear(); shedLamps(at,yaw); shot=shedCamera(T,at,yaw,pageT,shedYaw,shedPitch,shedZoom); show.step(race,*R.w,dt,shot,cut); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
