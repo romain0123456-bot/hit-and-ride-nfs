@@ -24,7 +24,7 @@ static id<MTLLibrary> compileMetal(id<MTLDevice> device,const std::string& root)
     std::string source;
     for(const char* name:{"shared.h","shaders/a_common.metal","shaders/b_world.metal",
                           "shaders/c_objects.metal","shaders/c_city.metal","shaders/c_flora.metal",
-                          "shaders/d_light.metal","shaders/e_post.metal"}){
+                          "shaders/d_light.metal","shaders/e_post.metal","shaders/f_cockpit.metal"}){
         const std::string path=root+"/src/"+name;
         const std::string file=slurp(path);
         if(file.empty()){ fprintf(stderr,"Metal source missing or empty: %s\n",path.c_str()); exit(1); }
