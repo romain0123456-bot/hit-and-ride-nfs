@@ -27,17 +27,22 @@ float4 mirror(float3 w,float3 R,float dist,float nz,float rough,texture2D Z,text
     return float4(0);
 }
 // air: thin haze everywhere, mist lying in the valleys. Walk along the view ray and ask at every step whether the sun reaches that spot.
-float3 dynSkyAt(float3 vd){
+float3 skyGlow(float3 vd){
     float up = saturate(max(vd.y, 0.f));
     float3 g = mix(FRAME.skyH.rgb, FRAME.skyZ.rgb, pow(up, 0.56f));
     float sd = saturate(dot(vd, FRAME.sunSky.xyz)*.5f + .5f);
     float low = smoothstep(.72f, .0f, max(vd.y, 0.f));
     g += FRAME.sunCol.rgb * (pow(sd, 5.5f) * low * 0.055f * (1.f - FRAME.sunCol.w));
-    float starClear = 1.f - smoothstep(.18f, .55f, FRAME.weather.w);
-    if(FRAME.skyH.w * starClear > .02f && vd.y > .04f){
-        float2 su = floor(dirUV(vd, 0.f) * float2(1400.f, 700.f));
-        float st = h01(int(su.x), int(su.y));
-        if(st > .9965f) g += float3(.92f,.95f,1.f) * ((st - .9965f) * 320.f) * FRAME.skyH.w * starClear * smoothstep(.04f, .25f, vd.y);
+    return g;
+}
+// the same with its stars: round, of many sizes, a few of them warm. Rough things mirror the sky without them
+float3 dynSkyAt(float3 vd){
+    float3 g = skyGlow(vd); float clear_ = FRAME.skyH.w * (1.f - smoothstep(.18f, .55f, FRAME.weather.w));
+    if(clear_ > .02f && vd.y > .04f){
+        float2 uv = dirUV(vd, 0.f) * float2(1400.f, 700.f), su = floor(uv); float k = h01(int(su.x), int(su.y));
+        if(k > .9955f){ float m = (k - .9955f) / .0045f, q = h01(int(su.y) + 71, int(su.x) + 13); m = m*m*m;
+            float2 d = (uv - su - float2(.35f + .3f*q, .35f + .3f*fract(q*57.f))) * float2(sqrt(max(1.f - vd.y*vd.y, .01f)), 1.f); float r = .13f + .07f*m;
+            g += mix(float3(.80f,.88f,1.f), float3(1.f,.86f,.68f), step(.72f, q)) * (exp(-dot(d,d)/(r*r)) * (.30f + 3.2f*m) * clear_ * smoothstep(.04f, .25f, vd.y)); }
     }
     return g;
 }
@@ -143,11 +148,11 @@ float4 light_fs(FS v){ const int nMoving=C4_(SB(4)).nMoving_;
     if(night<.65f&&!sea){ const float b=floor(FRAME.roadc.z); const float3 soil=b==DESERT?float3(.44,.25,.13):b==ALPINE?mix(float3(.09,.10,.05),float3(.62,.66,.74),smoothstep(118.f,150.f,w.y)):b==CITY?float3(.26,.22,.16):float3(.17,.14,.08); const float open=hillLight; c+=diff*FRAME.sunCol.rgb*soil*L.y*(.5f-.5f*N.y)*(.20f+.55f*open)*ao*(1.f-smoothstep(.35f,.65f,night)); }
     if(trans>0){ const float back_=saturate(.25f-.85f*dot(N,L)), glare=pow(saturate(dot(vd,L)),4.f); c+=FRAME.sunCol.rgb*(trans>.3f?mix(sh,hillLight*(1.f-step(.99f,night)),.55f):sh)*alb*mix(float3(1.f),float3(1.30f,1.18f,.48f),smoothstep(.5f,.65f,trans))*trans*(.05f+.34f*back_+(trans>.3f?2.8f:1.1f)*glare)*ao; }                     // light coming through leaves and grass
     // TEX(5) and, on wet or polished flat things, the scene itself
-    float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(TEX(6),R,rough,rot); if(FRAME.skyZ.w>.001f) spec=mix(min(spec,float3(1.65f)),dynSkyAt(R)*mix(1.1f,.65f,rough),FRAME.skyZ.w*.85f); if(!sea&&rough<.30f&&N.y>.8f) spec=mix(spec,skySeen(R,6,TEX(5),TEX(6),TEX(7)),smoothstep(.30f,.12f,rough)); else if(!sea&&sh<1) spec*=mix(1.f,.6f+.4f*sh,smoothstep(.5f,.1f,rough)*(1-night));
+    float3 R=reflect(-V,N); if(sea||N.y>.8f) R.y=fabs(R.y); float so=saturate(pow(nv+ao,exp2(-16*rough-1))-1+ao)*mix(1.f,.55f,saturate(occ*2)); float3 spec=envSpec(TEX(6),R,rough,rot); if(FRAME.skyZ.w>.001f) spec=mix(min(spec,float3(1.65f)),skyGlow(R)*mix(1.1f,.65f,rough),FRAME.skyZ.w*.85f); if(!sea&&rough<.30f&&N.y>.8f) spec=mix(spec,skySeen(R,6,TEX(5),TEX(6),TEX(7)),smoothstep(.30f,.12f,rough)); else if(!sea&&sh<1) spec*=mix(1.f,.6f+.4f*sh,smoothstep(.5f,.1f,rough)*(1-night));
     float reach=mix(145.f,360.f,FRAME.weather.x);
     if(rough<.58f&&(sea||N.y>.80f)&&(dist<reach||(sea&&dist<3000))){ float3 Rm=R; if(!sea&&rough>.055f){ float x1=min(fract(nz*7.13f+.37f),.80f), an=nz*6.283f*5, tn=a*sqrt(x1/(1-x1)); float3 tx=normalize(cross(N,float3(1,0,0))), ty=cross(N,tx), Hh=normalize(N+(tx*cos(an)+ty*sin(an))*tn); Rm=reflect(-V,Hh); if(Rm.y<.02f) Rm=R; } float4 m=mirror(w+N*.012f,Rm,dist,nz,rough,TEX(3),TEX(9),TEX(11),TEX(12)); spec=mix(spec,m.rgb,m.a*smoothstep(.58f,.38f,rough)*(sea?1.f:(1.f-sstep(reach*.72f,reach,dist)))); }
     float wetBoost=(!sea&&N.y>.85f)?mix(1.f,mix(1.42f,2.2f,night),smoothstep(.34f,.06f,rough)*FRAME.look.x):1.f;
-    c+=spec*envBRDF(F0,rough,nv)*so*wetBoost; if(coat>0){ float3 cr=reflect(-V,N); float3 cs_=envSpec(TEX(6),cr,.03f,rot); if(FRAME.skyZ.w>.001f) cs_=mix(cs_,dynSkyAt(cr),FRAME.skyZ.w*.85f); if(!sea&&N.y>.85f&&rough<.14f) cs_=mix(cs_,spec,.72f); c=c*(1-Fc)+cs_*Fc*so; }
+    c+=spec*envBRDF(F0,rough,nv)*so*wetBoost; if(coat>0){ float3 cr=reflect(-V,N); float3 cs_=envSpec(TEX(6),cr,.03f,rot); if(FRAME.skyZ.w>.001f) cs_=mix(cs_,skyGlow(cr),FRAME.skyZ.w*.85f); if(!sea&&N.y>.85f&&rough<.14f) cs_=mix(cs_,spec,.72f); c=c*(1-Fc)+cs_*Fc*so; }
     // lamps that stand still (looked up in a grid) and lamps that move
     const float lampAmt = smoothstep(.14f, .64f, night);
     if(lampAmt>0||nMoving>0){
@@ -155,7 +160,7 @@ float4 light_fs(FS v){ const int nMoving=C4_(SB(4)).nMoving_;
         for(int i=0;i<nMoving;i++) c+=oneLamp(C3_(SB(3)).moving_[i],w,N,V,diff,F0,alb,a,nv,coat,trans); }
     if(lamp) c=alb*(.35f+m4.y*mix(4.5f,42.f,lampAmt)); if(night>.12f) c+=texelFetch(TEX(13),ivec2(px),0).rgb*smoothstep(.12f,.62f,night);
     // Distant Riviera hillside villa & seafront lights along Mont Boron / Cap de Nice at night!
-    if(int(FRAME.roadc.z)==CITY&&night>.22f&&!sea&&!lamp&&dist>140.f&&w.y>10.f&&w.y<155.f&&N.y>.22f){
+    if(int(FRAME.roadc.z)==CITY&&night>.22f&&!sea&&!lamp&&trans<=0&&dist>(fract(FRAME.roadc.z)>.25f?380.f:140.f)&&w.y>10.f&&w.y<155.f&&N.y>.22f){
         float2 gc=floor(w.xz/13.f), lc=fract(w.xz/13.f)-.5f;
         float h1=h01(int(gc.x)*17+31,int(gc.y)*29+7);
         float density=smoothstep(145.f,28.f,w.y)*.28f+.05f;
