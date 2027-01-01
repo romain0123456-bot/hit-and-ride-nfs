@@ -97,7 +97,7 @@ index ab594f1..74c6c92 100644
 +frag terrain_fs road_fs water_fs grass_fs mesh_fs mesh_fs+leafy sky_fs wall_fs neon_fs flora_fs imp_fs light_fs sprite_fs rain_fs wire_fs glass_fs post_fs studio_fs ui_fs sh_fs imp_shf bake_fs
  comp air_walk flora_place flora_args bloom_down bloom_up meter grass_place grass_args env_base env_filter hill_shadow upscale
 diff --git a/src/career.cpp b/src/career.cpp
-index de21728..28a4751 100644
+index 8fbbc75..845073d 100644
 --- a/src/career.cpp
 +++ b/src/career.cpp
 @@ -386,7 +386,7 @@ const char* storyChapterTitle(int stage){
@@ -403,7 +403,7 @@ index 974addc..dfdb73c 100644
      } else {
          const float w=560;
 diff --git a/src/nicecity.h b/src/nicecity.h
-index 02604fe..f76094c 100644
+index 4d9e21f..a863b09 100644
 --- a/src/nicecity.h
 +++ b/src/nicecity.h
 @@ -86,6 +86,7 @@ static void frontage(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,i
@@ -423,7 +423,7 @@ index 02604fe..f76094c 100644
                  if(palace){ frontage(O.bPlain[nb],a,b,base,y1,z,bays,false,false); negrescoFront(O.bPlain[nb],a,b,base,y1,z,bays); negrescoDress(O.bPlain[nb],a,b,base,y1,z,bays); } else frontage(O.bPlain[nb],a,b,base,y1,z,bays,front,sea);
                  if(sea&&!palace&&len>7&&h01(seed+i,11)<.45f) terraceOnSea(M,G,O.bPlain[nb],v3(a.x,base,a.z),v3(b.x,base,b.z),seed+i);
                  if(front&&!palace&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
-@@ -146,9 +147,13 @@ static void plants(const CityGrid& G,CityGeo& O){
+@@ -151,9 +152,13 @@ static void plants(const CityGrid& G,CityGeo& O){
  #include "nicemonuments.h"
  #include "nicebridges.h"
  #include "nicechateaudraw.h"
