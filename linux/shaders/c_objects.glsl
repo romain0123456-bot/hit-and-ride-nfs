@@ -153,7 +153,9 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
     if((ob.tex&4)!=0&&!own){ float3 m=textureGrad(sampler2D(TEX(2),smpR),v.uv,ux*lk,uy*lk).rgb; ao=ob.kind==3||(ob.tex&8)!=0?1:m.r; rough=m.g; metal=m.b; }
     if((ob.tex&2)!=0&&!own) N=tipped(N,wx,wy,ux,uy,textureGrad(sampler2D(TEX(1),smpR),v.uv,ux*lk,uy*lk).rgb*2-1);
     if(ob.kind==1) leathers(v.b,bw,bx,by,int(v.mr.w*255+.5f),TEX(0),ob,c,N,rough,coat);
+    if(ob.kind==1&&v.mr.w*255.f<19.5f) trans=.14f;          // thin leather and cloth: a little light comes through the edges
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,abs(wx)+abs(wy),normalize(v.n),metal,c,N,rough);
+    if(ob.kind==6&&v.mr.w<.5f){ const int leaf=int(v.mr.y*255.f+.5f); if(leaf==206||leaf==216||(leaf==210&&c.g>c.r&&c.g>c.b*1.3f)) trans=.7f; else if(leaf==200) trans=.45f; }          // fronds and leaves, cloth of awnings and parasols
     // Riviera stone setts (150) and timber (151). World-space joints stay
     // continuous between city blocks. Fade subpixel grooves before filtering.
     int surfaceTag=int(v.mr.w*255.f+.5f);

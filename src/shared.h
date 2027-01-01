@@ -151,6 +151,39 @@ FN float4 cloudLayer(float3 n,float lee,float3 horizon,float3 zenith,float3 key,
     return float4(cloud*cover,1.f-cover*(.72f+.22f*rain));
 }
 
+// The last touch of colour, after the film curve. Midday: open blue shadows, hardly any extra contrast. Low sun: gold in
+// the lights, violet in the darks. Night: deep blue darks, neon left alone. l = brightness of c, sunY = height of the sun.
+FN float3 mood(float3 c,float l,float sunY,float night){
+    float day=(1.f-sstep(.20f,.60f,night))*sstep(.28f,.62f,sunY), low=(1.f-sstep(.60f,.95f,night))*(1.f-sstep(.28f,.62f,sunY));
+    float dark=1.f-sstep(.0f,.34f,l), high=sstep(.30f,.80f,l);
+    c*=mix(float3(1.f),float3(1.01f,1.01f,1.03f),day*dark)*mix(float3(1.f),float3(1.02f,1.005f,.975f),day*high);
+    c*=mix(float3(1.f),float3(.98f,.94f,1.10f),low*dark)*mix(float3(1.f),float3(1.06f,1.005f,.90f),low*high);
+    c+=float3(.010f,.014f,.021f)*(day*dark);
+    return mix(c,c*c*(3.f-2.f*c),mix(.26f,.19f,day));
+}
+
+// Light that the air itself throws back from one lamp along a view ray, worked out in one go: no steps, so no grain.
+// The piece of the ray inside the reach (and inside the cone) is found first, then 1/r2 is summed over it with two arc tangents.
+FN float3 lampAir(Light l,float3 eye,float3 vd,float dist){
+    float3 o=l.posR.xyz-eye; float b=dot(o,vd), h2=max(dot(o,o)-b*b,0.f), R2=l.posR.w*l.posR.w; if(h2>=R2) return float3(0.f);
+    float reach=sqrt(R2-h2), t0=max(0.f,b-reach), t1=min(dist,b+reach), k=1.f-h2/R2, soft=.35f; if(t1<=t0) return float3(0.f);
+    if(l.dir.w>-.9f){
+        float cs=l.dir.w>.6f?.955f:.60f, dv=dot(l.dir.xyz,vd), dm=-dot(l.dir.xyz,o), A=dv*dv-cs*cs, B=dm*dv+cs*cs*b, C=dm*dm-cs*cs*dot(o,o), q=B*B-A*C; if(q<=0.f) return float3(0.f);
+        if(fabs(A)<1e-4f) A=1e-4f; float s=sqrt(q), r0=(-B-s)/A, r1=(-B+s)/A, lo=min(r0,r1), hi=max(r0,r1);
+        if(A<0.f){ t0=max(t0,lo); t1=min(t1,hi); } else if(dv>0.f) t0=max(t0,hi); else t1=min(t1,lo);
+        if(t1<=t0) return float3(0.f);
+        float tm=clamp(b,t0,t1); tm=mix(tm,(t0+t1)*.5f,.35f); float3 m=vd*tm-o; float r=max(length(m),.05f); k*=sstep(cs,mix(cs,1.f,l.dir.w>.6f?1.f:.42f),dot(m,l.dir.xyz)/r)*max(0.f,1.f-r*r/R2);       // the edge of the cone is soft
+        soft=l.dir.w>.6f?1.1f:.5f; if(l.dir.w>.6f) k*=.60f+1.3f*pow(clamp(.5f-.5f*dv,0.f,1.f),3.f);          // a headlight that comes towards us glares in the damp air
+    }
+    float h=sqrt(h2+soft); if(l.dir.w<=-.9f) k*=.72f; return l.col.rgb*(k*k*((atan((t1-b)/h)-atan((t0-b)/h))/h+(l.dir.w>.6f?.011f*min(t1-t0,26.f):0.f)));          // a headlight is a focused beam: it carries further than 1/r2
+}
+// The path of light under a low sun or moon. Near waves make their own sparkles; further out the slopes are smaller than a dot and only their spread is left.
+FN float seaGlitter(float3 N,float3 V,float3 L,float dist,float2 w,float t){
+    float far=sstep(20.f,420.f,dist), a=mix(.055f,.20f,far); float3 n=normalize(mix(N,float3(0.f,1.f,0.f),.55f*far)), H=normalize(L+V); float nh=clamp(dot(n,H),0.f,1.f), a2=a*a, d=nh*nh*(a2-1.f)+1.f;
+    float s=exp2(-floor(log2(max(dist,8.f)*.016f))), g=vnoise(w.x*s+t*.9f,w.y*s*.6f-t*.5f);          // flecks a few dots wide at every distance
+    return min(a2/(3.1416f*d*d),30.f)*mix(1.f,sstep(.40f,.86f,g)*2.6f,.75f)*clamp(dot(float3(0.f,1.f,0.f),L)*4.f,0.f,1.f);
+}
+
 // Rounded beads have a bright rim, a refracted core and a thinning wake.
 // Moving the rows in integrated time keeps the pattern continuous at speed.
 FN float4 glassDrops(float2 uv,float aspect,float travel,float wind,float rain,float quality){
@@ -193,8 +226,8 @@ FN float3 neonHue(float h){
     return h<.22f?float3(1.f,.05f,.40f):h<.42f?float3(.03f,.58f,1.f):h<.60f?float3(.40f,.09f,1.f):
            h<.74f?float3(1.f,.27f,.02f):h<.86f?float3(.05f,.16f,1.f):h<.93f?float3(.04f,1.f,.42f):float3(1.f,.70f,.36f);
 }
-// Ground of two famous places: the red asphalt of the Promenade, and the chequered slabs of Place Massena.
-FN float3 promFloor(float2 w,float3 fine,float3 large){ return float3(.300f,.118f,.084f)*(.92f+.20f*fine.y+.14f*large.x+.10f*(vnoise(w.x*14.f,w.y*14.f)-.5f)); }
+// Ground of two famous places: the worn pink-brown asphalt of the Promenade, and the chequered slabs of Place Massena.
+FN float3 promFloor(float2 w,float3 fine,float3 large){ float grain=.18f*(vnoise(w.x*41.f,w.y*41.f)-.5f)+.10f*(vnoise(w.x*9.f,w.y*9.f)-.5f); return float3(.330f,.190f,.160f)*(.93f+.12f*fine.y+.14f*large.x+grain); }
 FN float3 massenaFloor(float2 w,float dist){
     float2 g=float2(w.x*.9455f+w.y*.3256f,w.y*.9455f-w.x*.3256f)/2.1f, c=floor(g), e=fabs(fract(g)-.5f); float odd=fract((c.x+c.y)*.5f)*2.f, far=sstep(90.f,260.f,dist), joint=sstep(.480f,.492f,max(e.x,e.y))*(1.f-sstep(12.f,36.f,dist));
     return mix(mix(float3(.315f,.300f,.275f),float3(.088f,.086f,.086f),odd),float3(.215f,.208f,.196f),far)*(1.f-.45f*joint)*(.93f+.14f*h01(int(c.x),int(c.y)));
@@ -269,9 +302,9 @@ FN float3 nightFront(float2 p,float bay,float shopTop,float roof,int seed,float 
 FN float3 roadWater(float wet,float3 large,float3 small,float run,float tracks,
                     float gutter,float repairs,float slope){
     float damp=clamp(wet*(.96f+.30f*large.y+.14f*small.x),0.f,1.f);
-    float basin=.53f+.56f*large.y+.34f*large.x+.20f*small.z+.16f*run;
+    float basin=.53f+.60f*large.y+.40f*large.x+.05f*small.z+.10f*run;
     basin+=.18f*gutter-.18f*tracks-.12f*repairs;
-    float pool=sstep(.44f,.66f,basin+.72f*(wet-.78f))*sstep(.30f,.74f,wet);
+    float pool=sstep(.42f,.62f,basin+.72f*(wet-.78f))*sstep(.30f,.74f,wet);
     pool*=1.f-sstep(.0015f,.015f,slope);
     float film=clamp(damp*(.82f+.16f*tracks+.10f*run)+pool*.28f,0.f,1.f);
     return float3(damp,pool,film);

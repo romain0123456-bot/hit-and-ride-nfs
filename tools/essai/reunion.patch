@@ -1,0 +1,397 @@
+diff --git a/.github/workflows/mac.yml b/.github/workflows/mac.yml
+index fc4258f..18d3030 100644
+--- a/.github/workflows/mac.yml
++++ b/.github/workflows/mac.yml
+@@ -23,7 +23,7 @@ jobs:
+         uses: actions/cache/restore@v4
+         with:
+           path: assets
+-          key: assets-${{ hashFiles('fetch_assets.py', 'tools/cut_bikes.py', 'tools/shrink_glb.py', 'assets/cards/*', 'assets/nice/*') }}
++          key: assets-${{ hashFiles('fetch_assets.py', 'tools/cut_bikes.py', 'tools/shrink_glb.py', 'assets/cards/*', 'assets/nice/*', 'assets/garage/*') }}
+       - name: Fetch the free models and pictures
+         if: steps.kept.outputs.cache-hit != 'true'
+         run: |
+diff --git a/linux/renderer.cpp b/linux/renderer.cpp
+index b5aaa56..9102749 100644
+--- a/linux/renderer.cpp
++++ b/linux/renderer.cpp
+@@ -33,7 +33,7 @@ void Renderer::init(const std::string&r){
+     // which shaders belong together; the driver translates them all at once, on all cores (only the first time: the results are kept in assets/cache/vulkan.pipelines)
+     auto solid=[&](const char*vs,const char*fs,bool leafy=false){ const bool glows=!strcmp(fs,"wall_fs")||!strcmp(fs,"neon_fs"); return MTLDevice::Pipe{vs,fs,G,true,false,glows?-1:4,leafy}; }; auto dark=[&](const char*vs,const char*fs=nullptr){ MTLDevice::Pipe p{vs,fs,{},true}; p.clampDepth=true; return p; };
+     std::vector<MTLDevice::WantPipe> P={{&pTerrain,solid("terrain_vs","terrain_fs")},{&pRoad,solid("road_vs","road_fs")},{&pWater,solid("water_vs","water_fs")},{&pGrass,solid("grass_vs","grass_fs")},{&pMesh,solid("mesh_vs","mesh_fs")},{&pInst,solid("inst_vs","mesh_fs")},{&pMeshL,solid("mesh_vs","mesh_fs",true)},{&pInstL,solid("inst_vs","mesh_fs",true)},{&pSky,solid("full_vs","sky_fs")},{&pWall,solid("wall_vs","wall_fs")},{&pNeon,solid("mesh_vs","neon_fs")},{&pFlora,solid("flora_vs","flora_fs")},{&pImp,solid("imp_vs","imp_fs")},
+-        {&pLight,{"full_vs","light_fs",{hf}}},{&pSprite,{"sprite_vs","sprite_fs",{hf},false,true}},{&pRain,{"rain_vs","rain_fs",{hf},false,true}},{&pWire,{"wire_vs","wire_fs",{hf,mv},false,true}},{&pGlass,{"glass_vs","glass_fs",{hf},false,true}},{&pPost,{"full_vs","post_fs",{scr}}},{&ui.pipe,{"ui_vs","ui_fs",{scr},false,true}},
++        {&pLight,{"full_vs","light_fs",{hf}}},{&pSprite,{"sprite_vs","sprite_fs",{hf},false,true}},{&pRain,{"rain_vs","rain_fs",{hf},false,true}},{&pWire,{"wire_vs","wire_fs",{hf,mv},false,true}},{&pGlass,{"glass_vs","glass_fs",{hf},false,true}},{&pPost,{"full_vs","post_fs",{scr}}},{&pStudio,{"full_vs","studio_fs",{scr}}},{&ui.pipe,{"ui_vs","ui_fs",{scr},false,true}},
+         {&sMesh,dark("mesh_sh")},{&sInst,dark("inst_sh")},{&sInstA,dark("inst_sh","sh_fs")},{&sFlora,dark("flora_sh")},{&sImp,dark("imp_sh","imp_shf")},{&pBake,{"bake_vs","bake_fs",{MTLPixelFormatRGBA8Unorm_sRGB,MTLPixelFormatRGBA8Unorm},true}}};
+     solids.assign(P.begin(),P.begin()+13); { MTLDevice::Pipe p=dark("mesh_sh"); p.clampDepth=false; P.push_back({&lampShadow,p}); } std::vector<MTLDevice::WantKernel> C={{&cAir,"air_walk"},{&cFlora,"flora_place"},{&cFloraArgs,"flora_args"},{&cDown,"bloom_down"},{&cUp,"bloom_up"},{&cMeter,"meter"},{&cGrass,"grass_place"},{&cArgs,"grass_args"},{&cEnv,"env_base"},{&cEnvF,"env_filter"},{&cHill,"hill_shadow"},{&fx->pipe,"upscale"}};
+     mkdir(cacheOf(root).c_str(),0755); dev->build(cacheOf(root)+"/vulkan.pipelines",P,C);
+@@ -204,11 +204,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+     id<MTLBuffer> skins=boneB[ring]; const size_t before=size_t(BONES)*64; memcpy(skins->contents,jb,size_t(n)*80*64); memcpy((uint8_t*)skins->contents+before,jl,size_t(n)*80*64);
+     auto mesh=[&](id<MTLRenderCommandEncoder> e,const Mesh&m,int k=1){ if(!m.count) return; e->setVertexBuffer(m.vb,0,2); e->drawIndexedPrimitives(MTLPrimitiveTypeTriangle,m.count,MTLIndexTypeUInt32,m.ib,0,k); };
+     // the riders and their bikes (the surfaces, and the workshop)
++    const Cockpit*pit=vw.eyes&&!vw.bare&&vw.who<n&&B[vw.who].state==RIDING&&R[vw.who].seen&&drawing!=1?&pits[R[vw.who].m-&models.bike[0]]:nullptr;          // mirrors and windscreen: only for the one whose eyes we look through
+     auto riders=[&](id<MTLRenderCommandEncoder> e){
+         auto use=[&](const id<MTLRenderPipelineState>&p){ e->setRenderPipelineState(drawing==1?lines(*dev,cacheOf(root)+"/vulkan.pipelines",p):p); };
+         auto obj=[&](const Obj&x){ e->setBytes(&x,sizeof x,1); }; auto tex=[&](const Mesh&m){ e->setFragmentTexture(m.base?m.base:white,0); e->setFragmentTexture(m.nor?m.nor:white,1); e->setFragmentTexture(m.arm?m.arm:white,2); };
+         use(pMesh); e->setVertexBuffer(skins,0,3); e->setVertexBuffer(skins,before,4); for(int k=0;k<3;k++) e->setFragmentTexture(white,k);
+-        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) use(pMeshL); e->setVertexBuffer(skins,o.jo,3); e->setVertexBuffer(skins,before+o.po,4); const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) use(pMeshL); obj(o.part[k]); mesh(e,bm.part[o.lod][k]); if(lace) use(pMesh); } if(bm.tex) for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(!o.cop&&o.lod<2&&!vw.studio){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) use(pMesh); continue; } obj(o.suit); e->setFragmentTexture(models.letters,0); mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) use(pMesh); }
++        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) use(pMeshL); e->setVertexBuffer(skins,o.jo,3); e->setVertexBuffer(skins,before+o.po,4); const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) use(pMeshL); obj(o.part[k]); mesh(e,k==0&&pit&&pit->own.count&&&o==&R[vw.who]?pit->own:bm.part[o.lod][k]); if(lace) use(pMesh); } if(bm.tex) for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(!o.cop&&o.lod<2&&!vw.studio){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) use(pMesh); continue; } obj(o.suit); e->setFragmentTexture(models.letters,0); mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) use(pMesh); }
+         for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
+             if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
+                 Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
+@@ -216,6 +217,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+                 obj(pod); mesh(e,R[i].m->cluster);
+                 ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
+             }
++            if(pit&&i==vw.who) for(int k=0;k<2;k++){ Obj x=R[i].part[k]; x.tex=x.pad=0; obj(x); mesh(e,k?pit->bars:pit->shell); }
+             const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
+             if(!extension) continue;
+             Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
+@@ -295,29 +297,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+     if(nightNow>=.99f) for(int i=0;i<3;i++) if(f.lampSh[i]>=0){ MTLRenderPassDescriptor r; r.depthAttachment.texture=shadow; r.depthAttachment.slice=i; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear; r.alone=i>0; stamp(&r,"1 shadow lamps"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setVertexBytes(&f.shadow[i],64,0); e->setVertexBytes(&now,4,4); e->setRenderPipelineState(lampShadow); e->setVertexBuffer(skins,0,3);
+         walkerShadows(e,lampAt[i],34.f);
+         for(auto&o:R) if(o.near&&simd_distance(o.part[0].model.columns[3].xyz,lampAt[i])<34){ int l=o.lod==0?1:2; for(int k=0;k<4;k++){ e->setVertexBytes(&o.part[k],sizeof(Obj),1); mesh(e,o.m->part[l][k]); } if(!vw.bare){ e->setVertexBuffer(skins,o.jo,3); e->setVertexBytes(&o.suit,sizeof(Obj),1); mesh(e,models.suit[l]); mesh(e,models.helmet[l]); } } for(auto&a:A) if(a.near&&simd_distance(a.o.model.columns[3].xyz,lampAt[i])<38) carShade(e,a); e->setVertexBytes(&plain,sizeof(Obj),1); for(auto s:near_) if(simd_distance(s->c,lampAt[i])<s->r+34){ mesh(e,s->plain); mesh(e,s->front); mesh(e,s->signs); } e->endEncoding(); }
+-    const Cockpit*pit=vw.eyes&&!vw.bare&&vw.who<n&&B[vw.who].state==RIDING&&R[vw.who].seen&&drawing!=1?&pits[R[vw.who].m-&models.bike[0]]:nullptr;          // mirrors and windscreen: only for the one whose eyes we look through
+     // ---- surfaces
+     { MTLRenderPassDescriptor r; id<MTLTexture> tx[5]={g0,g1,g2,vel,em}; for(int i=0;i<5;i++){ r.colorAttachments[i].texture=tx[i]; r.colorAttachments[i].loadAction=i==4&&nightNow>.12f?MTLLoadActionClear:MTLLoadActionDontCare; } r.depthAttachment.texture=depth; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear;
+         r.width=W; r.height=H; stamp(&r,"3 surfaces"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setBytes(&f,sizeof f,0); auto use=[&](const id<MTLRenderPipelineState>&p){ e->setRenderPipelineState(drawing==1?lines(*dev,cacheOf(root)+"/vulkan.pipelines",p):p); };
+         auto obj=[&](const Obj&x){ e->setBytes(&x,sizeof x,1); }; auto tex=[&](const Mesh&m){ e->setFragmentTexture(m.base?m.base:white,0); e->setFragmentTexture(m.nor?m.nor:white,1); e->setFragmentTexture(m.arm?m.arm:white,2); };
+         use(pMesh); e->setVertexBuffer(skins,0,3); e->setVertexBuffer(skins,before,4); for(int k=0;k<3;k++) e->setFragmentTexture(white,k);
+-        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) use(pMeshL); e->setVertexBuffer(skins,o.jo,3); e->setVertexBuffer(skins,before+o.po,4); const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) use(pMeshL); obj(o.part[k]); mesh(e,k==0&&pit&&pit->own.count&&&o==&R[vw.who]?pit->own:bm.part[o.lod][k]); if(lace) use(pMesh); } if(bm.tex) for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(!o.cop&&o.lod<2){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) use(pMesh); continue; } obj(o.suit); e->setFragmentTexture(models.letters,0); mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) e->setFragmentTexture(white,k); if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) use(pMesh); }
+-        for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
+-            if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
+-                Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
+-                pod.tex=pod.pad=0;
+-                obj(pod); mesh(e,R[i].m->cluster);
+-                ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
+-            }
+-            if(pit&&i==vw.who) for(int k=0;k<2;k++){ Obj x=R[i].part[k]; x.tex=x.pad=0; obj(x); mesh(e,k?pit->bars:pit->shell); }
+-            const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
+-            if(!extension) continue;
+-            Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
+-            const auto local=MUL(translate(R[i].m->rw),scaling(v3(1,1,float(extension))));
+-            arm.model=MUL(arm.model,local); arm.prev=MUL(arm.prev,local);
+-            obj(arm); mesh(e,armExtension);
+-        }
+-        for(auto&x:links){ obj(x); mesh(e,link); }
++        riders(e);
+         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
+         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
+         for(int k=0;k<3;k++) e->setFragmentTexture(white,k); { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; use(pMeshL); obj(x); e->setFragmentTexture(props.signs,0); for(auto s:seen_) mesh(e,s->signs); }
+diff --git a/linux/shaders/c_objects.glsl b/linux/shaders/c_objects.glsl
+index a39ca44..2f08e33 100644
+--- a/linux/shaders/c_objects.glsl
++++ b/linux/shaders/c_objects.glsl
+@@ -11,10 +11,12 @@ Xf posed(VtxU v,Obj o,bool past){
+     return Xf((mul(o.model,float4(p,1))).xyz,(mul(o.prev,float4(q,1))).xyz,normalize((mul(o.model,float4(n,0))).xyz));
+ }
+ float4 vcol(VtxU v,Obj o){ float4 c=(float4(v.col))/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:(float3(1)); return c; }
++// a light across the bay (spark in nicechateaudraw.h): only at night and only from afar
++float3 sparkAt(VtxU v,float3 p,float k){ return v.mr.w==255&&v.mr.x==77?p-v.n*(v.uv.x*(1.f-k)):p; }
+ #ifdef E_mesh_vs
+ layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
+ VO mesh_vs(uint id){ const Obj ob=C1_(SB(1)).ob_;
+-    VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,true);
++    VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,true); if(v.mr.w==255&&v.mr.x==77) x.p=x.q=sparkAt(v,x.p,smoothstep(300.f,700.f,distance(x.p,FRAME.eye.xyz))*smoothstep(.15f,.5f,FRAME.sunCol.w));
+     return VO(mul(FRAME.viewProj,float4(x.p,1)),x.p,x.q,x.n,(float3(v.p)),v.uv,vcol(v,ob),(float4(v.mr))/255);
+ }
+ layout(location=0) out float3 o_w; layout(location=1) out float3 o_pw; layout(location=2) out float3 o_n; layout(location=3) out float3 o_b; layout(location=4) out float2 o_uv; layout(location=5) out float4 o_col; layout(location=6) out float4 o_mr;
+@@ -23,7 +25,7 @@ void main(){ VO o=mesh_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_w=o.w; o_p
+ #ifdef E_mesh_sh
+ layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C0_ { float4x4 m_; };
+ layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
+-ShO mesh_sh(uint id){ const float4x4 m=C0_(SB(0)).m_; const Obj ob=C1_(SB(1)).ob_;  VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,false); return ShO(mul(m,float4(x.p,1)),v.uv); }
++ShO mesh_sh(uint id){ const float4x4 m=C0_(SB(0)).m_; const Obj ob=C1_(SB(1)).ob_;  VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,false); return ShO(mul(m,float4(sparkAt(v,x.p,0.f),1)),v.uv); }
+ layout(location=0) out float2 o_uv;
+ void main(){ ShO o=mesh_sh(uint(gl_VertexIndex)); gl_Position=o.pos; o_uv=o.uv; }
+ #endif
+diff --git a/linux/shaders/game.glsl b/linux/shaders/game.glsl
+index 1891b31..eaf6f7b 100644
+--- a/linux/shaders/game.glsl
++++ b/linux/shaders/game.glsl
+@@ -8,4 +8,5 @@
+ #include "d_light.glsl"
+ #include "e_post.glsl"
+ #include "f_cockpit.glsl"
++#include "../../src/shaders/studio.h"
+ #include "upscale.glsl"
+diff --git a/linux/shaders/list.txt b/linux/shaders/list.txt
+index ab594f1..74c6c92 100644
+--- a/linux/shaders/list.txt
++++ b/linux/shaders/list.txt
+@@ -1,3 +1,3 @@
+ vert full_vs terrain_vs road_vs water_vs grass_vs mesh_vs inst_vs wall_vs flora_vs imp_vs sprite_vs rain_vs wire_vs glass_vs ui_vs mesh_sh inst_sh flora_sh imp_sh bake_vs
+-frag terrain_fs road_fs water_fs grass_fs mesh_fs mesh_fs+leafy sky_fs wall_fs neon_fs flora_fs imp_fs light_fs sprite_fs rain_fs wire_fs glass_fs post_fs ui_fs sh_fs imp_shf bake_fs
++frag terrain_fs road_fs water_fs grass_fs mesh_fs mesh_fs+leafy sky_fs wall_fs neon_fs flora_fs imp_fs light_fs sprite_fs rain_fs wire_fs glass_fs post_fs studio_fs ui_fs sh_fs imp_shf bake_fs
+ comp air_walk flora_place flora_args bloom_down bloom_up meter grass_place grass_args env_base env_filter hill_shadow upscale
+diff --git a/src/career.cpp b/src/career.cpp
+index e625079..8153f82 100644
+--- a/src/career.cpp
++++ b/src/career.cpp
+@@ -386,7 +386,7 @@ const char* storyChapterTitle(int stage){
+ }
+ const char* storyObjectiveText(int stage){
+     static const char* const O[7]={
+-        "Démarre sur ta Nineteen 500 et boucle ta 1re mission sur la Promenade des Anglais.",
++        "Démarre sur ta Nineteen 500 et monte au sommet de la colline du Château avant le coucher du soleil.",
+         "Mission 1 réussie ! File au bar d'un gang (GPS) pour l'intégrer et débloquer les Ateliers.",
+         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
+         "Rejoins la course du soir sur la Promenade des Anglais au coucher du soleil !",
+diff --git a/src/game.mm b/src/game.mm
+index 4e9268d..87f9bcd 100644
+--- a/src/game.mm
++++ b/src/game.mm
+@@ -1128,72 +1128,16 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
+         } else if(shedT<ride&&(hit(K_ENTER,K_SPACE)||hit(K_ESC))){
+             shedT=ride+.2f;          // no patience: the bike is on the lift at once
+         } else {
+-            // Shop-only customisation: each physical City Shop specializes in its own bay (Paint/Look, Performance/Dyno, or Neon/Visuals)
+-            if(shopKind<0){
+-                if(hit(K_TAB)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
+-                if(hit(K_Q)){ garageTab=(garageTab+2)%3; garageRow=0; sound.play(Sound::CLICK); }
+-                if(hit(K_E)){ garageTab=(garageTab+1)%3; garageRow=0; sound.play(Sound::CLICK); }
+-            } else if(hit(K_TAB)){
+-                sound.play(Sound::CLUNK,.6f);
+-                say(shopKind==0?"VISITE LE GARAGE PERFORMANCE OU LE SHOP NÉON SUR LA CARTE":shopKind==1?"VISITE L'ATELIER PEINTURE OU LE SHOP NÉON SUR LA CARTE":"VISITE L'ATELIER PEINTURE OU PERFORMANCE SUR LA CARTE",2.4f);
+-            }
+-            if(hit(K_LEFT,0)) want--;
+-            if(hit(K_RIGHT,2)) want++;
+-            if(garageTab==0){
+-                // BODY, PAINT & LOOK SHOP (6 rows: Paint, Finish, Vinyl, Vinyl Accent, Anodized Rims, Drag Swingarm)
+-                const int PROWS=6;
+-                if(hit(K_UP,13)){ garageRow=(garageRow+PROWS-1)%PROWS; sound.play(Sound::CLICK); }
+-                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%PROWS; sound.play(Sound::CLICK); }
+-                if(hit(K_ENTER,K_SPACE)){
+-                    if(shopKind==0&&!ownsBike(bike)){
+-                        int price=bikePrice(bike);
+-                        if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN BAR POUR ACHETER",2.2f); }
+-                        else if(cash()>=price){ save.n["cash"]=float(cash()-price); save.n["own_"+bid]=1; save.n["bike"]=float(bike); lastOwnedBike=bike; save.store(); styleBeginDraft(); blip=1.5f; sound.play(Sound::CHIME,.9f); say("MOTO ACHETÉE : "+bikeList()[size_t(bike)].name+" !",2.2f,true); }
+-                        else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(price)+" POUR CETTE MOTO",2.0f); }
+-                    } else {
+-                        // Free live 3D preview before buying; confirm with B / Acheter button or cancel with ESC.
+-                        if(garageRow==0) styleDraftPaint=(styleDraftPaint+1)%int(paintList().size());
+-                        else if(garageRow==1) styleDraftTune.finish=(styleDraftTune.finish+1)%FINISH_COUNT;
+-                        else if(garageRow==2) styleDraftTune.vinyl=(styleDraftTune.vinyl+1)%VINYL_COUNT;
+-                        else if(garageRow==3) styleDraftTune.vinylCol=(styleDraftTune.vinylCol+1)%int(accentList().size());
+-                        else if(garageRow==4) styleDraftTune.rimCol=(styleDraftTune.rimCol+1)%int(accentList().size());
+-                        else if(garageRow==5){ styleDraftTune.swingarm=(styleDraftTune.swingarm+1)%SWINGARM_COUNT; blip=.8f; }
+-                        sound.play(Sound::CLICK);
+-                    }
+-                }
+-            } else if(garageTab==1){
+-                // APEX PERFORMANCE & DYNO BENCH (5 upgrade stages + Gear Ratio + Suspension + Boost Map + Exhaust/Anti-Lag)
+-                const int TROWS=UP_COUNT+4;
+-                if(hit(K_UP,13)){ garageRow=(garageRow+TROWS-1)%TROWS; sound.play(Sound::CLICK); }
+-                if(hit(K_DOWN,1)){ garageRow=(garageRow+1)%TROWS; sound.play(Sound::CLICK); }
+-                if(hit(K_ENTER,K_SPACE)){
+-                    if(garageRow<UP_COUNT){
+-                        if(shopKind<0){ say("APERÇU · REJOINS LE GARAGE PERFORMANCE EN VILLE",2.f); sound.play(Sound::CLUNK,.6f); }
+-                        else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN BAR D'ABORD",2.0f); }
+-                        else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("ACHÈTE CETTE MOTO À L'ATELIER PEINTURE",2.0f); }
+-                        else {
+-                            Tuning t0=tuningOf(bike); int cur=t0.level[garageRow];
+-                            if(cur>=3){ sound.play(Sound::CLICK); say("STAGE MAXIMUM INSTALLÉ",1.5f); }
+-                            else {
+-                                int cost=partCost(garageRow,cur+1);
+-                                if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(garageRow)]=float(cur+1); save.store(); styleBeginDraft(); blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(garageRow))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
+-                                else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(cost),1.8f); }
+-                            }
+-                        }
+-                    } else if(garageRow==UP_COUNT){
+-                        float g=styleDraftTune.gearRatio+.25f; if(g>1.05f) g=-1.f;
+-                        styleDraftTune.gearRatio=roundf(g*4.f)/4.f; blip=.75f; sound.play(Sound::CLICK);
+-                    } else if(garageRow==UP_COUNT+1){
+-                        float s0=styleDraftTune.suspStiff+.25f; if(s0>1.05f) s0=-1.f;
+-                        styleDraftTune.suspStiff=roundf(s0*4.f)/4.f; blip=.75f; sound.play(Sound::CLICK);
+-                    } else if(garageRow==UP_COUNT+2){
+-                        styleDraftTune.boostMap=(styleDraftTune.boostMap+1)%BOOST_MAP_COUNT;
+-                        blip=1.05f; sound.play(Sound::CLICK);
+-                    } else {
+-                        styleDraftTune.exhaustMode=(styleDraftTune.exhaustMode+1)%EXHAUST_MODE_COUNT;
+-                        blip=1.15f;
+-                        if(styleDraftTune.exhaustMode>=1) sound.play(Sound::BACKFIRE, styleDraftTune.exhaustMode==2?1.0f:.75f,0,bikeList()[bike].engine,.8f,styleDraftTune.exhaustMode); else sound.play(Sound::CLICK);
+-                    }
++            const GarageCat&C=garageCat(garageTab);
++            if(!garageOpen){
++                if(hit(K_UP,13)){ garageTab=(garageTab+GARAGE_CATS-1)%GARAGE_CATS; sound.play(Sound::CLICK); }
++                if(hit(K_DOWN,1)){ garageTab=(garageTab+1)%GARAGE_CATS; sound.play(Sound::CLICK); }
++                if(hit(K_LEFT,0)||hit(K_Q)) want--;
++                if(hit(K_RIGHT,2)||hit(K_E)) want++;
++                if(hit(K_ENTER,K_SPACE)){ garageOpen=true; garageRow=0; sound.play(Sound::CLICK); }
++                else if(hit(K_ESC)){
++                    if(styleDirty()||dynoDirty()){ styleCancelDraft(); styleBeginDraft(); sound.play(Sound::CLICK); say("APERÇU ANNULÉ",1.6f); }
++                    else exitShop(false);
+                 }
+             } else {
+                 if(hit(K_UP,13)){ garageRow=(garageRow+C.n-1)%C.n; sound.play(Sound::CLICK); }
+diff --git a/src/hud.mm b/src/hud.mm
+index 2fdfb6e..7a0116e 100644
+--- a/src/hud.mm
++++ b/src/hud.mm
+@@ -22,7 +22,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
+         if(page==RESULT) drawResult(u);
+     }
+     if(!plain) drawToast(u); drawWipe(u);
+-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()&&!vista()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
++    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED&&!shedRiding; v.studio=page==SHED?&shedStudio:nullptr; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()&&!vista()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+ }
+ void Game::drawToast(UI&u){
+     if(toastT<=0||page==RESULT) return;
+diff --git a/src/nicechateaudraw.h b/src/nicechateaudraw.h
+index cbe52d2..414c4de 100644
+--- a/src/nicechateaudraw.h
++++ b/src/nicechateaudraw.h
+@@ -2,10 +2,12 @@
+ #pragma once
+ #include "nicechateau.h"
+ 
+-// a lamp seen from across the bay: a small glowing stone, which the daylight turns off like any lamp
++// a lamp seen from across the bay: a small glowing stone. mesh_vs (metal 77 on a lamp) shrinks it to nothing by day and from nearby, where the lamp itself is there to see:
++// for that every corner knows the way from the middle (its normal) and how far that is (uv.x)
+ static void spark(Geo&g,float3 c,float r,u8x4 col,uint8_t glow){
+-    const u8x4 mr={0,60,glow,255}; const float3 U=v3(0,r,0),E=v3(r,0,0),N=v3(0,0,r); const float3 ring[4]={c+E,c+N,c-E,c-N};
++    const u8x4 mr={77,60,glow,255}; const size_t from=g.v.size(); const float3 U=v3(0,r,0),E=v3(r,0,0),N=v3(0,0,r); const float3 ring[4]={c+E,c+N,c-E,c-N};
+     for(int i=0;i<4;i++){ const float3 a=ring[i],b=ring[(i+1)&3]; quad(g,a,b,c+U,c+U,col,mr); quad(g,b,a,c-U,c-U,col,mr); }
++    for(size_t i=from;i<g.v.size();i++){ Vtx&v=g.v[i]; const float3 n=(v3(v.p.x,v.p.y,v.p.z)-c)/r; v.n={n.x,n.y,n.z}; v.uv={r,0}; }
+ }
+ static void hillTop(const CityGrid& G,CityGeo& O){
+     using namespace chateau;
+diff --git a/src/nicecity.h b/src/nicecity.h
+index f6f77f0..07aba6d 100644
+--- a/src/nicecity.h
++++ b/src/nicecity.h
+@@ -11,7 +11,7 @@ constexpr int FAR_N=32, NEAR_N=64; constexpr float FAR_M=256, NEAR_M=128;
+ static int farBlock(float2 p){ return std::clamp(int((p.y+4096)/FAR_M),0,FAR_N-1)*FAR_N+std::clamp(int((p.x+4096)/FAR_M),0,FAR_N-1); }
+ static int nearBlock(float2 p){ return FAR_N*FAR_N+std::clamp(int((p.y+4096)/NEAR_M),0,NEAR_N-1)*NEAR_N+std::clamp(int((p.x+4096)/NEAR_M),0,NEAR_N-1); }
+ 
+-static void globeLamp(Geo&P,int l); static bool seaSide(const NiceMap&M,float x,float z); static float seaKerb(const NiceMap&M,float x); static void negrescoFront(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves);
++static void globeLamp(Geo&P,int l); static bool seaSide(const NiceMap&M,float x,float z); static float seaKerb(const NiceMap&M,float x); static void negrescoFront(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static bool isMonument(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves);
+ // the houses that look onto the Promenade
+ static bool onSeaFront(float2 p){ const float d=p.y-promKerb(p.x); return p.x>-2100&&p.x<400&&d>0&&d<110; }
+ // what a house looks like, from where it stands and how tall it is
+@@ -86,6 +86,7 @@ static void frontage(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,i
+         const int rods=sea?8:5; for(int j=0;j<=rods;j++){ const float3 q=r+t*((win+.2f)*(float(j)/rods-.5f)); quad(P,q,q+t*.03f,q+up*.86f,q+t*.03f+up*.86f,iron,DM); }
+     }
+ }
++#include "barfront.h"
+ // a white awning and a few white parasols in front of a ground floor facing the sea
+ static void terraceOnSea(const NiceMap&M,const CityGrid&G,Geo&P,float3 a,float3 b,int seed){
+     const float3 d=b-a; const float w=length(d); const float3 t=d/w,n=v3(t.z,0,-t.x),up=v3(0,1,0); const u8x4 white={246,244,238,255},fold={228,224,214,255},cloth={0,200,0,0},post={150,154,158,255};
+@@ -106,7 +107,7 @@ static void houses(const CityGrid& G,CityGeo& O){
+             const auto& w=M.sides[size_t(h.side0+i)]; if(w.hidden) continue; const float len=simd_distance(w.a,w.b); if(len<.25f) continue; const float3 a=v3(w.a.x,0,w.a.y),b=v3(w.b.x,0,w.b.y); Spec z=s; z.unit=std::clamp(int(roundf(6.4f/s.bay)),1,15); int bays=baysOf(len,z); if(len<2.1f){ z.nf=0; z.gk=0; bays=1; } else if(len<9){ bays=std::max(1,int(roundf(len/s.bay))); z.unit=std::clamp(bays,1,15); }
+             const float y0=std::min(w.low,base-.3f)<h.lo-.5f?std::min(h.lo-1.f,base-1.f):w.low; const bool front=(w.street==1||(w.street&&busy))&&len>4&&h.use!=2&&z.gk>0; if(!front) z.gk=0;
+             wall(F,a,b,y0,y1,base,bays,z,front);
+-            if(w.street&&len>3.4f&&h.near){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); const float3 out_=v3(b.z-a.z,0,a.x-b.x); const bool sea=onSeaFront(h.c)&&normalize(out_).z<-.6f;
++            if(w.street&&len>3.4f&&h.near&&!isBarWall(G,h.side0+i)&&!garageAt((w.a+w.b)*.5f)){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); const float3 out_=v3(b.z-a.z,0,a.x-b.x); const bool sea=onSeaFront(h.c)&&normalize(out_).z<-.6f;
+                 if(palace){ frontage(O.bPlain[nb],a,b,base,y1,z,bays,false,false); negrescoFront(O.bPlain[nb],a,b,base,y1,z,bays); } else frontage(O.bPlain[nb],a,b,base,y1,z,bays,front,sea);
+                 if(sea&&!palace&&len>7&&h01(seed+i,11)<.45f) terraceOnSea(M,G,O.bPlain[nb],v3(a.x,base,a.z),v3(b.x,base,b.z),seed+i);
+                 if(front&&!palace&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
+@@ -146,9 +147,13 @@ static void plants(const CityGrid& G,CityGeo& O){
+ #include "nicemonuments.h"
+ #include "nicebridges.h"
+ #include "nicechateaudraw.h"
++}
++#include "garagefront.h"
++namespace nicetown {
+ static void build(const CityGrid& G,CityGeo& O){
+     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
+-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); fastRoads(G,O); barFronts(G,O);
++    cityPoisOf("nice"); garages(G,O);          // the four garages, on the walls their places stand in front of
++    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O);
+     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
+ }
+ }
+diff --git a/src/renderer.mm b/src/renderer.mm
+index 47e19bf..4ea2cab 100644
+--- a/src/renderer.mm
++++ b/src/renderer.mm
+@@ -25,7 +25,7 @@ static id<MTLLibrary> compileMetal(id<MTLDevice> device,const std::string& root)
+     std::string source;
+     for(const char* name:{"shared.h","shaders/a_common.metal","shaders/b_world.metal",
+                           "shaders/c_objects.metal","shaders/c_city.metal","shaders/c_flora.metal",
+-                          "shaders/d_light.metal","shaders/e_post.metal","shaders/f_cockpit.metal"}){
++                          "shaders/d_light.metal","shaders/e_post.metal","shaders/f_cockpit.metal","shaders/studio.h"}){
+         const std::string path=root+"/src/"+name;
+         const std::string file=slurp(path);
+         if(file.empty()){ fprintf(stderr,"Metal source missing or empty: %s\n",path.c_str()); exit(1); }
+@@ -52,7 +52,7 @@ void Renderer::init(const std::string&r){
+     auto comp=[&](NSString*n){ NSError*er=nil; auto p=[dev newComputePipelineStateWithFunction:fn(n) error:&er]; if(!p) die(er); return p; };
+     std::vector<MTLPixelFormat> G={MTLPixelFormatRGBA8Unorm,MTLPixelFormatRGBA16Float,MTLPixelFormatRGBA8Unorm,MTLPixelFormatRG16Float,MTLPixelFormatRG11B10Float}; const MTLPixelFormat hf=MTLPixelFormatRGBA16Float,scr=MTLPixelFormatBGRA8Unorm_sRGB;
+     pTerrain=pipe(@"terrain_vs",@"terrain_fs",G,true); pRoad=pipe(@"road_vs",@"road_fs",G,true); pWater=pipe(@"water_vs",@"water_fs",G,true); pGrass=pipe(@"grass_vs",@"grass_fs",G,true); pMesh=pipe(@"mesh_vs",@"mesh_fs",G,true); pInst=pipe(@"inst_vs",@"mesh_fs",G,true); leafy=true; pMeshL=pipe(@"mesh_vs",@"mesh_fs",G,true); pInstL=pipe(@"inst_vs",@"mesh_fs",G,true); pSky=pipe(@"full_vs",@"sky_fs",G,true); pWall=pipe(@"wall_vs",@"wall_fs",G,true); pNeon=pipe(@"mesh_vs",@"neon_fs",G,true);
+-    pLight=pipe(@"full_vs",@"light_fs",{hf},false); pSprite=pipe(@"sprite_vs",@"sprite_fs",{hf},false,true); pRain=pipe(@"rain_vs",@"rain_fs",{hf},false,true); pWire=pipe(@"wire_vs",@"wire_fs",{hf,MTLPixelFormatRG16Float},false,true); pGlass=pipe(@"glass_vs",@"glass_fs",{hf},false,true); pPost=pipe(@"full_vs",@"post_fs",{scr},false); ui.pipe=pipe(@"ui_vs",@"ui_fs",{scr},false,true); sMesh=pipe(@"mesh_sh",nil,{},true); sInst=pipe(@"inst_sh",nil,{},true); sInstA=pipe(@"inst_sh",@"sh_fs",{},true);
++    pLight=pipe(@"full_vs",@"light_fs",{hf},false); pSprite=pipe(@"sprite_vs",@"sprite_fs",{hf},false,true); pRain=pipe(@"rain_vs",@"rain_fs",{hf},false,true); pWire=pipe(@"wire_vs",@"wire_fs",{hf,MTLPixelFormatRG16Float},false,true); pGlass=pipe(@"glass_vs",@"glass_fs",{hf},false,true); pPost=pipe(@"full_vs",@"post_fs",{scr},false); pStudio=pipe(@"full_vs",@"studio_fs",{scr},false); ui.pipe=pipe(@"ui_vs",@"ui_fs",{scr},false,true); sMesh=pipe(@"mesh_sh",nil,{},true); sInst=pipe(@"inst_sh",nil,{},true); sInstA=pipe(@"inst_sh",@"sh_fs",{},true);
+     pFlora=pipe(@"flora_vs",@"flora_fs",G,true); pImp=pipe(@"imp_vs",@"imp_fs",G,true); sFlora=pipe(@"flora_sh",nil,{},true); sImp=pipe(@"imp_sh",@"imp_shf",{},true); pBake=pipe(@"bake_vs",@"bake_fs",{MTLPixelFormatRGBA8Unorm_sRGB,MTLPixelFormatRGBA8Unorm},true); cAir=comp(@"air_walk"); cFlora=comp(@"flora_place"); cFloraArgs=comp(@"flora_args");
+     floraI=[dev newBufferWithLength:size_t(FloraSet::ALL)*8*sizeof(Inst) options:MTLResourceStorageModePrivate]; floraC=[dev newBufferWithLength:8*FloraSet::LISTS*4 options:MTLResourceStorageModePrivate]; floraA=[dev newBufferWithLength:8*FloraSet::DRAWS*32 options:MTLResourceStorageModePrivate];
+     cPlain=comp(@"plain_up"); cDown=comp(@"bloom_down"); cUp=comp(@"bloom_up"); cMeter=comp(@"meter"); meterB=[dev newBufferWithLength:16 options:MTLResourceStorageModeShared]; *(float4*)meterB.contents=f4(1,1,1,0); cGrass=comp(@"grass_place"); cArgs=comp(@"grass_args"); cEnv=comp(@"env_base"); cEnvF=comp(@"env_filter"); cHill=comp(@"hill_shadow");
+@@ -243,10 +243,11 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+     id<MTLBuffer> bones0=boneB[ring], bones1=boneB[(frame+2)%3];
+     auto mesh=[&](id<MTLRenderCommandEncoder> e,const Mesh&m,int k=1){ if(!m.count) return; [e setVertexBuffer:m.vb offset:0 atIndex:2]; [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:m.count indexType:MTLIndexTypeUInt32 indexBuffer:m.ib indexBufferOffset:0 instanceCount:k]; };
+     // the riders and their bikes (the surfaces, and the workshop)
++    const Cockpit*pit=vw.eyes&&!vw.bare&&vw.who<n&&B[vw.who].state==RIDING&&R[vw.who].seen&&drawing!=1?&pits[R[vw.who].m-&models.bike[0]]:nullptr;          // mirrors and windscreen: only for the one whose eyes we look through
+     auto riders=[&](id<MTLRenderCommandEncoder> e){
+         auto obj=[&](const Obj&x){ [e setVertexBytes:&x length:sizeof x atIndex:1]; [e setFragmentBytes:&x length:sizeof x atIndex:1]; }; auto tex=[&](const Mesh&m){ [e setFragmentTexture:m.base?m.base:white atIndex:0]; [e setFragmentTexture:m.nor?m.nor:white atIndex:1]; [e setFragmentTexture:m.arm?m.arm:white atIndex:2]; };
+         [e setRenderPipelineState:pMesh]; [e setVertexBuffer:bones0 offset:0 atIndex:3]; [e setVertexBuffer:bones1 offset:0 atIndex:4]; for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k];
+-        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) [e setRenderPipelineState:pMeshL]; [e setVertexBufferOffset:o.jo atIndex:3]; [e setVertexBufferOffset:o.po atIndex:4]; const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) [e setRenderPipelineState:pMeshL]; obj(o.part[k]); mesh(e,bm.part[o.lod][k]); if(lace) [e setRenderPipelineState:pMesh]; } if(bm.tex) for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(!o.cop&&o.lod<2&&!vw.studio){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) [e setRenderPipelineState:pMesh]; continue; } obj(o.suit); [e setFragmentTexture:models.letters atIndex:0]; mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) [e setRenderPipelineState:pMesh]; }
++        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) [e setRenderPipelineState:pMeshL]; [e setVertexBufferOffset:o.jo atIndex:3]; [e setVertexBufferOffset:o.po atIndex:4]; const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) [e setRenderPipelineState:pMeshL]; obj(o.part[k]); mesh(e,k==0&&pit&&pit->own.count&&&o==&R[vw.who]?pit->own:bm.part[o.lod][k]); if(lace) [e setRenderPipelineState:pMesh]; } if(bm.tex) for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(!o.cop&&o.lod<2&&!vw.studio){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) [e setRenderPipelineState:pMesh]; continue; } obj(o.suit); [e setFragmentTexture:models.letters atIndex:0]; mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) [e setRenderPipelineState:pMesh]; }
+         for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
+             if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
+                 Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
+@@ -254,6 +255,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+                 obj(pod); mesh(e,R[i].m->cluster);
+                 ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
+             }
++            if(pit&&i==vw.who) for(int k=0;k<2;k++){ Obj x=R[i].part[k]; x.tex=x.pad=0; obj(x); mesh(e,k?pit->bars:pit->shell); }
+             const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
+             if(!extension) continue;
+             Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
+@@ -333,30 +335,13 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+     const bool grass=D.biome!=CITY&&!(skip()&1); if(grass){ struct GrU{ float2 c; float cell; int side; float hgt,wid,inner,outer; }; float2 look=simd_normalize(f2(fw.x,fw.z)), ey=f2(c.eye.x,c.eye.z); GrU gr[3]={{ey+look*13,.066f,560,.46f,.0050f,0,19},{ey+look*38,.165f,560,.43f,.0145f,17,62},{ey+look*104,.46f,560,.50f,.042f,56,235}}; uint32_t cap=180000; int which=0;
+         id<MTLBlitCommandEncoder> bl=[cb blitCommandEncoder]; [bl fillBuffer:bargs range:NSMakeRange(0,48) value:0]; [bl endEncoding]; id<MTLComputeCommandEncoder> e=compute(cb,"2 plant grass"); [e setComputePipelineState:cGrass]; [e setBytes:&f length:sizeof f atIndex:0]; [e setBuffer:blades offset:0 atIndex:2]; [e setBuffer:bargs offset:0 atIndex:3]; [e setBytes:&cap length:4 atIndex:4]; id<MTLTexture> tx[4]={land,landNrm,info,noise}; for(int i=0;i<4;i++) [e setTexture:tx[i] atIndex:i]; for(auto&u:gr){ [e setBuffer:blades offset:NSUInteger(which)*32*cap atIndex:2]; [e setBuffer:bargs offset:which*16 atIndex:3]; which++; [e setBytes:&u length:sizeof u atIndex:1]; [e dispatchThreads:MTLSizeMake(u.side,u.side,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)]; }
+         [e setComputePipelineState:cArgs]; [e setBuffer:bargs offset:0 atIndex:0]; [e setBytes:&cap length:4 atIndex:1]; [e dispatchThreads:MTLSizeMake(3,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)]; [e endEncoding]; }
+-    const Cockpit*pit=vw.eyes&&!vw.bare&&vw.who<n&&B[vw.who].state==RIDING&&R[vw.who].seen&&drawing!=1?&pits[R[vw.who].m-&models.bike[0]]:nullptr;          // mirrors and windscreen: only for the one whose eyes we look through
+     // ---- surfaces
+     MTLViewport vp={0,0,double(W),double(H),0,1};
+     { MTLRenderPassDescriptor*r=[MTLRenderPassDescriptor new]; id<MTLTexture> tx[5]={g0,g1,g2,vel,em}; for(int i=0;i<5;i++){ r.colorAttachments[i].texture=tx[i]; r.colorAttachments[i].loadAction=i==4&&nightNow>.12f?MTLLoadActionClear:MTLLoadActionDontCare; r.colorAttachments[i].storeAction=i==4&&nightNow<=.12f?MTLStoreActionDontCare:MTLStoreActionStore; } r.depthAttachment.texture=depth; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear; r.depthAttachment.storeAction=MTLStoreActionStore;
+         stamp(r,"3 surfaces"); id<MTLRenderCommandEncoder> e=[cb renderCommandEncoderWithDescriptor:r]; [e setViewport:vp]; if(drawing==1) [e setTriangleFillMode:MTLTriangleFillModeLines]; [e setDepthStencilState:ds]; [e setVertexBytes:&f length:sizeof f atIndex:0]; [e setFragmentBytes:&f length:sizeof f atIndex:0];
+         auto obj=[&](const Obj&x){ [e setVertexBytes:&x length:sizeof x atIndex:1]; [e setFragmentBytes:&x length:sizeof x atIndex:1]; }; auto tex=[&](const Mesh&m){ [e setFragmentTexture:m.base?m.base:white atIndex:0]; [e setFragmentTexture:m.nor?m.nor:white atIndex:1]; [e setFragmentTexture:m.arm?m.arm:white atIndex:2]; };
+         [e setRenderPipelineState:pMesh]; [e setVertexBuffer:bones0 offset:0 atIndex:3]; [e setVertexBuffer:bones1 offset:0 atIndex:4]; for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k];
+-        for(auto&o:R) if(o.seen&&o.gone<.72f){ if(o.gone>0) [e setRenderPipelineState:pMeshL]; [e setVertexBufferOffset:o.jo atIndex:3]; [e setVertexBufferOffset:o.po atIndex:4]; const BikeModel&bm=*o.m; if(bm.tex) tex(bm.part[0][0]); for(int k=0;k<4;k++){ const bool lace=bm.holes&&k>1&&o.gone<=0; if(lace) [e setRenderPipelineState:pMeshL]; obj(o.part[k]); mesh(e,k==0&&pit&&pit->own.count&&&o==&R[vw.who]?pit->own:bm.part[o.lod][k]); if(lace) [e setRenderPipelineState:pMesh]; } if(bm.tex) for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(!o.cop&&o.lod<2){ const int who=vw.bare?0:std::clamp(B[&o-&R[0]].who,0,int(models.plate.size())-1); const int kind=B[&o-&R[0]].bike; const float4 pl=bikeList()[kind].plate; const float4x4 at=MUL(translate(v3(0,pl.x,pl.y)),rot(-.26f,v3(1,0,0))); Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,models.bracket[kind]); x.model=MUL(x.model,at); x.prev=MUL(x.prev,at); obj(x); mesh(e,models.plate[who]); } if(vw.bare){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,stand); if(o.gone>0) [e setRenderPipelineState:pMesh]; continue; } obj(o.suit); [e setFragmentTexture:models.letters atIndex:0]; mesh(e,vw.eyes&&&o==&R[vw.who]?models.limbs:models.suit[o.lod]); if(!vw.eyes||&o!=&R[vw.who]){ obj(o.helm); tex(models.helmet[0]); mesh(e,models.helmet[o.lod]); } for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; if(o.held){ obj(o.tool); mesh(e,*o.held); } if(o.cop){ Obj x=o.part[0]; x.tex=0; obj(x); mesh(e,copKit); } if(o.gone>0) [e setRenderPipelineState:pMesh]; }
+-        for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
+-            if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
+-                Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
+-                pod.tex=pod.pad=0;
+-                obj(pod); mesh(e,R[i].m->cluster);
+-                ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
+-            }
+-            if(pit&&i==vw.who) for(int k=0;k<2;k++){ Obj x=R[i].part[k]; x.tex=x.pad=0; obj(x); mesh(e,k?pit->bars:pit->shell); }
+-            const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
+-            if(!extension) continue;
+-            Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
+-            const auto local=MUL(translate(R[i].m->rw),scaling(v3(1,1,float(extension))));
+-            arm.model=MUL(arm.model,local); arm.prev=MUL(arm.prev,local);
+-            obj(arm); mesh(e,armExtension);
+-        }
+-        for(auto&x:links){ obj(x); mesh(e,link); }
++        riders(e);
+         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
+         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
+         for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; [e setRenderPipelineState:pMeshL]; obj(x); [e setFragmentTexture:props.signs atIndex:0]; for(auto s:seen_) mesh(e,s->signs); }
+diff --git a/src/shaders/c_objects.metal b/src/shaders/c_objects.metal
+index e07fe22..abc8906 100644
+--- a/src/shaders/c_objects.metal
++++ b/src/shaders/c_objects.metal
+@@ -11,11 +11,13 @@ static Xf posed(Vtx v,constant Obj&o,constant float4x4*J,constant float4x4*K){
+     return {(o.model*float4(p,1)).xyz,(o.prev*float4(q,1)).xyz,normalize((o.model*float4(n,0)).xyz)};
+ }
+ static float4 vcol(Vtx v,constant Obj&o){ float4 c=float4(v.col)/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:float3(1); return c; }
++// a light across the bay (spark in nicechateaudraw.h): only at night and only from afar
++static float3 sparkAt(Vtx v,float3 p,float k){ return v.mr.w==255&&v.mr.x==77?p-float3(v.n)*(v.uv.x*(1.f-k)):p; }
+ vertex VO mesh_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]], constant float4x4*K [[buffer(4)]]) {
+-    Vtx v=V[id]; Xf x=posed(v,ob,J,K);
++    Vtx v=V[id]; Xf x=posed(v,ob,J,K); if(v.mr.w==255&&v.mr.x==77) x.p=x.q=sparkAt(v,x.p,smoothstep(300.f,700.f,distance(x.p,f.eye.xyz))*smoothstep(.15f,.5f,f.sunCol.w));
+     return {f.viewProj*float4(x.p,1),x.p,x.q,x.n,float3(v.p),v.uv,vcol(v,ob),float4(v.mr)/255};
+ }
+-vertex ShO mesh_sh(uint id [[vertex_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]]) { Vtx v=V[id]; Xf x=posed(v,ob,J,J); return {m*float4(x.p,1),v.uv}; }
++vertex ShO mesh_sh(uint id [[vertex_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]]) { Vtx v=V[id]; Xf x=posed(v,ob,J,J); return {m*float4(sparkAt(v,x.p,0.f),1),v.uv}; }
+ static float3 turn(float3 p,Inst i){ float c=cos(i.rot.x),s=sin(i.rot.x); return float3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); }
+ static float3 placed(Vtx v,Inst i,constant Obj&ob,float t){ float3 p=turn(float3(v.p)*i.posScale.w,i)+i.posScale.xyz; if(ob.kind==2){ float h=max(0.f,float(v.p.y))*i.posScale.w; p.xz+=float2(.8,.35)*(sin(t*2.1f+i.posScale.x+p.y*1.4f)*.016f+sin(t*5.3f+p.x*3+p.z*2)*.004f)*h; } return p; }
+ vertex VO inst_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]]) {
