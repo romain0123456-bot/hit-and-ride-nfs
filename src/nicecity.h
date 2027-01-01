@@ -9,7 +9,7 @@ constexpr int FAR_N=32, NEAR_N=64; constexpr float FAR_M=256, NEAR_M=128;       
 static int farBlock(float2 p){ return std::clamp(int((p.y+4096)/FAR_M),0,FAR_N-1)*FAR_N+std::clamp(int((p.x+4096)/FAR_M),0,FAR_N-1); }
 static int nearBlock(float2 p){ return FAR_N*FAR_N+std::clamp(int((p.y+4096)/NEAR_M),0,NEAR_N-1)*NEAR_N+std::clamp(int((p.x+4096)/NEAR_M),0,NEAR_N-1); }
 
-static void globeLamp(Geo&P,int l); static bool seaSide(const NiceMap&M,float x,float z); static float seaKerb(const NiceMap&M,float x); static void negrescoFront(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static bool isMonument(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves);
+static void globeLamp(Geo&P,int l); static bool seaSide(const NiceMap&M,float x,float z); static float seaKerb(const NiceMap&M,float x); static void negrescoFront(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static bool isMonument(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves); static void negrescoDress(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays);
 // the houses that look onto the Promenade
 static bool onSeaFront(float2 p){ const float d=p.y-promKerb(p.x); return p.x>-2100&&p.x<400&&d>0&&d<110; }
 // what a house looks like, from where it stands and how tall it is
@@ -105,7 +105,7 @@ static void houses(const CityGrid& G,CityGeo& O){
             const float y0=std::min(w.low,base-.3f)<h.lo-.5f?std::min(h.lo-1.f,base-1.f):w.low; const bool front=(w.street==1||(w.street&&busy))&&len>4&&h.use!=2&&z.gk>0; if(!front) z.gk=0;
             wall(F,a,b,y0,y1,base,bays,z,front);
             if(w.street&&len>3.4f&&h.near){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); const float3 out_=v3(b.z-a.z,0,a.x-b.x); const bool sea=onSeaFront(h.c)&&normalize(out_).z<-.6f;
-                if(palace){ frontage(O.bPlain[nb],a,b,base,y1,z,bays,false,false); negrescoFront(O.bPlain[nb],a,b,base,y1,z,bays); } else frontage(O.bPlain[nb],a,b,base,y1,z,bays,front,sea);
+                if(palace){ frontage(O.bPlain[nb],a,b,base,y1,z,bays,false,false); negrescoFront(O.bPlain[nb],a,b,base,y1,z,bays); negrescoDress(O.bPlain[nb],a,b,base,y1,z,bays); } else frontage(O.bPlain[nb],a,b,base,y1,z,bays,front,sea);
                 if(sea&&!palace&&len>7&&h01(seed+i,11)<.45f) terraceOnSea(M,G,O.bPlain[nb],v3(a.x,base,a.z),v3(b.x,base,b.z),seed+i);
                 if(front&&!palace&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
         }

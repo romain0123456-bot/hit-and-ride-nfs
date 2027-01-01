@@ -378,8 +378,65 @@ static void sunFountain(const CityGrid& G,CityGeo& O){
     for(float a:{.9f,3.0f,5.1f}) O.lamps.push_back({make_float4(c+v3(cosf(a)*5.5f,1.2f,sinf(a)*5.5f),13),make_float4(v3(.25f,.72f,1.f)*110,0),make_float4(0,1,0,-1)});
 }
 }
+// ------------------------------------------------ the relief of the Negresco, over one side of the walls negrescoFront draws (same bays, same floors)
+static void negrescoDress(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays){
+    using namespace mon; const float w=simd_distance(simd_make_float2(a.x,a.z),simd_make_float2(b.x,b.z)); if(w<1.9f||bays<1) return;
+    const Face f(simd_make_float2(a.x,a.z),simd_make_float2(b.x,b.z),base); const size_t from=P.v.size(); const float H=top-base,bay=w/bays,r=std::min(1.15f,bay*.33f),spring=std::min(2.9f,s.gh-r-.65f);
+    const u8x4 white={250,246,234,255},cream={238,228,206,255},iron={36,40,44,255},gold={232,178,66,255};
+    for(int i=0;i<=bays;i++){ const float u0=std::max(0.f,i*bay-(bay*.5f-r-.12f)),u1=std::min(w,i*bay+(bay*.5f-r-.12f)); if(u1-u0<.15f) continue;          // rusticated piers
+        for(float y=.05f;y<spring+.2f;y+=.62f) slab(P,f,u0,u1,y,y+.52f,.28f,cream,STONE(12),.1f); }
+    slab(P,f,-.15f,w+.15f,s.gh+.04f,s.gh+.2f,.74f,white,STONE(30),0);
+    const float first=s.gh+(1+s.sill)*s.fh;                                                   // one long balcony on the noble floor
+    slab(P,f,0,w,first-.2f,first-.03f,.86f,white,STONE(30),0); slab(P,f,0,w,first+.88f,first+.96f,.08f,iron,MATT,.76f);
+    for(float u=.15f;u<w;u+=.28f) rect(P,f,u-.02f,u+.02f,first,first+.9f,.8f,iron,MATT);
+    for(int i=0;i<=bays;i++){ const float u=std::clamp(i*bay,.24f,w-.24f);                    // engaged columns over three floors, and the consoles
+        slab(P,f,u-.14f,u+.14f,first-.68f,first-.2f,.62f,white,STONE(22),0);
+        const float y0=first+.05f,y1=std::min(H-1.3f,s.gh+4*s.fh-.35f); if(y1-y0>2){ column(P,f.P(u,y0,.34f),y1-y0,.16f,white,STONE(26),7); slab(P,f,u-.3f,u+.3f,y1,y1+.22f,.62f,white,STONE(30),0); } }
+    for(int fl=0;fl<s.nf;fl++) for(int i=0;i<bays;i++){ const float sill=s.gh+(fl+s.sill)*s.fh,h=s.fh*s.wh; if(sill+h>H-.2f) break; const float u=(i+.5f)*bay,half=bay*s.ww*.5f;
+        for(float k:{-1.f,1.f}) slab(P,f,u+k*(half+.07f)-.07f,u+k*(half+.07f)+.07f,sill,sill+h+.1f,.24f,white,STONE(18),0);
+        if(fl!=1) for(float k:{-1.f,1.f}) slab(P,f,u+k*half-.08f,u+k*half+.08f,sill-.5f,sill-.15f,.5f,cream,STONE(14),0);
+        if(fl==1||fl==3){ const float y=sill+h+.3f; const float3 l=f.P(u-half-.22f,y,.27f),m=f.P(u,y+.52f,.27f),rr=f.P(u+half+.22f,y,.27f); tube(P,{l,m,rr},.09f,.09f,4,white,STONE(34)); tube(P,{l,rr},.08f,.08f,4,white,STONE(28)); } }
+    slab(P,f,-.2f,w+.2f,H-.62f,H-.3f,.92f,white,STONE(38),0); slab(P,f,-.1f,w+.1f,H-1.05f,H-.92f,.44f,cream,STONE(20),0);                 // the great cornice and its modillions
+    for(float u=.25f;u<w;u+=.62f) slab(P,f,u-.09f,u+.09f,H-.9f,H-.62f,.72f,white,STONE(18),0);
+    if(w>20){ const int mid=bays/2; const float u0=(mid-1)*bay,u1=(mid+2)*bay;                // the middle of a long front steps forward, under its own pediment
+        for(float u:{u0,u0+.5f,u1-.5f,u1}) slab(P,f,u-.17f,u+.17f,s.gh+.2f,H-.62f,.6f,white,STONE(30),0);
+        pediment(P,f,u0-.3f,u1+.3f,H+.25f,2.3f,.5f,cream,white,30); const float3 c=f.P((u0+u1)*.5f,H+1.05f,.6f); std::vector<float3> o; for(int k=0;k<=12;k++){ const float q=TAU*k/12; o.push_back(c+f.t*(cosf(q)*.55f)+v3(0,sinf(q)*.55f,0)); } tube(P,o,.12f,.12f,5,gold,GILT); }
+    if(f.n.z<-.6f){ const int i0=w>20?bays-3:0;                                                // gold awnings over the arches that look at the sea
+        for(int i=std::max(0,i0);i<bays;i++){ const float u=(i+.5f)*bay; for(int k=0;k<6;k++){ const float q0=k*.5235988f,q1=q0+.5235988f; auto at=[&](float q,float out_,float y){ return f.P(u+cosf(q)*(r+.1f),y+sinf(q)*(out_>.5f?.25f:r*.7f),out_); };
+                quad(P,at(q0,.2f,spring),at(q1,.2f,spring),at(q0,1.15f,spring-.25f),at(q1,1.15f,spring-.25f),k&1?gold:u8x4{214,160,54,255},MATT); } } }
+    finish(P,from,base);
+}
+// two floors of arched windows round the tower, between columns, with a balcony all round
+static void negrescoTower(const CityGrid& G,CityGeo& O){
+    using namespace mon; const auto*h=houseAt(*G.real,-640.2f,-480.6f); if(!h) return; const float eaves=h->lo+19.2f,R=7.72f; const float2 c=simd_make_float2(-616.2f,-495.2f);
+    Geo&P=O.bPlain[size_t(farBlock(h->c))]; const size_t from=P.v.size(); const u8x4 white={250,246,234,255},iron={36,40,44,255};
+    for(int k=0;k<14;k++){ const float a=TAU*k/14,b=TAU*(k+1)/14; const Face f(c+simd_make_float2(cosf(a),sinf(a))*R,c+simd_make_float2(cosf(b),sinf(b))*R,eaves); const float m=f.len*.5f,bulge=R*(1-cosf(TAU/28));
+        for(float y:{.55f,4.55f}) window(P,f,m,y,1.5f,2.7f,bulge+.04f,white,AMBER,26);
+        column(P,f.P(0,.2f,.18f),7.1f,.2f,white,STONE(36),6);
+        slab(P,f,-.05f,f.len+.05f,3.7f,3.95f,bulge+.8f,white,STONE(34),0); slab(P,f,0,f.len,4.75f,4.83f,.08f,iron,MATT,bulge+.68f); for(float u=.2f;u<f.len;u+=.4f) rect(P,f,u-.025f,u+.025f,3.95f,4.8f,bulge+.72f,iron,MATT); }
+    finish(P,from,eaves-19.2f);
+}
+// the front door, at the foot of the dome: a tall lit arch, a glass canopy fanning out over it, flags, red carpet and two doormen
+static void negrescoEntrance(const CityGrid& G,CityGeo& O){
+    using namespace mon; const float2 door=simd_make_float2(-614.1f,-501.4f),out2=simd_normalize(simd_make_float2(.40f,-.92f)),along=simd_make_float2(-out2.y,out2.x);
+    const float base=G.elevation(door.x+out2.x*3,door.y+out2.y*3)+.15f; const Face f(door-along*2.f,door+along*2.f,base); Geo&P=O.bPlain[size_t(nearBlock(door))]; const size_t from=P.v.size();
+    const u8x4 white={250,246,234,255},gold={240,188,72,255},glass={150,196,206,255},red={176,30,40,255},coat={150,28,36,255};
+    arch(P,f,2,0,2.9f,4.3f,.62f,WARM,GLOW(40)); archRing(P,f,2,2.85f,1.45f,.3f,.7f,gold,GILT); for(float u:{1.3f,2.f,2.7f}) rect(P,f,u-.04f,u+.04f,0,2.85f,.66f,gold,GILT); rect(P,f,.55f,3.45f,2.8f,2.92f,.66f,gold,GILT);
+    for(float u:{.35f,3.65f}){ column(P,f.P(u,0,.75f),4.3f,.2f,white,STONE(34),8); box(P,f.P(u,2.2f,1.1f),v3(.24f,.42f,.24f),f.yaw(),WARM,LAMP(40)); }
+    const float3 hub=f.P(2,4.75f,.55f); float3 lastIn{},lastOut{}; for(int k=0;k<=10;k++){ const float q=3.14159265f*k/10; const float3 in_=hub+f.t*(cosf(q)*1.7f)+f.n*(sinf(q)*.5f),o=hub+f.t*(cosf(q)*3.4f)+f.n*(sinf(q)*3.2f)+v3(0,.75f,0);
+        if(k){ quad(P,lastIn,in_,lastOut,o,k&1?glass:dim(glass,.88f),{60,12,0,0}); quad(P,lastOut,o,lastOut-v3(0,.28f,0),o-v3(0,.28f,0),gold,GILT); }
+        tube(P,{in_,o},.045f,.045f,4,gold,GILT); box(P,o-v3(0,.36f,0),v3(.12f,.12f,.12f),f.yaw(),WARM,LAMP(40)); lastIn=in_; lastOut=o; }
+   
+    quad(P,f.P(.8f,.05f,.6f),f.P(3.2f,.05f,.6f),f.P(.8f,.05f,4.6f),f.P(3.2f,.05f,4.6f),red,MATT);
+    for(float u:{.9f,3.1f}) figure(P,f.P(u<2?.25f:3.75f,.05f,1.7f),1.85f,atan2f(f.n.x,f.n.z),coat,MATT);
+    { static const u8x4 FLAG[5][3]={{{30,62,150,255},{240,240,240,255},{206,34,44,255}},{{40,60,140,255},{240,200,60,255},{40,60,140,255}},{{206,34,44,255},{240,240,240,255},{206,34,44,255}},{{30,130,70,255},{240,240,240,255},{206,34,44,255}},{{28,30,34,255},{214,40,40,255},{240,190,50,255}}};
+      for(int k=0;k<5;k++){ const float u=-1.6f+k*1.8f; const float3 foot=f.P(u,6.5f,.4f),tip=foot+f.n*1.9f+v3(0,1.25f,0); tube(P,{foot,tip},.045f,.03f,4,white,DM);
+          for(int j=0;j<3;j++){ const float3 p0=foot+(tip-foot)*(.35f+j*.22f),p1=foot+(tip-foot)*(.35f+(j+1)*.22f),drop=v3(0,-1.05f,0); both(P,p0,p1,p0+drop,p1+drop,FLAG[k][j],{0,200,0,0}); } } }
+    finish(P,from,base);
+    O.lamps.push_back({make_float4(f.P(2,3.6f,3.f),14),make_float4(v3(1.f,.76f,.42f)*210,0),make_float4(0,-1,0,-1)});
+}
 static void monuments(const CityGrid& G,CityGeo& O){
     size_t before=0; for(const auto&g:O.bPlain) before+=g.i.size();
-    mon::russian(G,O); mon::notreDame(G,O); mon::reparate(G,O); mon::operaHouse(G,O); mon::palais(G,O); mon::station(G,O); mon::teteCarree(G,O); mon::memorial(G,O); mon::arcades(G,O); mon::paving(G,O); mon::sunFountain(G,O);
+    mon::russian(G,O); mon::notreDame(G,O); mon::reparate(G,O); mon::operaHouse(G,O); mon::palais(G,O); mon::station(G,O); mon::teteCarree(G,O); mon::memorial(G,O); mon::arcades(G,O); mon::paving(G,O); mon::sunFountain(G,O); negrescoEntrance(G,O); negrescoTower(G,O);
     size_t after=0; for(const auto&g:O.bPlain) after+=g.i.size(); printf("nice: landmarks, %zu k triangles\n",(after-before)/3000);
 }
