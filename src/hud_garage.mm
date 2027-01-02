@@ -32,6 +32,8 @@ void Game::drawShed(UI&u){
     auto press=[&](int key){ Keys kk; kk.pressed={key}; shedPage(kk,0,false); };
     auto hover=[&](float x,float y,float w,float h){ return over(x,y,w,h); };
 
+    // the left side of the room is dimmed: its neon signs would show through the menu
+    u.fade(0,0,520,u.H,rgb(0x03070E,.62f*in),rgb(0x03070E,.62f*in)); u.fade(520,0,330,u.H,rgb(0x03070E,.62f*in),rgb(0x03070E,0));
     // ---- the heading
     ugPlate(u,garageOpen?"MON GARAGE  ·  "+std::string(bikeList()[size_t(bike)].name):std::string("MON GARAGE  ·  CUSTOMISATION"),80+sl,56,in);
     if(shopKind<0) u.text("APERÇU  ·  LES ACHATS SE FONT DANS UN GARAGE EN VILLE",96+sl,166,19,GOLD(.95f*in),BOLD_I,0,1.5f);
@@ -46,14 +48,14 @@ void Game::drawShed(UI&u){
         }
     } else {
         const float w=560;
-        ugButton(u,lx,first,w,rh,true,in,false);
+        u.box(lx,first,w,rh,rgb(0x070C14,in),9); ugButton(u,lx,first,w,rh,true,in,false);
         u.text(std::string("< ")+C.name,lx+20,first+36,26,NEON,BLACK_I,0,1);
         if(hover(lx,first,w,rh)&&click&&wipe<0){ press(K_ESC); return; }
         const auto&P=paintList(); const auto&AC=accentList();
         int hintRow=-1;
         for(int r=0;r<C.n;r++){
             const int item=C.item[r]; const float y=first+(r+1)*pitch; const bool on=r==garageRow, ov=hover(lx,y,w,rh);
-            ugButton(u,lx,y,w,rh,on||ov,in,false);
+            u.box(lx,y,w,rh,rgb(0x070C14,in),9); ugButton(u,lx,y,w,rh,on||ov,in,false);          // solid underneath: a sign stands right behind
             std::string name, val; uint32_t hex=0; int part=-1, price=0; bool arrows=true;
             switch(item){
                 case G_PAINT: name="COULEUR"; val=P[size_t(paintIdx)].name; price=styleCost(0,0); break;
@@ -77,7 +79,7 @@ void Game::drawShed(UI&u){
                 const int lv=tu.level[part], cost=partCost(part,lv+1);
                 u.text(partName(part),lx+18,y+34,21,W(in),BLACK_I);
                 for(int s=0;s<3;s++) u.box(lx+270+s*26,y+19,20,15,s<lv?GREEN(in):W(.18f*in),3);
-                u.text(lv>=3?"MAX":moneyText(cost),lx+w-18,y+35,22,lv>=3?GREEN(in):(cash()>=cost?GOLD(in):RED(in)),BLACK_I,2);
+                u.text(lv>=3?"MAX":moneyText(cost),lx+w-18,y+35,22,lv>=3?GREEN(in):(cash()>=cost?GOLD(in):rgb(0xFF8A7A,in)),BLACK_I,2);
             } else {
                 u.text(name,lx+18,y+34,21,W(in),BLACK_I);
                 if(item==G_GEAR||item==G_SUSP){

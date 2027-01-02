@@ -11,7 +11,8 @@ static void spark(Geo&g,float3 c,float r,u8x4 col,uint8_t glow){
 }
 static void hillTop(const CityGrid& G,CityGeo& O){
     using namespace chateau;
-    const u8x4 stone={192,187,178,255},pale={213,210,204,255},dark={150,134,110,255},terra={176,108,78,255},rough={0,206,0,0},smooth={0,130,0,0};
+    // (a roughness of 206 would do for stone, but the light shader takes that number for a leaf and lets the sun through it)
+    const u8x4 stone={192,187,178,255},pale={213,210,204,255},dark={150,134,110,255},terra={176,108,78,255},rough={0,204,0,0},smooth={0,130,0,0};
     const float3 up=v3(0,1,0); auto at=[&](float2 p,float y){ return v3(p.x,y,p.y); };
     // the paving: a compass rose of stone over the tarmac, its long point towards the sunset
     const float y=H+.03f; const float3 c=v3(X,y+.004f,Z); Geo&P=O.bPlain[size_t(nearBlock(simd_make_float2(X,Z)))],&F=O.bPlain[size_t(farBlock(simd_make_float2(X,Z)))];
