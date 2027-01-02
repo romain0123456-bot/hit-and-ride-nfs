@@ -16,7 +16,7 @@
 #include "name.h"
 #include "contracts.h"
 #include "nametags.h"
-struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0, camX=0, camY=0, camZoom=0; int pad=0; };
+struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0, weight=0, camX=0, camY=0, camZoom=0; int pad=0; };
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40, K_V=9, K_N=45, K_Z=6, K_Q=12, K_E=14, K_T=17, K_TAB=48, K_B=11, K_H=4, K_SHIFT=56 };
 #include "save.h"
 #include "gps_routes.h"

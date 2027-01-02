@@ -335,7 +335,7 @@ void Game::update(float dt,const Keys&k){
     const bool busy=wipe>=0;
     if(page!=RIDE&&k.pressed.size()) thumps.push_back({.22f,.22f,130,.035f});
     if(page!=PAUSED){ toastT-=dt; deltaT-=dt; placeT+=dt; slowT=std::max(0.f,slowT-dt); radioToastT=std::max(0.f,radioToastT-dt); }
-    // Global live FM Radio controls (J/K always switch radio; Q/E also switch radio outside Manual/Drag riding & Garage)
+    // Global live FM Radio controls (J/K always switch radio; Q/E also do on the pages, in the saddle they move the rider)
     if(!typing){
         if(hit(K_M)){
             if(sound.musicOn>.05f){ sound.musicOn=0; save.n["music"]=0; save.store(); say("RADIO COUPÉE",1.6f); }
@@ -346,9 +346,8 @@ void Game::update(float dt,const Keys&k){
                 else { sound.musicOn=vm; save.n["music"]=1; save.store(); radioToastT=3.2f; }
             }
         }
-        const bool qeIsShift=(page==RIDE&&race.usesManualGears());
         if(hit(K_J)||hit(K_K)){ setRadio(radioIdx+(hit(K_K)?1:-1),true); }
-        else if(page!=SHED&&!qeIsShift&&(hit(K_Q)||hit(K_E))){ setRadio(radioIdx+(hit(K_E)?1:-1),true); }
+        else if(page!=SHED&&page!=RIDE&&(hit(K_Q)||hit(K_E))){ setRadio(radioIdx+(hit(K_E)?1:-1),true); }
     }
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET));
     struct Ear{ Game&g; float dt; bool soft; ~Ear(){ if(g.page==SHED) g.race.playerTune=g.styleDraftOn&&g.styleDraftBike==g.bike?g.styleDraftTune:g.tuningOf(g.bike); const bool turb=g.race.playerTune.level[UP_TURBO]>=1; const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.weatherCycle.rain>.15f); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
@@ -453,6 +452,7 @@ void Game::update(float dt,const Keys&k){
     in.frontBrake=std::max(dn(K_DOWN,1),k.brake);
     in.rearBrake=std::max(dn(K_SPACE,K_B),k.rearBrake);
     in.clutch=std::max(dn(K_SHIFT,K_SHIFT),k.clutch);
+    in.weight=std::clamp(dn(K_E,K_E)-dn(K_Q,K_Q)+k.weight,-1.f,1.f);          // his weight: over the front wheel or back over the tail
     in.brake=std::max(in.frontBrake,in.rearBrake*.55f);
     in.steer=std::clamp(dn(K_RIGHT,2)-dn(K_LEFT,0)+k.steer,-1.f,1.f);
     in.stick=k.steer!=0;
@@ -463,8 +463,8 @@ void Game::update(float dt,const Keys&k){
         }
         wantNitro|=hit(K_N);
         if(race.usesManualGears()){
-            wantShiftUp|=hit(K_X,K_E);
-            wantShiftDown|=hit(K_Z,K_Q);
+            wantShiftUp|=hit(K_X);
+            wantShiftDown|=hit(K_Z);
         }
         wantChallenge|=hit(K_H,K_ENTER);
         if(hit(K_H)) flashT=.48f;

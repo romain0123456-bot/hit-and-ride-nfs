@@ -95,7 +95,7 @@ struct Effects {
             }
             // Trailing incandescent embers during Nitro boost!
             if(b.nitro>.05f&&v>14.f&&burns(g,i)&&R()<dt*32.f){
-                float3 exP, exD; exhaustNozzle(b,int(i),(i==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD);
+                float3 exP, exD; exhaustNozzle(g,b,int(i),(i==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD);
                 Puff sp={}; sp.kind=2; sp.p=exP+exD*(.08f+.12f*R());
                 sp.v=f*(v*.45f)+exD*(4.5f+5.5f*R())+v3(Q()*.9f,.10f+.65f*R(),Q()*.9f);
                 sp.life=.12f+.18f*R(); sp.s0=.008f+.006f*R(); sp.grav=5.5f; sp.drag=1.6f;
@@ -104,7 +104,8 @@ struct Effects {
             float slideSmoke=slideNow;
             // Persistent black rubber skidmarks on tarmac (drifts, burnouts & hard braking!)
             if(i==0&&!b.air&&dirt<.20f){
-                const float markAmt=std::max(burnNow*1.15f, std::max(slideSmoke, std::clamp((b.brake-.76f)*4.2f,0.f,1.f)*sstep(6.f,14.f,v)));
+                const float behind=i==0&&g.stoppie>.05f?0.f:1.f;          // a wheel in the air leaves no mark and no smoke
+                const float markAmt=behind*std::max(burnNow*1.15f, std::max(slideSmoke, std::clamp((b.brake-.76f)*4.2f,0.f,1.f)*sstep(6.f,14.f,v)));
                 if(markAmt>.14f){
                     skidOwed+=dt*(burnNow>.05f?16.f:std::clamp(v*2.2f,12.f,44.f));
                     if(skidOwed>=1.f){
@@ -119,19 +120,19 @@ struct Effects {
             if(burnNow>.04f&&dirt<.30f){
                 const float3 L=lightAt(w,back+v3(0,.6f,0));
                 const float3 smokeCol=L*.95f+v3(.14f,.145f,.155f)+plNeon*(.42f*burnNow);
-                owed[i]+=dt*(14.f+46.f*burnNow); int k=int(owed[i]); owed[i]-=k;
+                owed[i]+=dt*(16.f+60.f*burnNow); int k=int(owed[i]); owed[i]-=k;
                 for(int j=0;j<k;j++){
                     Puff q={}; q.p=back+r*(Q()*.16f)+v3(0,.12f+.08f*R(),0);
                     q.v=-f*(.9f+2.6f*burnNow*R())+r*(Q()*(.8f+1.4f*burnNow))+v3(0,.55f+1.25f*burnNow*R(),0);
                     q.rot=R()*6.3f; q.spin=Q()*2.1f; q.seed=R()*9;
                     q.life=1.15f+1.05f*R(); q.s0=.16f+.08f*burnNow; q.s1=1.45f+1.4f*burnNow*R();
-                    q.a=std::clamp(.14f+.22f*burnNow,.10f,.34f); q.grav=-.38f; q.drag=1.75f; q.col=smokeCol;
+                    q.a=std::clamp(.17f+.25f*burnNow,.10f,.40f); q.grav=-.38f; q.drag=1.75f; q.col=smokeCol;
                     add(q);
                 }
                 continue;
             }
-            if(wet<.5f&&!b.air&&!covered){ const float near_=1.f-.75f*sstep(18.f,80.f,length(at-eye)), hard=std::clamp((b.brake-.35f)*1.5f,0.f,1.f); const float3 L0=lightAt(w,back+v3(0,.7f,0)); tyre(back,f,r,v,hard*.7f,dirt,near_,L0,dt); tyre(at+forward*.72f,f,r,v,hard,dirt,near_*.5f,L0,dt); }
-            float burn=std::max(std::clamp((b.brake-.75f)*4,0.f,1.f)*(1-wet), slideSmoke*(1-.50f*wet))*(1-dirt)*std::clamp((v-6)/12,0.f,1.f);
+            if(wet<.5f&&!b.air&&!covered){ const float near_=1.f-.75f*sstep(18.f,80.f,length(at-eye)), hard=std::clamp((b.brake-.35f)*1.5f,0.f,1.f); const float3 L0=lightAt(w,back+v3(0,.7f,0)); if(i||g.stoppie<.05f) tyre(back,f,r,v,hard*.7f,dirt,near_,L0,dt); if(i||g.wheelie<.05f) tyre(at+forward*.72f,f,r,v,hard,dirt,near_*.5f,L0,dt); }
+            float burn=(i==0&&g.stoppie>.05f?0.f:1.f)*std::max(std::clamp((b.brake-.75f)*4,0.f,1.f)*(1-wet), slideSmoke*(1-.50f*wet))*(1-dirt)*std::clamp((v-6)/12,0.f,1.f);
             const float sprayLod=1.f-.80f*sstep(24.f,88.f,length(at-eye));
             const float3 bikeNeon=(i==0)?plNeon:(b.who>=0&&b.who<int(riderList().size())&&b.who!=COP()&&riderList()[size_t(b.who)].crew>=0?crewList()[size_t(riderList()[size_t(b.who)].crew)].colour*.85f:v3(0,0,0));
             float rate=wet*sprayLod*std::min(1.f,v/16)*(rainOn?82.f:56.f)+dirt*std::min(1.f,v/12)*42+burn*42; owed[i]+=rate*dt; int k=int(owed[i]); owed[i]-=k; if(!k) continue; float3 L=lightAt(w,back+v3(0,.7f,0)); float3 soil=T.def.biome==DESERT?v3(.62f,.36f,.18f):T.def.biome==ALPINE?v3(.40f,.38f,.34f):T.def.biome==CITY?v3(.4f,.4f,.4f):v3(.46f,.36f,.24f); for(int j=0;j<k;j++){ float u=R(); Puff q={}; q.p=back+r*(Q()*.09f)+f*(u*v*dt)+v3(0,.10f,0); q.rot=R()*6.3f; q.spin=Q()*1.5f; q.seed=R()*9;
@@ -165,12 +166,12 @@ struct Effects {
     float popFlash=0;
     const Models* models=nullptr;
     float renderTime=0;
-    void exhaustNozzle(const Body& b,int index,float extension,float3& outPos,float3& outDir) const {
+    void exhaustNozzle(const Race& g,const Body& b,int index,float extension,float3& outPos,float3& outDir) const {
         const int model=bikeList()[b.bike].model;
         const auto socket=exhaustSocket(model);
         const auto* m=models&&model<int(models->bike.size())?&models->bike[model]:nullptr;
         const auto pose=bikePose(b,true,false,(m?m->rw.z:-.72f)+extension,m?m->rr:.31f,
-                                 m?m->fw.z:.72f,m?m->fr:.31f,renderTime,index);
+                                 m?m->fw.z:.72f,m?m->fr:.31f,renderTime,index,stanceOf(g,index));
         outPos=matrix_multiply(pose.body,make_float4(socket.tip,1)).xyz;
         outDir=normalize(matrix_multiply(pose.body,make_float4(socket.axis,0)).xyz);
     }
@@ -181,7 +182,7 @@ struct Effects {
             if(e.rider<0||e.rider>=int(g.b.size())||(e.kind!=BOOST&&e.kind!=PERFECT_SHIFT&&e.kind!=BACKFIRE)) continue;
             if(!burns(g,size_t(e.rider))) continue;
             const Body&b=g.b[e.rider]; const int model=bikeList()[b.bike].model; const ExhaustKit&kit=exhaustKit(model); const bool mine=e.rider==0;
-            float3 exP,exD; exhaustNozzle(b,e.rider,mine?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD); if(length(exP-eye)>120) continue;
+            float3 exP,exD; exhaustNozzle(g,b,e.rider,mine?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f,exP,exD); if(length(exP-eye)>120) continue;
             const int stage=mine?g.playerTune.level[UP_EXHAUST]:1; const bool bang=e.kind==BACKFIRE; const FlameSpec pf=flameOf(mine?g.playerTune.flame:0,model);
             const float3 bf=v3(sinf(b.yaw),0,cosf(b.yaw)), c=pf.core*.45f+pf.outer*.55f;
             if(bang&&mine) popFlash=std::max(popFlash,.14f);
@@ -197,7 +198,7 @@ struct Effects {
             const float bang=(idx==0)?std::max(std::min(1.3f,g.popFlash),std::min(1.f,popFlash*7.f)):0.f, jet=std::min(1.f,b.nitro*2.6f), burn=std::max(jet,bang);
             if(burn<=.03f) continue;
             const float swExt=(idx==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f;
-            float3 noz, exD; exhaustNozzle(b,int(idx),swExt,noz,exD);
+            float3 noz, exD; exhaustNozzle(g,b,int(idx),swExt,noz,exD);
             if(length(noz-eye)>140.f) continue;
             const int model=bikeList()[b.bike].model; const ExhaustKit&kit=exhaustKit(model); const FlameSpec pf=flameOf(idx==0?g.playerTune.flame:0,model); const int stage=idx==0?g.playerTune.level[UP_EXHAUST]:2;
             const float3 c0=pf.core, c1=pf.outer;

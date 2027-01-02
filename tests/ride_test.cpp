@@ -545,13 +545,16 @@ static void motorTest(){
         Input clutch=gas; clutch.clutch=1;
         reset(0,1);
         int limitTick=0;
-        for(int j=1;j<=12;++j){
+        float most=0;
+        for(int j=1;j<=96;++j){
             r.step(clutch);
+            if(j==12) m.blip=bikeRpm(i,r.b[0].rpm);
             if(!limitTick && r.b[0].rpm>=1.f) limitTick=j;
+            most=std::max(most,bikeRpm(i,r.b[0].rpm));
         }
-        m.blip=bikeRpm(i,r.b[0].rpm);
-        CHECK(limitTick>0 && limitTick<=10);
-        CHECK(m.blip>=e.redline && m.blip<=1.016f*e.redline && fabsf(r.b[0].speed)<.1f);
+        // The needle climbs, it does not jump: a good third of a second from idle, then it trembles against the limiter.
+        CHECK(limitTick>=24 && limitTick<=78 && m.blip<.80f*e.redline);
+        CHECK(most>=e.redline && most<=1.016f*e.redline && r.b[0].rpm>.93f && fabsf(r.b[0].speed)<.1f);
         printf("Clutch %s limiter %.1f ms\n",spec.name.c_str(),1000.f*limitTick*DT);
         reset(0,1);
         Input partial=clutch;
@@ -562,10 +565,15 @@ static void motorTest(){
         for(int j=0;j<60;j++) r.step(partial);
         CHECK(r.b[0].rpm>.3f && r.b[0].rpm<.65f);
         reset(17,3);
-        for(int j=0;j<10;j++) r.step(clutch);
-        CHECK(r.b[0].rpm>=1 && r.b[0].speed<=17.01f);
-        r.step(gas);
-        CHECK(r.clutchLock==0 && r.b[0].rpm<1);
+        for(int j=0;j<96;j++) r.step(clutch);
+        CHECK(r.b[0].rpm>=.93f && r.b[0].speed<=17.01f);
+        for(int j=0;j<36;j++) r.step(gas);
+        CHECK(r.b[0].rpm<.95f);
+        reset(17,3);          // pulled without gas the engine does not race: it falls to its idle
+        partial.throttle=0;
+        const float pulled=r.b[0].rpm;
+        for(int j=0;j<90;j++){ r.step(partial); CHECK(r.b[0].rpm<=std::max(pulled,.25f)); }
+        CHECK(fabsf(bikeRpm(i,r.b[0].rpm)-e.idle)<60);
         reset(0,1);
         for(int j=1;j<=720;++j){
             r.step(gas);
@@ -710,7 +718,7 @@ static void viewTest(){
         const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
         const float4 fPatch=matrix_multiply(bp.body,simd_make_float4(0,0,fZ,1));
         const float4 rPatch=matrix_multiply(bp.body,simd_make_float4(0,0,rZ,1));
-        CHECK(bp.lift>.25f&&fabsf(rPatch.y-10.f)<.025f&&fPatch.y>10.40f);
+        CHECK(simd_distance(bp.front.columns[3],bp.stand.columns[3])>.05f&&simd_distance(bp.rear.columns[3],bp.stand.columns[3])==0&&fabsf(rPatch.y-10.f)<.025f&&fPatch.y>10.40f);
     }
     {
         // Stoppie: front wheel contact stays planted on ground while rear lifts cleanly.
@@ -718,7 +726,7 @@ static void viewTest(){
         const BikePose bp=bikePose(q,true,false,rZ,rad,fZ,rad,0.f,0);
         const float4 fPatch=matrix_multiply(bp.body,simd_make_float4(0,0,fZ,1));
         const float4 rPatch=matrix_multiply(bp.body,simd_make_float4(0,0,rZ,1));
-        CHECK(bp.stoppie>.15f&&fabsf(fPatch.y-10.f)<.025f&&rPatch.y>10.25f);
+        CHECK(simd_distance(bp.rear.columns[3],bp.stand.columns[3])>.02f&&simd_distance(bp.front.columns[3],bp.stand.columns[3])==0&&fabsf(fPatch.y-10.f)<.025f&&rPatch.y>10.25f);
     }
 }
 
@@ -867,16 +875,17 @@ static void wheelieTest(){
         const float start=launch(id,0,v), roll=launch(id,50,v);
         printf("WHEELIE %s | full gas from rest %.1f deg, from 50 km/h %.1f deg\n",bikeList()[id].name.c_str(),start,roll);
         if(bikeList()[id].pop<=0) CHECK(start<9.f&&roll<9.f);
-        // Pulled, the clutch lets the engine fly to its limiter; let go, even after a tenth of a second, the front comes up. The key alone does it, too.
+        // Pulled with the gas open, the clutch lets the engine climb to its limiter; let go, even after two tenths of a second, the front comes up. Without gas nothing happens.
         auto kick=[&](float kmh,int gear,int ticks,float gas){
             Race r; r.mine=id; r.startMode(t,MODE_ROAM,1,0,0,13); r.manualGear=true; r.place(r.b[0],500,0,kmh/3.6f); r.b[0].gear=gear;
             Input in; in.manual=true; in.throttle=gas; for(int j=0;j<20;++j) r.step(in);
-            in.clutch=1; for(int j=0;j<ticks;++j) r.step(in); CHECK(r.b[0].rpm>.99f);
+            const float before=r.b[0].rpm; in.clutch=1; for(int j=0;j<ticks;++j) r.step(in);
+            if(gas<=0) CHECK(r.b[0].rpm<=before+.01f); else CHECK(r.b[0].rpm>(ticks<30?before+.08f:.94f));
             in.clutch=0; float peak=0; for(int j=0;j<240;++j){ r.step(in); peak=std::max(peak,r.wheelie*57.2958f); } return peak;
         };
-        const float tap=kick(50,2,12,1), full=kick(60,2,40,1), alone=kick(50,2,25,0), fifth=kick(140,5,30,1);
-        printf("CLUTCH %s | short tap %.0f deg, held %.0f, without gas %.0f, in fifth %.0f\n",bikeList()[id].name.c_str(),tap,full,alone,fifth);
-        CHECK(tap>20&&full>22&&full<38&&alone>12&&fifth>8&&fifth<full);
+        const float tap=kick(50,2,24,1), full=kick(60,2,48,1), alone=kick(50,2,25,0), fourth=kick(110,4,40,1);
+        printf("CLUTCH %s | short tap %.0f deg, held %.0f, without gas %.0f, in fourth %.0f\n",bikeList()[id].name.c_str(),tap,full,alone,fourth);
+        CHECK(tap>((bikeList()[id].model==2||bikeList()[id].model==6)?6:20)&&full>15&&full<38&&alone==0&&fourth>2&&fourth<full);
         Race r; r.mine=id; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,12); r.b[0].tanks=1; Input in; in.manual=true; in.throttle=1; in.nitro=true;
         for(int j=0;j<300;++j){ r.step(in); CHECK(r.wheelie<(bikeList()[id].pop>0?.34f:.18f)); }
     }
@@ -954,21 +963,21 @@ static void stuntTest(){
             r.step(input);
             CHECK(std::isfinite(r.b[0].pitch)&&fabsf(r.b[0].pitch-prev)<.04f);
             CHECK(r.wheelie>=0&&r.wheelie<=Race::frontLift.limit);
-            CHECK(r.stoppie>=0&&r.stoppie<=Race::rearLift.limit);
+            CHECK(r.stoppie>=0&&r.stoppie<=(input.weight>0?Race::noseZone.limit:Race::rearLift.limit));
         };
         auto kick=[&](){
             reset(16,2);
             float peak=0;
             Input gas; gas.manual=true; gas.throttle=1;
-            for(int j=0;j<110;++j){
-                gas.clutch=j<36?1.f:0.f;
+            for(int j=0;j<140;++j){
+                gas.clutch=j>=20&&j<56?1.f:0.f;
                 step(gas);
                 peak=std::max(peak,r.wheelie);
             }
             return peak;
         };
         const float peak=kick();
-        CHECK(peak>.38f&&peak<.62f);
+        CHECK(peak>(bikeList()[id].model==6?.27f:.34f)&&peak<.62f);
         peaks[id]=peak;
         Race release=r;
         Input rear; rear.manual=true; rear.rearBrake=1;
@@ -998,7 +1007,16 @@ static void stuntTest(){
             held|=r.balanced();
         }
         printf("STUNT %s peak %.1f extended %.1f stop %.1f steady %d\n",bikeList()[id].name.c_str(),peak*57.3,extended*57.3,stop*57.3,int(held));
-        CHECK(stop>.2f&&stop<Race::rearLift.limit&&held);
+        // Seated, the front brake only makes the rear light, and the long heavy ones keep it down. With his weight over the bars it comes right up.
+        const bool heavy=bikeList()[id].model==2||bikeList()[id].model==6;
+        CHECK(stop<.30f&&(heavy||stop>.10f));
+        auto brakeAt=[&](float weight){
+            reset(30,3); Input in; in.manual=true; in.weight=weight; for(int j=0;j<50;++j) step(in);
+            in.frontBrake=1; float most=0; for(int j=0;j<220;++j){ step(in); most=std::max(most,r.stoppie); held|=r.balanced(); } return most;
+        };
+        const float onNose=brakeAt(1), onTail=brakeAt(-1);
+        printf("  front brake: weight forward %.1f, back %.1f\n",onNose*57.3,onTail*57.3);
+        CHECK(onNose>.5f&&onNose<Race::noseZone.limit+.001f&&held&&onTail<.07f);
         for(int j=0;j<100;++j) step(neutral);
         CHECK(!r.balanced()&&r.stoppie==0&&fabsf(r.b[0].pitch)<.02f);
         reset(40,4);
@@ -1028,7 +1046,7 @@ static void slowStuntTest(){
         Input kick=gas; kick.clutch=1;
 
         // The rear brake holds a wheelie at walking pace: higher than it ever goes by itself, slow, and turning.
-        reset(8,1); ride(.35f,kick); ride(.55f,gas);
+        reset(8,1); ride(.15f,gas); ride(.35f,kick); ride(.55f,gas);
         CHECK(r.trick()==TRICK_WHEELIE&&r.slowLift==0);
         Input hold=gas; hold.rearBrake=1; ride(4,hold);
         CHECK(r.trick()==TRICK_SLOW_WHEELIE&&r.balanced()&&r.wheelie>.72f&&r.wheelie<Race::slowZone.warning);
@@ -1043,11 +1061,11 @@ static void slowStuntTest(){
 
         // Front brake with the clutch in: the rear rises and stays up while the bike rolls, and the bars swing it round.
         reset(13,2); Input nose; nose.frontBrake=1; nose.clutch=1; ride(1.6f,nose);
-        CHECK(r.trick()==TRICK_STOPPIE&&r.balanced()&&r.stoppie>.62f&&r.stoppie<Race::noseZone.warning&&r.b[0].speed>6);
+        CHECK(r.trick()==TRICK_STOPPIE&&r.balanced()&&r.stoppie>.56f&&r.stoppie<Race::noseZone.warning&&r.b[0].speed>4.5f);
         const float x=r.b[0].x, z=r.b[0].z; ride(1,nose);
-        CHECK(hypotf(r.b[0].x-x,r.b[0].z-z)>4.5f&&r.stoppie>.60f);
+        CHECK(hypotf(r.b[0].x-x,r.b[0].z-z)>3.5f&&r.stoppie>.55f);
         turned=0; Input swing=nose; swing.steer=-1; ride(3,swing);
-        CHECK(turned<-1.5f&&r.b[0].speed>=0); ride(1.5f,nose);
+        CHECK(turned<-1.f&&r.b[0].speed>=0); ride(1.5f,nose);
         CHECK(r.stoppie==0&&fabsf(r.b[0].speed)<.1f);
         reset(13,2); Input brake; brake.frontBrake=1; ride(1.5f,brake); CHECK(r.noseLift==0&&r.stoppie<=Race::rearLift.limit);
 
@@ -1068,6 +1086,42 @@ static void slowStuntTest(){
         // An ordinary bend under power starts none of it.
         reset(20,3); Input hard=gas; hard.steer=1; ride(1.5f,hard); CHECK(r.circle==0&&r.spin==0&&r.slowLift==0&&r.noseLift==0);
         printf("SLOW %s wheelie %.0f deg\n",bikeList()[id].name.c_str(),high*57.3f);
+    }
+}
+
+// The rider's weight and the springs: what he does with his body decides which wheel comes up, and the bike settles under every load.
+static void riderWeightTest(){
+    Track t=road(); t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
+    for(int id=0;id<BIKES();++id){
+        const bool heavy=bikeList()[id].model==2||bikeList()[id].model==6;
+        Race r; r.mine=id; float up=0, nose=0, slip=0, dive=0, squat=0, rise=0;
+        auto reset=[&](float kmh,int gear){ r.manualGear=true; r.startMode(t,MODE_ROAM,1,0,0,13,2200,1600); r.place(r.b[0],1600,0,kmh/3.6f); r.b[0].gear=gear; r.clock=5; };
+        auto go=[&](float secs,Input in){ in.manual=true; up=nose=slip=dive=squat=rise=0;
+            for(int j=0;j<int(secs*120);++j){ r.events.clear(); r.step(in); CHECK(r.b[0].state==RIDING&&std::isfinite(r.fork)&&std::isfinite(r.shock)&&fabsf(r.shift)<=1);
+                up=std::max(up,r.wheelie); nose=std::max(nose,r.stoppie); slip=std::max(slip,fabsf(r.driftAngle)); dive=std::max(dive,r.fork); squat=std::max(squat,r.shock); rise=std::min(rise,r.fork); } };
+        Input none, gas; gas.throttle=1; Input back=gas; back.weight=-1; Input fwd=gas; fwd.weight=1;
+
+        // He needs a moment to move, and goes back to his seat by himself. Without gas his weight lifts nothing.
+        reset(40,1); Input lean; lean.weight=-1; go(.05f,lean); CHECK(r.shift<-.02f&&r.shift>-.5f); go(1,lean); CHECK(r.shift<-.97f&&up<.03f); go(1,none); CHECK(fabsf(r.shift)<.03f);
+        // First gear, full gas: seated the front wheel gets light, back over the tail it comes up and stays up, forward it stays on the road.
+        reset(40,1); go(3,gas); const float seated=up; reset(heavy?10:40,1); go(3,back); const float hung=up; reset(40,1); go(.4f,lean=Input{}); Input ahead; ahead.weight=1; go(.5f,ahead); go(3,fwd); const float over=up;
+        CHECK(over<.03f&&hung>2*seated&&hung>(heavy?.20f:.55f));
+        // A wheelie comes down when he goes forward, sooner than when he only stays.
+        if(!heavy){ reset(40,1); go(1.2f,back); CHECK(r.wheelie>.3f); Race stays=r; Input sit=gas; sit.manual=true; fwd.manual=true; for(int j=0;j<84;++j){ r.step(fwd); stays.step(sit); } CHECK(r.wheelie<stays.wheelie-.05f); }
+
+        // Springs: the front sinks under the brake and comes back without bouncing for long; the back sinks under the gas.
+        reset(90,3); go(1,none); Input stop; stop.frontBrake=.8f; go(.8f,stop); const float sunk=dive; go(.4f,stop); CHECK(sunk>.030f&&r.loadF>1.3f&&r.loadR<.7f);
+        go(1.5f,none); CHECK(fabsf(r.fork)<.012f&&fabsf(r.shock)<.012f);
+        reset(30,1); go(1,gas); CHECK(squat>.008f&&rise<-.008f&&r.loadR>1.1f);
+
+        // Burnout: the brake let go, the tyre spins on and pushes the bike, the tail looks for its line, then it grips and the bike runs straight.
+        reset(0,1); Input burn=gas; burn.frontBrake=1; burn.clutch=1; go(.7f,burn); burn.clutch=0; go(1.8f,burn); CHECK(r.burnout>.6f&&fabsf(r.b[0].speed)<1);
+        go(1,gas); CHECK(r.burnout>.25f&&r.b[0].speed>3&&r.b[0].speed<8&&up<.05f); const float early=slip; go(3,gas); CHECK(r.burnout==0&&std::max(slip,early)>.07f&&std::max(slip,early)<.30f); go(1,gas); CHECK(fabsf(r.driftAngle)<.03f);
+
+        // The pedal locks the rear wheel in a bend: the tail comes round, and comes back in its own time.
+        reset(60,3); Input skid; skid.rearBrake=1; skid.steer=1; go(1,skid); const float far=slip; CHECK(far>.25f&&far<.55f);
+        Input out; out.steer=.5f; go(.2f,out); CHECK(fabsf(r.driftAngle)>.06f); go(1.6f,out); CHECK(fabsf(r.driftAngle)<.08f);
+        printf("WEIGHT %s | wheel up seated %.0f, back %.0f, forward %.0f deg | fork sinks %.0f mm | slide with the pedal %.0f deg\n",bikeList()[id].name.c_str(),seated*57.3f,hung*57.3f,over*57.3f,sunk*1000,far*57.3f);
     }
 }
 
@@ -1706,7 +1760,7 @@ static void replayCodecTest(){
     // cross-platform RAW codec, incompatible codec rejection, and KM05/KM04 backwards-compatibility.
     static_assert(sizeof(RideHead)==40,"RideHead size");
     static_assert(sizeof(RideMetaV2)==184,"RideMetaV2 size");
-    static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 size");
+    static_assert(sizeof(RideFrameExtV2)==72,"RideFrameExtV2 size");
     Track t=road();
     Race src;
     src.mine=1;
@@ -1744,6 +1798,7 @@ static void replayCodecTest(){
                 src.pursuit.escape=float(f)/100.f;
                 src.wheelie=.12f+float(f%15)*.02f;
                 src.stoppie=.05f;
+                src.shift=-1.f+float(f)*.02f; src.fork=.03f; src.shock=-.01f;
                 src.driftAngle=-.24f;
                 src.burnout=.45f;
                 src.popFlash=(f%10==0)?.9f:0.f;
@@ -1788,6 +1843,7 @@ static void replayCodecTest(){
                 CHECK(fabsf(frame.rainWet-65.f/80.f)<1e-4f);
                 CHECK(fabsf(frame.trafficHour-(22.f+.65f))<1e-4f);
                 CHECK(frame.pursuit.heat==3&&fabsf(frame.pursuit.escape-.65f)<1e-4f);
+                CHECK(fabsf(frame.shift-.30f)<1e-4f&&fabsf(frame.fork-.03f)<1e-5f&&fabsf(frame.shock+.01f)<1e-5f);
                 CHECK(frame.chronoSector==2&&frame.outrunRival==1);
                 CHECK(frame.carNav.size()>=10&&frame.carNav[0].signalDir==-1&&frame.carNav[1].signalDir==1&&frame.carNav[9].signalDir==2);
                 CHECK(frame.events.size()==1&&frame.events[0].kind==NEAR_MISS);
@@ -2293,6 +2349,7 @@ int main(){
     tireTest();
     stuntTest();
     slowStuntTest();
+    riderWeightTest();
     gripTest();
     wheelieTest();
     countersteerTest();

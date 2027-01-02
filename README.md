@@ -37,7 +37,7 @@ A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built
   - Guided 7-chapter progression (`Ch.1 Premiers Tours de Roue` → `Ch.2 Rejoindre un Gang` → `Ch.3 Le Plein Avant la Nuit` → `Ch.4 Soirée sur la Promenade` → `Ch.5 Rassemblement Port & Place Masséna` → `Ch.6 Drag 1000m & Autoroute A8 -> Village` → `Ch.7 Roi d'Azuria Bay`) with automatic Dijkstra GPS routing, real landmark starts, and 16 clickable POIs on the full-screen World Map (`TAB`).
 - **Rain & Flames Underground VFX + Realistic 4-Step Clutch-Drop Burnout:**
   - **Dynamic Colored Exhaust Flame Reflections on Puddles:** every **NOS boost**, **Pops & Bangs** crackle, and **Anti-Lag** burst projects a real-time colored dynamic `Light` matching your chosen exhaust flame hue onto rain puddles, wet asphalt, and tunnel walls, plus persistent rubber skidmarks and 1st-person visor raindrops.
-  - **Realistic Clutch Burnout:** hold **Front Brake (`Down`/`L2`) + Clutch (`Shift`/`L1`) + Throttle (`Up`/`R2`)** to stage & rev, then **release Clutch** — the rear tire breaks traction *gradually*, spins in a neon-lit smoke cloud, warms up (`PNEU °C`), and hooks into a **Burnout Launch** when you release the front brake.
+  - **Realistic Clutch Burnout:** hold **Front Brake (`Down`/`L2`) + Clutch (`Shift`/`L1`) + Throttle (`Up`/`R2`)** to stage & rev, then **release Clutch** — the rear tire breaks traction *gradually*, spins in a neon-lit smoke cloud, warms up (`PNEU °C`), and goes on spinning under the bike when you release the front brake, until the tyre hooks up with a slight slide.
   - **Dyno ECU Boost Map (`ÉCO / STREET / RACE`) & Pops (`STOCK / POPS & BANGS / ANTI-LAG`, with another exhaust; anti-lag needs a turbo)** inside Performance Shops with live HP/Nm power curves.
 - **Five preparations for every bike, each one you can hear and feel:**
   - **Cartographie** (power), **allègement** (weight), **échappement**, **turbo** and **réserve NOS**, three stages each, bought in the workshop. Saves from before keep what was paid for: the old part `TURBO / NOS` becomes both.
@@ -111,9 +111,10 @@ clang++ -std=c++20 -O2 -fblocks -ffunction-sections -Wl,--gc-sections -include l
 | `Up` / `W` | Throttle |
 | `Down` / `S` | **Front Brake** / Reverse |
 | `Space` / `B` | **Rear Brake** (trail-brake & wheelie control) |
-| `Shift` | **Clutch**: on the move the engine flies up the revs, with or without `Up`; release it to pop a **Wheelie** (keep `Up` held to carry it) |
+| `Shift` | **Clutch**: with `Up` held the needle climbs to the limiter in a fraction of a second, release it to pop a **Wheelie**; without throttle the engine just falls to its idle |
+| `E` / `Q` (`E` / `A` on a French keyboard) | **The rider's weight**: `E` stands him over the front wheel, `Q` hangs him back over the tail; let go and he sits down again |
 | `Left` / `Right` (`A` / `D`) | Steer & lean |
-| `X` / `Z` (or `E` / `Q` in Manual) | **Shift Up / Shift Down** (Manual Gearbox & Drag) |
+| `X` / `Z` | **Shift Up / Shift Down** (Manual Gearbox & Drag) |
 | `Tab` | Open **Full-Screen World Map & GPS** |
 | `Enter` / `H` | Enter nearby **City Shop / Biker Pub** or challenge Outrun duel |
 | `N` | Fire NOS (recharges via Near Misses, Wheelies & slipstream) |
@@ -125,6 +126,17 @@ clang++ -std=c++20 -O2 -fblocks -ffunction-sections -Wl,--gc-sections -include l
 | `F` | Toggle Fullscreen / Window |
 | `Esc` | Pause / Back |
 
+### Weight, springs and balance
+
+The bike turns about the wheel that stays on the road: its own weight, the rider's and the push of the tyre decide which wheel comes up (`src/chassis.h`). `tools/balance.cpp` prints the figures of every bike.
+
+| What | Keyboard | Controller | What happens |
+|---|---|---|---|
+| **Wheelie with his weight** | `Up` + `Q` in first or second gear | `R2`, left stick back | The front comes up and stays up near the balance point; stick forward, throttle off or rear brake brings it down. The two cruisers only do it from a standstill |
+| **Stoppie** | `E`, then `Down` | Left stick forward, then `L2` | The fork sinks, the rear comes up and the bike rolls on its front wheel. Seated, the front brake only makes the rear light; hanging back keeps it on the road and stops a little shorter |
+| **Burnout without the clutch** | `E` + `Down` + `Up` at a standstill | Stick forward, `L2` + `R2` | The rear wheel has no weight on it and spins. Release the front brake and it goes on spinning for a while, the tail wandering, until the tyre bites again |
+| **Rear-brake slide** | `Space` in a bend | `Circle` | The tail comes round further the longer the pedal is held; let go, the grip comes back little by little, later still with the throttle open |
+
 ### Stunts at low speed
 
 They only come when they are asked for, on every bike; ordinary riding is the same as before.
@@ -132,7 +144,7 @@ They only come when they are asked for, on every bike; ordinary riding is the sa
 | Figure | Keyboard | PlayStation controller |
 |---|---|---|
 | **Slow wheelie** | Pop a wheelie (`Shift` + `Up`, release `Shift`), then hold `Up` + `Space`; steer to turn in circles | Pop it with `L1` + `R2`, then hold `R2` + `Circle`: the throttle sets the height |
-| **Rolling stoppie** | Below 65 km/h, hold `Down` + `Shift` without throttle; steer at the end to swing the rear round | `L2` + `L1`: the brake sets the height |
+| **Rolling stoppie** | Below 65 km/h, hold `Down` + `Shift` (or `Down` + `E`, up to 95 km/h) without throttle; steer at the end to swing the rear round | `L2` + `L1` or stick forward: the brake sets the height |
 | **Burnout, then spin on the spot** | `Down` + `Shift` + `Up`, release `Shift`, then steer | `L2` + `L1` + `R2`, release `L1`, then steer |
 | **Circle slide** | Below 50 km/h, lean into a bend with throttle on and flick `Shift`; or release `Down` at the end of a spin. Steer the other way for a figure of eight | Same with `L1`, or release `L2` |
 
@@ -144,9 +156,9 @@ Releasing the throttle (or the brake, in a stoppie) brings the wheel back down.
 |---|---|---|
 | `RT` / `LT` | `R2` / `L2` | Throttle / **Front Brake** |
 | `B` | `Circle` | **Rear Brake** |
-| `LB` | `L1` | **Clutch** (the engine revs up; release for a **Wheelie**) |
+| `LB` | `L1` | **Clutch** (open the throttle and the engine revs up; release for a **Wheelie**) |
 | `RB` / `X` | `R1` / `Square` | **Shift Up / Shift Down** (Manual Gearbox & Drag) |
-| Left stick | Left stick | Steer & lean |
+| Left stick | Left stick | Sideways: steer & lean. Pushed forward or pulled back: **the rider's weight** |
 | Right stick | Right stick | Turn the camera round the bike (sideways) and raise or lower it; it comes home once you let go and ride on. In the helmet view, turn the rider's head |
 | `A` | `Cross` | Fire NOS |
 | `D-Pad Up` | `D-Pad Up` | Enter **Shop / Biker Pub** or Outrun Duel |
