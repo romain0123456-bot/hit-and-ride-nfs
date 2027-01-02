@@ -109,7 +109,9 @@ vertex TO terrain_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], cons
 }
 static GB groundOut(float3 w,float3 N,Mat m,float2 vel){ N=normalize(N+m.dn); return {float4(sqrt(saturate(m.a)),saturate(m.ao)),float4(N,clamp(m.r,.06f,1.f)),float4(0),vel}; }
 fragment GB terrain_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], array<texture2d<float>,8> T [[texture(0)]], texture2d<float> Nm [[texture(8)]], texture2d<float> I [[texture(9)]], texture2d<float> Nz [[texture(10)]], texture2d<float> Cn [[texture(11)]]) {
-    float2 uv=mapUV(v.w.xz,f); float3 N=landN(Nm,uv); return groundOut(v.w,N,groundMat(v.w,N,I.sample(smpT,uv),distance(v.w,f.eye.xyz),f,T,Nz,Cn),motion(v.w,v.w,f));
+    float2 uv=mapUV(v.w.xz,f); float3 N=landN(Nm,uv); Mat m=groundMat(v.w,N,I.sample(smpT,uv),distance(v.w,f.eye.xyz),f,T,Nz,Cn);
+    if(fract(f.roadc.z)>.25f&&N.y>.9f&&v.w.y<12.f&&oldTownAt(v.w.x,v.w.z)){ float4 c=oldSetts(v.w.x*.8f+v.w.z*.6f,v.w.z*.8f-v.w.x*.6f,max(fwidth(v.w.x),fwidth(v.w.z))); m.a=mix(float3(.34,.245,.16),float3(.45,.37,.27),c.w)*c.x; m.r=.62f; m.dn*=.25f; }          // the setts of the old town go on to the foot of the walls
+    return groundOut(v.w,N,m,motion(v.w,v.w,f));
 }
 
 // ================= the road: its own strip of mesh; uv = metres round the lap, metres right of the centre
@@ -121,7 +123,7 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
     float3 e1=Nz.sample(smpR,w.xz/2.3f).rgb*2-1, e2=Nz.sample(smpR,w.xz/23).rgb*2-1, e3=Nz.sample(smpR,float2(s/31,d/19)).rgb*2-1;
     float edge=real?(part>=2?-1.f:H+2.f):biome==CITY?H+.60f:H+e2.g*.30f+e1.r*.20f-.12f, tar=smoothstep(edge+.05f+dist*.0006f,edge-.05f-dist*.0006f,a); Mat m;
     if(tar<.999f){ float2 uv=mapUV(w.xz,f); float4 inf=I.sample(smpT,uv); inf.r=min(inf.r,a/RD_MAX); inf.g=.5f; inf.b=.5f; m=groundMat(w,N,inf,dist,f,T,Nz,Cn); if(real){ float2 g=part==3?w.xz/float2(1.25f,.83f):float2(w.x*.8f+w.z*.6f,w.z*.8f-w.x*.6f)/float2(.9f,.6f); g.x+=.5f*fmod(floor(g.y),2.f); float2 e=fabs(fract(g)-.5f); float fade=smoothstep(34.f,10.f,dist), jo=1.f-fade*.42f*smoothstep(.478f,.492f,max(e.x,e.y)), tone=.90f+.20f*h01(int(floor(g.x)),int(floor(g.y)))*fade;
-            const bool stone=part==3&&a<.30f&&(N.y<.5f||fwidth(d)>2e-5f*dist); if(stone){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.49,.425,.335)*(.84f+.26f*e1.g)*mix(.6f,1.f,j); m.r=.60f; m.dn*=.4f; } else if(part==3) m.a*=jo*tone; else { m.a=mix(m.a,float3(.40,.345,.28)*lum(m.a)*2.7f,.75f)*jo*tone; m.r=min(m.r,.70f); if(onMassena(w.x,w.z)){ m.a=massenaFloor(w.xz,dist)*(.86f+.2f*e1.g); } } if(!stone&&onPromenade(w.x,w.z)){ m.a=promFloor(w.xz,e1,e2); m.r=.78f; m.dn*=.5f; }
+            const bool stone=part==3&&a<.30f&&(N.y<.5f||fwidth(d)>2e-5f*dist); if(part>=2&&N.y>.8f&&oldTownAt(w.x,w.z)){ float4 c=oldSetts(w.x*.8f+w.z*.6f,w.z*.8f-w.x*.6f,max(fwidth(w.x),fwidth(w.z))); m.a=mix(float3(.34,.245,.16),float3(.45,.37,.27),c.w)*c.x*(.90f+.20f*e2.g); m.r=.62f; m.dn*=.25f; N=normalize(N+float3(.8f,0.f,.6f)*c.y*.5f+float3(-.6f,0.f,.8f)*c.z*.5f); } else if(stone){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.49,.425,.335)*(.84f+.26f*e1.g)*mix(.6f,1.f,j); m.r=.60f; m.dn*=.4f; } else if(part==3) m.a*=jo*tone; else { m.a=mix(m.a,float3(.40,.345,.28)*lum(m.a)*2.7f,.75f)*jo*tone; m.r=min(m.r,.70f); if(onMassena(w.x,w.z)){ m.a=massenaFloor(w.xz,dist)*(.86f+.2f*e1.g); } } if(!stone&&onPromenade(w.x,w.z)){ m.a=promFloor(w.xz,e1,e2); m.r=.78f; m.dn*=.5f; }
             if(f.weather.w>.02f&&N.y>.9f){ const float film=saturate(f.weather.w*(.80f+.35f*e2.g)), lie=smoothstep(.10f,.42f,e2.r+.25f*e1.b)*film; m.a*=1.f-.42f*film; m.r=mix(mix(m.r,.26f,film),.05f,lie); m.dn*=1.f-.9f*lie; } }
         else if(biome==CITY&&a<H+.92f){ float j=smoothstep(.012f,.02f,fabs(fract(s*.8f)-.5f)*1.25f); m.a=float3(.38,.36,.32)*(.80f+.3f*e1.g)*mix(.5f,1.f,j); m.r=.62f; m.dn*=.4f; } }
     if(tar>.001f){
