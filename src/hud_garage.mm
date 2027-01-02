@@ -27,16 +27,12 @@ void Game::drawShed(UI&u){
     const int paintIdx=hasDraft?styleDraftPaint:paintNow(bike);
     const bool owned=ownsBike(bike);
     const GarageCat&C=garageCat(garageTab);
-    const float4 NEON=rgb(0x35E6FF,in);
+    const float4 NEON=UG_CYAN(in);
     auto press=[&](int key){ Keys kk; kk.pressed={key}; shedPage(kk,0,false); };
     auto hover=[&](float x,float y,float w,float h){ return over(x,y,w,h); };
 
-    // ---- the title in its slanted neon frame, three strokes behind it
-    { const char* title="ATELIER DE CUSTOMISATION - AZURA BAY"; const float x=80+sl,y=64,h=68, w=u.width(title,34,BLACK_I)+46;
-      u.box(x-5,y-5,w+10,h+10,make_float4(NEON.x,NEON.y,NEON.z,.28f*in),10,16,0,-.24f);
-      u.box(x,y,w,h,rgb(0x06101C,.90f*in),6,0,0,-.24f); u.box(x,y,w,h,NEON,6,0,3.f,-.24f);
-      u.text(title,x+w/2,y+47,34,W(in),BLACK_I,1);
-      for(int i=0;i<3;i++){ const float sx=x+w+16+i*17; u.line({simd_make_float2(sx,y+h),simd_make_float2(sx+16,y)},5.f,NEON); } }
+    // ---- the heading
+    ugPlate(u,garageOpen?"MON GARAGE  ·  "+std::string(bikeList()[size_t(bike)].name):std::string("MON GARAGE  ·  CUSTOMISATION"),80+sl,56,in);
     if(shopKind<0) u.text("APERÇU  ·  LES ACHATS SE FONT DANS UN GARAGE EN VILLE",96+sl,166,19,GOLD(.95f*in),BOLD_I,0,1.5f);
 
     const float lx=80+sl; const float first=192, pitch=61, rh=53;
@@ -44,21 +40,19 @@ void Game::drawShed(UI&u){
         for(int i=0;i<GARAGE_CATS;i++){
             const float y=first+i*pitch; const bool on=i==garageTab, ov=hover(lx,y,412,rh);
             if(ov&&click&&wipe<0){ garageTab=i; press(K_ENTER); return; }
-            if(on){ u.box(lx-6,y-6,424,rh+12,make_float4(NEON.x,NEON.y,NEON.z,.34f*in),13,16); u.box(lx,y,412,rh,rgb(0x0A2A3A,.93f*in),9); u.box(lx,y,412,rh,NEON,9,0,3.f); }
-            else { u.box(lx,y,412,rh,rgb(0x0A0D12,(ov?.90f:.76f)*in),9); u.box(lx,y,412,rh,W(.20f*in),9,0,1.5f); }
-            u.text(std::string("[ ")+garageCat(i).name+" ]",lx+20,y+36,25,W((on?1.f:.90f)*in),BOLD,0,.5f);
+            ugButton(u,lx,y,412,rh,on||ov,in);
+            u.text(garageCat(i).name,lx+58,y+36,26,W((on?1.f:.90f)*in),BOLD,0,.5f);
         }
     } else {
         const float w=560;
-        u.box(lx,first,w,rh,rgb(0x0A2A3A,.94f*in),9); u.box(lx,first,w,rh,NEON,9,0,3.f);
+        ugButton(u,lx,first,w,rh,true,in,false);
         u.text(std::string("< ")+C.name,lx+20,first+36,26,NEON,BLACK_I,0,1);
         if(hover(lx,first,w,rh)&&click&&wipe<0){ press(K_ESC); return; }
         const auto&P=paintList(); const auto&AC=accentList();
         int hintRow=-1;
         for(int r=0;r<C.n;r++){
             const int item=C.item[r]; const float y=first+(r+1)*pitch; const bool on=r==garageRow, ov=hover(lx,y,w,rh);
-            if(on){ u.box(lx-5,y-5,w+10,rh+10,make_float4(NEON.x,NEON.y,NEON.z,.28f*in),12,14); u.box(lx,y,w,rh,rgb(0x0A2A3A,.93f*in),9); u.box(lx,y,w,rh,NEON,9,0,2.5f); }
-            else { u.box(lx,y,w,rh,rgb(0x0A0D12,(ov?.90f:.78f)*in),9); u.box(lx,y,w,rh,W(.20f*in),9,0,1.5f); }
+            ugButton(u,lx,y,w,rh,on||ov,in,false);
             std::string name, val; uint32_t hex=0; int part=-1, price=0; bool arrows=true;
             switch(item){
                 case G_PAINT: name="COULEUR"; val=P[size_t(paintIdx)].name; price=styleCost(0,0); break;
@@ -105,7 +99,7 @@ void Game::drawShed(UI&u){
             const size_t cutAt=hint.size()>58?hint.rfind(' ',58):std::string::npos;
             const std::string l1=cutAt==std::string::npos?hint:hint.substr(0,cutAt), l2=cutAt==std::string::npos?"":hint.substr(cutAt+1);
             const float size=std::min(18.f,18.f*(w-32)/std::max(1.f,std::max(u.width(l1,18,MEDIUM),u.width(l2,18,MEDIUM))));
-            u.box(lx,y,w,l2.empty()?42:66,rgb(0x0A0D12,.76f*in),9);
+            u.box(lx,y,w,l2.empty()?42:66,UG_BG(in),9);
             u.text(l1,lx+16,y+28,size,W(.92f*in),MEDIUM); if(!l2.empty()) u.text(l2,lx+16,y+52,size,W(.85f*in),MEDIUM);
         }
     }
@@ -113,7 +107,7 @@ void Game::drawShed(UI&u){
     // ---- what the bike can do, as it would be with what is shown on it
     {
         const float x=80+sl, y=792, w=412, h=172;
-        u.box(x,y,w,h,rgb(0x0A0D12,.80f*in),10); u.box(x,y,w,h,W(.18f*in),10,0,1.5f);
+        u.box(x,y,w,h,UG_BG(in),10); u.box(x,y,w,h,UG_STEEL(in),10,0,2.f);
         Tuning next=tu; if(garageOpen){ const int item=C.item[std::clamp(garageRow,0,C.n-1)]; const int part=item==G_ENGINE?UP_ENGINE:item==G_WEIGHT?UP_WEIGHT:item==G_BRAKES?UP_BRAKES:item==G_TIRES?UP_TIRES:item==G_TURBO?UP_TURBO:-1; if(part>=0&&next.level[part]<3) next.level[part]++; }
         const BikeBench F=benchBike(bike,tu,crew), N=benchBike(bike,next,crew);
         const char*const label[4]={"ACCÉLÉRATION","VITESSE MAX","MANIABILITÉ","NITRO"};
@@ -135,7 +129,7 @@ void Game::drawShed(UI&u){
     // ---- which bike stands on the lift
     {
         const std::string name=bikeList()[size_t(bike)].name; const float nw=std::max(260.f,u.width(name,34,BLACK_I)+150), x=(u.W-nw)/2, y=954;
-        u.box(x,y,nw,76,rgb(0x0A0D12,.72f*in),12); u.box(x,y,nw,76,W(.16f*in),12,0,1.5f);
+        u.box(x,y,nw,76,UG_BG(in),10); u.box(x,y,nw,76,UG_STEEL(in),10,0,2.f);
         u.text(name,u.W/2,y+39,34,W(in),BLACK_I,1);
         u.text(owned?"POSSÉDÉE":"À VENDRE  ·  "+moneyText(bikePrice(bike)),u.W/2,y+65,17,owned?rgb(0x8BE04A,in):GOLD(in),BOLD_I,1,1.5f);
         if(!garageOpen){
@@ -163,7 +157,7 @@ void Game::drawShed(UI&u){
         const Hint H[3]={{"A","#x","ENTRÉE",garageOpen?"CHOISIR":"SÉLECTIONNER",0x7FE04A,K_ENTER},{"B","#o","ÉCHAP","RETOUR",0xFF4A3D,K_ESC},{"X","#s","R","ESSAI ROUTIER",0x3FB4FF,K_R}};
         float wide[3], total=24; for(int i=0;i<3;i++){ const float kw=PAD?38:u.width(H[i].key,19,BOLD)+22; wide[i]=kw+12+u.width(H[i].label,22,BOLD,.5f)+30; total+=wide[i]; }
         float x=u.W-76-total+24; const float y=978;
-        u.box(x-24,y,total,52,rgb(0x0A0D12,.84f*in),10); u.box(x-24,y,total,52,W(.18f*in),10,0,1.5f);
+        u.box(x-24,y,total,52,rgb(0x060A12,.86f*in),14);
         for(int i=0;i<3;i++){
             const float kw=PAD?38:u.width(H[i].key,19,BOLD)+22; const bool ov=hover(x,y,wide[i]-12,52);
             if(PAD){ u.arc(x+19,y+26,17,0,6.2832f,3.f,rgb(H[i].hex,in)); if(PAD>1) capText(u,H[i].ps,x+19,y+34,22,in); else u.text(H[i].pad,x+19,y+34,22,rgb(H[i].hex,in),BLACK_I,1); }

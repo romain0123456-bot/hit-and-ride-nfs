@@ -6,6 +6,7 @@ assets/*
 !assets/radio/
 !assets/bars/
 !assets/moto/
+!assets/menu/
 rides/
 *.mp4
 build/

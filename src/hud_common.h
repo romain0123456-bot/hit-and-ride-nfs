@@ -48,26 +48,38 @@ inline float keyWidth(UI&u,const char*k,const std::string&n,float s=28){ return 
 inline void tank(UI&u,float x,float y,float s,float4 c){ u.box(x-s*.24f,y-s*.26f,s*.48f,s*.74f,c,s*.15f); u.box(x-s*.09f,y-s*.42f,s*.18f,s*.20f,c,s*.03f); u.box(x-s*.17f,y-s*.50f,s*.34f,s*.10f,c,s*.03f); }
 inline void chevrons(UI&u,float x,float y,float s,int dir,int n,float4 c,float4 dark){ for(int pass=0;pass<2;pass++) for(int i=0;i<n;i++){ float cx=x+dir*(i-(n-1)*.5f)*s*.62f; u.line({simd_make_float2(cx-dir*s*.20f,y-s*.5f),simd_make_float2(cx+dir*s*.20f,y),simd_make_float2(cx-dir*s*.20f,y+s*.5f)},s*(pass?.17f:.30f),pass?c:dark); } }
 
-inline float4 UG_BG(float a=1){ return rgb(0x091320,.84f*a); }
-inline float4 UG_DARK(float a=1){ return rgb(0x050B14,.92f*a); }
-inline float4 UG_SEL(float a=1){ return rgb(0x0D5B90,.95f*a); }
-inline float4 UG_CYAN(float a=1){ return rgb(0x00DCFF,a); }
-inline float4 UG_STEEL(float a=1){ return rgb(0x3A74A0,.45f*a); }
+// The menus' look: dark slate panels, a soft cyan glow on what is chosen, green chevrons (the mockups of 2027-01-02).
+inline float4 UG_BG(float a=1){ return rgb(0x0C141E,.86f*a); }
+inline float4 UG_DARK(float a=1){ return rgb(0x070C14,.92f*a); }
+inline float4 UG_SEL(float a=1){ return rgb(0x11465A,.95f*a); }
+inline float4 UG_CYAN(float a=1){ return rgb(0x55E6FF,a); }
+inline float4 UG_STEEL(float a=1){ return rgb(0x96B4BE,.38f*a); }
 inline float4 UG_FIRE(float a=1){ return rgb(0xFF8C1A,a); }
 inline std::string upper(std::string s){ for(char&c:s) c=char(toupper(c)); return s; }
 
-inline void ugFrame(UI&u,float x,float y,float w,float h,float a=1,float r=12,float4 border=rgb(0x00DCFF,1),float4 bg=rgb(0x091320,.84f)){
+inline void ugFrame(UI&u,float x,float y,float w,float h,float a=1,float r=10,float4 border=rgb(0x55E6FF,1),float4 bg=rgb(0x0C141E,.86f)){
     border.w*=a; bg.w*=a;
-    u.box(x-4,y-4,w+8,h+8,make_float4(border.x,border.y,border.z,.20f*a),r+4,14);
+    u.box(x-3,y-3,w+6,h+6,make_float4(border.x,border.y,border.z,.22f*border.w),r+3,16);
     u.box(x,y,w,h,bg,r);
-    u.box(x,y,w,h,make_float4(border.x,border.y,border.z,.62f*a),r,0,2.f);
-    const float L=std::min(22.f,std::min(w,h)*.22f), tk=3.2f;
-    auto P=[&](float px,float py){ return simd_make_float2(px,py); };
-    u.line({P(x+L,y),P(x,y),P(x,y+L)},tk,border);
-    u.line({P(x+w-L,y),P(x+w,y),P(x+w,y+L)},tk,border);
-    u.line({P(x,y+h-L),P(x,y+h),P(x+L,y+h)},tk,border);
-    u.line({P(x+w-L,y+h),P(x+w,y+h),P(x+w,y+h-L)},tk,border);
+    u.box(x,y,w,h,make_float4(border.x,border.y,border.z,.80f*border.w),r,0,2.f);
 }
+
+// A line of a menu: dark and dotted, with a green chevron; chosen, it glows cyan.
+inline void ugButton(UI&u,float x,float y,float w,float h,bool sel,float a=1,bool chevron=true){
+    if(sel){ u.box(x-2,y-2,w+4,h+4,rgb(0x19CFFF,.50f*a),11,22); u.box(x,y,w,h,rgb(0x113F52,.95f*a),9); }
+    else u.box(x,y,w,h,rgb(0x172029,.86f*a),9);
+    u.part(8,x+3,y+3,w-6,h-6,0,400,std::min(1024.f,w-6),std::min(160.f,h-6),simd_make_float4(1,1,1,(sel?.11f:.08f)*a));
+    u.box(x,y,w,h,sel?UG_CYAN(a):UG_STEEL(a),9,0,2.f);
+    if(chevron){ const float cy=y+std::min(h,60.f)/2; u.line({simd_make_float2(x+25,cy-9),simd_make_float2(x+35,cy),simd_make_float2(x+25,cy+9)},7.f,rgb(0x7DEC8A,a)); }
+}
+// the heading of a screen, in its slanted neon frame
+inline float ugPlate(UI&u,const std::string&s,float x,float y,float a=1){
+    const float w=u.width(s,44,BLACK_I)+60, h=72;
+    u.box(x-4,y-4,w+8,h+8,UG_CYAN(.28f*a),10,18,0,-.24f); u.box(x,y,w,h,rgb(0x06101C,.90f*a),8,0,0,-.24f); u.box(x,y,w,h,UG_CYAN(a),8,0,3.f,-.24f);
+    u.text(s,x+w/2,y+52,44,W(a),BLACK_I,1);
+    return w;
+}
+inline float4 DIM(float a=1){ return rgb(0xAEBCC4,a); }
 
 inline void ugSegBar(UI&u,float x,float y,float w,float h,float val01,float4 col,float a=1,int segs=10){
     const float gap=4.f, sw=(w-(segs-1)*gap)/segs;
@@ -86,23 +98,8 @@ inline void ugStars(UI&u,float x,float y,float sz,int lit,int total,float a=1){
     }
 }
 
-inline float ugLogo(UI&u,float x,float y,float w,float a=1){
-    const float sc=w/540.f;
-    // Top metallic ice-blue "MOTO"
-    u.text("MOTO",x+5*sc,y+88*sc,108*sc,rgb(0,.60f*a),BLACK_I,0,3*sc);
-    u.text("MOTO",x+2*sc,y+84*sc,108*sc,CYAN(.55f*a),BLACK_I,0,3*sc);
-    u.text("MOTO",x,y+82*sc,108*sc,rgb(0xE8F6FF,a),BLACK_I,0,3*sc);
-    // Fiery orange-gold "UNDERGROUND"
-    u.text("UNDERGROUND",x+4*sc,y+154*sc,78*sc,rgb(0,.70f*a),BLACK_I,0,2*sc);
-    u.text("UNDERGROUND",x+1*sc,y+151*sc,78*sc,RED(.55f*a),BLACK_I,0,2*sc);
-    u.text("UNDERGROUND",x,y+149*sc,78*sc,UG_FIRE(a),BLACK_I,0,2*sc);
-    // Angled dark sub-banner "TUNING & STREET RACING"
-    const float bx=x+18*sc, by=y+162*sc, bw=390*sc, bh=32*sc;
-    u.box(bx,by,bw,bh,UG_DARK(.94f*a),4,0,0,-.32f);
-    u.box(bx,by,bw,bh,UG_CYAN(.75f*a),4,0,1.6f,-.32f);
-    u.text("TUNING & STREET RACING",bx+bw*.5f,by+23*sc,20*sc,W(.94f*a),BOLD_I,1,3*sc);
-    return 202*sc;
-}
+// the name of the game, cut out of assets/menu/atlas.png (loaded into picture 8)
+inline float ugLogo(UI&u,float x,float y,float w,float a=1){ u.part(8,x,y,w,w*.375f,0,0,640,240,simd_make_float4(1,1,1,a)); return w*.375f; }
 inline float title(UI&u,float x,float y,float w,float a=1){ return ugLogo(u,x,y,w,a); }
 
 inline float hints(UI&u,std::initializer_list<std::pair<const char*,const char*>> keys,float a){
@@ -121,35 +118,41 @@ inline float hints(UI&u,std::initializer_list<std::pair<const char*,const char*>
 }
 inline void motto(UI&u,float x,float a){ (void)u; (void)x; (void)a; }
 
-inline void ugFooter(UI&u,std::initializer_list<std::pair<const char*,const char*>> keys,const RadioStation&rs,bool playing,float bpm,float a,bool*radioClicked=nullptr,bool canClick=false,float2 mouse={-1,-1},bool click=false){
-    const float bh=62, y0=u.H-bh;
-    u.box(0,y0,u.W,bh,UG_DARK(.90f*a),0);
-    u.box(0,y0,u.W,2,UG_CYAN(.42f*a),0);
-    float x=56;
+// One button to press and what it does. A pad shows its coloured A B X Y in a ring, a keyboard the key itself.
+inline uint32_t promptHue(const char*k){ return !strcmp(k,"A")||!strcmp(k,"#x")?0x67E26Bu:!strcmp(k,"B")||!strcmp(k,"#o")?0xFF5A5Au:!strcmp(k,"X")||!strcmp(k,"#s")?0x4FB6FFu:!strcmp(k,"Y")||!strcmp(k,"#t")?0xFFD23Fu:0u; }
+inline float promptCap(UI&u,const char*k){ return PAD&&promptHue(k)?40.f:std::max(capWidth(u,k,20)+22,38.f); }
+// the dark bar of prompts, its right end at `right`; returns its left end
+inline float promptBar(UI&u,std::initializer_list<std::pair<const char*,const char*>> keys,float right,float y,float a){
+    const float h=58, gap=30, pad=24; float w=2*pad-gap;
+    for(const auto&kp:keys) w+=promptCap(u,named(kp.first))+12+u.width(kp.second,26,BOLD,.5f)+gap;
+    const float left=right-w; float x=left+pad, cy=y+h/2;
+    u.box(left,y,w,h,rgb(0x060A12,.84f*a),15);
     for(const auto&kp:keys){
-        const char*k=named(kp.first);
-        const float kw=capWidth(u,k,20)+22, kh=34;
-        const float cy=y0+(bh-kh)*.5f;
-        float4 capBg=W(.94f*a);
-        if(!strcmp(kp.first,"ENTER")) capBg=GREEN(.92f*a);
-        else if(!strcmp(kp.first,"ESC")) capBg=RED(.90f*a);
-        else if(!strcmp(kp.first,"TAB")) capBg=UG_CYAN(.92f*a);
-        else if(!strcmp(kp.first,"J/K")||!strcmp(kp.first,"T")) capBg=GOLD(.92f*a);
-        u.box(x,cy,kw,kh,capBg,6);
-        capText(u,k,x+kw*.5f,cy+24,20,a);
-        x+=kw+10+u.text(kp.second,x+kw+10,y0+40,21,W(.92f*a),BOLD_I,0,1)+26;
+        const char*k=named(kp.first); const float kw=promptCap(u,k); const uint32_t hue=promptHue(k);
+        if(PAD&&hue){ u.arc(x+kw/2,cy,18,0,6.2832f,3.f,rgb(hue,a)); if(*k=='#') capText(u,k,x+kw/2,cy+8,22,a); else u.text(k,x+kw/2,cy+8.5f,24,rgb(hue,a),BLACK,1); }
+        else { u.box(x,cy-17,kw,34,W(.94f*a),7); capText(u,k,x+kw/2,cy+7,20,a); }
+        x+=kw+12; x+=u.text(kp.second,x,cy+9,26,W(.95f*a),BOLD,0,.5f)+gap;
     }
-    // Right side: Now Playing song + BPM (clickable to switch FM station)
+    return left;
+}
+// what the radio plays; a click on it changes the station
+inline void radioPill(UI&u,float x,float y,const RadioStation&rs,bool playing,float bpm,float a,bool alignRight,bool*clicked,bool canClick,float2 mouse,bool click){
     char rbuf[128];
-    if(playing) snprintf(rbuf,sizeof rbuf,"EN LECTURE : '%s' - %.0f BPM",upper(songName(rs.songId)).c_str(),bpm);
+    if(playing) snprintf(rbuf,sizeof rbuf,"EN LECTURE : %s - %.0f BPM",upper(songName(rs.songId)).c_str(),bpm);
     else snprintf(rbuf,sizeof rbuf,"RADIO COUPÉE  [%s]",PAD?(PAD>1?"L1 / R1":"LB / RB"):"J / K");
-    const float rw=u.width(rbuf,20,BOLD_I,1)+56, rx=u.W-56-rw;
-    const bool ov=canClick&&mouse.x>=rx&&mouse.x<=rx+rw&&mouse.y>=y0+8&&mouse.y<=y0+bh-8;
-    if(ov&&click&&radioClicked) *radioClicked=true;
-    u.box(rx,y0+10,rw,bh-20,ov?UG_SEL(.85f*a):K(.45f*a),7);
-    u.box(rx,y0+10,rw,bh-20,UG_CYAN((ov?.85f:.28f)*a),7,0,1.2f);
-    for(int i=0;i<3;i++){ float h=playing?(6+12*fabsf(sinf(float(i)*1.1f+bpm*.05f))):4; u.box(rx+14+i*6,y0+39-h,4,h,UG_CYAN(a),1); }
-    u.text(rbuf,rx+40,y0+39,20,W(.92f*a),BOLD_I,0,1);
+    const float rw=u.width(rbuf,19,BOLD,1)+58, h=42; if(alignRight) x-=rw;
+    const bool ov=canClick&&mouse.x>=x&&mouse.x<=x+rw&&mouse.y>=y&&mouse.y<=y+h;
+    if(ov&&click&&clicked) *clicked=true;
+    u.box(x,y,rw,h,ov?UG_SEL(.90f*a):rgb(0x060A12,.74f*a),11);
+    u.box(x,y,rw,h,UG_CYAN((ov?.85f:.22f)*a),11,0,1.4f);
+    for(int i=0;i<3;i++){ const float bh=playing?(6+12*fabsf(sinf(float(i)*1.1f+bpm*.05f))):4; u.box(x+16+i*6,y+30-bh,4,bh,UG_CYAN(a),1); }
+    u.text(rbuf,x+44,y+28,19,W(.90f*a),BOLD,0,1);
+}
+inline void ugFooter(UI&u,std::initializer_list<std::pair<const char*,const char*>> keys,const RadioStation&rs,bool playing,float bpm,float a,bool*radioClicked=nullptr,bool canClick=false,float2 mouse={-1,-1},bool click=false){
+    const float y=u.H-70;
+    u.fade(0,u.H-150,u.W,150,K(0),K(.66f*a),true);
+    promptBar(u,keys,u.W-56,y,a);
+    radioPill(u,56,y+8,rs,playing,bpm,a,false,radioClicked,canClick,mouse,click);
 }
 
 inline void ugBikeCard(UI&u,float px,float py,float pw,int bikeIdx,const Tuning&tu,int crewId,float a){
