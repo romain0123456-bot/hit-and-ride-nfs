@@ -204,9 +204,9 @@ inline void twinClocks(UI&u,const Read&r){
 inline void motardComputer(UI&u,const Read&r){
     const float n=r.night, lit=1-.7f*n;
     const bool flash=r.shift||r.fill>r.red*.93f;
-    for(float s:{-1.f,1.f}){ const float x=s*122, y=-84; disc(u,x,y,29,dim(rgb(0x2E3237),lit)); disc(u,x,y,26,dim(rgb(0x101214),lit)); disc(u,x,y,15,rgb(0x050607));
-        if(flash){ glow(u,x,y,34,rgb(0xB45CFF,.65f)); disc(u,x,y,11,rgb(0xC77DFF)); disc(u,x-3,y-4,3.5f,W(.85f)); } else { disc(u,x,y,11,rgb(0x2A1640)); disc(u,x-3,y-4,2.6f,W(.16f)); } }
     plastic(u,280,224,58,n);
+    for(float s:{-1.f,1.f}){ const float x=s*140, y=-102; disc(u,x,y,27,dim(rgb(0x2E3237),lit)); disc(u,x,y,24,dim(rgb(0x101214),lit)); disc(u,x,y,15,rgb(0x050607));
+        if(flash){ glow(u,x,y,34,rgb(0xB45CFF,.65f)); disc(u,x,y,11,rgb(0xC77DFF)); disc(u,x-3,y-4,3.5f,W(.85f)); } else { disc(u,x,y,11,rgb(0x2A1640)); disc(u,x-3,y-4,2.6f,W(.16f)); } }
     const float X=-122, Y=-90, SW=244, SH=170;
     u.box(X-5,Y-5,SW+10,SH+10,rgb(0x010103),24); u.box(X,Y,SW,SH,rgb(0x0C0B33),20); u.box(X+20,Y+18,SW-40,SH-40,rgb(0x2A2380,.40f),50,60);
     const float4 white=rgb(0xE6F0FF), violet=rgb(0xB45CFF), soft=rgb(0x9C9BE0), ghost=rgb(0xB9C4FF,.07f);
@@ -216,7 +216,7 @@ inline void motardComputer(UI&u,const Read&r){
         u.line({P(a,80),P(a,95+5*f)},7.5f,on?(red?rgb(0xFF3D6E):violet):(red?rgb(0x6A1B45):ghost)); }
     const int every=r.scale>8?2:1;
     for(int k=0;k<=r.scale;k+=every){ const float2 q=P(lerpf(-1.95f,1.95f,float(k)/r.scale),69); u.text(std::to_string(k),q.x,q.y+5,13.5f,k*1000>=r.limit*r.red?rgb(0xFF3D6E):soft,BOLD,1); }
-    figures(u,r.kmh,3,63,-24,31,58,8.5f,white,ghost);
+    figures(u,r.kmh,3,57,-21,28,53,8,white,ghost);
     u.text("km/h",0,49,13,soft,BOLD,1,1);
     u.line({at(X+16,55),at(X+SW-16,55)},1.4f,rgb(0x9C9BE0,.4f));
     u.box(-19,57,38,22,violet,5); u.text(r.reverse?"R":std::to_string(r.gear),0,75,22,rgb(0x0C0B33),BLACK,1);
