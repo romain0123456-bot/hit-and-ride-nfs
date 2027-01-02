@@ -12,7 +12,7 @@ index fc4258f..18d3030 100644
          if: steps.kept.outputs.cache-hit != 'true'
          run: |
 diff --git a/linux/renderer.cpp b/linux/renderer.cpp
-index d234f37..8ac1c3d 100644
+index f97cf73..9d8415e 100644
 --- a/linux/renderer.cpp
 +++ b/linux/renderer.cpp
 @@ -33,7 +33,7 @@ void Renderer::init(const std::string&r){
@@ -24,7 +24,7 @@ index d234f37..8ac1c3d 100644
          {&sMesh,dark("mesh_sh")},{&sInst,dark("inst_sh")},{&sInstA,dark("inst_sh","sh_fs")},{&sFlora,dark("flora_sh")},{&sImp,dark("imp_sh","imp_shf")},{&pBake,{"bake_vs","bake_fs",{MTLPixelFormatRGBA8Unorm_sRGB,MTLPixelFormatRGBA8Unorm},true}}};
      solids.assign(P.begin(),P.begin()+13); { MTLDevice::Pipe p=dark("mesh_sh"); p.clampDepth=false; P.push_back({&lampShadow,p}); } std::vector<MTLDevice::WantKernel> C={{&cAir,"air_walk"},{&cFlora,"flora_place"},{&cFloraArgs,"flora_args"},{&cDown,"bloom_down"},{&cUp,"bloom_up"},{&cMeter,"meter"},{&cGrass,"grass_place"},{&cArgs,"grass_args"},{&cEnv,"env_base"},{&cEnvF,"env_filter"},{&cHill,"hill_shadow"},{&fx->pipe,"upscale"}};
      mkdir(cacheOf(root).c_str(),0755); dev->build(cacheOf(root)+"/vulkan.pipelines",P,C);
-@@ -205,11 +205,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+@@ -207,11 +207,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
      id<MTLBuffer> skins=boneB[ring]; const size_t before=size_t(BONES)*64; memcpy(skins->contents,jb,size_t(n)*80*64); memcpy((uint8_t*)skins->contents+before,jl,size_t(n)*80*64);
      auto mesh=[&](id<MTLRenderCommandEncoder> e,const Mesh&m,int k=1){ if(!m.count) return; e->setVertexBuffer(m.vb,0,2); e->drawIndexedPrimitives(MTLPrimitiveTypeTriangle,m.count,MTLIndexTypeUInt32,m.ib,0,k); };
      // the riders and their bikes (the surfaces, and the workshop)
@@ -38,7 +38,7 @@ index d234f37..8ac1c3d 100644
          for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
              if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
                  Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
-@@ -217,6 +218,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+@@ -219,6 +220,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
                  obj(pod); mesh(e,R[i].m->cluster);
                  ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
              }
@@ -46,7 +46,7 @@ index d234f37..8ac1c3d 100644
              const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
              if(!extension) continue;
              Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
-@@ -296,29 +298,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+@@ -298,29 +300,12 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
      if(nightNow>=.99f) for(int i=0;i<3;i++) if(f.lampSh[i]>=0){ MTLRenderPassDescriptor r; r.depthAttachment.texture=shadow; r.depthAttachment.slice=i; r.depthAttachment.clearDepth=0; r.depthAttachment.loadAction=MTLLoadActionClear; r.alone=i>0; stamp(&r,"1 shadow lamps"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setVertexBytes(&f.shadow[i],64,0); e->setVertexBytes(&now,4,4); e->setRenderPipelineState(lampShadow); e->setVertexBuffer(skins,0,3);
          walkerShadows(e,lampAt[i],34.f);
          for(auto&o:R) if(o.near&&simd_distance(o.part[0].model.columns[3].xyz,lampAt[i])<34){ int l=o.lod==0?1:2; for(int k=0;k<4;k++){ e->setVertexBytes(&o.part[k],sizeof(Obj),1); mesh(e,o.m->part[l][k]); } if(!vw.bare){ e->setVertexBuffer(skins,o.jo,3); e->setVertexBytes(&o.suit,sizeof(Obj),1); mesh(e,models.suit[l]); mesh(e,models.helmet[l]); } } for(auto&a:A) if(a.near&&simd_distance(a.o.model.columns[3].xyz,lampAt[i])<38) carShade(e,a); e->setVertexBytes(&plain,sizeof(Obj),1); for(auto s:near_) if(simd_distance(s->c,lampAt[i])<s->r+34){ mesh(e,s->plain); mesh(e,s->front); mesh(e,s->signs); } e->endEncoding(); }
@@ -439,7 +439,7 @@ index c00ee11..cdf8fa7 100644
  }
  }
 diff --git a/src/renderer.mm b/src/renderer.mm
-index ff816df..810f5a0 100644
+index 239aa6d..e8c2b36 100644
 --- a/src/renderer.mm
 +++ b/src/renderer.mm
 @@ -25,7 +25,7 @@ static id<MTLLibrary> compileMetal(id<MTLDevice> device,const std::string& root)
@@ -460,7 +460,7 @@ index ff816df..810f5a0 100644
      pFlora=pipe(@"flora_vs",@"flora_fs",G,true); pImp=pipe(@"imp_vs",@"imp_fs",G,true); sFlora=pipe(@"flora_sh",nil,{},true); sImp=pipe(@"imp_sh",@"imp_shf",{},true); pBake=pipe(@"bake_vs",@"bake_fs",{MTLPixelFormatRGBA8Unorm_sRGB,MTLPixelFormatRGBA8Unorm},true); cAir=comp(@"air_walk"); cFlora=comp(@"flora_place"); cFloraArgs=comp(@"flora_args");
      floraI=[dev newBufferWithLength:size_t(FloraSet::ALL)*8*sizeof(Inst) options:MTLResourceStorageModePrivate]; floraC=[dev newBufferWithLength:8*FloraSet::LISTS*4 options:MTLResourceStorageModePrivate]; floraA=[dev newBufferWithLength:8*FloraSet::DRAWS*32 options:MTLResourceStorageModePrivate];
      cPlain=comp(@"plain_up"); cDown=comp(@"bloom_down"); cUp=comp(@"bloom_up"); cMeter=comp(@"meter"); meterB=[dev newBufferWithLength:16 options:MTLResourceStorageModeShared]; *(float4*)meterB.contents=f4(1,1,1,0); cGrass=comp(@"grass_place"); cArgs=comp(@"grass_args"); cEnv=comp(@"env_base"); cEnvF=comp(@"env_filter"); cHill=comp(@"hill_shadow");
-@@ -244,10 +244,11 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+@@ -246,10 +246,11 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
      id<MTLBuffer> bones0=boneB[ring], bones1=boneB[(frame+2)%3];
      auto mesh=[&](id<MTLRenderCommandEncoder> e,const Mesh&m,int k=1){ if(!m.count) return; [e setVertexBuffer:m.vb offset:0 atIndex:2]; [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:m.count indexType:MTLIndexTypeUInt32 indexBuffer:m.ib indexBufferOffset:0 instanceCount:k]; };
      // the riders and their bikes (the surfaces, and the workshop)
@@ -473,7 +473,7 @@ index ff816df..810f5a0 100644
          for(int i=0;i<n;++i) if(R[i].seen&&R[i].gone<.72f&&R[i].lod<2){
              if(vw.eyes&&i==vw.who&&ui.dashEnd.vertex){
                  Obj pod=R[i].part[1]; // fork, including steering, lean and suspension
-@@ -255,6 +256,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+@@ -257,6 +258,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
                  obj(pod); mesh(e,R[i].m->cluster);
                  ui.projectDash(MUL(f.viewProjNJ,MUL(pod.model,R[i].m->display)));
              }
@@ -481,7 +481,7 @@ index ff816df..810f5a0 100644
              const int extension=std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2);
              if(!extension) continue;
              Obj arm=R[i].part[0]; arm.tex=arm.pad=0;
-@@ -334,30 +336,13 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
+@@ -336,30 +338,13 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
      const bool grass=D.biome!=CITY&&!(skip()&1); if(grass){ struct GrU{ float2 c; float cell; int side; float hgt,wid,inner,outer; }; float2 look=simd_normalize(f2(fw.x,fw.z)), ey=f2(c.eye.x,c.eye.z); GrU gr[3]={{ey+look*13,.066f,560,.46f,.0050f,0,19},{ey+look*38,.165f,560,.43f,.0145f,17,62},{ey+look*104,.46f,560,.50f,.042f,56,235}}; uint32_t cap=180000; int which=0;
          id<MTLBlitCommandEncoder> bl=[cb blitCommandEncoder]; [bl fillBuffer:bargs range:NSMakeRange(0,48) value:0]; [bl endEncoding]; id<MTLComputeCommandEncoder> e=compute(cb,"2 plant grass"); [e setComputePipelineState:cGrass]; [e setBytes:&f length:sizeof f atIndex:0]; [e setBuffer:blades offset:0 atIndex:2]; [e setBuffer:bargs offset:0 atIndex:3]; [e setBytes:&cap length:4 atIndex:4]; id<MTLTexture> tx[4]={land,landNrm,info,noise}; for(int i=0;i<4;i++) [e setTexture:tx[i] atIndex:i]; for(auto&u:gr){ [e setBuffer:blades offset:NSUInteger(which)*32*cap atIndex:2]; [e setBuffer:bargs offset:which*16 atIndex:3]; which++; [e setBytes:&u length:sizeof u atIndex:1]; [e dispatchThreads:MTLSizeMake(u.side,u.side,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)]; }
          [e setComputePipelineState:cArgs]; [e setBuffer:bargs offset:0 atIndex:0]; [e setBytes:&cap length:4 atIndex:1]; [e dispatchThreads:MTLSizeMake(3,1,1) threadsPerThreadgroup:MTLSizeMake(1,1,1)]; [e endEncoding]; }
