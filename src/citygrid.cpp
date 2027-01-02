@@ -941,6 +941,10 @@ void CityGrid::clampCamera(float& x, float& z) const {
     collide(x, z, 0.65f, n, pen);
 }
 
+float CityGrid::houseGap(float x, float z) const {
+    float2 n; return real ? real->wallAt(x, z, n) : 1e9f;
+}
+
 void CityGrid::edgePose(int edgeIdx, float sAlong, int dir, float lane, float& outX, float& outZ, float& outYaw) const {
     const RoadEdge& e = edges[size_t(std::clamp(edgeIdx, 0, int(edges.size()) - 1))];
     float s = std::clamp(sAlong, 0.f, e.len);
