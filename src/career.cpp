@@ -393,7 +393,7 @@ const char* storyObjectiveText(int stage){
         "Démarre sur ta Nineteen 500 et monte au sommet de la colline du Château avant le coucher du soleil.",
         "Mission 1 réussie ! File au bar d'un gang (GPS) pour l'intégrer et débloquer les Ateliers.",
         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
-        "Rejoins la course du soir sur la Promenade des Anglais au coucher du soleil !",
+        "Course du soir : de la Promenade à la place Rossetti, au coucher du soleil !",
         "Passe au Rassemblement de Motards du Port Lympia puis gagne le départ Place Masséna.",
         "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses jusqu'à la Libération !",
         "Domine les drifts, les duels Outrun & la Finale Nuit Néon d'Azura Bay !"
@@ -407,7 +407,7 @@ const std::vector<MissionSpec>& missionList(){
         // Ch.1 — Premiers Tours de Roue
         {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
         // Ch.3/4 — Soirée sur la Promenade & premiers runs
-        {"m02","SOIRÉE SUR LA PROMENADE",       "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 3000.f,  500.f, 5, "Course au coucher du soleil sur la Promenade des Anglais face à la Baie !", "mer"},
+        {"m02","SOIRÉE PLACE ROSSETTI",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 1680.f,   80.f, 5, "Au coucher du soleil : la Promenade, le quai, puis les ruelles du Vieux-Azura jusqu'à la cathédrale.", "rossetti"},
         {"m03","BOUCLE DU CARRÉ D'OR",          "nice",   MODE_CIRCUIT, TOD_DAY,     CREW_REDLINE,  2300, 360,    2.f,  100.f, 6, "2 tours en plein jour entre la Promenade et le boulevard Victor Hugo.", "carre"},
         // Ch.5 — Rassemblement au Port & Départ Place Masséna
         {"m04","DÉPART PLACE MASSÉNA",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 3400.f, 6, "Grand départ nocturne Place Masséna, puis tour du Château et du port.", "chateau"},

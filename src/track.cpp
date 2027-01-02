@@ -97,7 +97,7 @@ void Track::outline(const TrackDef&d){
 }
 void Track::reroute(const std::string&to){
     if(!nice()||!town||!town->real||def.route==to) return;
-    def.route=to; finish(town->raceLoop(to)); y.resize(n); bank.assign(n,0.f);
+    def.route=to; finish(town->raceLoop(to),to=="rossetti"?2:9); y.resize(n); bank.assign(n,0.f);
     for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
     rail.assign(n,0); roomL.clear(); roomR.clear();
     if(!to.empty()){        // the streets are often narrower than the road of a race: measure what is free, so nobody aims into a wall
@@ -110,10 +110,11 @@ void Track::reroute(const std::string&to){
         for(int i=0;i<n;i++){ float a=l[i], b=r[i]; for(int q=-6;q<=6;q++){ a=std::min(a,l[wrap(i+q)]); b=std::min(b,r[wrap(i+q)]); } roomL[i]=a; roomR[i]=b; }     // seen a few metres ahead
     }
     racingLine();
+    carsTo=to=="rossetti"?project(542.f,-427.f,-1).s:1e9f;           // they stay on the Promenade and the quay
 }
-void Track::finish(std::vector<float2> d){
+void Track::finish(std::vector<float2> d,int ease){
     respace(d,1);
-    for(int k=0;k<3;k++){ int D=int(d.size()); std::vector<float2> o(D); for(int i=0;i<D;i++){ float2 a=f2(0,0); for(int q=-9;q<=9;q++) a+=d[((i+q)%D+D)%D]; o[i]=a/19; } d.swap(o); }      // ease in and out of every bend
+    for(int k=0;k<3;k++){ int D=int(d.size()); std::vector<float2> o(D); for(int i=0;i<D;i++){ float2 a=f2(0,0); for(int q=-ease;q<=ease;q++) a+=d[((i+q)%D+D)%D]; o[i]=a/float(2*ease+1); } d.swap(o); }      // ease in and out of every bend
     respace(d,1); len=respace(d,1); p=d; n=int(p.size()); ds=len/n; t.resize(n); curv.resize(n);
     for(int i=0;i<n;i++) t[i]=simd_normalize(p[wrap(i+1)]-p[wrap(i-1)]);
     for(int i=0;i<n;i++){ float2 a=t[wrap(i-3)],b=t[wrap(i+3)]; curv[i]=asinf(std::clamp(b.x*a.y-b.y*a.x,-1.f,1.f))/(6*ds); }

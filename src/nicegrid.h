@@ -1,6 +1,7 @@
 // The true 1:1 Nice as a CityGrid: streets for traffic and GPS, traffic lights, road mesh. Only included by citygrid.cpp.
 #pragma once
 #include "nicechateau.h"
+#include "nicerossettiway.h"
 
 // ---------------------------------------------------------------- streets, lights and barriers
 CityGrid::CityGrid(const NiceMap& map) : real(&map) {
@@ -133,6 +134,7 @@ static std::vector<float2> niceEased(const std::vector<float2>& line) {
 std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
     if (!real) return {};
     if (route == "sommet") return niceEased(chateau::climb());
+    if (route == "rossetti") return rossetti::way();                       // narrow lanes: eased lightly by Track, not here
     const NiceRoute* want = nullptr; for (const auto& r : niceRoutes()) if (route == r.id) want = &r;
     if (!want) return real->lap;
     // the states: a street and a direction (2*street, +1 against the drawing). Dead ends and what only leads into them are no place for a loop
