@@ -322,7 +322,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
             Obj person=plain;
             person.model=person.prev=pose.model;
             [e setVertexBytes:&person length:sizeof(Obj) atIndex:1];
-            mesh(e,props.steps[pose.frame]);
+            mesh(e,props.people.at(pose.frame,true));
         }
     };
     // ---- shadows of everything that stands on the land (the hills' own shadows were worked out when the track loaded)
@@ -351,16 +351,16 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
         for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; [e setRenderPipelineState:pMeshL]; obj(x); [e setFragmentTexture:props.signs atIndex:0]; for(auto s:seen_) mesh(e,s->signs); }
-        for(const auto& w:props.walkers){
-            if(dist(w.center)>100 || !inView(w.center,11)) continue;
-            const auto pose=walkerAt(w,now);
+        { [e setRenderPipelineState:pMeshL]; for(const auto& w:props.walkers){          // the people: their clothes, faces and hair are one picture; hair is cut out of it
+            if(dist(w.center)>110 || !inView(w.center,w.pose?1.6f:11)) continue;
+            const auto pose=walkerAt(w,now); const float3 where=pose.model.columns[3].xyz; const float away=dist(where)/zoom;
+            if(away>100 || !inView(where+v3(0,1,0),1.4f)) continue;
             Obj person=plain;
-            person.kind=6;
+            person.tex=1;
             person.model=pose.model;
             person.prev=hold?person.model:walkerAt(w,prev.eye.w).model;
-            person.tint=make_float4(w.shirt,1);
-            [e setRenderPipelineState:pMesh]; obj(person); mesh(e,props.steps[pose.frame]);
-        }
+            const Mesh&m=props.people.at(pose.frame,away>People::FINE_UP_TO); obj(person); tex(m); mesh(e,m);
+        } [e setRenderPipelineState:pMesh]; for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; }
         if(props.tram.count) for(int line=0;line<2;++line){
             const auto run=niceTram(line);
             const auto pos=run.position(now);
@@ -462,8 +462,8 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     { MTLRenderPassDescriptor*r=[MTLRenderPassDescriptor new]; r.colorAttachments[0].texture=hdr; r.colorAttachments[0].loadAction=MTLLoadActionDontCare; r.colorAttachments[0].storeAction=MTLStoreActionStore; stamp(r,"4 light"); id<MTLRenderCommandEncoder> e=[cb renderCommandEncoderWithDescriptor:r]; [e setViewport:vp]; [e setRenderPipelineState:pLight]; [e setFragmentBytes:&f length:sizeof f atIndex:0]; [e setFragmentBuffer:wo.lampB offset:0 atIndex:1]; [e setFragmentBuffer:wo.lampCells offset:0 atIndex:2]; Light dummy={}; if(nm) [e setFragmentBytes:ml.data() length:nm*sizeof(Light) atIndex:3]; else [e setFragmentBytes:&dummy length:sizeof dummy atIndex:3]; [e setFragmentBytes:&nm length:4 atIndex:4]; id<MTLTexture> tx[14]={g0,g1,g2,depth,shadow,wo.sky,wo.env,wo.envD,wo.hill,last,airT,hold?black:bloom[1],hold?black:bloom[2],em}; for(int i=0;i<14;i++) [e setFragmentTexture:tx[i] atIndex:i]; [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         std::vector<Sprite> spr; auto patch=[&](float3 at,float3 N,float yaw,float hw,float hl,float a){ spr.push_back({make_float4(at,hw),make_float4(N,a),f4(yaw,3,hl/hw,0)}); };          // where wheels touch the road
         for(int i=0;i<n;i++) if(R[i].near&&B[i].state==RIDING&&!B[i].air){ const Body&b=B[i]; float3 at=v3(b.x,b.y,b.z), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)), fd=v3(sinf(b.yaw)*cosf(b.grade),sinf(b.grade),cosf(b.yaw)*cosf(b.grade)); if(dist(at)>70) continue; auto h=[&](float m){ return trk->ground(b.x+rt.x*m,b.z+rt.z*m,trk->project(b.x+rt.x*m,b.z+rt.z*m,b.hint)); }; rt.y=(h(.35f)-h(-.35f))/.70f; float3 N=normalize(cross(fd,rt)); float sl=sinf(b.lean); const float swExt=(vw.looks&&!vw.looks->empty())?-0.14f*float(std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2)):0.f; patch(at+rt*(sl*.42f),N,b.yaw,.40f+.22f*fabsf(sl),1.02f-swExt*.5f,.46f); for(float z:{R[i].m->fw.z,R[i].m->rw.z+swExt}) patch(at+fd*z+rt*(sl*.075f),N,b.yaw,z>0?.125f:.155f,.30f,.86f); }
-        for(const auto& w:props.walkers) if(dist(w.center)<88 && inView(w.center,11))
-            patch(w.sample(now).model.columns[3].xyz,v3(0,1,0),0,.41f,.48f,.65f);
+        for(const auto& w:props.walkers) if(w.pose!=2 && dist(w.center)<88 && inView(w.center,11))
+            patch(walkerAt(w,now).model.columns[3].xyz,v3(0,1,0),0,.34f,.38f,.65f);
         for(auto&a:A) if(a.near&&a.d<80){ const float4x4&M=a.o.model; float3 N=M.columns[1].xyz; patch(M.columns[3].xyz,N,a.c->yaw,a.m->wid*.56f,a.m->len*.50f,.62f); for(auto&w:a.m->wheel) patch(MUL(M,f4(w.at.x,0,w.at.z,1)).xyz,N,a.c->yaw,.20f,.38f,.80f); }
         if(drawing==1) spr.clear(); else if(vw.sprites) spr.insert(spr.end(),vw.sprites->begin(),vw.sprites->end()); spr.insert(spr.end(),shine.begin(),shine.end()); float lampGlow=sstep(.22f,.68f,nightNow); if(lampGlow>.01f) for(auto&l:props.lamps) if(l.dir.w>-1&&l.posR.w>15){ float d=dist(l.posR.xyz); if(d>6.f&&d<180.f&&inView(l.posR.xyz,1.f)) spr.push_back({make_float4(l.posR.xyz+v3(0,.04f,0),.58f),make_float4(l.col.xyz/std::max(1e-4f,length(l.col.xyz)),.28f*lampGlow*sstep(8.f,22.f,d)*(1-d/180.f)),f4(0,1,1,0)});
             else if(c.eye.y>l.posR.y+45&&d>200.f&&d<7000.f&&inView(l.posR.xyz,1.f)) spr.push_back({make_float4(l.posR.xyz+v3(0,.6f,0),d*.0022f),make_float4(l.col.xyz/std::max(1e-4f,length(l.col.xyz))*v3(1.f,.78f,.52f),2.2f*lampGlow*sstep(200.f,420.f,d)*sstep(45.f,95.f,c.eye.y-l.posR.y)*expf(-d/5200.f)),f4(0,1,1,0)}); }          // from a height the streets of the whole town are strings of lights

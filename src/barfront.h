@@ -65,7 +65,7 @@ static void barFronts(const CityGrid& G,CityGeo& O){
         auto ring=[&](float u,float v,float w,float rx,float ry,u8x4 col,float r){ for(int i=0;i<24;i++){ const float a=i*.2618f,b=a+.2618f; tube(F,{at(u+cosf(a)*rx,v+sinf(a)*ry,w),at(u+cosf(b)*rx,v+sinf(b)*ry,w)},r,r,5,col,NEON_ON); } };
         auto glow=[&](float u,float v,float w,float3 col,float radius,float power){ O.lamps.push_back({make_float4(at(u,v,w),radius),make_float4(col*power,0),make_float4(0,-1,0,-1)}); };
         auto words=[&](const char* s,float u,float v,float w,float h,u8x4 col,u8x4 mr,float r){ const float room=W-1.f,wide=tubeWidth(s,h); if(wide>room) h*=room/wide; tubeText(F,s,at(u,v,w),t,h,col,mr,r); };
-        auto member=[&](float u,float w,u8x4 shirt,int style){ pedestrian(P,at(u,0,w)-up*(floor_-G.elevation((at(u,0,w)).x,(at(u,0,w)).z)-.15f),n,Posture::Stand,shirt,0,style); };
+        auto member=[&](float u,float w,u8x4 shirt,int style){ static const int DARK_CLOTHES[5]={5,9,11,6,10}; pedestrian(P,at(u,0,w)-up*(floor_-G.elevation((at(u,0,w)).x,(at(u,0,w)).z)-.15f),n,Posture::Stand,shirt,0,DARK_CLOTHES[(int(site.crew)*2+style)%5]); };
         auto tyres=[&](float u,float w,int count){ for(int i=0;i<count;i++){ const float3 c=at(u,.12f+i*.24f,w); lathe(P,c-up*.11f,{simd_make_float2(.18f,0),simd_make_float2(.36f,.01f),simd_make_float2(.38f,.11f),simd_make_float2(.36f,.21f),simd_make_float2(.18f,.22f)},14,[&](int){ return u8x4{22,22,24,255}; },matte); } };
         const float top=4.9f; const float3 here=o;
         // a dark plinth down to the lowest point of the pavement, so no bar floats on a slope

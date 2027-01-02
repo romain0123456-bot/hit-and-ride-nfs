@@ -95,6 +95,9 @@ We changed them: besides the cutting and evening out, the game plays them faster
 | Bike_Wreck.wav | 1sticky8 | https://freesound.org/s/78483/ |
 | BodyFall.wav | 000600 | https://freesound.org/s/187136/ |
 
+## The people in the street
+The passers-by, the people on the café terraces and the gang members are sixteen of Microsoft's Rocketbox avatars, with their walking, standing and sitting movements: "Microsoft Rocketbox Avatar Library", Copyright (c) 2020 Microsoft, MIT licence, https://github.com/microsoft/Microsoft-Rocketbox. We changed them: `tools/bake_people.py` made the meshes lighter, turned the movements into ready-made meshes and put their pictures together into one. The licence text is in `assets/people/LICENSE.md`.
+
 ## Poly Haven (CC0: no credit required, but fair to mention): https://polyhaven.com
 - Skies: kloppenheim_06_puresky, kloofendal_48d_partly_cloudy_puresky, table_mountain_1_puresky, qwantani_moon_noon_puresky
 - Ground, rock, walls: asphalt_02, withered_grass, rocky_trail, rock_face_03, red_sand, cracked_red_ground, cliff_side, forrest_ground_01, forest_ground_04, rock_08, concrete_pavement, concrete_floor_worn_001, brick_wall_006, painted_plaster_wall, concrete_wall_008, beige_wall_001

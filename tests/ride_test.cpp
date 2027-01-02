@@ -2001,10 +2001,10 @@ static void niceStreetsTest(){
 static void promenadeTest(){
     Stroll w{v3(100,6,-450),v3(.8f,0,.6f),v3(1,1,1),1.4f,0};
     auto prev=w.sample(-.01f);
-    bool seen[Stroll::frames]={};
+    bool seen[Stroll::walk]={};
     for(int i=0;i<3200;i++){
         auto p=w.sample(i*.01f);
-        CHECK(p.frame>=0 && p.frame<Stroll::frames);
+        CHECK(p.frame>=0 && p.frame<Stroll::walk);
         seen[p.frame]=true;
         auto at=p.model.columns[3].xyz;
         auto step=at-prev.model.columns[3].xyz;
@@ -2018,7 +2018,16 @@ static void promenadeTest(){
     for(bool active:seen) CHECK(active);
     for(int style=0;style<Stroll::styles;style++){
         w.style=style;
-        CHECK(w.sample(4.f).frame/Stroll::frames==style);
+        CHECK(w.sample(4.f).frame/Stroll::poses==style);
+    }
+    // Standing and seated people stay where they are, and a passing bike moves only those on their feet.
+    for(int pose=1;pose<=2;pose++){
+        w.pose=pose; w.speed=0; w.style=3;
+        auto p=w.sample(9.f);
+        CHECK(p.frame==3*Stroll::poses+Stroll::walk+pose-1 && p.seated==(pose==2));
+        CHECK(length(p.model.columns[3].xyz-w.center)<.0001f);
+        Stroll::dodge(p,w.center+v3(1,0,0));
+        CHECK((length(p.model.columns[3].xyz-w.center)<.0001f)==(pose==2));
     }
 }
 
