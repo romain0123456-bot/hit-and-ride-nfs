@@ -97,7 +97,7 @@ void Track::outline(const TrackDef&d){
 }
 void Track::reroute(const std::string&to){
     if(!nice()||!town||!town->real||def.route==to) return;
-    def.route=to; finish(town->raceLoop(to),to=="rossetti"?2:9); y.resize(n); bank.assign(n,0.f);
+    def.route=to; finish(town->raceLoop(to),to=="rossetti"||to=="saleya"?2:9); y.resize(n); bank.assign(n,0.f);
     for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
     rail.assign(n,0); measureStreets();
     racingLine();

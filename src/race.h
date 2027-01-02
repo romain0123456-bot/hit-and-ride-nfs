@@ -202,6 +202,8 @@ struct Race {
     bool sliding() const { return (powerSlide>.18f||rearSlide>.18f)&&fabsf(driftAngle)>.09f; }
     bool controlledDrift() const { return counterTime>=.15f; }
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
+    int stuntFigure=0; unsigned stuntSeen=0; float stuntTired[8]={};          // the figure being scored, those of the chain, how worn each one is (see stunt.h)
+    void stuntStep(); int figureNow() const;
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
@@ -227,7 +229,7 @@ struct Race {
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
     int rivalInvite=-1; float rivalInviteT=0, rivalInviteCd=0;
     bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
-    bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
+    bool openCity() const { return trk && trk->def.biome==CITY && (mode==MODE_ROAM||mode==MODE_STUNT); }          // no course: the whole town, or the square of the stunt mission
     bool openDrag() const { return trk && trk->def.biome==CITY && !trk->nice() && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);

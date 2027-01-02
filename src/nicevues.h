@@ -4,12 +4,18 @@
 #include <cstring>
 
 namespace vue {
-struct Vue { const char* mission; float hour; float x,z,h; float tx,tz,th; float fov; const char* place; };    // camera and what it looks at: x east, z north, heights above the ground under the camera
+struct Vue { const char* mission; float hour; float x,z,h; float tx,tz,th; float fov; const char* place; float rain; };    // camera and what it looks at: x east, z north, heights above the ground under the camera
 static const Vue ALL[]={
     {"m03", 8.5f, 1215,-668,8.0f,  900,-560,0,  62, "QUAI RAUBA-CAPEU  ·  LA BAIE DES ANGES"},
     {"m04",23.0f, -504,-526,4.5f, -660,-470,11, 60, "PROMENADE DES ANGLAIS  ·  LE NEGRESCO"},
     {"m05",17.6f,  345,-446,5.5f,  800,-476,16, 62, "QUAI DES ÉTATS-UNIS  ·  CÔTÉ OPÉRA"},
     {"m06",19.9f, 1410,-524,10.f, 1540,-330,1,  64, "PORT LYMPIA  ·  L'HEURE BLEUE"},
+    {"m07", 7.5f,   45,-455,15.f,  150,-385,3,  64, "JARDIN ALBERT-IER  ·  L'AUBE"},
+    {"m08",22.5f,  292,-100,13.f,  356,-240,3,  62, "PLACE MASSÉNA  ·  LE SHOW"},
+    {"m09",18.2f,  385,-226,9.0f,  500,-180,1,  62, "PROMENADE DU PAILLON  ·  LE MIROIR D'EAU"},
+    {"m10",21.5f, 1165,173,7.0f,  1122,205,5,  64, "PLACE GARIBALDI"},
+    {"m11",23.5f,  975,165,34.f,  1035,350,10, 66, "PROMENADE DES ARTS  ·  LE MUSÉE SOUS LA PLUIE", .88f},
+    {"m12", 9.0f,  648,-358,10.f,  760,-382,1,  62, "COURS SALEYA  ·  LE MARCHÉ"},
 };
 inline const Vue* of(const char* mission){ for(const auto&v:ALL) if(!strcmp(v.mission,mission)) return &v; return nullptr; }
 constexpr float WAIT=7.4f, LOOK=-3.2f;          // the countdown of such a mission, and the moment on it when the camera returns to the rider

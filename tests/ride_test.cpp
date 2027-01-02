@@ -12,6 +12,7 @@
 #include "ride_weather.h"
 #include "ride_view.h"
 #include "sound.h"
+#include "stunt.h"
 #include <cstdlib>
 #include <unistd.h>
 #define CHECK(x) do { if(!(x)){ std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while(0)
@@ -1972,6 +1973,32 @@ static void niceRidersTest(Track& c){
     race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*40<race.n);          // nobody left behind a car in a narrow street
     cars.say("cars in the races"); CHECK(cars.n>2000&&cars.off*100<cars.n&&cars.against*200<cars.n&&cars.left*100<cars.n&&cars.still*5<cars.n);
 }
+// the stunt show of mission 8: on Place Masséna, figures score there and nowhere else, different ones multiply, and the clock ends it
+static void stuntShowTest(Track& c){
+    const auto& m=missionList()[7]; CHECK(m.mode==MODE_STUNT&&m.distOrLaps>0);
+    c.reroute(m.route); Race r; r.startMode(c,m.mode,m.rivals+1,0,38,8,m.distOrLaps,m.startS);
+    CHECK(r.fieldSize()==1&&r.car.empty()&&r.openCity()&&r.driftTarget==m.distOrLaps&&stunt::outside(r.b[0].x,r.b[0].z)<0);
+    r.clock=1; r.b[0].speed=4; r.wheelie=.3f; r.slowLift=1; for(int i=0;i<120;i++) r.stuntStep();
+    CHECK(r.stuntFigure==stunt::SLOW_WHEELIE&&fabsf(r.driftChain-stunt::PTS[stunt::SLOW_WHEELIE])<5&&r.driftMul==1);
+    r.wheelie=0; r.slowLift=0; r.stoppie=.2f; r.stuntStep(); CHECK(r.stuntFigure==stunt::STOPPIE&&r.driftMul==1.5f);
+    r.stoppie=0; for(int i=0;i<int((Race::driftWindow+.1f)/DT);i++) r.stuntStep(); CHECK(r.driftChain==0&&r.driftScore>600&&r.stuntSeen==0);
+    const float x=r.b[0].x, banked=r.driftScore; r.b[0].x=x+200; r.wheelie=.3f; for(int i=0;i<60;i++) r.stuntStep(); CHECK(r.stuntFigure==0&&r.driftScore==banked&&r.driftChain==0);
+    r.b[0].x=x; r.wheelie=0; r.driftScore=r.driftTarget; r.clock=stunt::TIME; r.stuntStep(); CHECK(r.b[0].done>0); Input quiet; quiet.manual=true; r.step(quiet); CHECK(r.b[0].place==1);
+    // the square is free for the bikes: no wall, and a paving which grips
+    const CityGrid& G=cityGrid(); int walls=0,looks=0; for(float z=-260;z<-100;z+=2) for(float px=270;px<390;px+=2) if(stunt::outside(px,z)<-3){ float a=px,b=z,pen; float2 n; looks++; walls+=G.real->inHouse(px,z)||(G.collide(a,b,.65f,n,pen)); }
+    std::printf("stunt show: %d of %d spots of the square are taken\n",walls,looks); CHECK(looks>1000&&walls*50<looks);
+    // holding one figure pays less and less, changing it gives it back
+    { Race q; q.startMode(c,m.mode,1,0,38,8,m.distOrLaps,m.startS); q.clock=1; q.b[0].speed=6;
+      auto hold=[&](float wheel,float nose,float secs){ q.wheelie=wheel; q.stoppie=nose; const float was=q.driftChain; for(int i=0;i<int(secs/DT);i++) q.stuntStep(); return q.driftChain-was; };
+      const float fresh=hold(.3f,0,2); hold(.3f,0,10); const float worn=hold(.3f,0,2); hold(0,.2f,16); const float back=hold(.3f,0,2);
+      CHECK(worn<fresh*.2f&&back>fresh*.9f); }
+    // with the real controls: a burnout where the show starts, then the bars turned, and both figures pay
+    Race p; p.startMode(c,m.mode,1,0,38,8,m.distOrLaps,m.startS); p.clock=1; unsigned seen=0;
+    Input burn; burn.manual=true; burn.throttle=1; burn.frontBrake=1; burn.clutch=1;
+    for(int i=0;i<int(5.6f/DT);i++){ if(i==int(.6f/DT)) burn.clutch=0; if(i==int(1.6f/DT)) burn.steer=1; p.events.clear(); p.step(burn); if(p.stuntFigure) seen|=1u<<p.stuntFigure; }
+    std::printf("stunt show: %.0f points in five seconds of burnout and spin\n",p.driftScore+p.driftChain*p.driftMul);
+    CHECK((seen>>stunt::BURNOUT&1)&&(seen>>stunt::SPIN&1)&&p.driftMul>=1.5f&&stunt::outside(p.b[0].x,p.b[0].z)<=0);
+}
 static void realNiceTest(){
     const CityGrid& G=cityGridOf("nice"); CHECK(G.real&&G.edges.size()>2000);
     {   // the middle of the tarmac is never taken for pavement: the ground would come up through the road there
@@ -2038,8 +2065,9 @@ static void realNiceTest(){
         CHECK(std::string(m.trackId)=="nice");
         c.reroute(m.route);
         int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
-        if(!(c.len>1500&&c.len<lap)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
-        CHECK(c.len>1500&&c.len<lap&&tight==0&&m.startS<c.len);
+        const float least=std::string(m.route)=="saleya"||std::string(m.route)=="garibaldi"?400.f:1500.f;          // round the market and round Place Garibaldi the loops are short on purpose
+        if(!(c.len>least&&c.len<lap)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
+        CHECK(c.len>least&&c.len<lap&&tight==0&&m.startS<c.len);
         int wrong=0; if(m.mode!=MODE_CIRCUIT) for(float s=m.startS;s<std::min(m.startS+m.distOrLaps,c.len);s+=4){          // and no race is laid against the one-way signs, not even those of the lanes
             const int i=c.wrap(int(s/c.ds)); const float2 p=c.p[size_t(i)], d=c.t[size_t(i)]; bool against=false,ok=false;
             for(const auto& j:G.nodes) ok|=hypotf(j.x-p.x,j.z-p.y)<8;
@@ -2056,7 +2084,7 @@ static void realNiceTest(){
             CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }
     }
     c.reroute(""); CHECK(fabsf(c.len-lap)<1.f);
-    niceRidersTest(c);
+    niceRidersTest(c); stuntShowTest(c);
     enterCity("city");
 }
 
