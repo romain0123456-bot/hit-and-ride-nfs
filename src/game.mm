@@ -195,7 +195,7 @@ const vue::Vue* Game::viewOf() const {
     const MissionSpec&m=missionList()[size_t(runningMission)]; return m.trackId==R.w->trk.def.id&&m.mode==gameMode?vue::of((std::string(m.id)+(leg&&m.back>0?"b":"")).c_str()):nullptr;
 }
 bool Game::postcard() const { return (page==RIDE||page==PAUSED)&&viewOf()&&!race.b.empty()&&race.clock<vue::LOOK; }
-bool Game::onSquare() const { return runningMission>=0&&R.w&&std::string(R.w->trk.def.route)=="rossetti"; }
+bool Game::onSquare() const { return runningMission>=0&&R.w&&std::string(R.w->trk.def.route)=="vieux"; }          // the second mission: it ends beside the old town, with the view of Place Rossetti
 bool Game::twoLegs() const { return runningMission>=0&&runningMission<int(missionList().size())&&missionList()[size_t(runningMission)].back>0&&R.w&&R.w->trk.turnBack>0&&R.w->trk.def.route==missionList()[size_t(runningMission)].route; }          // there, a halt, and back
 int Game::onHeights() const { const std::string way=runningMission>=0&&R.w?R.w->trk.def.route:""; return way=="alban"?1:way=="cimiez"?2:way=="observatoire"?3:0; }          // missions 18 to 20
 bool Game::vista() const { return (winter::on()||onSquare()||onHeights()||halfway)&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
@@ -509,7 +509,7 @@ void Game::update(float dt,const Keys&k){
     const float visRain=page==HOME&&terrace?0.f:weatherCycle.visibleRain(inTunNow);
     if(page==RIDE){ if(race.b[0].state!=RIDING||race.clock<-3.1f) rig.around={}; else rig.around.step(k.camX,k.camY,race.b[0].speed,cam==EYES,dt); }          // the right stick looks round, in real time even in slow motion
     shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t);
-    if(vista()&&onSquare()){                               // from the top of Place Rossetti: the terraces, the fountain, the cathedral and its bell tower
+    if(vista()&&onSquare()){                               // the second mission has arrived: Place Rossetti, the terraces, the fountain, the cathedral and its bell tower
         const float a=sinf(pageT*.10f); const float ground=cityGrid().elevation(812.f,-208.f); shot.eye=v3(841.5f-1.5f*a,ground+4.6f,-194.5f-1.2f*a); shot.at=v3(812.f,ground+8.5f,-208.5f+2.5f*a); shot.fov=66; shot.roll=0; if(!wasVista) cut=true; }
     else if(vista()&&halfway){                             // from the garden of the villa: the bay of Beaulieu, its cliffs and the boats at anchor
         const float a=(39.f+9.f*sinf(pageT*.16f))*float(M_PI)/180; shot.eye=v3(cape::X+14.f,cape::H+4.4f,cape::Z-1.f); shot.at=shot.eye+v3(sinf(a)*100,-9.f,cosf(a)*100); shot.fov=60; shot.roll=0; if(!wasVista) cut=true; if(pageT>12&&wipe<0&&!busy) go([&]{ ride(); }); }

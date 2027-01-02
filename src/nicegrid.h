@@ -2,7 +2,6 @@
 #pragma once
 #include "nicechateau.h"
 #include "nicestairs.h"
-#include "nicerossettiway.h"
 #include "nicesaleyaway.h"
 #include "nicecape.h"
 #include "niceheights.h"
@@ -139,6 +138,9 @@ static const std::vector<NiceRoute>& niceRoutes() {
     static const std::vector<NiceRoute> R={
         // Front de mer: Magnan, the whole Promenade, Quai des États-Unis, Rauba-Capeù, the port, and back through the town
         {"mer",{{43.69180,7.24800},{43.69460,7.26400},{43.69530,7.27350},{43.69340,7.28030},{43.69750,7.28360},{43.70100,7.28120},{43.70030,7.26620},{43.69720,7.25600}}},
+        // the evening of the second mission ("vieux"), on the big roads only: the Promenade, the quays, the port, place Garibaldi, then avenue Félix
+        // Faure and back up boulevard Jean Jaurès, which runs along the old town
+        {"vieux",{{43.69403,7.25761},{43.69530,7.27200},{43.69340,7.28030},{43.69750,7.28360},{43.70095,7.27980},{43.69839,7.27419},{43.69837,7.27593},{43.70095,7.27980},{43.69820,7.26500}}},
         // Vieux-Nice and the port: a short loop round the Château
         {"chateau", {{43.69530,7.27200},{43.69340,7.28030},{43.69750,7.28360},{43.70100,7.28120},{43.70120,7.27500}}},
         // Carré d'Or: Promenade, Gambetta, Victor Hugo
@@ -196,7 +198,6 @@ static std::vector<float2> niceCape(const CityGrid& G) { return niceThereAndBack
 std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
     if (!real) return {};
     if (route == "sommet") return niceEased(chateau::climb());
-    if (route == "rossetti") return rossetti::way();                       // narrow lanes: eased lightly by Track, not here
     if (route == "saleya") return saleya::way();
     if (route == "ephrussi") if (const auto way = niceCape(*this); way.size() > 99) return niceEased(way);
     if (const auto* w = heights::wayOf(route)) if (const auto way = niceThereAndBack(*this, w->up, w->top, w->round, w->home); way.size() > 99) return niceEased(way);
