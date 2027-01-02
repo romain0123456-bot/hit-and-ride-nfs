@@ -91,7 +91,7 @@ void Sound::play(int what,float power,float pan,int engine,float rpm,int mode){
         using moto::Cue;
         auto cue=what==UPSHIFT?Cue::ShiftUp:what==DOWNSHIFT?Cue::ShiftDown:
                  what==BACKFIRE?Cue::Pop:what==BOV?Cue::Valve:Cue::Injection;
-        shot.transient.set(cue,engineSpec(engine).depth,std::clamp(rpm,0.f,1.f),mode,shot.seed,cue==Cue::Pop?&exhaustKit(engine):nullptr);
+        shot.transient.set(cue,engineSpec(engine).depth,std::clamp(rpm,0.f,1.f),mode,shot.seed,cue==Cue::Pop?&exhaustKit(engine):nullptr,power<.40f);
     }
     put.store(k+1,std::memory_order_release);
 }
@@ -212,6 +212,8 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         const float a=r.n(), b=r.n(), gu=gusts(r.n())*60; gustV+=(gu-gustV)*.0002f; float bl=1+.35f*std::clamp(gustV,-1.f,1.f), w=s.wind*s.wind; wind1(a); wind2(b); float wx=wind1.bp*w*.36f*bl+wind2.bp*w*w*.035f; l+=wx+wind2.hp*w*w*.004f; rr+=wx*.9f+wind1.hp*w*w*.004f;
         { float x,y; rush(s.wind,x,y); l+=x*s.helmet; rr+=y*s.helmet; }          // open air: no echo
         l+=roll1(a)*s.roll*.75f; rr+=roll1.z*s.roll*.75f; if(s.gravel>.002f){ float gr=(r.u()<.05f?r.n()*4:0)+a*.35f; gravel1(gr); gravel2(gr); float x=(gravel1.bp+gravel2.bp*.6f)*s.gravel*.32f; l+=x; rr+=x*.85f; }
+        // A bang is far louder than the engine: for a moment the ear hears nothing else
+        l*=1-bangDuck; rr*=1-bangDuck; bangDuck*=.99975f;
         // The turbo: the whistle of its blades climbs with the pressure, never quite steady, inside the rush of the air it swallows
         if(s.turboSpool>.04f){
             turbo1(a); turbo2(b);
@@ -248,7 +250,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         }
         if(s.sea>.01f){ waveV+=(waves(r.n())*220-waveV)*.00003f; sea1(b); float x=sea1.lp*(.55f+.45f*std::clamp(waveV,-1.f,1.f))*s.sea*.040f; l+=x; rr+=x*.7f; } if(s.insects>.01f){ phIns+=1/SR; if(phIns>10) phIns-=10; float z=sinf(TURN*4150*phIns)*std::max(0.f,sinf(TURN*31*phIns))*(sinf(TURN*.8f*phIns)>-.2f?1:0)*s.insects*.0030f; rr+=z; l+=z*.4f; } if(s.hum>.01f){ ins(a); l+=ins.lp*s.hum*.012f; rr+=ins.lp*s.hum*.012f; }
         if(s.rain>.01f){ if(r.u()<.0009f) dropE=.35f+.65f*r.u(); dropE*=.9958f; rain1(b); rain2(a*dropE); float x=(rain1.bp*.030f+rain1.hp*.010f)*s.rain, y=rain2.bp*.10f*s.rain; l+=x+y; rr+=x*.8f+rain1.lp*.010f*s.rain+y*.6f; }
-        for(auto&h:playing) if(h.what){ float p=(h.pan+1)*TURN/8, x=oneShot(h)*.55f; bool menu=h.what==CLICK||h.what==CHIME||h.what==BEEP||h.what==GO||h.what==WHOOSH||h.what==PICK; float k=menu?1/std::max(.2f,worG):1; l+=x*cosf(p)*1.414f*k; rr+=x*sinf(p)*1.414f*k; wet+=x*(menu?.1f:(h.what==BACKFIRE?.67f:(h.what==UPSHIFT||h.what==DOWNSHIFT?.25f:.8f))); }
+        for(auto&h:playing) if(h.what){ float p=(h.pan+1)*TURN/8, x=oneShot(h)*(h.what==BACKFIRE?.95f:.55f); if(h.what==BACKFIRE&&h.age<=1) bangDuck=std::max(bangDuck,std::min(.62f,.62f*h.power)); bool menu=h.what==CLICK||h.what==CHIME||h.what==BEEP||h.what==GO||h.what==WHOOSH||h.what==PICK; float k=menu?1/std::max(.2f,worG):1; l+=x*cosf(p)*1.414f*k; rr+=x*sinf(p)*1.414f*k; wet+=x*(menu?.1f:(h.what==BACKFIRE?.67f:(h.what==UPSHIFT||h.what==DOWNSHIFT?.25f:.8f))); }
         for(int k=0;k<3;k++) if(carS[k].gain>.002f){ auto&c=carS[k]; float e=k==0?a:k==1?b:-a; tyre[k](e); carPh[k]+=(c.size>0?38.f:56.f)*c.rate/SR; carPh[k]-=floorf(carPh[k]); float p1=carPh[k]*TURN; hum_[k](sinf(p1)+.6f*sinf(p1*2+1)+.45f*sinf(p1*3+2)+.3f*sinf(p1*4.5f)); float x=(tyre[k].bp*.55f+tyre[k].lp*.25f+hum_[k].lp*(c.size>0?.34f:.20f))*c.gain*.34f, p=(c.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*.4f; }
         if(s.siren>.004f){ sirLfo+=.52f/SR; sirLfo-=floorf(sirLfo); float up=.5f-.5f*cosf(TURN*sirLfo); sirPh+=(640+520*up)*s.sirenRate/SR; sirPh-=floorf(sirPh); float w0=sinf(TURN*sirPh), x=tanhf(2.2f*w0+.5f*sinf(TURN*2*sirPh))*s.siren*.074f, p=(s.sirenPan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*1.2f; }
         if(s.scrape>.004f){ if(r.u()<.0016f) scrE=.5f+r.u(); scrE*=.9990f; float e=a*(.35f+scrE); scr1(e); scr2(e); scr3(b); float x=(scr1.bp*.8f+scr2.bp*.6f+scr3.bp*.5f)*std::min(1.2f,s.scrape)*.34f; l+=x; rr+=x*.92f; wet+=x*.3f; }

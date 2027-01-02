@@ -63,6 +63,20 @@ We changed them: cut the bikes into body, steering and wheels and gave them our 
 
 We changed them: besides the cutting and evening out, the game plays them faster or slower to follow the revs, and the recording by W3J starts out 10% slower.
 
+## The bangs of the exhausts
+`tools/bang_voice.py` cut and layered these recordings into `assets/moto/bangs.pcm`. All are CC0 (no credit required, but fair to mention); they come from the [Freesound Dataset 50k](https://zenodo.org/records/4060432).
+
+| Recording | Author | Link |
+|---|---|---|
+| S012_Engine_Backfire_Mono.wav (a rally car) | Pól | https://freesound.org/s/385935/ |
+| car reving muffler 2 | soundman9826 | https://freesound.org/s/410132/ |
+| Revolver calibre 38 - dois disparos | reishugo | https://freesound.org/s/346905/ |
+| Medium distance shotgun 1.wav | moosegravy | https://freesound.org/s/431825/ |
+| Unknown Gun Firing | AugustSandberg | https://freesound.org/s/231247/ |
+| 44_black_powder.wav | Jon285 | https://freesound.org/s/34708/ |
+| Meaty Gunshot.wav | morganpurkis | https://freesound.org/s/396316/ |
+| 9mm pistol shot | michorvath | https://freesound.org/s/427592/ |
+
 ## Poly Haven (CC0: no credit required, but fair to mention): https://polyhaven.com
 - Skies: kloppenheim_06_puresky, kloofendal_48d_partly_cloudy_puresky, table_mountain_1_puresky, qwantani_moon_noon_puresky
 - Ground, rock, walls: asphalt_02, withered_grass, rocky_trail, rock_face_03, red_sand, cracked_red_ground, cliff_side, forrest_ground_01, forest_ground_04, rock_08, concrete_pavement, concrete_floor_worn_001, brick_wall_006, painted_plaster_wall, concrete_wall_008, beige_wall_001
