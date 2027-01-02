@@ -7,6 +7,7 @@
 
 namespace nicetown {
 static bool garageAt(float2 mid);
+namespace green { static bool taken(float x,float z); }
 constexpr int FAR_N=32, NEAR_N=64; constexpr float FAR_M=256, NEAR_M=128;                       // blocks: walls and roofs are seen from anywhere, details only from nearby
 static int farBlock(float2 p){ return std::clamp(int((p.y+4096)/FAR_M),0,FAR_N-1)*FAR_N+std::clamp(int((p.x+4096)/FAR_M),0,FAR_N-1); }
 static int nearBlock(float2 p){ return FAR_N*FAR_N+std::clamp(int((p.y+4096)/NEAR_M),0,NEAR_N-1)*NEAR_N+std::clamp(int((p.x+4096)/NEAR_M),0,NEAR_N-1); }
@@ -142,12 +143,14 @@ static void plants(const CityGrid& G,CityGeo& O){
         palmTree(tree[2].lod[l],l); }
     const float U[4][3]={{28,84,420},{32,96,520},{28,100,700},{34,104,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
     for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3||underRoad(G,t.x,t.z,11)) continue;
+        if(green::taken(t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // room for the water, the paths and the sculptures
         if(t.kind==2&&seaSide(*G.real,t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // none on the sea side: its trunk must not stop anyone either
         if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(1,.06f,.42f),v3(.05f,.55f,1),v3(.42f,.10f,1),v3(.05f,1,.55f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m
             const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); O.lamps.push_back({make_float4(p+v3(1.5f,0,.8f),13),make_float4(SHOW[int(h01(int(floorf(t.x/90)),int(floorf(t.z/90))+9)*3.99f)]*230,0),make_float4(0,1,0,-1)}); } } const float r=h01(int(i),71),s=t.kind==2?.84f+.36f*r:t.kind==3?.82f+.3f*r:.62f+.72f*r; tree[t.kind].at.push_back({simd_make_float4(t.x,G.elevation(t.x,t.z)+.1f,t.z,s),simd_make_float4(h01(int(i),72)*6.2831853f,0,0,r)}); }
 }
 #include "nicesights.h"
 #include "nicemonuments.h"
+#include "nicepaillon.h"
 #include "nicebridges.h"
 #include "nicechateaudraw.h"
 }
@@ -156,7 +159,7 @@ namespace nicetown {
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
     cityPoisOf("nice"); garages(G,O);          // the four garages, on the walls their places stand in front of
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }
