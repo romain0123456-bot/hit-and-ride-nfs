@@ -171,7 +171,7 @@ void Game::checkMagazineCover(){
     }
 }
 bool Game::ownsBike(int b) const {
-    if(bikePrice(b)<=0||demo!=ME||wait) return true;
+    if(b==STARTER_BIKE||demo!=ME||wait) return true;          // a career starts on the smallest bike alone; every other one is earned, even one not yet given a price
     return save.get("own_"+bikeList()[std::clamp(b,0,BIKES()-1)].id,0)>.5f;
 }
 bool Game::missionDone(int idx) const {

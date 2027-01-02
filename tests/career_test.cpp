@@ -10,6 +10,10 @@
 // The tests exercise the production game state without an audio or video device.
 void Sound::stop(){}
 void Sound::play(int,float,float,int,float,int){}
+// Launching a ride pulls these in; no test ever reaches the moment the world is loaded or the screen wiped.
+void Renderer::loadModels(){}
+std::shared_ptr<World> Renderer::build(const TrackDef&,std::function<void(float,const char*)>){ return nullptr; }
+void Reel::clear(){}
 
 struct CareerTest {
     static void run(){
@@ -241,6 +245,22 @@ struct CareerTest {
             CHECK(reloaded.cash()==c.cash()&&reloaded.totalRep()==c.totalRep());
             CHECK(reloaded.ownsBike(secondBike)&&reloaded.save.get("career_complete")>.5f);
             fs::remove_all(tmpDir);
+        }
+
+        // Free ride lends every bike; a new career owns the smallest one alone, whatever was ridden before.
+        {
+            Game n(renderer,"");
+            for(int i=0;i<BIKES();++i) CHECK(i==STARTER_BIKE?bikePrice(i)==0&&n.ownsBike(i):bikePrice(i)>0&&!n.ownsBike(i));
+            for(int i=0;i<BIKES();++i){
+                n.wipe=-1; n.pick=n.loaded=townTrack(); n.freeIsRace=false; n.freeBikeIdx=i;
+                n.launchFreeRide();
+                CHECK(n.freeBike&&n.bike==i&&!n.ownsBike(i)==(i!=STARTER_BIKE));
+                n.saveGame(false);
+                CHECK(int(n.save.get("bike",-1))==STARTER_BIKE);          // a borrowed bike never enters the career save
+                n.wipe=-1; n.pick=n.loaded=townTrack();
+                n.homeAction(0);
+                CHECK(!n.freeBike&&n.bike==STARTER_BIKE);
+            }
         }
 
         // S7.38: French localization sanity checks (no leftover English labels in career modes & parts).
