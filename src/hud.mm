@@ -229,7 +229,7 @@ void Game::drawFreeRide(UI&u){
         if(ov&&click){ freeRow=rBike; freeBikeIdx=i; sound.play(Sound::CLICK); }
         if(sel) ugFrame(u,bx,bcy,bw,bch,in,10,freeRow==rBike?GOLD(1):UG_CYAN(1),UG_SEL(.92f));
         else { u.box(bx,bcy,bw,bch,UG_DARK(.82f),10); u.box(bx,bcy,bw,bch,UG_STEEL(in),10,0,1.5f); }
-        u.text(B.name,bx+bw/2,bcy+46,23,sel?W(in):UG_CYAN(in),BLACK_I,1);
+        u.text(B.name,bx+bw/2,bcy+46,std::min(23.f,23*(bw-14)/u.width(B.name,23,BLACK_I)),sel?W(in):UG_CYAN(in),BLACK_I,1);          // seven in a row: long names shrink
         u.text(upper(B.kind),bx+bw/2,bcy+74,16,W(.72f),BOLD_I,1);
         const BikeBench F=benchBike(i,tuningOf(i),crew);
         char sp[24]; snprintf(sp,sizeof sp,"%.0f KM/H",F.topKmh);

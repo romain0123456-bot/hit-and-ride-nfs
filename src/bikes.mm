@@ -12,9 +12,9 @@ static void copies(id<MTLDevice> dev,BikeModel&B,const std::string&cache,const s
     auto name=[&](int l,int k){ return cache+"-"+std::to_string(k)+"-"+std::to_string(l)+"-b.geo"; }; bool have=true; for(int i=0;i<12;i++) have&=age(name(i/4,i%4))>age(src);
     Geo part[4]; if(!have) read(part);
     for(int l=0;l<3;l++) for(int k=0;k<4;k++){ Geo o; if(!have){ o=slim(part[k],OFF[l],l>0); writeGeo(name(l,k),o); } else if(!readGeo(name(l,k),o)){ fprintf(stderr,"cannot read %s\n",name(l,k).c_str()); exit(1); } B.part[l][k]=upload(dev,o); } }
-// The supermoto is in the repository, the others are downloaded. A .png may have holes in it (brake discs), a .jpg never.
+// The supermoto and the bagger are in the repository, the others are downloaded. A .png may have holes in it (brake discs), a .jpg never.
 static BikeModel cut(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root,const std::string&id_){
-    const std::string A=root+(id_=="supermoto"?"/assets/moto/":"/assets/models/bikes/")+id_; BikeModel B; FILE*f=fopen((A+".txt").c_str(),"r"); float v[14]; if(!f||fscanf(f," front %f %f %f %f rear %f %f %f %f pivot %f %f %f axis %f %f %f",v,v+1,v+2,v+3,v+4,v+5,v+6,v+7,v+8,v+9,v+10,v+11,v+12,v+13)!=14){ fprintf(stderr,"cannot read %s.txt: run tools/cut_bikes.py\n",A.c_str()); exit(1); } fclose(f);
+    const std::string A=root+(id_=="supermoto"||id_=="bagger"?"/assets/moto/":"/assets/models/bikes/")+id_; BikeModel B; FILE*f=fopen((A+".txt").c_str(),"r"); float v[14]; if(!f||fscanf(f," front %f %f %f %f rear %f %f %f %f pivot %f %f %f axis %f %f %f",v,v+1,v+2,v+3,v+4,v+5,v+6,v+7,v+8,v+9,v+10,v+11,v+12,v+13)!=14){ fprintf(stderr,"cannot read %s.txt: run tools/cut_bikes.py\n",A.c_str()); exit(1); } fclose(f);
     B.fw=v3(v[0],v[1],v[2]); B.fr=v[3]; B.rw=v3(v[4],v[5],v[6]); B.rr=v[7]; B.pivot=v3(v[8],v[9],v[10]); B.axis=v3(v[11],v[12],v[13]);
     copies(dev,B,cacheOf(root)+"/bike-"+id_,A+"-0.geo",[&](Geo*p){ for(int k=0;k<4;k++) if(!readGeo(A+"-"+std::to_string(k)+".geo",p[k])){ fprintf(stderr,"cannot read %s-%d.geo\n",A.c_str(),k); exit(1); } });
     const char*pic[3]={"-base","-nor","-arm"}; bool lace=false; for(int i=0;i<3;i++) for(const char*kind:{".png",".jpg"}) if(age(A+pic[i]+kind)>0){ lace|=i==2&&kind[1]=='p'; auto t=loadTex(dev,q,A+pic[i]+kind,i==0); B.tex|=1<<i; for(auto&l:B.part) for(auto&m:l) (i==0?m.base:i==1?m.nor:m.arm)=t; }
@@ -22,8 +22,8 @@ static BikeModel cut(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&r
 static BikeModel street(id<MTLDevice> dev,const std::string&root){
     BikeModel B; B.fw=v3(0,.2988f,.7332f); B.rw=v3(0,.3096f,-.7333f); B.fr=.2988f; B.rr=.3096f; B.pivot=v3(0,1.0f,.39f); B.axis=normalize(v3(0,1,-.5f)); const std::string src=root+"/assets/models/bike_naked/bike_naked.glb"; copies(dev,B,cacheOf(root)+"/bike-naked",src,[&](Geo*p){ streetBike(src,p); }); return B; }
 std::vector<BikeModel> loadBikes(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root){
-    static const char*const ID[6]={"naked","sport","cruiser","scrambler","nineteen","supermoto"}; std::vector<BikeModel> v(6); auto*V=&v; const std::string*R=&root; dispatch_apply(6,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ POOL{ (*V)[i]=i?cut(dev,q,*R,ID[i]):street(dev,*R); } });
-    for(int i=0;i<6;i++){ int n[3]={}; for(int l=0;l<3;l++) for(auto&m:v[i].part[l]) n[l]+=m.count/3; printf("bike: %-10s %d, %d, %d triangles\n",ID[i],n[0],n[1],n[2]); } return v; }
+    static const char*const ID[7]={"naked","sport","cruiser","scrambler","nineteen","supermoto","bagger"}; std::vector<BikeModel> v(7); auto*V=&v; const std::string*R=&root; dispatch_apply(7,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ POOL{ (*V)[i]=i?cut(dev,q,*R,ID[i]):street(dev,*R); } });
+    for(int i=0;i<7;i++){ int n[3]={}; for(int l=0;l<3;l++) for(auto&m:v[i].part[l]) n[l]+=m.count/3; printf("bike: %-10s %d, %d, %d triangles\n",ID[i],n[0],n[1],n[2]); } return v; }
 
 // a box with soft corners: e near 0 = sharp, 1 = ball
 void softBox(Geo&g,float3 c,float3 size,float e,u8x4 col,u8x4 mr,int nu,int nv){

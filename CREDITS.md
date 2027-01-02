@@ -44,6 +44,10 @@ We changed them: cut the bikes into body, steering and wheels and gave them our 
 - The model was made by Romain with Meshy. `tools/cut_supermoto.py` cut it into body, steering and wheels and made it lighter; it is in `assets/moto`.
 - Its engine: "Ducati Monster 821 exhaust sound" by rsn267, CC0 (no credit required, but fair to mention), https://freesound.org/people/rsn267/sounds/501550/. `tools/engine_voice.py` cut it into single working cycles.
 
+## The touring bike (AZURA GLIDE 1900)
+- The model was made by Romain with Meshy. `tools/cut_bagger.py` cut it into body, steering and wheels; it is in `assets/moto`.
+- Its engine: "Motorcycle - Harley Davidson vintage" by Vrymaa, CC0 (no credit required, but fair to mention), https://freesound.org/people/vrymaa/sounds/737775/. `tools/bagger_voice.py` prepared it.
+
 ## Poly Haven (CC0: no credit required, but fair to mention): https://polyhaven.com
 - Skies: kloppenheim_06_puresky, kloofendal_48d_partly_cloudy_puresky, table_mountain_1_puresky, qwantani_moon_noon_puresky
 - Ground, rock, walls: asphalt_02, withered_grass, rocky_trail, rock_face_03, red_sand, cracked_red_ground, cliff_side, forrest_ground_01, forest_ground_04, rock_08, concrete_pavement, concrete_floor_worn_001, brick_wall_006, painted_plaster_wall, concrete_wall_008, beige_wall_001
@@ -56,4 +60,4 @@ Barlow Condensed (menus and the race display), Bungee, Monoton and Pacifico (sho
 Touch over Bluetooth: Sdore, [SAxense](https://apps.sdore.me/SAxense), was the first to publish how it works. Trigger effects: John "Nielk1" Klein, [TriggerEffectGenerator](https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db) (MIT). Report layout: the Linux driver hid-playstation. We used what they found out, not their code.
 
 ## Code
-stb (public domain) and cgltf (MIT) read picture and model files; meshoptimizer (MIT) makes lighter copies of the models. Metal, MetalFX and the sound output are Apple's and part of macOS; MetalFX does the edge smoothing and the upscaling. Everything else in `src` was written for this project. All music and all sound effects are calculated by our own code, except the engine of the supermoto (see above).
+stb (public domain) and cgltf (MIT) read picture and model files; meshoptimizer (MIT) makes lighter copies of the models. Metal, MetalFX and the sound output are Apple's and part of macOS; MetalFX does the edge smoothing and the upscaling. Everything else in `src` was written for this project. All music and all sound effects are calculated by our own code, except the engines of the supermoto and the touring bike (see above).

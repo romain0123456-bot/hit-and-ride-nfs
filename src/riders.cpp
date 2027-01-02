@@ -21,9 +21,10 @@ const MotorFeel& motorFeel(int engine){
         {{.84f,1.12f,1.33f,1.32f,1.17f,.80f}, 9,10, 5,3, .24f,.46f,.85f,.72f, .95f},
         {{.70f,.92f,1.05f,1.06f,.99f,.87f}, 11,15, 8,6, .30f,.53f,.90f,1.12f,1.04f},
         {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,16,9, .36f,.55f,.87f,1.28f,1.09f},
-        {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,16,9, .36f,.55f,.87f,1.28f,1.09f}          // the supermoto pulls like the single, only its voice is another
+        {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,16,9, .36f,.55f,.87f,1.28f,1.09f},         // the supermoto pulls like the single, only its voice is another
+        {{.93f,1.20f,1.35f,1.31f,1.14f,.76f}, 8,9, 4.4f,2.7f, .23f,.44f,.83f,.70f,.98f}          // big tourer: like the heavy V-twin, fuller down low and lazier
     };
-    return feel[std::clamp(engine,0,5)];
+    return feel[std::clamp(engine,0,6)];
 }
 float MotorFeel::pullAt(float ratio) const {
     const float x=5.f*std::clamp(ratio,0.f,1.f);
@@ -45,15 +46,21 @@ const Transmission& transmission(int engine){
         {{0,.31f,.47f,.63f,.78f,.95f,1.12f},1.28f,1.22f,.110f},
         {{0,.32f,.48f,.63f,.77f,.91f,1.07f},1.12f, .92f,.085f},
         {{0,.30f,.45f,.60f,.75f,.90f,1.05f},1.20f, .80f,.090f},
-        {{0,.30f,.45f,.60f,.75f,.90f,1.05f},1.20f, .80f,.090f}
+        {{0,.30f,.45f,.60f,.75f,.90f,1.05f},1.20f, .80f,.090f},
+        {{0,.32f,.48f,.64f,.79f,.95f,1.12f},1.28f,1.24f,.130f}
     };
-    return boxes[std::clamp(engine,0,5)];
+    return boxes[std::clamp(engine,0,6)];
 }
 
 // The model and the voice that go with supermotoRide()
 static BikeSpec supermoto(){
     BikeSpec B=supermotoRide(); B.id="supermoto"; B.name="MIDNIGHT SM"; B.model=B.engine=5;
     B.head={0,.985f,.430f}; B.tail={0,.935f,-.945f}; B.seat={{34,117,17},{0,100.5f,-23},{19,41,-19},.30f,-.42f}; B.plate={.832f,-.962f,.958f,-.880f};
+    return B;
+}
+static BikeSpec bagger(){          // Romain's own touring bike
+    BikeSpec B{"bagger","AZURA GLIDE 1900","Touring V-twin","Made for the long road. Short ones take it a while.",6,6, 8.0f,300,.00200f,9.2f,.82f, .74f,1.75f,1.25f};
+    B.head={0,.97f,.69f}; B.tail={0,.58f,-1.05f}; B.seat={{38,113,4},{0,80,-50},{31,33,0},.10f,.05f}; B.plate={.395f,-1.302f,.43f,-1.22f};
     return B;
 }
 const std::vector<BikeSpec>& bikeList(){
@@ -64,6 +71,7 @@ const std::vector<BikeSpec>& bikeList(){
         {"scrambler","SCAPEGOAT 700","Scrambler","The grass is a shortcut.",3,3, 9.0f,385,.00196f,9.8f,.90f, 1.12f,1.05f,.30f, {0,.871f,.567f},{0,.846f,-.682f}, {{32.5f,106,26},{0,96,-30},{24,37.5f,-29},.22f,-.42f}, {.735f,-.775f,.845f,-.62f}},
         {"nineteen","NINETEEN 500","Single cylinder","Weighs nothing. Turns like a thought.",4,4, 8.8f,365,.00182f,9.8f,1.00f, 1.28f,.90f,.95f, {0,.879f,.588f},{0,.665f,-.763f}, {{31,103,22},{0,88.5f,-33},{23,36,-21},.27f,-.42f}, {.800f,-.835f,.730f,-.72f}},
         supermoto(),
+        bagger(),
         {"patrol","PATROL","",  "",2,2, 9.5f,452,.00160f,10.5f,.93f, 1,1,1, {0,.856f,.560f},{0,.625f,-1.075f}, {{31,95.5f,29},{0,77.5f,-44},{25,28.5f,15},.27f,.30f}},
     };
     return L;
@@ -213,4 +221,4 @@ const std::vector<Paint>& paintList(){
         {"VIPER SYNDICATE",v3(.045f,.59f,.042f), v3(.012f,.130f,.028f), v3(.42f,.06f,.86f)}
     };
     return L; }
-int paintOf(int bike){ static const int d[6]={9,6,7,3,1,7}; return bike>=0&&bike<6?d[bike]:0; }
+int paintOf(int bike){ static const int d[7]={9,6,7,3,1,7,7}; return bike>=0&&bike<7?d[bike]:0; }

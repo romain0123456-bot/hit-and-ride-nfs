@@ -42,6 +42,7 @@ static void buildCluster(id<MTLDevice> dev,BikeModel& bike,int model){
         {1.103f,.365f,.70f,.312f}, // Scapegoat
         {1.065f,.377f,.67f,.332f}, // Nineteen
         {1.205f,.318f,.67f,.312f}, // Midnight SM
+        {1.247f,.276f,.17f,.322f}, // Azura Glide: in the fairing
     };
     const auto& m=mounts[model<int(std::size(mounts))?model:0];
     const DashShape shape=dashShape(model);
@@ -72,6 +73,7 @@ static void buildCluster(id<MTLDevice> dev,BikeModel& bike,int model){
                 model==3?metal:rubber,model==3?alloy:u8x4{20,120,0,0});
         lay(0);
     }
+    if(model==6){ const size_t from=g.v.size(); softBox(g,v3(0,0,.014f),v3(124*unit,176*unit,.022f),.30f,rubber,{20,130,0,0}); lay(from); bike.cluster=upload(dev,g); return; }          // the fairing carries it all
     const float3 stem=bike.pivot;
     for(float side:{-1.f,1.f}){
         const float3 clamp=stem+v3(.063f*side,.036f,0);

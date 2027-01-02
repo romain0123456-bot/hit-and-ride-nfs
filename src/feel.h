@@ -14,7 +14,7 @@ struct Hands {                                                // told 60 times a
 
 struct Touch {
     void render(const Hands&f,float*l,float*r,int n,float rate){
-        const EngineSpec&e=engineSpec(std::min(f.bike,5)); const float go=f.on?1.f:0.f, k=1-expf(-1/(rate*.03f)), hz=e.cyl>3?118:e.cyl==3?92:e.cyl==2?58+20*(1-e.depth):74, tau=e.cyl>3?.008f:e.cyl==3?.012f:.024f, damp=expf(-1/(tau*rate)), c1=2*damp*cosf(T*hz/rate), c2=-damp*damp, in=T*hz/rate;          // one explosion rings like a bell that is held: deep and long in a big twin, short and high in a four
+        const EngineSpec&e=engineSpec(std::min(f.bike,6)); const float go=f.on?1.f:0.f, k=1-expf(-1/(rate*.03f)), hz=e.cyl>3?118:e.cyl==3?92:e.cyl==2?58+20*(1-e.depth):74, tau=e.cyl>3?.008f:e.cyl==3?.012f:.024f, damp=expf(-1/(tau*rate)), c1=2*damp*cosf(T*hz/rate), c2=-damp*damp, in=T*hz/rate;          // one explosion rings like a bell that is held: deep and long in a big twin, short and high in a four
         for(int i=0;i<n;i++){
             auto to=[&](float&x,float y){ x+=(y-x)*k; }; to(revs,f.revs); to(gas,f.gas*go); to(speed,f.speed*go); to(rough,f.rough*go); to(abs_,f.abs*go); to(nitro,f.nitro*go); to(wob,f.wobble*go); to(rain,f.rain*go); to(limit,f.limit*go); to(slide,f.slide); to(live,go); time+=1/rate; if(time>1000) time=0;
             float kick=0; const float was=turn; turn+=revs/120/rate; for(int c=0;c<e.cyl;c++) if((was<=e.fire[c]&&turn>e.fire[c])||(was<=e.fire[c]+1&&turn>e.fire[c]+1)) kick+=(.45f+.75f*gas)*(1+.12f*noise()); if(turn>=1) turn-=1; const float b=c1*b1+c2*b2+kick*in; b2=b1; b1=b; const float engine=b*(.55f+.45f*e.depth)*.50f*live;

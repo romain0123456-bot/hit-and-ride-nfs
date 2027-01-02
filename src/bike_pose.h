@@ -10,9 +10,11 @@ inline ExhaustSocket exhaustSocket(int model){
         {{.19f,.51f,-.86f},{.05f,.24f,-1}},
         {{.23f,.31f,-1.14f},{.01f,.025f,-1}},
         {{.18f,.61f,-.81f},{.03f,.17f,-1}},
-        {{.17f,.38f,-.88f},{.04f,.14f,-1}}
+        {{.17f,.38f,-.88f},{.04f,.14f,-1}},
+        {{.17f,.38f,-.88f},{.04f,.14f,-1}},          // supermoto
+        {{.30f,.30f,-1.10f},{.01f,.02f,-1}}          // bagger
     };
-    return sockets[std::clamp(model,0,4)];
+    return sockets[std::clamp(model,0,6)];
 }
 struct BikePose { float4x4 stand,body; float lift,stoppie,foot; };
 inline BikePose bikePose(const Body& b,bool riding,bool parked,float rearZ,float rearRadius,float frontZ,float frontRadius,float time,int index){
