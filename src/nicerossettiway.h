@@ -1,7 +1,5 @@
-// The way of the second mission ("rossetti"), along the one-way signs: the Promenade eastwards, rue Sulzer, rue Saint-François de Paule past the
-// Opera, the whole Cours Saleya, rue de la Poissonnerie, rue Benoît Bunico, rue du Jésus, rue Centrale, and the finish on Place Rossetti in front
-// of the cathedral. Rue Raoul Bosio, rue de la Préfecture and rue Sainte-Réparate only run the other way. The loop then turns and comes back.
-// Taken from the streets of assets/nice/nice.map, in the middle between the walls where it is narrow; the last metres keep clear of the terraces.
+// A line through the old town, from the Promenade by the Cours Saleya to Place Rossetti. The races keep off these pedestrian streets: only its
+// stretch along the Cours Saleya is still ridden, by the drift session round the market (nicesaleyaway.h).
 #pragma once
 #include "shared.h"
 #include <vector>

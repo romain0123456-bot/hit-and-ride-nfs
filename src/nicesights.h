@@ -94,8 +94,8 @@ static void strollers(const CityGrid& G,CityGeo& O){
     auto walk=[&](float2 at,float2 way,int seed){
         for(float k:{-10.f,-5.f,0.f,5.f,10.f}) for(float s:{-.9f,.9f}){ const float x=at.x+way.x*k-way.y*s,z=at.y+way.y*k+way.x*s; if(G.real->inHouse(x,z)||G.real->tarmac(x,z)<.5f) return; }
         const float2 a=at-way*9,b=at+way*9; const float ya=G.elevation(a.x,a.y),yb=G.elevation(b.x,b.y),ym=G.elevation(at.x,at.y); if(fabsf(ya-yb)>1.6f||fabsf((ya+yb)*.5f-ym)>.06f) return;
-        const float3 axis=normalize(v3(way.x*18,yb-ya,way.y*18)); const float speed=1.05f+.45f*h01(seed,3),start=Stroll::lap*h01(seed,7); const int n=h01(seed,8)<.35f?2:1;
-        for(int j=0;j<n;j++) O.walkers.push_back({v3(at.x,ym+.02f,at.y),axis,SHIRT[(seed+j*3)%7],speed,start+j*Stroll::half,(seed/5+j)%Stroll::styles});
+        const float3 axis=normalize(v3(way.x*18,yb-ya,way.y*18)); const float speed=1.05f+.45f*h01(seed,3),start=Stroll::lap*h01(seed,7); const bool crowd=oldTownAt(at.x,at.y); const int n=h01(seed,8)<(crowd?.75f:.35f)?2:1;          // more of them in the lanes of the old town
+        for(int j=0;j<n;j++) O.walkers.push_back({v3(at.x,ym+.02f,at.y),axis,SHIRT[(seed+j*3)%7],speed,start+j*Stroll::half,(seed*7+j*5)%Stroll::styles});
     };
     int seed=1; for(size_t i=3;i+3<G.real->rails.size();i+=2,seed++){ const auto&r=G.real->rails[i]; const float2 d=simd_normalize(r.second-r.first),in=simd_make_float2(-d.y,d.x)*(d.x>0?1.f:-1.f); if(h01(seed,1)<.62f) walk(r.first+in*(2.4f+5.5f*h01(seed,2)),d,seed); }
     for(size_t k=0;k<G.edges.size();k++){ const auto&e=G.edges[k]; if(!e.pedestrian||e.len<24) continue; for(float s=12;s<e.len-11;s+=13,seed++){ float x,z,yaw; G.edgePose(int(k),s,1,(h01(seed,4)-.5f)*std::max(0.f,e.halfW*2-2.6f),x,z,yaw); walk(simd_make_float2(x,z),simd_make_float2(sinf(yaw),cosf(yaw)),seed); } }

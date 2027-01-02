@@ -35,25 +35,23 @@ static void comboBadge(UI&u,float right,float y,float join,const std::string&big
 static std::string points(float v){ const int n=int(v); char b[24]; if(n>=1000) snprintf(b,sizeof b,"+%d %03d",n/1000,n%1000); else snprintf(b,sizeof b,"+%d",n); return b; }
 
 void Game::drawTags(UI&u){
-    struct Tag{ float far; int i; float2 at; float w=0,s=0; }; std::vector<Tag> v, put;
-    for(int i=1;i<int(view.b.size());i++){ const Body&b=view.b[i]; if(b.state==AWAY) continue; float3 p=view.focus(i); p.y+=b.state==RIDING?1.95f-.35f*fabsf(b.lean):1.5f; Tag q; q.i=i; if(onScreen(p,u.W,q.at,q.far)&&q.far<140) v.push_back(q); }
-    std::sort(v.begin(),v.end(),[](auto&a,auto&b){ return a.far<b.far; });
-    for(auto q:v){          // nearest first: a tag that would cover another one moves up, twice at most; a far pack shows only its first names
-        q.s=std::clamp(32-q.far*.20f,20.f,28.f); q.w=u.width(riderList()[size_t(view.b[q.i].who)].name,q.s,BOLD_I)+24;
-        float x=q.at.x, y=std::max(150.f,q.at.y); const float h=q.s*1.25f+14;          // y = point of the chevron
-        if(shown==EYES && (x<q.w/2+4 || x>u.W-q.w/2-4 || y>u.H*.65f)) continue; // keep tags clear of the cockpit
-        if(fabsf(x-u.W/2)<360+q.w/2) y=std::max(y,190+h);          // and under the top bands
-        if(shown==EYES){ if(x<390+q.w/2) y=std::max(y,252+h); } else if(race.mode!=MODE_ROAM && x<350+q.w/2 && y<490+h) continue;          // or clear of the ranking list
-        bool hit=true; for(int again=0;again<3&&hit;again++){ hit=false; for(const auto&o:put) if(fabsf(o.at.x-x)<(o.w+q.w)/2+4 && fabsf(o.at.y-y)<h){ y=o.at.y-h; hit=true; } }
-        if(hit||put.size()>=3) continue;
-        q.at=simd_make_float2(x,y); put.push_back(q);
+    std::vector<NameTags::In> in;
+    for(int i=1;i<int(view.b.size());i++){ const Body&b=view.b[i]; if(b.state==AWAY) continue; float3 p=view.focus(i); p.y+=b.state==RIDING?1.95f-.35f*fabsf(b.lean):1.5f; float2 at; float far; if(!onScreen(p,u.W,at,far)||far>=140) continue;
+        const float size=std::clamp(32-far*.20f,20.f,28.f), w=u.width(riderList()[size_t(b.who)].name,size,BOLD_I)+24, h=size*1.25f+14, keep=tags.up(i)?30.f:0.f;          // keep: a name that is up holds on a little past each limit
+        const float x=at.x, y=std::max(150.f,at.y); float low=y; bool room=true;          // y = point of the chevron, low = where the bands push it
+        auto under=[&](float inside,float floor){ low=std::max(low,150+(floor-150)*std::clamp(inside/80,0.f,1.f)); };          // slides down under what is in the way, no jump at its edge
+        if(shown==EYES && (x<w/2+4-keep || x>u.W-w/2-4+keep || y>u.H*.65f+keep)) room=false;          // keep names clear of the cockpit
+        under(360+w/2+80-fabsf(x-u.W/2),190+h);          // and under the top bands
+        if(shown==EYES) under(390+w/2+80-x,252+h); else if(race.mode!=MODE_ROAM && x<350+w/2-keep && low<490+h-keep) room=false;          // or clear of the ranking list
+        in.push_back({i,far,x,y,w,h,low-y,room});
     }
-    for(auto it=put.rbegin();it!=put.rend();++it){
-        const Tag&q=*it; const Body&b=view.b[q.i]; const bool pol=b.who==COP(), orv=(q.i==race.outrunRival), nearC=(q.i==race.nearRival);
-        const float a=std::clamp((140-q.far)/45,0.f,1.f)*(q.far<14?1:.90f), x=q.at.x, y=q.at.y, h=q.s*1.25f, top=y-13-h;
-        u.box(x-q.w/2,top,q.w,h,rgb(0x0A1018,.80f*a),7);
-        if(orv||nearC||pol) u.box(x-q.w/2,top,q.w,h,pol?(sinf(t*16)>0?BLUE(a):RED(a)):orv?GOLD(a):ICE(a),7,0,2);
-        u.text(riderList()[size_t(b.who)].name,x,top+h*.5f+q.s*.34f,q.s,W(a),BOLD_I,1);
+    for(const auto&q:tags.layout(in,t,cut)){
+        const Body&b=view.b[q.i]; const bool pol=b.who==COP(), orv=(q.i==race.outrunRival), nearC=(q.i==race.nearRival);
+        const auto n=std::find_if(in.begin(),in.end(),[&](const auto&c){ return c.i==q.i; });
+        const float size=std::clamp(32-n->far*.20f,20.f,28.f), w=n->w, a=q.a*std::clamp((140-n->far)/45,0.f,1.f)*(n->far<14?1:.90f), x=q.x, y=q.y, h=size*1.25f, top=y-13-h;
+        u.box(x-w/2,top,w,h,rgb(0x0A1018,.80f*a),7);
+        if(orv||nearC||pol) u.box(x-w/2,top,w,h,pol?(sinf(t*16)>0?BLUE(a):RED(a)):orv?GOLD(a):ICE(a),7,0,2);
+        u.text(riderList()[size_t(b.who)].name,x,top+h*.5f+size*.34f,size,W(a),BOLD_I,1);
         u.line({simd_make_float2(x-11,y-9),simd_make_float2(x,y),simd_make_float2(x+11,y-9)},4,W(a));
     }
 }
@@ -573,7 +571,7 @@ void Game::drawHud(UI&u){
         u.text(s,gx+gw/2,gy+76,60,W(),BLACK_I,1);
         u.text(race.usesManualGears()?"MANUEL":"AUTO",gx+gw/2,gy+96,15,race.usesManualGears()?GOLD():CYAN(),BLACK_I,1,1.5f);
     }
-    // Live Front Brake / Rear Brake / Clutch Micro-Bars
+    // Live Front Brake / Rear Brake / Clutch Micro-Bars, and where the rider has his weight
     {
         struct Tel { const char* lbl; float val; float4 col; };
         const Tel tel[3]={
@@ -582,13 +580,18 @@ void Game::drawHud(UI&u){
             {"EMB.",race.clutchSlip,    rgb(0xB84CFF,.95f)}
         };
         for(int i=0;i<3;i++){
-            const float ty=cy+22+i*36;
-            u.box(gx,ty,gw,28,K(.76f),5);
-            u.text(tel[i].lbl,gx+8,ty+19,15,W(.78f),BOLD_I);
+            const float ty=cy+18+i*28;
+            u.box(gx,ty,gw,24,K(.76f),5);
+            u.text(tel[i].lbl,gx+8,ty+17,15,W(.78f),BOLD_I);
             const float bx=gx+52, bw=gw-58;
-            u.box(bx,ty+9,bw,10,W(.15f),2);
-            if(tel[i].val>.02f) u.box(bx,ty+9,bw*std::clamp(tel[i].val,0.f,1.f),10,tel[i].col,2);
+            u.box(bx,ty+7,bw,10,W(.15f),2);
+            if(tel[i].val>.02f) u.box(bx,ty+7,bw*std::clamp(tel[i].val,0.f,1.f),10,tel[i].col,2);
         }
+        // from the middle to the right he leans forward, to the left he hangs back
+        const float ty=cy+18+3*28, bx=gx+52, bw=gw-58, mid=bx+bw/2, go=std::clamp(race.shift,-1.f,1.f)*bw/2;
+        u.box(gx,ty,gw,24,K(.76f),5); u.text("POIDS",gx+8,ty+17,13,W(.78f),BOLD_I); u.box(bx,ty+7,bw,10,W(.15f),2);
+        if(fabsf(go)>1) u.box(std::min(mid,mid+go),ty+7,fabsf(go),10,CYAN(.95f),2);
+        u.box(mid-1,ty+5,2,14,W(.70f),1);
     }
 }
 

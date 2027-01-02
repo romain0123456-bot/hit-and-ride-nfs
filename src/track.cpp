@@ -100,7 +100,7 @@ void Track::outline(const TrackDef&d){
 }
 void Track::reroute(const std::string&to){
     if(!nice()||!town||!town->real||def.route==to) return;
-    def.route=to; finish(town->raceLoop(to),to=="rossetti"||to=="saleya"||to=="medecin"||to=="gare"||to=="russe"?2:heights::wayOf(to)?3:9); y.resize(n); bank.assign(n,0.f);
+    def.route=to; finish(town->raceLoop(to),to=="saleya"||to=="medecin"||to=="gare"||to=="russe"?2:heights::wayOf(to)?3:9); y.resize(n); bank.assign(n,0.f);
     for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
     aloft=to=="mathis"&&niceWays();          // on the viaduct the height is that of the road one has been following, not of the town below
     if(aloft){ const NiceWays*W=niceWays(); NiceWays::Hit h; float z=town->elevation(p[0].x,p[0].y); if(W->find(p[0].x,p[0].y,z,60,60,h)) z=h.h; for(int i=0;i<n;i++){ z=town->surface(p[i].x,p[i].y,z); y[i]=z+0.036f; } }
@@ -108,7 +108,7 @@ void Track::reroute(const std::string&to){
     racingLine();
     if(to=="ephrussi"){ float best=1e9f; int at=0; for(int i=0;i<n;i++){ const float d=fabsf(simd_distance(p[i],f2(cape::X,cape::Z))-6.f); if(d<1.f){ at=i; break; } if(d<best){ best=d; at=i; } } turnBack=at*ds; }          // where the way reaches the garden of the villa
     if(const auto*w=heights::wayOf(to)){ float best=1e9f; int at=0; for(int i=0;i<n;i++){ const float d=fabsf(simd_distance(p[i],w->top)-w->round); if(w->round>0&&d<1.f){ at=i; break; } if(d<best){ best=d; at=i; } } turnBack=w->round>0?at*ds:0; }          // the same for the heights; Cimiez is a real loop
-    carsTo=1e9f; if(to=="rossetti"){ const float s=project(372.f,-431.5f,-1).s; carsTo=std::min(s,len-s); }           // they stay on the Promenade and the quay
+    carsTo=1e9f;
     if(to=="sommet"){ const float s=project(1191.f,-250.f,-1).s; carsTo=std::min(s,len-s); }          // none follows up our road to the terrace: it goes nowhere, they would be lost on top
 }
 // The streets are often narrower than the road of a race, and the line cuts their corners: measure the tarmac, so nobody aims for a pavement, and find our side of the road

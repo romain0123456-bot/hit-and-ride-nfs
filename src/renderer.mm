@@ -200,20 +200,21 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     f.lampSh=f4(-1,-1,-1,0); float3 lampAt[3]; if(nightNow>=.99f){ float3 aim=c.eye+fw*5; float bd[3]={60,60,60}; for(size_t i=0;i<props.lamps.size();i++){ auto&l=props.lamps[i]; if(l.dir.w<=-1||l.posR.w<15) continue; float d=simd_distance(l.posR.xyz,aim); for(int k=0;k<3;k++) if(d<bd[k]){ for(int j=2;j>k;j--){ bd[j]=bd[j-1]; f.lampSh[j]=f.lampSh[j-1]; lampAt[j]=lampAt[j-1]; } bd[k]=d; f.lampSh[k]=float(i); lampAt[k]=l.posR.xyz; break; } } for(int k=0;k<3;k++) if(f.lampSh[k]>=0) f.shadow[k]=MUL(perspective(128,1,.35f),lookAt(lampAt[k],lampAt[k]+normalize(v3(.02f,-1,.03f)),0)); }
     auto dist=[&](float3 p){ return simd_distance(p,c.eye); }; const float zoom=tanf(31*M_PI/180)/tanf(c.fov*M_PI/360); auto inView=[&](float3 p,float r){ float4 h=MUL(f.viewProjNJ,make_float4(p,1)); float k=r*1.8f/tanf(c.fov*M_PI/360); return h.w>-r&&fabsf(h.x)<h.w+k&&fabsf(h.y)<h.w+k; };
     // every bike and rider: where, in which pose, how detailed
-    const auto&B=vw.race->b; const int n=int(B.size()), bones=int(models.rig.s.name.size()); prevRoot.resize(n); prevStand.resize(n); prevWheel.resize(n); prevRear.resize(n); prevSuit.resize(n); prevTool.resize(n); chain.resize(n); struct One{ Obj part[4],suit,helm,tool; float gone; int lod; bool seen,near,cop; const Mesh*held; const BikeModel*m; NSUInteger jo,po; }; std::vector<One> R(n); auto*jb=(float4x4*)boneB[ring].contents, *jl=(float4x4*)boneB[(frame+2)%3].contents;
+    const auto&B=vw.race->b; const int n=int(B.size()), bones=int(models.rig.s.name.size()); prevRoot.resize(n); prevStand.resize(n); prevFront.resize(n); prevBack.resize(n); prevWheel.resize(n); prevRear.resize(n); prevSuit.resize(n); prevTool.resize(n); chain.resize(n); struct One{ Obj part[4],suit,helm,tool; float gone; int lod; bool seen,near,cop; const Mesh*held; const BikeModel*m; NSUInteger jo,po; }; std::vector<One> R(n); auto*jb=(float4x4*)boneB[ring].contents, *jl=(float4x4*)boneB[(frame+2)%3].contents;
     std::vector<Obj> links; for(int i=0;i<n;i++){ const Body&b=B[i]; int k=0; for(int j=0;j<n;j++) if(j!=i&&B[j].state!=AWAY&&simd_distance(v3(B[j].x,B[j].y,B[j].z),c.eye)<simd_distance(v3(b.x,b.y,b.z),c.eye)) k++; const int order=k; const bool riding=b.state==RIDING||vw.race->doll.size()!=B.size();
         One&o=R[i]; const BikeSpec&sp=bikeList()[b.bike]; const BikeModel&m=models.bike[sp.model]; o.m=&m; o.held=nullptr; o.cop=b.who==COP(); if(b.state==AWAY){ o.seen=o.near=false; prevRoot[i]=translate(v3(0,-999,0)); prevSuit[i]=prevTool[i]=prevRoot[i]; prevRear[i]=prevWheel[i]=b.wheel; continue; }
         const Look&lk=(*vw.looks)[i%vw.looks->size()];
         const float swExt=-0.14f*float(std::clamp(lk.swingarm,0,2));
         const float3 rwPos=m.rw+v3(0,0,swExt);
-        const auto pose=bikePose(b,riding,vw.bare,rwPos.z,m.rr,m.fw.z,m.fr,vw.t,i);
-        const float wh=pose.lift, stp=pose.stoppie;
+        const Stance stance=vw.bare?Stance{}:stanceOf(*vw.race,i);          // his springs, and the wheel he stands on
+        const auto pose=bikePose(b,riding,vw.bare,rwPos.z,m.rr,m.fw.z,m.fr,vw.t,i,stance);
         const float4x4 standM=pose.stand, rootM=pose.body;
-        const bool jump=hold||simd_distance(prevRoot[i].columns[3].xyz,rootM.columns[3].xyz)>4; if(jump){ prevRoot[i]=rootM; prevStand[i]=standM; }
+        const bool jump=hold||simd_distance(prevRoot[i].columns[3].xyz,rootM.columns[3].xyz)>4; if(jump){ prevRoot[i]=rootM; prevStand[i]=standM; prevFront[i]=pose.front; prevBack[i]=pose.rear; }
         float d=dist(v3(b.x,b.y+.8f,b.z))/zoom; bool sees=inView(v3(b.x,b.y+.8f,b.z),1.6f); if(!riding&&i<int(vw.race->doll.size())){ const float3 lies=vw.race->doll[i].p[0]; d=std::min(d,dist(lies)/zoom); sees|=inView(lies,1.4f); }          // the rider may lie far from the bike
         o.lod=d<16&&order<3?0:d<55?1:2; o.seen=sees&&d<700; o.near=d<90; o.gone=i==vw.who?0:sstep(1.75f,1.0f,dist(v3(b.x,b.y+1.0f,b.z))); float st=b.steer*.10f*std::max(.15f,1-b.speed/25), dw=jump?0:remainderf(b.wheel-prevWheel[i],6.2831853f), pw=b.wheel-dw;
         const float rearSpin=(i==0&&!vw.bare&&vw.race)?(b.wheel+vw.race->burnSpin):b.wheel;
-        auto wheel=[&](const float4x4&r,int k,float spin){ return MUL(r,MUL(translate(k==2?m.fw:rwPos),MUL(rot(k==2?st:0,v3(0,1,0)),rot(spin*(.31f/(k==2?m.fr:m.rr)),v3(1,0,0))))); }; auto steerM=[&](const float4x4&r){ return MUL(r,MUL(translate(m.pivot),MUL(rot(st,m.axis),translate(-m.pivot)))); };
+        auto wheel=[&](const float4x4&r,int k,float spin){ return MUL(r,MUL(translate(k==2?m.fw:rwPos),MUL(rot(k==2?st:0,v3(0,1,0)),rot(spin*(.31f/(k==2?m.fr:m.rr)),v3(1,0,0))))); }; const float4x4 dive=forkSunk(m.pivot,m.axis,m.fw,sp.seat.grip.y*.01f,riding&&!(vw.eyes&&i==vw.who)?stance.fork:0.f);          // not in his own view: there the hands hold the bars exactly
+        auto steerM=[&](const float4x4&r){ return MUL(r,MUL(MUL(translate(m.pivot),MUL(rot(st,m.axis),translate(-m.pivot))),dive)); };
         const int basePad=(lk.finish&7)|((lk.vinyl&7)<<3)|((lk.vinylCol&7)<<6)|((lk.rimCol&7)<<9)|((lk.rimNeon?1:0)<<13);
         for(int k=0;k<4;k++){
             Obj&x=o.part[k]; x={};
@@ -227,17 +228,16 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
             } else if(k==1){
                 x.model=steerM(rootM); x.prev=steerM(prevRoot[i]);
             } else {
-                const bool lifted=k==2?wh>.005f:stp>.005f;
                 const float spin=k==3?rearSpin:b.wheel;
                 const float previous=k==3?(jump?rearSpin:rearSpin-remainderf(rearSpin-prevRear[i],6.2831853f)):pw;
-                x.model=wheel(lifted?rootM:standM,k,spin);
-                x.prev=wheel(lifted?prevRoot[i]:prevStand[i],k,previous);
+                x.model=wheel(k==2?pose.front:pose.rear,k,spin);
+                x.prev=wheel(k==2?prevFront[i]:prevBack[i],k,previous);
             }
             if(apart[1]>apart[0]){ const float e=sstep(apart[0],apart[0]+1.1f,vw.t)*(1-sstep(apart[1],apart[1]+.9f,vw.t)); const float3 by[4]={v3(0,.10f,0),v3(0,.26f,.62f),v3(0,.02f,1.05f),v3(0,.02f,-.72f)}; const float3 d=MUL(standM,make_float4(by[k]*e,0)).xyz; x.model.columns[3].xyz+=d; x.prev.columns[3].xyz+=d; } }
         RiderPose rp; if(vw.eyes&&!vw.bare&&i==vw.who){ const Cockpit&p=pits[sp.model]; rp.onBar=true; rp.bar[0]=p.grip[0]; rp.bar[1]=p.grip[1]; rp.about=p.pivot; rp.axis=p.axis; rp.turn=st;
             // and his shoulders stay put under the camera, not under the leaning body: out of sight, to each side and below, so the arms always come in from the bottom corners. When the camera looks aside in a bend they slide along with the handlebar
             rp.steady=true; const float4x4 back=simd_inverse(MUL(rootM,scaling(v3(-.01f,.01f,.01f)))); const float aside=dot(MUL(rootM,make_float4(0,p.grip[0].y*.01f,p.grip[0].z*.01f,1)).xyz-c.eye,f.right.xyz)*.8f; for(int k=0;k<2;k++){ const float3 q=c.eye+f.right.xyz*(aside+(k?cockpit::SHOULDER.x:-cockpit::SHOULDER.x))+f.up.xyz*cockpit::SHOULDER.y+fw*cockpit::SHOULDER.z; rp.shoulder[k]=MUL(back,make_float4(q,1)).xyz; } }          // first person: his hands go where the cockpit has its grips, and turn exactly as the fork does
-        rp.lean=b.lean; rp.steer=b.steer; rp.tuck=tuckOf(b); rp.brake=b.brake; if(!rp.onBar) balanceOn(rp,b); rp.foot=pose.foot; rp.t=vw.t+i*3.1f; rp.speed=b.speed; o.jo=i*80*64; float4x4 suitM=MUL(rootM,scaling(v3(-.01f,.01f,.01f))); Held held;
+        rp.lean=b.lean; rp.steer=b.steer; rp.tuck=tuckOf(b); rp.brake=b.brake; if(!rp.onBar) balanceOn(rp,b); rp.foot=pose.foot; rp.shift=i==0&&!vw.bare?vw.race->shift:0.f; rp.t=vw.t+i*3.1f; rp.speed=b.speed; o.jo=i*80*64; float4x4 suitM=MUL(rootM,scaling(v3(-.01f,.01f,.01f))); Held held;
         if(riding){ rp.act=b.act; rp.side=b.side; rp.tool=b.weapon; rp.actT=b.actT; rp.hurt=(b.sore>0?copysignf(sstep(0,.30f,b.sore),b.shove):0)+std::min(1.f,b.wob)*.22f*sinf(vw.t*11+i); models.rig.solve(rp,sp.seat,jb+i*80,&held); }
         else { const Doll&D=vw.race->doll[i]; float3 J[15], c0=D.p[0]; for(int k=0;k<15;k++){ float3 q=(D.p[k]-c0)*100.f; J[k]=v3(-q.x,q.y,q.z); } float3 sole[2]; const bool stands=vw.race->soles(i,sole); for(auto&x:sole) x.x=-x.x; models.rig.fromPoints(J,jb+i*80,stands?sole:nullptr); suitM=MUL(translate(c0),scaling(v3(-.01f,.01f,.01f))); }
         o.po=o.jo; if(jump||simd_distance(prevSuit[i].columns[3].xyz,suitM.columns[3].xyz)>4){ memcpy(jl+i*80,jb+i*80,bones*64); prevSuit[i]=suitM; }
@@ -245,7 +245,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(riding&&b.weapon&&d<90){ auto frame=[&](float3 at,float3 y,float turn){ float3 x=normalize(cross(y,v3(.13f,.1f,1))), z=cross(x,y); return MUL(suitM,MUL(simd_matrix(make_float4(x,0),make_float4(y,0),make_float4(z,0),make_float4(at,1)),rot(turn,v3(0,1,0)))); }; o.tool={}; o.tool.tint=f4(1,1,1,1);
             if(b.weapon==CHAIN){ float3 y=held.dir, &lag=chain[i]; if(jump||length(lag)<.1f) lag=y; float dtm=jump?0:std::clamp(vw.t-prev.eye.w,0.f,.05f); lag=normalize(lag+(y-lag)*(1-expf(-dtm*13))+v3(0,-.9f*dtm,0)); float3 at=held.at; for(int k=0;k<13;k++){ float u=k/12.f; float3 q=normalize(y*(1-u)+lag*u+v3(0,-.10f*u,0)); Obj x=o.tool; x.model=frame(at,q,(k&1)*1.5708f); x.prev=jump?x.model:MUL(MUL(prevRoot[i],simd_inverse(rootM)),x.model); links.push_back(x); at+=q*5.3f; } }
             else { o.held=b.weapon==BAT?&bat:b.weapon==CROWBAR?&things.crowbar:b.weapon==HAMMER?&things.hammer:&baton; o.tool.model=frame(held.at,held.dir,0); o.tool.prev=jump||simd_distance(prevTool[i].columns[3].xyz,o.tool.model.columns[3].xyz)>4?o.tool.model:prevTool[i]; prevTool[i]=o.tool.model; } }
-        o.suit.skinned=1; o.suit.kind=1; o.helm=o.suit; o.suit.pad=b.who+1; o.helm.kind=3; o.helm.tex=1|4; o.helm.tint=make_float4(lk.paint,1); prevRoot[i]=rootM; prevStand[i]=standM; prevWheel[i]=b.wheel; prevRear[i]=rearSpin; }
+        o.suit.skinned=1; o.suit.kind=1; o.helm=o.suit; o.suit.pad=b.who+1; o.helm.kind=3; o.helm.tex=1|4; o.helm.tint=make_float4(lk.paint,1); prevRoot[i]=rootM; prevStand[i]=standM; prevFront[i]=pose.front; prevBack[i]=pose.rear; prevWheel[i]=b.wheel; prevRear[i]=rearSpin; }
     id<MTLBuffer> bones0=boneB[ring], bones1=boneB[(frame+2)%3];
     auto mesh=[&](id<MTLRenderCommandEncoder> e,const Mesh&m,int k=1){ if(!m.count) return; [e setVertexBuffer:m.vb offset:0 atIndex:2]; [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:m.count indexType:MTLIndexTypeUInt32 indexBuffer:m.ib indexBufferOffset:0 instanceCount:k]; };
     // the riders and their bikes (the surfaces, and the workshop)
@@ -322,7 +322,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
             Obj person=plain;
             person.model=person.prev=pose.model;
             [e setVertexBytes:&person length:sizeof(Obj) atIndex:1];
-            mesh(e,props.steps[pose.frame]);
+            mesh(e,props.people.at(pose.frame,true));
         }
     };
     // ---- shadows of everything that stands on the land (the hills' own shadows were worked out when the track loaded)
@@ -351,16 +351,16 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
         for(auto&x:shown) if(inView(x.o.model.columns[3].xyz,1)){ obj(x.o); mesh(e,*x.m); }
         for(auto&a:A) if(a.seen){ auto piece=[&](Obj x,const CarPiece&p,int l){ const Mesh&m=p.m[l]; if(!m.count) return; x.tex=(m.base?1:0)|(m.arm?4:0)|8; obj(x); tex(m); mesh(e,m); }; for(auto&p:a.m->body) piece(a.o,p,a.lod); if(a.lod<2) for(auto&w:a.m->wheel){ Obj x=carWheel(a,w); for(auto&p:w.p) piece(x,p,a.lod); } else { obj(a.o); mesh(e,a.m->far); } }
         for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; { Obj x=plain; x.kind=6; obj(x); } for(auto s:seen_) mesh(e,s->plain); { Obj x=plain; x.tex=1; x.kind=4; [e setRenderPipelineState:pMeshL]; obj(x); [e setFragmentTexture:props.signs atIndex:0]; for(auto s:seen_) mesh(e,s->signs); }
-        for(const auto& w:props.walkers){
-            if(dist(w.center)>100 || !inView(w.center,11)) continue;
-            const auto pose=walkerAt(w,now);
+        { [e setRenderPipelineState:pMeshL]; for(const auto& w:props.walkers){          // the people: their clothes, faces and hair are one picture; hair is cut out of it
+            if(dist(w.center)>110 || !inView(w.center,w.pose?1.6f:11)) continue;
+            const auto pose=walkerAt(w,now); const float3 where=pose.model.columns[3].xyz; const float away=dist(where)/zoom;
+            if(away>100 || !inView(where+v3(0,1,0),1.4f)) continue;
             Obj person=plain;
-            person.kind=6;
+            person.tex=1;
             person.model=pose.model;
             person.prev=hold?person.model:walkerAt(w,prev.eye.w).model;
-            person.tint=make_float4(w.shirt,1);
-            [e setRenderPipelineState:pMesh]; obj(person); mesh(e,props.steps[pose.frame]);
-        }
+            const Mesh&m=props.people.at(pose.frame,away>People::FINE_UP_TO); obj(person); tex(m); mesh(e,m);
+        } [e setRenderPipelineState:pMesh]; for(int k=0;k<3;k++) [e setFragmentTexture:white atIndex:k]; }
         if(props.tram.count) for(int line=0;line<2;++line){
             const auto run=niceTram(line);
             const auto pos=run.position(now);
@@ -462,8 +462,8 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     { MTLRenderPassDescriptor*r=[MTLRenderPassDescriptor new]; r.colorAttachments[0].texture=hdr; r.colorAttachments[0].loadAction=MTLLoadActionDontCare; r.colorAttachments[0].storeAction=MTLStoreActionStore; stamp(r,"4 light"); id<MTLRenderCommandEncoder> e=[cb renderCommandEncoderWithDescriptor:r]; [e setViewport:vp]; [e setRenderPipelineState:pLight]; [e setFragmentBytes:&f length:sizeof f atIndex:0]; [e setFragmentBuffer:wo.lampB offset:0 atIndex:1]; [e setFragmentBuffer:wo.lampCells offset:0 atIndex:2]; Light dummy={}; if(nm) [e setFragmentBytes:ml.data() length:nm*sizeof(Light) atIndex:3]; else [e setFragmentBytes:&dummy length:sizeof dummy atIndex:3]; [e setFragmentBytes:&nm length:4 atIndex:4]; id<MTLTexture> tx[14]={g0,g1,g2,depth,shadow,wo.sky,wo.env,wo.envD,wo.hill,last,airT,hold?black:bloom[1],hold?black:bloom[2],em}; for(int i=0;i<14;i++) [e setFragmentTexture:tx[i] atIndex:i]; [e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
         std::vector<Sprite> spr; auto patch=[&](float3 at,float3 N,float yaw,float hw,float hl,float a){ spr.push_back({make_float4(at,hw),make_float4(N,a),f4(yaw,3,hl/hw,0)}); };          // where wheels touch the road
         for(int i=0;i<n;i++) if(R[i].near&&B[i].state==RIDING&&!B[i].air){ const Body&b=B[i]; float3 at=v3(b.x,b.y,b.z), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)), fd=v3(sinf(b.yaw)*cosf(b.grade),sinf(b.grade),cosf(b.yaw)*cosf(b.grade)); if(dist(at)>70) continue; auto h=[&](float m){ return trk->ground(b.x+rt.x*m,b.z+rt.z*m,trk->project(b.x+rt.x*m,b.z+rt.z*m,b.hint)); }; rt.y=(h(.35f)-h(-.35f))/.70f; float3 N=normalize(cross(fd,rt)); float sl=sinf(b.lean); const float swExt=(vw.looks&&!vw.looks->empty())?-0.14f*float(std::clamp((*vw.looks)[i%vw.looks->size()].swingarm,0,2)):0.f; patch(at+rt*(sl*.42f),N,b.yaw,.40f+.22f*fabsf(sl),1.02f-swExt*.5f,.46f); for(float z:{R[i].m->fw.z,R[i].m->rw.z+swExt}) patch(at+fd*z+rt*(sl*.075f),N,b.yaw,z>0?.125f:.155f,.30f,.86f); }
-        for(const auto& w:props.walkers) if(dist(w.center)<88 && inView(w.center,11))
-            patch(w.sample(now).model.columns[3].xyz,v3(0,1,0),0,.41f,.48f,.65f);
+        for(const auto& w:props.walkers) if(w.pose!=2 && dist(w.center)<88 && inView(w.center,11))
+            patch(walkerAt(w,now).model.columns[3].xyz,v3(0,1,0),0,.34f,.38f,.65f);
         for(auto&a:A) if(a.near&&a.d<80){ const float4x4&M=a.o.model; float3 N=M.columns[1].xyz; patch(M.columns[3].xyz,N,a.c->yaw,a.m->wid*.56f,a.m->len*.50f,.62f); for(auto&w:a.m->wheel) patch(MUL(M,f4(w.at.x,0,w.at.z,1)).xyz,N,a.c->yaw,.20f,.38f,.80f); }
         if(drawing==1) spr.clear(); else if(vw.sprites) spr.insert(spr.end(),vw.sprites->begin(),vw.sprites->end()); spr.insert(spr.end(),shine.begin(),shine.end()); float lampGlow=sstep(.22f,.68f,nightNow); if(lampGlow>.01f) for(auto&l:props.lamps) if(l.dir.w>-1&&l.posR.w>15){ float d=dist(l.posR.xyz); if(d>6.f&&d<180.f&&inView(l.posR.xyz,1.f)) spr.push_back({make_float4(l.posR.xyz+v3(0,.04f,0),.58f),make_float4(l.col.xyz/std::max(1e-4f,length(l.col.xyz)),.28f*lampGlow*sstep(8.f,22.f,d)*(1-d/180.f)),f4(0,1,1,0)});
             else if(c.eye.y>l.posR.y+45&&d>200.f&&d<7000.f&&inView(l.posR.xyz,1.f)) spr.push_back({make_float4(l.posR.xyz+v3(0,.6f,0),d*.0022f),make_float4(l.col.xyz/std::max(1e-4f,length(l.col.xyz))*v3(1.f,.78f,.52f),2.2f*lampGlow*sstep(200.f,420.f,d)*sstep(45.f,95.f,c.eye.y-l.posR.y)*expf(-d/5200.f)),f4(0,1,1,0)}); }          // from a height the streets of the whole town are strings of lights

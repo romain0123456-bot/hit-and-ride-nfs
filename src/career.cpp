@@ -408,7 +408,7 @@ const char* storyObjectiveText(int stage){
         "Démarre sur ta Nineteen 500 et monte au sommet de la colline du Château avant le coucher du soleil.",
         "Mission 1 réussie ! File au bar d'un gang (GPS) pour l'intégrer et débloquer les Ateliers.",
         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
-        "Course du soir : de la Promenade à la place Rossetti, au coucher du soleil !",
+        "Course du soir : de la Promenade au Vieux-Azura par les grands boulevards, au coucher du soleil !",
         "Passe au Rassemblement de Motards du Port Lympia puis gagne la course de nuit devant le Negresco.",
         "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses dans le centre et la vieille ville !",
         "Domine les drifts et les duels, puis les hauteurs : mont Alban, Cimiez et la finale de l'Observatoire !"
@@ -423,7 +423,7 @@ const std::vector<MissionSpec>& missionList(){
         // Ch.1 — Premiers Tours de Roue
         {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
         // Ch.3/4 — Soirée sur la Promenade & premiers runs
-        {"m02","SOIRÉE PLACE ROSSETTI",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 1764.f,   80.f, 5, "Au coucher du soleil : la Promenade, l'Opéra, le cours Saleya, puis les ruelles du Vieux-Azura jusqu'à la cathédrale.", "rossetti"},
+        {"m02","SOIRÉE PLACE ROSSETTI",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 3900.f,  220.f, 5, "Au coucher du soleil : la Promenade, les quais, le port, Garibaldi, puis le boulevard Jean-Jaurès au pied du Vieux-Azura.", "vieux"},
         {"m03","MATIN SUR LA BAIE",             "nice",   MODE_CIRCUIT, TOD_MORNING, CREW_REDLINE,  2300, 360,    1.f,  760.f, 6, "Départ au quai Rauba-Capeu face à la baie, puis un tour du Château et du port.", "chateau"},
         // Ch.5 — Rassemblement au Port & Nuit du Negresco
         {"m04","NUIT DEVANT LE NEGRESCO",       "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 1890.f, 6, "Palmiers et néons : départ devant le Negresco, deux tours par la Promenade et le boulevard Victor Hugo.", "carre"},

@@ -8,7 +8,7 @@
 #include <memory>
 constexpr float DT=1.f/120, G=9.81f, LANE=.56f, AHEAD=1200, BEHIND=420;          // LANE = where the cars drive: this share of the way from the middle to the edge; AHEAD, BEHIND = metres of road round the player on which there is traffic
 
-struct Input { float throttle=0, brake=0, frontBrake=0, rearBrake=0, clutch=0, steer=0; bool reset=false, hit=false, kick=false, manual=false, nitro=false, stick=false, shiftUp=false, shiftDown=false; };      // frontBrake/rearBrake = independent brakes; clutch = hold + rev + release for wheelie; shiftUp/shiftDown = manual gears
+struct Input { float throttle=0, brake=0, frontBrake=0, rearBrake=0, clutch=0, steer=0, weight=0; bool reset=false, hit=false, kick=false, manual=false, nitro=false, stick=false, shiftUp=false, shiftDown=false; };      // frontBrake/rearBrake = independent brakes; clutch = hold + rev + release for wheelie; weight = the rider's: -1 back over the tail, 1 forward over the tank; shiftUp/shiftDown = manual gears
 struct Feel { float up=2.5f, back=8.0f, flip=9.0f, curve=.40f, roll0=15, roll1=10.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
 struct Pack { float base=.80f, near=.16f, far=.22f, ahead=.07f, first=75, every=110, chase=42, arrest=4.8f; }; extern Pack PACK;    // how fast the others ride, how much they wait for us, how often the police comes
 
@@ -35,7 +35,7 @@ float bikeRpm(int bike,float ratio);
 float idleRatio(int engine);
 struct MotorFeel {
     float torque[6]; // relative pull at 0, 20, ... 100% of redline
-    float open, close, revUp, revDown; // exponential response rates (1/s)
+    float open, close, revUp, revDown; // throttle bodies open and close (1/s); crankshaft without load: part of the scale it climbs in a second, and how fast it dies away (1/s)
     float launch, cruiseShift, fullShift, roll, lift;
     float pullAt(float ratio) const;
 };
@@ -144,8 +144,9 @@ struct RideFrameExtV2 {
     float wheelie=0.f, stoppie=0.f, driftAngle=0.f, burnout=0.f, popFlash=0.f;
     float driftScore=0.f, outrunGap=0.f, fuel=1.f;
     int32_t pursuitHeat=0, chronoSector=0, outrunRival=-1, carSignals=0;
+    float shift=0.f, fork=0.f, shock=0.f;
 };
-static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 must stay fixed-size POD");
+static_assert(sizeof(RideFrameExtV2)==72,"RideFrameExtV2 must stay fixed-size POD");
 
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
@@ -172,14 +173,25 @@ struct Race {
     // Held on purpose at low speed, the bike stands close to its balance point.
     static constexpr BalanceZone slowZone{.52f,.92f,.95f,1.02f,.45f};
     static constexpr BalanceZone noseZone{.42f,.80f,.84f,.90f,.45f};
-    const BalanceZone& frontZone() const { return slowLift>.5f?slowZone:frontLift; }
+    const BalanceZone& frontZone() const { return slowLift>.5f||hang>.5f?slowZone:frontLift; }
     const BalanceZone& rearZone() const { return noseLift>.5f?noseZone:rearLift; }
+    // The rider's weight and what it does to the bike (chassis.h)
+    float shift=0, shiftVel=0;   // where he sits: -1 over the tail .. 1 over the front wheel
+    float hang=0;                // 0..1: he hangs off the back and holds the wheelie with his weight
+    float fork=0, forkVel=0, shock=0, shockVel=0;          // how far the springs have sunk from rest (metres, + = compressed)
+    float loadF=1, loadR=1;      // what each tyre carries, 1 = standing still
+    float plates=0;              // the clutch: 0 = it grips, 1 = the engine is free
+    float limitT=0;              // the limiter has cut the ignition for so long
+    float burnRoll=0;            // the brake is off but the tyre still spins: seconds since then
+    float regrip=0;              // 1..0 while a tyre that slid finds its grip again
+    float skidT=0;               // how long the rear wheel has been locked in a bend
+    float roadF=0, roadR=0, odo=0; bool roadKnown=false;
     float balanceTime=0;
     bool balanced() const { return balanceTime>=.2f; }
     bool highLift() const { return wheelie>frontZone().warning||stoppie>rearZone().warning; }
     // Slow riding. Every one of these has its own controls and grows from 0 to 1, so ordinary riding never meets them.
     float slowLift=0;            // on the rear wheel at walking pace: the gas lifts, the rear brake holds
-    float noseLift=0;            // rolling on the front wheel: front brake with the clutch in
+    float noseLift=0;            // rolling on the front wheel: front brake with his weight forward, or with the clutch in
     float circle=0;              // the rear wheel slides round in a circle, -1 left .. 1 right
     int circleWay=0; float circleT=0;
     float spin=0;                // turning on the spot round the front wheel (rad/s, + to the right)
@@ -205,7 +217,7 @@ struct Race {
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
     int stuntFigure=0; unsigned stuntSeen=0; float stuntTired[8]={};          // the figure being scored, those of the chain, how worn each one is (see stunt.h)
     void stuntStep(); int figureNow() const;
-    float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false, clutchBlip=false;
+    float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
     float spool=0;                // pressure of the turbo, 0..1
@@ -215,7 +227,7 @@ struct Race {
     // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
     float fuel=1.f; bool fuelEnabled=false, lowFuel=false, outOfFuel=false;
     // Drag & manual shifting state
-    float shiftLock=0, clutchLock=0;
+    float shiftLock=0;
     int highestGear=1;
     float shiftBoost=0, shiftMsgT=0; int shiftQuality=0; bool dragLaunch=false;
     // Replayable Checkpoint Time-Trial (Chrono) state

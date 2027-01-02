@@ -95,6 +95,38 @@ void Sound::play(int what,float power,float pan,int engine,float rpm,int mode){
     }
     put.store(k+1,std::memory_order_release);
 }
+void Sound::knock(int kind,float power,float pan,float delay){
+    if(!hitBank.ready()||kind<0||kind>=HIT_KINDS) return;
+    uint32_t k=put.load();
+    if(k-got>=30) return;
+    Shot& shot=queue[k&31];
+    Dice d(k*7919+13); const auto&set=hitBank.clip[kind];          // each in turn, and never twice at quite the same pitch
+    shot={KNOCK,power,pan,-int(delay*SR),k*7919+13,{},&set[size_t(turn[kind]++)%set.size()],d.in(.93f,1.07f)};
+    put.store(k+1,std::memory_order_release);
+}
+void Sound::impact(const Race&g,const Event&e,float near,float pan){
+    if(e.kind!=HIT_RAIL&&e.kind!=CLIP&&e.kind!=BUMP&&e.kind!=HIT_CAR&&e.kind!=FELL) return;
+    if(!hitBank.ready()){          // no recordings: the calculated ones
+        if(e.kind==HIT_RAIL) play(HIT,e.power*near,pan); else if(e.kind==CLIP) play(HIT,.6f*e.power*near,pan); else if(e.kind==BUMP) play(CLUNK,(.4f+.9f*e.power)*near,pan);
+        else if(e.kind==HIT_CAR) play(CRASH,near*(.5f+.6f*e.power),pan); else { play(THUD,1.2f*near,pan); play(HIT,.55f*near,pan); }
+        return; }
+    if(e.rider<0||e.rider>=int(g.b.size())) return;
+    const Body&b=g.b[e.rider]; const float p=std::clamp(e.power,0.f,1.f);
+    if(e.kind==FELL){ knock(HIT_FALL,near,pan,.13f); return; }          // the blow first, then rider and bike come down
+    if(e.kind==HIT_CAR){ knock(HIT_BODYWORK_HARD,near*(.8f+.4f*p),pan); return; }
+    // rubbing along something sends the same event again and again: only a harder one is heard anew
+    Struck&last=struck[e.rider&63]; const float wait=e.kind==HIT_RAIL?.18f:.32f; if(g.t>=last.when&&g.t-last.when<wait&&p<=last.power*1.3f) return; last={g.t,p};
+    bool car=false; if(e.kind!=HIT_RAIL) for(const auto&c:g.car) car|=fabsf(c.x-b.x)<7&&fabsf(c.z-b.z)<7&&hypotf(c.x-b.x,c.z-b.z)<(c.model<carList().size()?carList()[c.model].len*.5f+1.4f:4.f);
+    if(e.kind==CLIP){ knock(car?HIT_BODYWORK:HIT_BUMP,near*(.45f+.6f*p),pan); return; }
+    if(e.kind==BUMP){ knock(car?HIT_BODYWORK:HIT_BUMP,near*(.4f+.7f*p),pan); return; }
+    if(p<.22f){ knock(HIT_GRAZE,near*(.55f+1.8f*p),pan); return; }
+    int matter=MATTER_STONE;
+    if(g.trk){ const Track&T=*g.trk;
+        if(T.def.biome==CITY) matter=cityGrid().matter(b.x,b.z,b.y);
+        else { const auto q=T.project(b.x,b.z,b.hint); if(T.rail[q.i]>>(q.d>0)&1) matter=MATTER_METAL; } }          // a guard rail, or else the bank beside the road
+    const int soft=matter==MATTER_METAL?HIT_METAL:matter==MATTER_WOOD?HIT_WOOD:HIT_WALL;
+    if(p<.75f) knock(soft,near*(.5f+.75f*p),pan); else knock(soft+1,near*(.65f+.4f*p),pan);          // hard from some 20 km/h into it
+}
 void Sound::song(std::shared_ptr<Tune> t){
     std::vector<std::shared_ptr<Tune>> list;
     if(t&&t->len()>0) list.push_back(std::move(t));
@@ -142,6 +174,7 @@ float Sound::oneShot(Shot&h){
     switch(h.what){
         case HIT: { static const float F[8]={310,523,790,1210,1730,2480,3390,4720}, T[8]={.34f,.27f,.21f,.16f,.11f,.08f,.06f,.045f}, A[8]={.5f,.7f,.9f,1,.8f,.6f,.5f,.35f}; float x=0; for(int i=0;i<8;i++) x+=A[i]*tone(F[i]*v1*(1+.03f*i*(v1-1)),T[i]); over(1.4f); return (x*.20f+n*expf(-t/.012f)*.7f+tone(72,.06f)*.9f)*(.25f+.75f*h.power); }
         case CLUNK: over(.12f); return (tone(190*v1,.012f)*.5f+tone(1150*v1,.004f)*.4f+n*expf(-t/.003f)*.25f)*h.power;
+        case KNOCK: { if(!h.clip||!hitBank.ready()){ h.what=0; return 0; } if(t<0) return 0; const float p=t*SR*h.rate; if(p>=h.clip->n) h.what=0; return hitBank.at(*h.clip,p)*h.power; }
         case THUD: over(.6f); return (tone(64*v1*(1+.6f*expf(-t/.03f)),.10f)*1.1f+n*expf(-t/.03f)*.35f+n*expf(-t/.14f)*.10f)*h.power;
         case CRASH: { over(2.2f); static const float F[9]={148,236,391,577,842,1290,1930,2870,4150}; float x=0; for(int k=0;k<4;k++){ float u=t-(k?.05f+.15f*k*(.6f+.8f*d.u()):0); if(u<=0) continue; float a=k?.55f/k:1; for(int i=0;i<9;i++) x+=sinf(TURN*F[i]*(1+.07f*k+.05f*(v1-1))*u)*expf(-u/(.26f-.022f*i))*a*.13f; x+=n*expf(-u/.025f)*a*.7f; } float gl=t>.03f?expf(-(t-.03f)/.35f):0; x+=(r.u()<.02f*gl+.002f?r.n()*1.6f:0)*gl+n*gl*.05f; return (x+tone(52*(1+.8f*expf(-t/.04f)),.14f)*1.3f)*(.35f+.75f*h.power); }
         case SWISH: over(.30f); { float e=t<.09f?t/.09f:expf(-(t-.09f)/.05f); float c=sinf(TURN*(320+1500*t)*t); return n*(.55f+.45f*c)*e*e*.20f*h.power; }
@@ -250,10 +283,11 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         }
         if(s.sea>.01f){ waveV+=(waves(r.n())*220-waveV)*.00003f; sea1(b); float x=sea1.lp*(.55f+.45f*std::clamp(waveV,-1.f,1.f))*s.sea*.040f; l+=x; rr+=x*.7f; } if(s.insects>.01f){ phIns+=1/SR; if(phIns>10) phIns-=10; float z=sinf(TURN*4150*phIns)*std::max(0.f,sinf(TURN*31*phIns))*(sinf(TURN*.8f*phIns)>-.2f?1:0)*s.insects*.0030f; rr+=z; l+=z*.4f; } if(s.hum>.01f){ ins(a); l+=ins.lp*s.hum*.012f; rr+=ins.lp*s.hum*.012f; }
         if(s.rain>.01f){ if(r.u()<.0009f) dropE=.35f+.65f*r.u(); dropE*=.9958f; rain1(b); rain2(a*dropE); float x=(rain1.bp*.030f+rain1.hp*.010f)*s.rain, y=rain2.bp*.10f*s.rain; l+=x+y; rr+=x*.8f+rain1.lp*.010f*s.rain+y*.6f; }
-        for(auto&h:playing) if(h.what){ float p=(h.pan+1)*TURN/8, x=oneShot(h)*(h.what==BACKFIRE?.95f:.55f); if(h.what==BACKFIRE&&h.age<=1) bangDuck=std::max(bangDuck,std::min(.62f,.62f*h.power)); bool menu=h.what==CLICK||h.what==CHIME||h.what==BEEP||h.what==GO||h.what==WHOOSH||h.what==PICK; float k=menu?1/std::max(.2f,worG):1; l+=x*cosf(p)*1.414f*k; rr+=x*sinf(p)*1.414f*k; wet+=x*(menu?.1f:(h.what==BACKFIRE?.67f:(h.what==UPSHIFT||h.what==DOWNSHIFT?.25f:.8f))); }
+        for(auto&h:playing) if(h.what){ float p=(h.pan+1)*TURN/8, x=oneShot(h)*(h.what==BACKFIRE?.95f:h.what==KNOCK?.75f:.55f); if(h.what==KNOCK&&h.age==1) bangDuck=std::max(bangDuck,std::clamp(.55f*(h.power-.4f),0.f,.40f));          /* a hard blow covers the engine too */ if(h.what==BACKFIRE&&h.age<=1) bangDuck=std::max(bangDuck,std::min(.62f,.62f*h.power)); bool menu=h.what==CLICK||h.what==CHIME||h.what==BEEP||h.what==GO||h.what==WHOOSH||h.what==PICK; float k=menu?1/std::max(.2f,worG):1; l+=x*cosf(p)*1.414f*k; rr+=x*sinf(p)*1.414f*k; wet+=x*(menu?.1f:(h.what==BACKFIRE?.67f:(h.what==UPSHIFT||h.what==DOWNSHIFT?.25f:h.what==KNOCK?.35f:.8f))); }
         for(int k=0;k<3;k++) if(carS[k].gain>.002f){ auto&c=carS[k]; float e=k==0?a:k==1?b:-a; tyre[k](e); carPh[k]+=(c.size>0?38.f:56.f)*c.rate/SR; carPh[k]-=floorf(carPh[k]); float p1=carPh[k]*TURN; hum_[k](sinf(p1)+.6f*sinf(p1*2+1)+.45f*sinf(p1*3+2)+.3f*sinf(p1*4.5f)); float x=(tyre[k].bp*.55f+tyre[k].lp*.25f+hum_[k].lp*(c.size>0?.34f:.20f))*c.gain*.34f, p=(c.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*.4f; }
         if(s.siren>.004f){ sirLfo+=.52f/SR; sirLfo-=floorf(sirLfo); float up=.5f-.5f*cosf(TURN*sirLfo); sirPh+=(640+520*up)*s.sirenRate/SR; sirPh-=floorf(sirPh); float w0=sinf(TURN*sirPh), x=tanhf(2.2f*w0+.5f*sinf(TURN*2*sirPh))*s.siren*.074f, p=(s.sirenPan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*1.2f; }
-        if(s.scrape>.004f){ if(r.u()<.0016f) scrE=.5f+r.u(); scrE*=.9990f; float e=a*(.35f+scrE); scr1(e); scr2(e); scr3(b); float x=(scr1.bp*.8f+scr2.bp*.6f+scr3.bp*.5f)*std::min(1.2f,s.scrape)*.34f; l+=x; rr+=x*.92f; wet+=x*.3f; }
+        if(s.scrape>.004f&&hitBank.ready()){ const auto&c=hitBank.clip[HIT_SLIDE][0]; slideAt+=.72f+.3f*std::min(1.f,s.scrape); while(slideAt>=c.n) slideAt-=c.n; const float x=hitBank.around(c,slideAt)*std::min(1.2f,s.scrape)*.38f; l+=x; rr+=x*.92f; wet+=x*.3f; }
+        else if(s.scrape>.004f){ if(r.u()<.0016f) scrE=.5f+r.u(); scrE*=.9990f; float e=a*(.35f+scrE); scr1(e); scr2(e); scr3(b); float x=(scr1.bp*.8f+scr2.bp*.6f+scr3.bp*.5f)*std::min(1.2f,s.scrape)*.34f; l+=x; rr+=x*.92f; wet+=x*.3f; }
         if(s.breeze>.01f){ float x,y; hill.wind(s.breeze,x,y); l+=x; rr+=y; }          // open air: no room round it, so none of it feeds the reverb
         if(s.surf>.01f||s.swell>.01f){ float x,y; hill.sea(s.surf,s.swell,x,y); l+=x; rr+=y; }
         // Room reverb + concrete Tunnel reverb when riding inside a tunnel/underpass

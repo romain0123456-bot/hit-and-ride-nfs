@@ -17,13 +17,13 @@ float bikeRpm(int bike,float ratio){
 const MotorFeel& motorFeel(int engine){
     // Triple, high-rev four, heavy V-twin, 270 degree twin, light single.
     static constexpr MotorFeel feel[]={
-        {{.61f,.80f,.94f,1.02f,1.04f,.95f}, 13,16, 9,5, .32f,.59f,.94f,1.00f,1.00f},
-        {{.39f,.53f,.68f, .89f,1.09f,1.06f},18,19,13,6, .54f,.68f,.985f,.91f,1.03f},
-        {{.84f,1.12f,1.33f,1.32f,1.17f,.80f}, 9,10, 5,3, .24f,.46f,.85f,.72f, .95f},
-        {{.70f,.92f,1.05f,1.06f,.99f,.87f}, 11,15, 8,6, .30f,.53f,.90f,1.12f,1.04f},
-        {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,16,9, .36f,.55f,.87f,1.28f,1.09f},
-        {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,16,9, .36f,.55f,.87f,1.28f,1.09f},         // the supermoto pulls like the single, only its voice is another
-        {{.93f,1.20f,1.35f,1.31f,1.14f,.76f}, 8,9, 4.4f,2.7f, .23f,.44f,.83f,.70f,.98f}          // big tourer: like the heavy V-twin, fuller down low and lazier
+        {{.61f,.80f,.94f,1.02f,1.04f,.95f}, 13,16, 2.3f,5, .32f,.59f,.94f,1.00f,1.00f},
+        {{.39f,.53f,.68f, .89f,1.09f,1.06f},18,19,2.6f,6, .54f,.68f,.985f,.91f,1.03f},
+        {{.84f,1.12f,1.33f,1.32f,1.17f,.80f}, 9,10, 1.45f,3, .24f,.46f,.85f,.72f, .95f},
+        {{.70f,.92f,1.05f,1.06f,.99f,.87f}, 11,15, 2.0f,5, .30f,.53f,.90f,1.12f,1.04f},
+        {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,2.7f,7, .36f,.55f,.87f,1.28f,1.09f},
+        {{.56f,.85f,1.08f,1.09f,.95f,.79f}, 23,26,2.9f,7, .36f,.55f,.87f,1.28f,1.09f},         // the supermoto pulls like the single, only its voice is another
+        {{.93f,1.20f,1.35f,1.31f,1.14f,.76f}, 8,9, 1.3f,2.6f, .23f,.44f,.83f,.70f,.98f}          // big tourer: like the heavy V-twin, fuller down low and lazier
     };
     return feel[std::clamp(engine,0,6)];
 }
@@ -37,7 +37,10 @@ float freeRev(int engine,float rpm,float throttle,float dt){
     const float idle=idleRatio(engine);
     rpm=std::max(rpm,idle);
     const float target=idle+(1.015f-idle)*std::clamp(throttle,0.f,1.f);
-    return target+(rpm-target)*expf(-dt*(target>rpm?m.revUp:m.revDown));
+    if(target<=rpm) return target+(rpm-target)*expf(-dt*m.revDown);
+    // The crankshaft has weight: it climbs as fast as its torque at these revs allows, and slows down before it arrives.
+    const float climb=m.revUp*(.30f+.70f*m.pullAt(rpm)/1.05f);
+    return std::min(target,rpm+std::min(climb,(target-rpm)*16.f+.02f)*dt);
 }
 const Transmission& transmission(int engine){
     // Triple, inline four, large twin, parallel twin, single.

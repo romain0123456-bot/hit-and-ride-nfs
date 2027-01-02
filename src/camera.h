@@ -2,6 +2,7 @@
 #pragma once
 #include "renderer.h"
 #include "ride_view.h"
+#include "bike_pose.h"
 enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH, GRID, POSTER, BACKVIEW };
 struct CamRig { float yaw=0, fov=60, roll=0, h=0; float3 off=v3(0,0,0); bool fresh=true; float3 post=v3(0,0,0), eye=v3(0,0,0), look=v3(0,0,0), aim=v3(0,0,0); float postS=-1e9f, back=0; bool crash=false; float was=0, hold=0; LookAround around; float reach=1; };
 inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t){
@@ -20,7 +21,8 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         m.fov+=(rideFov(b,false)-m.fov)*k(b.nitro>0?6:3);
         m.roll+=(-b.lean*.07f-m.roll)*k(6);
         m.h+=(b.grade-m.h)*k(4);
-        const float wh=std::max(0.f,-b.pitch-.04f), stp=std::max(0.f,b.pitch-.05f);
+        const Stance one=stanceOf(r,who); const float tipped=one.on?one.nose-one.up:b.pitch;          // on one wheel; what the springs do does not move the camera
+        const float wh=std::max(0.f,-tipped-.04f), stp=std::max(0.f,tipped-.05f);
         // During a wheelie the bike & rider pivot back around the rear axle (~1.0 m back, +0.6 m up), so pull back & raise the chase camera cleanly!
         float back=3.85f+std::max(v,0.f)*.010f+(.45f*sstep(0.f,.35f,b.nitro))+wh*1.45f+stp*.35f;
         float liftY=1.64f+v*.002f-sinf(m.h)*back*.8f+wh*.82f-stp*.14f;
@@ -29,7 +31,7 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         c.eye=pos+m.off;
         // Geometric anti-clipping guard: compute rider head/back world position under wheelie pitch and keep camera well clear behind it!
         const float rwz=-0.72f, rwy=0.31f;
-        const float ph=wh>.005f?b.pitch:0.f, cp=cosf(ph), sp=sinf(ph);
+        const float ph=wh>.005f?tipped:0.f, cp=cosf(ph), sp=sinf(ph);
         const float rdz=0.05f-rwz, rdy=1.35f-rwy;
         const float headZ=rwz+rdz*cp+rdy*sp, headY=rwy-rdz*sp+rdy*cp;
         const float3 riderHead=pos+f*headZ+v3(0,headY,0);
@@ -48,12 +50,18 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         else m.reach=1; }
     if(mode==SIDE){ c.eye=pos+rt*2.7f+f*.55f+v3(0,.85f,0); c.at=pos+v3(0,.82f,0); c.fov=50; }
     if(mode==FRONT){ c.eye=pos+f*4.4f-rt*1.2f+v3(0,.75f,0); c.at=pos+v3(0,.88f,0); c.fov=46; }
-    if(mode==EYES){ m.roll+=(-(b.lean-(who==0?r.dip*.7f:0.f))*.75f-m.roll)*k(10); const float3 e=eyesOf(b); m.off=m.fresh?e:m.off+(e-m.off)*k(18);
+    if(mode==EYES){ m.roll+=(-(b.lean-(who==0?r.dip*.7f:0.f))*.75f-m.roll)*k(10); const float3 e=eyesOf(b,who==0?r.shift*(r.shift>0?.45f*(1-sstep(.08f,.35f,r.stoppie)):.6f):0.f);          // on the front wheel he keeps the bars in sight
+        m.off=m.fresh?e:m.off+(e-m.off)*k(18);
         // Apply the exact same wheelie / stoppie pivot rotation as renderer.mm so 1st-person visor stays locked to the helmet!
-        const float wh=std::max(0.f,-b.pitch-.05f), stp=std::max(0.f,b.pitch-.06f);
+        const Stance one=stanceOf(r,who);
+        const float wh=one.on?0.f:std::max(0.f,-b.pitch-.05f), stp=one.on?0.f:std::max(0.f,b.pitch-.06f);
         // Keep the bars in peripheral view as the rider hangs off the seat.
         float px=m.off.x*.32f, py=m.off.y, pz=m.off.z-.10f;
-        if(wh>.005f){
+        if(one.on){          // the same as bikePose: the springs, then the wheel he stands on
+            auto turn=[&](float pivZ,float a){ const float dy=py-.31f, dz=pz-pivZ; py=.31f+dy*cosf(a)-dz*sinf(a); pz=pivZ+dy*sinf(a)+dz*cosf(a); };
+            turn(-.72f,(one.fork-one.shock*SHOCK_SHOWN)/1.44f); py-=one.shock*SHOCK_SHOWN;
+            if(one.up>0) turn(-.72f,-one.up); else if(one.nose>0) turn(.72f,one.nose);
+        } else if(wh>.005f){
             const float pivY=0.31f, pivZ=-0.72f, dy=py-pivY, dz=pz-pivZ, cp=cosf(b.pitch), sp=sinf(b.pitch);
             py=pivY+dy*cp-dz*sp; pz=pivZ+dy*sp+dz*cp;
         } else if(stp>.005f){

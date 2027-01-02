@@ -18,6 +18,7 @@ template<class Game,class Keys> void padApplyState(Game&G,Keys&k,const PadState&
     const uint32_t hit=p.down&~was; was=p.down; const bool ride=G.page==Game::RIDE&&G.panel==Game::NOTHING; auto key=[&](uint32_t b,int c){ if(hit&b) k.pressed.push_back(c); };
     k.steer=ride?std::clamp(p.x,-1.f,1.f):0; k.gas=ride?p.r2:0; k.brake=ride?p.l2:0;
     k.rearBrake=ride&&(p.down&PAD_B)?1.f:0.f; k.clutch=ride&&(p.down&PAD_L1)?1.f:0.f;
+    k.weight=ride?std::copysign(std::clamp((std::fabs(p.y)-.42f)/.50f,0.f,1.f),p.y):0.f;          // the left stick pushed forward or pulled back: his weight. A wide dead zone, so that steering never moves him
     k.camX=(G.page==Game::SHED||ride)?std::clamp(p.rx,-1.f,1.f):0.f;          // the right stick turns the camera round the bike, in the saddle as on the bike page
     k.camY=(G.page==Game::SHED||ride)?std::clamp(p.ry,-1.f,1.f):0.f;
     k.camZoom=(G.page==Game::SHED)?(p.r2-p.l2):0.f;

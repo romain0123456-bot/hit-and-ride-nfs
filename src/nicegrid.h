@@ -2,7 +2,6 @@
 #pragma once
 #include "nicechateau.h"
 #include "nicestairs.h"
-#include "nicerossettiway.h"
 #include "nicesaleyaway.h"
 #include "nicecape.h"
 #include "niceheights.h"
@@ -99,6 +98,15 @@ bool CityGrid::collide(float& x, float& z, float y, float radius, float2& n, flo
     bool aloft; float2 m; float p; const bool hit = w->collide(x, z, y, radius, m, p, aloft); if (aloft) { n = m; pen = p; return hit; }
     const bool town = collide(x, z, radius, n, pen); if (hit && (!town || p > pen)) { n = m; pen = p; } return hit || town;
 }
+// The bike has just been pushed clear of what it struck, so look a little further round than it is wide
+int CityGrid::matter(float x, float z, float y) const {
+    if (!real) return MATTER_STONE;
+    constexpr float R = 1.5f; float2 n; float pen = -1.f; int what = MATTER_STONE;
+    if (const NiceWays* w = niceWays()) { float a = x, b = z, p; bool aloft; if (w->collide(a, b, y, R, n, p, aloft)) pen = p; if (aloft) return MATTER_STONE; }          // concrete parapets and tunnel walls
+    { float a = x, b = z, p = 0; int m = MATTER_STONE; if (real->collide(a, b, R, n, p, &m) && p > pen) { pen = p; what = m; } }
+    for (const auto* list : {&staticSolids, &parapets}) for (const auto& s : *list) { float a = x, b = z, p = 0.f; if (resolveObb(a, b, R, s, n, p) && p > pen) { pen = p; what = list == &parapets && std::min(s.hx, s.hz) <= .21f ? MATTER_METAL : MATTER_STONE; } }          // the thin ones are handrails and bollards
+    return what;
+}
 bool CityGrid::fastRoadPose(float& x, float& z, float y, float& yaw) const {
     const NiceWays* w = real ? niceWays() : nullptr; NiceWays::Hit h; if (!w || !w->on(x, z, y, &h)) return false;
     x -= h.dir.y * h.side; z += h.dir.x * h.side; yaw = atan2f(h.dir.x, h.dir.y); return true;
@@ -139,6 +147,9 @@ static const std::vector<NiceRoute>& niceRoutes() {
     static const std::vector<NiceRoute> R={
         // Front de mer: Magnan, the whole Promenade, Quai des États-Unis, Rauba-Capeù, the port, and back through the town
         {"mer",{{43.69180,7.24800},{43.69460,7.26400},{43.69530,7.27350},{43.69340,7.28030},{43.69750,7.28360},{43.70100,7.28120},{43.70030,7.26620},{43.69720,7.25600}}},
+        // the evening of the second mission ("vieux"), on the big roads only: the Promenade, the quays, the port, place Garibaldi, then avenue Félix
+        // Faure and back up boulevard Jean Jaurès, which runs along the old town
+        {"vieux",{{43.69403,7.25761},{43.69530,7.27200},{43.69340,7.28030},{43.69750,7.28360},{43.70095,7.27980},{43.69839,7.27419},{43.69837,7.27593},{43.70095,7.27980},{43.69820,7.26500}}},
         // Vieux-Nice and the port: a short loop round the Château
         {"chateau", {{43.69530,7.27200},{43.69340,7.28030},{43.69750,7.28360},{43.70100,7.28120},{43.70120,7.27500}}},
         // Carré d'Or: Promenade, Gambetta, Victor Hugo
@@ -196,7 +207,6 @@ static std::vector<float2> niceCape(const CityGrid& G) { return niceThereAndBack
 std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
     if (!real) return {};
     if (route == "sommet") return niceEased(chateau::climb());
-    if (route == "rossetti") return rossetti::way();                       // narrow lanes: eased lightly by Track, not here
     if (route == "saleya") return saleya::way();
     if (route == "ephrussi") if (const auto way = niceCape(*this); way.size() > 99) return niceEased(way);
     if (const auto* w = heights::wayOf(route)) if (const auto way = niceThereAndBack(*this, w->up, w->top, w->round, w->home); way.size() > 99) return niceEased(way);
