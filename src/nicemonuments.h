@@ -13,6 +13,7 @@ namespace mon {
 // materials. Surface 154 is a window: dark glass by day, its colour glows after dusk. Surface 155 is floodlit stone: lit from its foot at night.
 static u8x4 STONE(int flood=10){ return {0,196,uint8_t(flood),155}; }
 static u8x4 GLOW(int power){ return {0,40,uint8_t(power),154}; }
+static u8x4 DIAL(int power){ return {0,120,uint8_t(power),159}; }          // the face of a clock: pale by day, lit after dusk
 static u8x4 LAMP(int power){ return {0,40,uint8_t(power),255}; }
 static const u8x4 TILE={0,178,8,155},GILT={235,64,10,155},BRONZE={190,110,6,155},ZINC={120,120,0,0},WATER={90,14,0,0},MATT={0,210,0,0};
 static const u8x4 WARM={255,196,112,255},AMBER={255,158,66,255},COOL={196,224,255,255},IRON={40,42,48,255};
@@ -29,6 +30,12 @@ static u8x4 shade(u8x4 c){ return {uint8_t(c.x*3/5),uint8_t(c.y*3/5),uint8_t(c.z
 static void rect(Geo&g,const Face&f,float u0,float u1,float y0,float y1,float d,u8x4 col,u8x4 mr){ quad(g,f.P(u0,y0,d),f.P(u1,y0,d),f.P(u0,y1,d),f.P(u1,y1,d),col,mr); }
 static void slab(Geo&g,const Face&f,float u0,float u1,float y0,float y1,float depth,u8x4 col,u8x4 mr,float d=0){ box(g,f.P((u0+u1)*.5f,(y0+y1)*.5f,d+depth*.5f-.04f),v3(u1-u0,y1-y0,depth),f.yaw(),col,mr); }
 static void tri(Geo&g,float3 a,float3 b,float3 c,u8x4 col,u8x4 mr){ quad(g,a,b,c,c,col,mr); }
+// the two hands of a clock, turned to the hour of the game by the shader (surface 158): r = radius of the dial
+static void clockHands(Geo&g,const Face&f,float u,float y,float d,float r){
+    for(int k=0;k<12;k++){ const float q=TAU*k/12,w=r*(k%3?.022f:.04f); auto at=[&](float side,float out){ return f.P(u+cosf(q)*out-sinf(q)*side,y+sinf(q)*out+cosf(q)*side,d-.03f); }; quad(g,at(-w,r*.80f),at(-w,r*.95f),at(w,r*.80f),at(w,r*.95f),IRON,MATT); }
+    for(int minute:{0,1}){ const float w=r*(minute?.045f:.07f),l=r*(minute?.86f:.56f),back=-r*.14f,out=d+.02f*minute; const size_t from=g.v.size(); rect(g,f,u-w,u+w,y+back,y+l,out,IRON,{0,210,0,158});
+        for(size_t k=from;k<g.v.size();k++){ auto&v=g.v[k]; const float3 q=v3(v.p.x,v.p.y,v.p.z)-f.P(u,y,out); v.uv={100.f*minute-simd_dot(q,f.t),q.y}; const float3 mid=f.P(u,y,out); v.p={mid.x,mid.y,mid.z}; } }
+}
 // an opening with a round head (or a pointed one): from y up to y+h
 static void arch(Geo&g,const Face&f,float u,float y,float w,float h,float d,u8x4 col,u8x4 mr,bool pointed=false){
     const float r=w*.5f,rise=pointed?w*.86f:r,s=y+h-rise; rect(g,f,u-r,u+r,y,s,d,col,mr);
@@ -97,7 +104,7 @@ static void figure(Geo&g,float3 foot,float h,float yaw,u8x4 col,u8x4 mr){
     tube(g,{foot+up*(1.4f*k)+r*(.22f*k),foot+up*(1.75f*k)+r*(.42f*k)+f*(.2f*k),foot+up*(2.05f*k)+r*(.4f*k)+f*(.25f*k)},.075f*k,.05f*k,5,col,mr);
     tube(g,{foot+up*(1.4f*k)-r*(.22f*k),foot+up*(1.05f*k)-r*(.36f*k),foot+up*(.8f*k)-r*(.3f*k)+f*(.15f*k)},.075f*k,.05f*k,5,col,mr);
 }
-static void finish(Geo&g,size_t from,float base){ for(size_t i=from;i<g.v.size();i++) g.v[i].uv={0.f,std::max(0.f,g.v[i].p.y-base)}; }      // how high above its foot, for the floodlights
+static void finish(Geo&g,size_t from,float base){ for(size_t i=from;i<g.v.size();i++) if(g.v[i].mr.w!=158) g.v[i].uv={0.f,std::max(0.f,g.v[i].p.y-base)}; }      // how high above its foot, for the floodlights
 // the two meshes of a landmark: the shape seen from across town, and the ornament seen from close by
 struct Pen { Geo&F; Geo&D; size_t f0,d0; float base;
     Pen(CityGeo&O,float2 c,float base):F(O.bPlain[size_t(farBlock(c))]),D(O.bPlain[size_t(nearBlock(c))]),f0(F.v.size()),d0(D.v.size()),base(base){}
@@ -233,8 +240,8 @@ static void reparate(const CityGrid& G,CityGeo& O){
         rect(D,g,.7f,g.len-.7f,13.0f,14.1f,.04f,yellow,STONE(14)); rect(D,g,.7f,g.len-.7f,16.9f,18.0f,.04f,yellow,STONE(14));
         for(float y:{13.55f,17.45f}){ std::vector<float3> o; for(int k=0;k<=18;k++){ const float a=TAU*k/18; o.push_back(g.P(g.len*.5f+cosf(a)*1.25f,y+sinf(a)*.48f,.08f)); } tube(D,o,.07f,.07f,4,cream,STONE(24)); }
         arch(D,g,g.len*.5f,19.2f,1.7f,3.6f,.06f,{38,40,46,255},STONE(4)); for(float y=19.5f;y<22.f;y+=.34f) slab(D,g,g.len*.5f-.82f,g.len*.5f+.82f,y,y+.1f,.22f,{120,112,100,255},STONE(10),.08f); archRing(D,g,g.len*.5f,21.95f,.85f,.24f,.12f,cream,STONE(26));
-        const float cu=g.len*.5f; for(int k=0;k<16;k++){ const float x=TAU*k/16,y=TAU*(k+1)/16; tri(D,g.P(cu,15.4f,.1f),g.P(cu+cosf(x)*1.15f,15.4f+sinf(x)*1.15f,.1f),g.P(cu+cosf(y)*1.15f,15.4f+sinf(y)*1.15f,.1f),{255,240,204,255},GLOW(38)); quad(D,g.P(cu+cosf(x)*1.15f,15.4f+sinf(x)*1.15f,.14f),g.P(cu+cosf(y)*1.15f,15.4f+sinf(y)*1.15f,.14f),g.P(cu+cosf(x)*1.4f,15.4f+sinf(x)*1.4f,.14f),g.P(cu+cosf(y)*1.4f,15.4f+sinf(y)*1.4f,.14f),cream,STONE(24)); }
-        rect(D,g,cu-.05f,cu+.05f,15.4f,16.3f,.16f,IRON,MATT); rect(D,g,cu,cu+.65f,15.35f,15.45f,.16f,IRON,MATT);
+        const float cu=g.len*.5f; for(int k=0;k<16;k++){ const float x=TAU*k/16,y=TAU*(k+1)/16; tri(D,g.P(cu,15.4f,.1f),g.P(cu+cosf(x)*1.15f,15.4f+sinf(x)*1.15f,.1f),g.P(cu+cosf(y)*1.15f,15.4f+sinf(y)*1.15f,.1f),{255,240,204,255},DIAL(38)); quad(D,g.P(cu+cosf(x)*1.15f,15.4f+sinf(x)*1.15f,.14f),g.P(cu+cosf(y)*1.15f,15.4f+sinf(y)*1.15f,.14f),g.P(cu+cosf(x)*1.4f,15.4f+sinf(x)*1.4f,.14f),g.P(cu+cosf(y)*1.4f,15.4f+sinf(y)*1.4f,.14f),cream,STONE(24)); }
+        clockHands(D,g,cu,15.4f,.16f,1.15f);
         if(g.n.x>.8f){ const float h=std::min(1.75f,cu-.5f);                                              // A NOS MORTS: the marble tablet with its names
             slab(D,g,cu-h,cu+h,2.0f,9.4f,.16f,marble,STONE(22),.04f); slab(D,g,cu-h-.2f,cu+h+.2f,9.4f,9.75f,.4f,cream,STONE(26),.04f); slab(D,g,cu-h-.15f,cu+h+.15f,1.65f,2.0f,.34f,cream,STONE(16),.04f);
             letters(D,g,cu,8.72f,.38f,.18f,"A NOS MORTS",{70,58,44,255},MATT); letters(D,g,cu-h*.66f,8.0f,.34f,.18f,"1914",{70,58,44,255},MATT); letters(D,g,cu+h*.66f,8.0f,.34f,.18f,"1918",{70,58,44,255},MATT);
@@ -257,8 +264,8 @@ static void operaHouse(const CityGrid& G,CityGeo& O){
         for(int k=0;k<=5;k++){ const float u=std::clamp(step*k,.55f,W-.55f); for(float x:{-.34f,.34f}) column(D,f.P(u+x,7.2f,.5f),8.9f,.24f,white,STONE(26),8); slab(D,f,u-.75f,u+.75f,16.1f,16.7f,.95f,white,STONE(24)); }
         // the attic with its clock and the statues over it
         const float mid=W*.5f; rect(F,f,mid-step*1.5f,mid+step*1.5f,top,top+3.4f,.1f,cream,STONE(14)); slab(F,f,mid-step*1.5f-.2f,mid+step*1.5f+.2f,top+3.4f,top+4.0f,.6f,white,STONE(20)); pediment(F,f,mid-step*.5f,mid+step*.5f,top+4.35f,1.6f,.1f,cream,white,18);
-        for(int k=0;k<20;k++){ const float x=TAU*k/20,y=TAU*(k+1)/20; tri(D,f.P(mid,top+1.9f,.18f),f.P(mid+cosf(x)*1.1f,top+1.9f+sinf(x)*1.1f,.18f),f.P(mid+cosf(y)*1.1f,top+1.9f+sinf(y)*1.1f,.18f),{255,236,196,255},GLOW(40)); }
-        rect(D,f,mid-.05f,mid+.05f,top+1.9f,top+2.75f,.22f,IRON,MATT); rect(D,f,mid,mid+.6f,top+1.85f,top+1.95f,.22f,IRON,MATT);
+        for(int k=0;k<20;k++){ const float x=TAU*k/20,y=TAU*(k+1)/20; tri(D,f.P(mid,top+1.9f,.18f),f.P(mid+cosf(x)*1.1f,top+1.9f+sinf(x)*1.1f,.18f),f.P(mid+cosf(y)*1.1f,top+1.9f+sinf(y)*1.1f,.18f),{255,236,196,255},DIAL(40)); }
+        clockHands(D,f,mid,top+1.9f,.22f,1.1f);
         for(float q:{-1.5f,-.5f,.5f,1.5f}) figure(F,f.P(mid+step*q,top+4.0f,.3f),2.7f,atan2f(f.n.x,f.n.z),marble,STONE(34));
         if(side==0){ Geo&E=O.bNeon[size_t(nearBlock(h->c))]; plaque(E,f.P(mid,7.55f+8.75f,.9f),-f.t,11.f,4,58); } }
     // the two flanks: rows of windows between pilasters
@@ -314,8 +321,8 @@ static void station(const CityGrid& G,CityGeo& O){
     for(float u:{c-5.6f,c,c+5.6f}) window(D,m,u,.6f,3.0f,8.0f,.86f,stone,WARM,30);
     for(float u:{c-5.6f,c+5.6f}) window(D,m,u,10.6f,2.0f,3.6f,.86f,stone,WARM,24);
     rect(D,m,c-2.4f,c+2.4f,10.4f,14.9f,.86f,stone,STONE(22));
-    for(int k=0;k<24;k++){ const float x=TAU*k/24,y=TAU*(k+1)/24; auto at=[&](float q,float r,float d){ return m.P(c+cosf(q)*r,12.65f+sinf(q)*r,d); }; tri(F,at(0,0,.92f),at(x,1.7f,.92f),at(y,1.7f,.92f),{255,244,214,255},GLOW(48)); quad(D,at(x,1.7f,1.0f),at(y,1.7f,1.0f),at(x,2.05f,1.0f),at(y,2.05f,1.0f),stone,STONE(26)); if(k%2==0) quad(D,at(x-.03f,1.3f,.95f),at(x+.03f,1.3f,.95f),at(x-.02f,1.62f,.95f),at(x+.02f,1.62f,.95f),IRON,MATT); }
-    rect(D,m,c-.07f,c+.07f,12.65f,14.0f,.98f,IRON,MATT); rect(D,m,c,c+1.0f,12.58f,12.72f,.98f,IRON,MATT);
+    for(int k=0;k<24;k++){ const float x=TAU*k/24,y=TAU*(k+1)/24; auto at=[&](float q,float r,float d){ return m.P(c+cosf(q)*r,12.65f+sinf(q)*r,d); }; tri(F,at(0,0,.92f),at(x,1.7f,.92f),at(y,1.7f,.92f),{255,244,214,255},DIAL(48)); quad(D,at(x,1.7f,1.0f),at(y,1.7f,1.0f),at(x,2.05f,1.0f),at(y,2.05f,1.0f),stone,STONE(26)); }
+    clockHands(D,m,c,12.65f,.98f,1.7f);
     pediment(F,m,c-4.f,c+4.f,16.15f,2.4f,.5f,wallc,stone,18); figure(F,m.P(c,18.9f,.5f),2.4f,atan2f(m.n.x,m.n.z),stone,STONE(30));
     { const float3 q[4]={m.P(a,15.8f,.8f),m.P(b,15.8f,.8f),m.P(b,15.8f,-7),m.P(a,15.8f,-7)}; const float3 r0=m.P(a+3.5f,22.f,-3.1f),r1=m.P(b-3.5f,22.f,-3.1f); quad(F,q[0],q[1],r0,r1,slate,TILE); quad(F,q[2],q[3],r1,r0,slate,TILE); tri(F,q[1],q[2],r1,slate,TILE); tri(F,q[3],q[0],r0,slate,TILE); tube(F,{r0,r1},.18f,.18f,6,lead,ZINC); for(float3 x:{r0,r1}) tube(F,{x,x+v3(0,2.4f,0)},.12f,.02f,5,lead,ZINC); }
     // the glass and iron canopy over the doors

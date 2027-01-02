@@ -78,6 +78,7 @@ struct Frame {
     float4 relief;                 // terrain visibility weights for the baked sun directions
     float4 skyZ;                   // live 24h cycle procedural zenith sky RGB, w = dynamic sky mix (0..1)
     float4 skyH;                   // live 24h cycle procedural horizon sky RGB, w = night starfield amount (0..1)
+    float4 dial;                   // the hands of the town's clocks, in radians from twelve: hours, minutes
 };
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
 struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinned, pad; };

@@ -13,6 +13,7 @@ static int farBlock(float2 p){ return std::clamp(int((p.y+4096)/FAR_M),0,FAR_N-1
 static int nearBlock(float2 p){ return FAR_N*FAR_N+std::clamp(int((p.y+4096)/NEAR_M),0,NEAR_N-1)*NEAR_N+std::clamp(int((p.x+4096)/NEAR_M),0,NEAR_N-1); }
 
 static void globeLamp(Geo&P,int l); static bool seaSide(const NiceMap&M,float x,float z); static float seaKerb(const NiceMap&M,float x); static void negrescoFront(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays); static void palmTree(Geo&g,int l); static bool isNegresco(const NiceMap::House& h); static bool isMonument(const NiceMap::House& h); static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,float eaves); static void negrescoDress(Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays);
+static bool byThePort(float2 p);
 // the houses that look onto the Promenade
 static bool onSeaFront(float2 p){ const float d=p.y-promKerb(p.x); return p.x>-2100&&p.x<400&&d>0&&d<110; }
 // the tall houses round Place Rossetti, known by where they stand: 1 red, 2 salmon (south), 3 yellow, 4 ochre (east), 5 yellow, 6 pale ochre (north), 7 orange (south-east)
@@ -31,6 +32,7 @@ static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     if(h.nature==1){ s.tint=v3(.88f,.78f,.58f); s.nf=0; s.gk=0; s.shutters=false; s.style=4; s.bay=4.6f; }   // a church: lit by projectors after dark
     else if(h.nature==3||h.use==4){ s.tint=v3(.70f,.69f,.66f); s.style=1; s.gk=0; s.shutters=false; s.mat=2; }
     if(onSeaFront(h.c)&&h.nature==0){ static const float3 PALE[6]={v3(.96f,.93f,.86f),v3(.97f,.96f,.92f),v3(.94f,.89f,.77f),v3(.92f,.87f,.80f),v3(.93f,.81f,.74f),v3(.91f,.82f,.61f)}; s.tint=PALE[int(R(9)*(R(10)<.9f?4.99f:5.99f))]; s.mat=1; s.shutters=R(11)<.25f; }          // the front on the sea is pale
+    if(h.nature==0&&H<32&&byThePort(h.c)){ static const float3 LIGURE[5]={v3(.78f,.30f,.18f),v3(.90f,.55f,.20f),v3(.94f,.72f,.30f),v3(.86f,.46f,.32f),v3(.95f,.82f,.52f)}; s.tint=LIGURE[int(R(12)*4.99f)]; s.mat=1; s.shutters=true; }   // the ochre and red fronts round the port
     if(isNegresco(h)){ s.tint=v3(1.f,1.f,1.f); s.style=0; s.mat=1; s.shutters=false; s.bay=3.3f; s.ww=.42f; s.wh=.66f; }
     if(const int r=rossettiHouse(h)){ static const float3 TINT[7]={v3(.66f,.16f,.09f),v3(.80f,.34f,.18f),v3(.88f,.60f,.20f),v3(.84f,.43f,.13f),v3(.90f,.64f,.24f),v3(.86f,.66f,.36f),v3(.84f,.46f,.16f)};
         s.tint=TINT[r-1]; s.style=0; s.mat=1; s.shutters=true; s.seed=s.seed/5*5+(r==2||r==5?3:1); s.bay=2.5f; s.ww=.42f; s.wh=.64f; s.gk=1; }                  // warm renders and green shutters
@@ -143,8 +145,9 @@ static void leafyTree(Grown&T,int l,float foot,float3 bend,float3 top,float thic
     static const int CARDS[3]={120,46,13}; static const float SIZE[3]={.74f,1.15f,1.95f}; const u8x4 rough={0,230,0,0}; Geo&wood=T.lod[l]; tube(wood,{v3(0,-.4f,0),bend,top},thick,thick*.6f,l==0?9:l==1?5:4,bark,rough); const float3 mid=v3(0,clump.y+lift*.6f,0);
     for(int i=0;i<n;i++){ const float a=i*2.4f; const float3 c=v3(cosf(a)*out,clump.y+lift*(i%3),sinf(a)*out); if(l<2) tube(wood,{v3(bend.x*.8f,foot+.15f*(i%3),bend.z*.8f),(c+v3(0,foot,0))*.5f+v3(c.x*.12f,-.1f,c.z*.12f),c},thick*.42f,thick*.14f,l?3:5,bark,rough); sprays(T.leaf[l],c,clump.x,clump.z,CARDS[l],SIZE[l]*clump.x/2,green,seed+i*31,mid); }
 }
+static size_t palmKind=0;                                  // which of the grown kinds is the palm, for those planted later
 static void plants(const CityGrid& G,CityGeo& O){
-    const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0];
+    const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0]; palmKind=g0+2;
     for(int l=0;l<3;l++){ leafyTree(tree[0],l,2.5f,v3(.1f,2.2f,0),v3(0,4,.1f),.20f,{92,78,64,255},{86,106,54,255},5,1.25f,v3(1.9f,4.5f,1.6f),.75f,1);
         leafyTree(tree[1],l,4.6f,v3(.25f,4,0),v3(0,7.4f,.1f),.24f,{100,78,60,255},{58,82,42,255},6,2.0f,v3(2.2f,7.5f,1.0f),.38f,5);
         leafyTree(tree[3],l,3.3f,v3(.05f,3.2f,0),v3(0,5.6f,.1f),.23f,{156,146,122,255},{98,118,58,255},7,1.5f,v3(2.1f,6.1f,1.8f),.9f,9);
@@ -164,13 +167,16 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "nicebridges.h"
 #include "nicerossetti.h"
 #include "nicechateaudraw.h"
+#include "niceport.h"
+#include "nicefront.h"
+static bool byThePort(float2 p){ return p.x>1300&&p.y>-520&&port::away(p)<95.f; }
 }
 #include "garagefront.h"
 namespace nicetown {
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
     cityPoisOf("nice"); garages(G,O);          // the four garages, on the walls their places stand in front of
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); harbour(G,O); rauba(G,O); beaches(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }

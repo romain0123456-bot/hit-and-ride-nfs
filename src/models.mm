@@ -1,4 +1,6 @@
 #include "models.h"
+#include "dash_shape.h"
+#include "props.h"
 #include "../third_party/meshoptimizer.h"
 Geo simplify(const Geo&g,float keep,bool rough){
     if(g.i.empty()) return g; std::vector<uint32_t> rm(g.v.size()); size_t n=meshopt_generateVertexRemap(rm.data(),g.i.data(),g.i.size(),g.v.data(),g.v.size(),sizeof(Vtx)); Geo o; o.v.resize(n); o.i.resize(g.i.size()); meshopt_remapVertexBuffer(o.v.data(),g.v.data(),g.v.size(),sizeof(Vtx),rm.data()); meshopt_remapIndexBuffer(o.i.data(),g.i.data(),g.i.size(),rm.data());
@@ -30,6 +32,7 @@ void Models::names(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&roo
     if(bracket.empty()) for(auto&b:bikeList()){ Geo g; const float4 p=b.plate; for(float x:{-.040f,.040f}) tube(g,{v3(x*.7f,p.z,p.w),v3(x,(p.x+p.z)*.5f+.012f,(p.y+p.w)*.5f),v3(x,p.x+.035f,p.y+.012f)},.0065f,.0065f,8,{34,35,38,255},{120,95,60,0}); bracket.push_back(upload(dev,g)); } }
 // Display plane and steering hardware in bike space (metres). The upper lip
 // slopes away from the pilot. Each bracket starts at the actual fork pivot.
+// The housing takes the shape of what is drawn on it (dash_shape.h): a flat case, or one or two round chrome cups.
 static void buildCluster(id<MTLDevice> dev,BikeModel& bike,int model){
     struct Mount { float height, forward, rake, width; };
     static const Mount mounts[]={
@@ -41,6 +44,7 @@ static void buildCluster(id<MTLDevice> dev,BikeModel& bike,int model){
         {1.205f,.318f,.67f,.312f}, // Midnight SM
     };
     const auto& m=mounts[model<int(std::size(mounts))?model:0];
+    const DashShape shape=dashShape(model);
     const bool round=model==2||model==4;
     const float unit=m.width/(round?498.f:462.f);
     const float3 center=v3(0,m.height,m.forward);
@@ -48,20 +52,30 @@ static void buildCluster(id<MTLDevice> dev,BikeModel& bike,int model){
     bike.display=simd_matrix(make_float4(v3(unit,0,0),0),make_float4(-up*unit,0),
                              make_float4(back,0),make_float4(center,1));
     Geo g;
-    const u8x4 rubber={28,31,37,255}, metal={110,118,124,255}, alloy={196,78,40,0};
-    const float height=200*unit;
-    softBox(g,v3(0,0,.036f),v3(m.width+.014f,height+.016f,.060f),.24f,rubber,{20,158,0,0});
-    softBox(g,v3(0,0,.009f),v3(m.width+.009f,height+.008f,.016f),.20f,
-            model==2?u8x4{189,172,140,255}:metal,alloy);
-    for(auto& v:g.v){
+    const u8x4 rubber={28,31,37,255}, metal={110,118,124,255}, alloy={196,78,40,0}, chrome={190,196,204,255};
+    const float height=shape.h*unit, width=shape.w*unit;
+    auto lay=[&](size_t from){ for(size_t i=from;i<g.v.size();i++){ auto& v=g.v[i];          // from the screen's own flat (x across, y up, z away from the rider) into the bike
         auto tilt=[&](auto p){ return v3(p.x,0,0)+up*p.y+back*p.z; };
         const float3 p=center+tilt(v.p), n=tilt(v.n);
         v.p={p.x,p.y,p.z}; v.n={n.x,n.y,n.z};
+    } };
+    if(shape.pods){
+        for(int pod=0;pod<shape.pods;pod++){ const float x=shape.pods>1?(pod?1.f:-1.f)*shape.dx*unit:0, r=shape.r*unit; const size_t from=g.v.size(), tris=g.i.size();
+            auto R=[](float radius,float depth){ return simd_make_float2(radius,depth); };
+            lathe(g,v3(0,0,0),{R(r*.985f,.002f),R(r*1.03f,.004f),R(r*1.035f,.014f),R(r*.98f,.030f),R(r*.84f,.048f),R(r*.55f,.060f),R(0,.062f)},40,[&](int){ return chrome; },{235,45,60,0});
+            for(size_t i=from;i<g.v.size();i++){ auto&p=g.v[i].p; auto&n=g.v[i].n; p={p.x+x,p.z,p.y}; n={n.x,n.z,n.y}; }          // the cup lies on its side, its mouth towards the rider
+            for(size_t i=tris;i+2<g.i.size();i+=3) std::swap(g.i[i+1],g.i[i+2]);
+            lay(from); }
+    } else {
+        softBox(g,v3(0,0,.036f),v3(width+.010f,height+.012f,.056f),model==3?.16f:.30f,rubber,{20,158,0,0});
+        softBox(g,v3(0,0,.012f),v3(width+.004f,height+.005f,.018f),model==3?.14f:.28f,
+                model==3?metal:rubber,model==3?alloy:u8x4{20,120,0,0});
+        lay(0);
     }
     const float3 stem=bike.pivot;
     for(float side:{-1.f,1.f}){
         const float3 clamp=stem+v3(.063f*side,.036f,0);
-        const float3 lug=center-up*(height*.37f)+back*.04f+v3(.109f*side,0,0);
+        const float3 lug=center-up*(height*.30f)+back*.045f+v3((shape.pods==1?.060f:.109f)*side,0,0);
         tube(g,{clamp,lug},.013f,.010f,10,metal,alloy);
         tube(g,{clamp,clamp*.68f+lug*.32f},.018f,.018f,12,rubber,{10,148,0,0});
         softBox(g,clamp,v3(.049f,.052f,.055f),.35f,metal,alloy,12,8);

@@ -26,6 +26,8 @@ struct Track {
     std::vector<float> roomL, roomR;        // the real town: metres free of walls each side of the line (empty = the whole road)
     std::vector<float> kerbL, kerbR;        // the same: metres of tarmac for a bike, negative where the line cuts a corner and the street begins further over
     float turnBack=0;                       // the same: a run up to a place and back down the same street: where it turns round (0 = a real loop)
+    std::vector<float2> narrow;             // the same: stretches, from and to, where a car leaves no room to pass it
+    bool inNarrow(float s,float before=0,float after=0) const { for(const auto&w:narrow) if(s>w.x-before&&s<w.y+after) return true; return false; }
     std::vector<float> own, lane;           // the same: where our half of the street begins (on a one-way street, the left kerb), and the middle of the lane the cars keep to
     std::vector<float> h, dist, soil;       // landscape height; signed distance to the road (right is +); soil dropped (+) or washed off (-) by the rain
     void build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> progress);

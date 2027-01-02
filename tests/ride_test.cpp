@@ -1907,7 +1907,7 @@ static void niceRidersTest(Track& c){
             for(int k=1;k<r.fieldSize();k++) if(!r.b[k].done) race.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING);
             if(q%120==0) for(const auto& o:r.car) if(fabsf(o.x)<1e5f) cars.look(G,o.x,o.z,o.yaw,o.v,true); }
     }
-    race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*20<race.n);
+    race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*40<race.n);          // nobody left behind a car in a narrow street
     cars.say("cars in the races"); CHECK(cars.n>2000&&cars.off*100<cars.n&&cars.against*200<cars.n&&cars.left*100<cars.n&&cars.still*5<cars.n);
 }
 static void realNiceTest(){
@@ -1978,6 +1978,14 @@ static void realNiceTest(){
         int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
         if(!(c.len>1500&&c.len<lap)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
         CHECK(c.len>1500&&c.len<lap&&tight==0&&m.startS<c.len);
+        int wrong=0; if(m.mode!=MODE_CIRCUIT) for(float s=m.startS;s<std::min(m.startS+m.distOrLaps,c.len);s+=4){          // and no race is laid against the one-way signs, not even those of the lanes
+            const int i=c.wrap(int(s/c.ds)); const float2 p=c.p[size_t(i)], d=c.t[size_t(i)]; bool against=false,ok=false;
+            for(const auto& j:G.nodes) ok|=hypotf(j.x-p.x,j.z-p.y)<8;
+            for(const auto& e:G.edges) if(!ok&&p.x>e.minX-9&&p.x<e.maxX+9&&p.y>e.minZ-9&&p.y<e.maxZ+9) for(size_t k=1;k<e.pts.size();k++){
+                const float2 a=e.pts[k-1], ab=e.pts[k]-a; const float l=simd_length(ab); if(l<1e-3f) continue; const float u=simd_dot(p-a,ab)/(l*l), along=simd_dot(d,ab/l);
+                if(u<-.02f||u>1.02f||simd_length(p-a-ab*u)>e.halfW+.5f||fabsf(along)<.8f) continue; if(!e.oneway||along>0) ok=true; else against=true; }
+            if(against&&!ok&&!wrong++) std::fprintf(stderr,"%s: against the sign of %s at %.0f m\n",m.id,G.streetName(p.x,p.y).c_str(),s); }
+        CHECK(wrong==0);
         if(std::string(m.route)=="sommet"){                          // the finish of the first mission is where the road reaches the terrace
             const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
