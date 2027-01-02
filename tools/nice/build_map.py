@@ -82,23 +82,40 @@ def inland(x, z):
 # ---------------------------------------------------------------- streets
 class Edge: pass
 raw = []; EAST = box(1900, -1700, 5700, 1200)
+# The Colline du Château is ours to arrange (the player's wish): two roads lead up, Montée Montfort from the port and Montée Eberlé
+# from Garibaldi; no dead end where the traffic gets lost; the other ways are for walkers; and the stairs down to the old town are
+# real stairs, with a flat strip beside them that a bike can take (drawn by src/nicestairs.h, which knows them by their name).
+STAIRS = {'MTE DU CHATEAU': 'ESCALIERS DU CHÂTEAU', 'RUE DU CHÂTEAU': 'ESCALIERS DU CHÂTEAU', 'ESCALIER JULES EYNAUDI': 'ESCALIERS JULES EYNAUDI',
+          'MONTÉE AUGUSTE CHARLES KERL': 'ESCALIERS AUGUSTE KERL', 'MONTÉE MENICA RONDELLY': 'ESCALIERS MENICA RONDELLY'}
+def within(q, x0, x1, z0, z1): m = q.mean(0); return x0 < m[0] < x1 and z0 < m[1] < z1
 for f in load('troncon_de_route'):
     p = f['properties']; nat = p['nature']
-    if nat in ('Escalier', 'Chemin', 'Bac ou liaison maritime') or p['etat_de_l_objet'] != 'En service' or p['fictif']: continue
     name = (p['nom_voie_ban_gauche'] or p['nom_voie_ban_droite'] or p['nom_collaboratif_gauche'] or p['nom_collaboratif_droite'] or '').strip().upper().replace('QUAI DES ETATS-UNIS', 'QUAI DES ÉTATS-UNIS').replace('BD ', 'BOULEVARD ').replace('AV ', 'AVENUE ')
     c = np.array(f['geometry']['coordinates'], float); q = from_l93(c)
+    stairs = nat == 'Escalier' and name in STAIRS and within(q, 940, 1130, -300, 10)
+    if (nat in ('Escalier', 'Chemin', 'Bac ou liaison maritime') and not stairs) or p['etat_de_l_objet'] != 'En service' or p['fictif']: continue
     line = LineString(q); town = TOWN.intersects(line)
     if not town and not EAST.intersects(line): continue
     lvl = int(p['position_par_rapport_au_sol'] or 0); acc = p['acces_vehicule_leger']
+    # Montée Eberlé down to Garibaldi is shut to cars in real life; here it is the road up from the north, with the few metres that join it
+    north = (name == 'MONTÉE EBERLÉ' and acc != 'Libre') or (not name and acc != 'Libre' and within(q, 1200, 1210, 60, 86))
+    if north: name, acc = 'MONTÉE EBERLÉ', 'Libre'
+    # the allée that goes nowhere (Professeur Benoît, and its unnamed end) is a footpath
+    alley = 'PROFESSEUR BENOIT' in name or (not name and within(q, 1038, 1050, -400, -340))
+    if alley: name = 'ALL PROFESSEUR BENOIT'
+    # as do the two stubs under the north face, which end at the foot of the rock
+    alley = alley or (name in ('PLACE SAINT-AUGUSTIN', 'RUE SINCAIRE') and within(q, 1075, 1118, 40, 56)) or (not name and within(q, 1075, 1105, 0, 40))
+    if stairs: name, nat, acc = STAIRS[name], 'Sentier', 'Libre'
     if nat == 'Sentier' and (not name or lvl != 0): continue
     if acc == 'Physiquement impossible' and not name: continue
     if acc == 'Restreint aux ayants droit' and not name and not (q[:, 0].min() > 5000 and q[:, 0].max() < 5120 and q[:, 1].min() > -470 and q[:, 1].max() < -230): continue          # but the drive of the Villa Ephrussi
     e = Edge(); e.town = town; e.coast = False; e.main = str(p['cpx_numero'] or '') in ('M6098', 'M25', 'M125'); e.p = q; e.h = c[:, 2]; e.lvl = lvl; e.name = name; e.imp = int(p['importance'] or 6)
     e.fast = 'MATHIS' in name or nat in ('Bretelle', 'Type autoroutier')
     e.w = float(p['largeur_de_chaussee'] or 4); e.lanes = int(p['nombre_de_voies'] or 1) or 1
-    e.ped = nat == 'Sentier' or acc != 'Libre'
+    e.ped = nat == 'Sentier' or acc != 'Libre' or alley
     e.dual = nat == 'Route à 2 chaussées'; e.round = nat == 'Rond-point'
-    s = p['sens_de_circulation']; e.one = s in ('Sens direct', 'Sens inverse')
+    if stairs: e.w, e.imp = 6., 6          # half for the steps, half for the bikes
+    s = None if north else p['sens_de_circulation']; e.one = s in ('Sens direct', 'Sens inverse')
     if s == 'Sens inverse': e.p = e.p[::-1]; e.h = e.h[::-1]
     raw.append(e)
 key = lambda q: (round(q[0] * 4), round(q[1] * 4))
@@ -470,7 +487,7 @@ log('kerbs', round(sum(length(c) for c in kerbs) / 1000), 'km', sum(len(c) for c
 far_at = lambda x, z: ndimage.map_coordinates(far, [(np.asarray(z) + 4096) / FS, (np.asarray(x) + 4096) / FS], order=1, mode='nearest')
 def ground_at(v):
     i = (v[:, 0] > GX0 + 8) & (v[:, 0] < gx[-1] - 8) & (v[:, 1] > GZ0 + 8) & (v[:, 1] < gz[-1] - 8); return np.where(i, at(land, v[:, 0], v[:, 1]), far_at(v[:, 0], v[:, 1]))
-lane = tar.buffer(.45, quad_segs=2); lt = chunks(lane, 200); ltt = STRtree(lt); houses = []
+lane = unary_union([tar.buffer(.45, quad_segs=2)] + [e.line.buffer(e.hw, quad_segs=2) for e in E if e.name.startswith('ESCALIERS')]); lt = chunks(lane, 200); ltt = STRtree(lt); houses = []       # no wall stands on the stairs either
 for b in H:
     g = b.g
     if b.near:
@@ -536,6 +553,8 @@ trees = trees[(d > 1) & (g > 1)]
 # nothing grows on the terrace, nor in front of its view: the Baie des Anges lies to the west
 _d = trees[:, :2] - TERRACE; _r = np.hypot(*_d.T); _brg = np.degrees(np.arctan2(_d[:, 0], _d[:, 1])) % 360
 trees = trees[~((_r < TERRACE_R + 9) | ((_r < 120) & (_brg > 215) & (_brg < 310)))]
+for e in E:                                    # none on the stairs of the hill
+    if e.name.startswith('ESCALIERS'): trees = trees[shapely.distance(shapely.points(trees[:, :2]), e.line) > e.hw + 1.2]
 # the garden of the villa is open, and so is its view: the bay of Beaulieu and its cliffs to the north-east, the one of Villefranche to the west
 _d = trees[:, :2] - GARDEN; _r = np.hypot(*_d.T); _brg = np.degrees(np.arctan2(_d[:, 0], _d[:, 1])) % 360
 trees = trees[~((_r < GARDEN_R + 12) | ((abs(trees[:, 0] - 5052) < 26) & (trees[:, 1] < -290) & (trees[:, 1] > -372)) | ((_r < 75) & (_brg > 35) & (_brg < 115)))]
