@@ -2072,6 +2072,17 @@ static void realNiceTest(){
           for(float s=.5f;s<e.len-.5f;s+=1.f){ float x,z,yaw; G.edgePose(int(ei),s,1,0,x,z,yaw); float3 f={sinf(yaw),0,cosf(yaw)}; const float east=e.pts.back().x>=e.pts.front().x?1.f:-1.f;          // steps lie on the left of the climb, the strip on its right
               x+=f.z*east*.5f; z-=f.x*east*.5f; const float x0=x,z0=z; steps++; if(G.collide(x,z,.45f,n,pen)&&hypotf(x-x0,z-z0)>.05f){ if(!stuck++) std::fprintf(stderr,"stairs: a bike is stopped on %s at %.0f %.0f\n",e.name,x0,z0); } } }
       std::printf("real Nice: %d stair ways, %d of %d points of their strips blocked\n",ways,stuck,steps); CHECK(ways>=5&&stuck==0); }
+    // The paving never stands through what is laid on those stairs: the strip for the bikes lies stairs::LIFT above the ground.
+    { int through=0,looked=0; float worst=0; for(const auto& e:G.edges){ if(!stairs::are(e.name)) continue;
+          for(const auto& q:stairs::walk(e.pts,.25f)) for(float d=-(e.halfW-.25f);d<e.halfW-.1f;d+=.2f){ const float2 p=q.p+q.n*d; float paving=-1e9f;
+              for(const auto& T:M.tiles){ if(p.x<T.x-8||p.x>T.x+136||p.y<T.z-8||p.y>T.z+136) continue;
+                  for(size_t i=0;i+2<T.near.size();i+=3){ float2 v[3]; float y[3]; for(int k=0;k<3;k++){ const auto& r=T.v[T.near[i+k]]; v[k]={T.x+r.x*.01f,T.z+r.z*.01f}; y[k]=r.kind==NiceMap::WALK?.186f:.200f; }
+                      if(p.x<std::min({v[0].x,v[1].x,v[2].x})||p.x>std::max({v[0].x,v[1].x,v[2].x})||p.y<std::min({v[0].y,v[1].y,v[2].y})||p.y>std::max({v[0].y,v[1].y,v[2].y})) continue;
+                      const float2 ab=v[1]-v[0],ac=v[2]-v[0],ap=p-v[0]; const float det=ab.x*ac.y-ab.y*ac.x; if(fabsf(det)<1e-6f) continue;
+                      const float s=(ap.x*ac.y-ap.y*ac.x)/det,u=(ab.x*ap.y-ab.y*ap.x)/det; if(s<-1e-4f||u<-1e-4f||s+u>1.0001f) continue;
+                      float h[3]; for(int k=0;k<3;k++) h[k]=M.height(v[k].x,v[k].y)+y[k]; paving=std::max(paving,h[0]+(h[1]-h[0])*s+(h[2]-h[0])*u); } }
+              if(paving<-1e8f) continue; looked++; const float over=paving-(G.elevation(p.x,p.y)+G.kerb(p.x,p.y)+stairs::LIFT); worst=std::max(worst,over); through+=over>.01f; } }
+      std::printf("real Nice: %d of %d points of the stairs with the paving standing through, %.1f cm above at most\n",through,looked,worst*100); CHECK(looked>3000&&through==0); }
     { const float2 p=G.placeAt(43.69708,7.27027); for(int i=0;i<200;i++){ float x=p.x+sinf(i*2.4f)*sqrtf(float(i))*1.6f,z=p.y+cosf(i*2.4f)*sqrtf(float(i))*1.6f; const float x0=x,z0=z; bool tree=false; for(const auto& t:M.trees) tree|=hypotf(t.x-x0,t.z-z0)<1.2f; CHECK(tree||!G.collide(x,z,.7f,n,pen)); } }
     // Every tree stops a rider, those of the parks too.
     { int stopped=0,seen=0; for(size_t i=0;i<M.trees.size();i+=7){ const auto& t=M.trees[i]; if(t.kind<0||G.edges.empty()) continue; float x=t.x+.2f,z=t.z; seen++; stopped+=G.collide(x,z,.5f,n,pen)&&hypotf(x-t.x,z-t.z)>.6f; } std::printf("real Nice: %d of %d trees stop a rider\n",stopped,seen); CHECK(seen>5000&&stopped*100>seen*97); }

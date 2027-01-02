@@ -468,7 +468,10 @@ log('junctions')
 ped = unary_union([E[i].line.buffer(E[i].hw + (2.5 if 'JEAN MÉDECIN' in E[i].name or 'MASSÉNA' in E[i].name else 0), quad_segs=4) for i in peds]).difference(tar.buffer(.3)).difference(house)
 def put_ped(v, t, f):
     i = int(near_edge(v)); put(v, t, i, v[:, 0] * 0 + shapely.line_locate_point(E[i].line, shapely.points(v)), shapely.distance(shapely.points(v), E[i].line), K_PED, f)
-for p in chunks(ped, 60): tessellate(p, 6., put_ped, False)
+# under the stairs of the hill the paving follows the ground closely: long triangles stood up to half a metre through the strip for the bikes
+under = unary_union([e.line.buffer(e.hw + .6, quad_segs=4) for e in E if e.name.startswith('ESCALIERS')])
+for p in chunks(ped.difference(under), 60): tessellate(p, 6., put_ped, False)
+for p in chunks(ped.intersection(under), 60): tessellate(p, .6, put_ped, False)
 # pavements
 walk = unary_union([c.buffer(4.9, quad_segs=3) for c in chunks(tar, 200)]).difference(tar).difference(house).difference(ped).intersection(TOWN.buffer(8).union(AREA))
 tp = chunks(tar, 200); tpt = STRtree(tp); here = None
