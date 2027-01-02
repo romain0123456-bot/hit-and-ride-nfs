@@ -62,6 +62,9 @@ void gear(float3 p,float3 fw,int kind,Obj ob,float3 mark,float num,inout float3 
         if(p.y>33.0f){ c=B; rough=.5f; } if(p.z>7&&p.y<5.6f&&p.y>.9f&&fabs(ax-17)>3.4f){ c=blk*5; rough=.32f; coat=.3f; } if(p.y>1.0f&&p.y<1.7f){ c=A; } if(p.y<=1.0f){ c=(float3(.028)); rough=.88f; coat=0; h+=.7f*step(.55f,fract(p.z/1.5f))*smoothstep(.6f,.15f,aa); } }
     else if(kind==21){ c=blk*1.2f; rough=.5f; coat=0; float e=ax-58; if(e>1.0f&&e<4.6f) c=A; if(e>4.6f&&e<5.4f) c=B; bumpG(h,aa,e-1.0f,.25f); bumpG(h,aa,e-5.4f,.25f); bumpG(h,aa,e-9.5f,.3f); }
     else if(kind==23){ bool rim=ax>6.3f||p.y>149.5f||p.y<118; c=rim?A:blk*1.6f; rough=.33f; coat=.25f; bumpG(h,aa,max(ax-6.3f,max(p.y-149.5f,118-p.y)),.35f); c=mix(c,mark,num); }
+    else if(kind>=25){          // the made gloves of the first-person view (cockpit.h): black leather, its moulded guard, the rider's colour, stitching
+        float g0=vnoise(p.x*9+p.z*4,p.y*9+p.z*6), g1=vnoise(p.y*8+p.x*5,p.z*8+p.x*3); N=normalize(N+(float3(g0,g1,vnoise(p.z*9+p.y*2,p.x*9+p.y*4))-.5f)*(kind==25?.16f:.02f));
+        if(kind==25){ c=blk*(1.0f+.7f*g0); rough=.40f; coat=.12f; } else if(kind==26){ c=blk*1.3f; rough=.20f; coat=.80f; c*=1+1.2f*step(.5f,fract((p.x+p.z)*3.2f))*step(.5f,fract((p.x-p.z)*3.2f))*smoothstep(.16f,.05f,aa); } else if(kind==27){ c=mark*.52f; rough=.40f; coat=.15f; } else { c=float3(.060f,.062f,.066f); rough=.75f; coat=0; } }
     else { c=kind==24?A:blk*2.6f; rough=.27f; coat=.55f; if(kind==24&&ax<30){ float s=p.y>100?p.z+3:p.y>40?p.y-50.5f:p.y-24.5f, w=p.y>100?1.0f:.9f; c=mix(c,B,smoothstep(w+aa,w-aa,fabs(s))); } }
     c*=1-.72f*saturate(h); rough=mix(rough,.7f,saturate(h)); float gr=vnoise(p.x*7+p.z*5,p.y*7+p.z*3); rough+=.10f*(gr-.5f); c*=.93f+.14f*vnoise(p.x*.35f+p.z*.4f,p.y*.35f);
 }
