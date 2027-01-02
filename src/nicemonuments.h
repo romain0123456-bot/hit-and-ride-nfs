@@ -397,7 +397,7 @@ static void paving(const CityGrid& G,CityGeo& O){
     auto inside=[&](float2 q){ bool in=false; for(size_t i=0,j=5;i<6;j=i++){ const float2 a=PLACE[i],b=PLACE[j]; if((a.y>q.y)!=(b.y>q.y)&&q.x<(b.x-a.x)*(q.y-a.y)/(b.y-a.y)+a.x) in=!in; } return in; };
     const float2 ex=simd_make_float2(.906f,.423f),ez=simd_make_float2(-.423f,.906f); const float S=2.4f; int laid=0;          // squares set along the place
     for(int i=-40;i<=40;i++) for(int j=-40;j<=40;j++){ const float2 q=simd_make_float2(326,-180)+ex*(i*S)+ez*(j*S); if(!inside(q)) continue; float2 c[4]={q,q+ex*S,q+ez*S,q+ex*S+ez*S}; bool ok=true; for(float2 k:c) ok&=M.tarmac(k.x,k.y)>.15f&&!M.inHouse(k.x,k.y); if(!ok) continue;
-        float3 v[4]; for(int k=0;k<4;k++) v[k]=v3(c[k].x,G.elevation(c[k].x,c[k].y)+.175f,c[k].y); Geo&g=O.bPlain[size_t(nearBlock(q))]; quad(g,v[0],v[1],v[2],v[3],((i+j)&1)?u8x4{196,190,178,255}:u8x4{92,88,86,255},{0,150,0,0}); laid++; }
+        float3 v[4]; for(int k=0;k<4;k++) v[k]=v3(c[k].x,G.elevation(c[k].x,c[k].y)+.175f,c[k].y); Geo&g=O.bPlain[size_t(nearBlock(q))]; quad(g,v[0],v[2],v[1],v[3],((i+j)&1)?u8x4{196,190,178,255}:u8x4{92,88,86,255},{0,150,0,0}); laid++; }
     printf("nice: %d squares of paving on Place Masséna\n",laid);
 }
 static void sunFountain(const CityGrid& G,CityGeo& O){

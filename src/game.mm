@@ -661,6 +661,7 @@ void Game::startLamps(const Race&race){ glow.clear(); lamps.clear(); if((page!=R
     }
     bool green=race.clock>=0; int on=green?5:race.clock>=-1?5:race.clock>=-2?3:race.clock>=-3?1:0; static const int order[5]={2,1,3,0,4}; float3 col=green?v3(.10f,1,.25f):v3(1,.06f,.02f); for(int k=0;k<on;k++){ float3 p=c+rt*(-1.6f+order[k]*.8f)+fw*-.46f+v3(0,5.15f,0); glow.push_back({make_float4(p,.95f),make_float4(col*1.5f,1),simd_make_float4(0,1,0,0)}); glow.push_back({make_float4(p,.24f),make_float4(col*9+v3(.6f,.6f,.6f),1),simd_make_float4(0,1,0,0)}); } if(on) lamps.push_back({make_float4(v3(c.x,c.y+4.9f,c.z)-fw*1.2f,17),make_float4(col*(green?16.f:4.f*on),0),simd_make_float4(0,0,0,-1)}); }
 
+static constexpr float SPOT=55.f;
 void Game::poiBeacons(){
     if(page!=RIDE||!R.w||race.b.empty()) return;
     // Outrun double headlight flash beam when pressing H!
@@ -671,6 +672,10 @@ void Game::poiBeacons(){
         const float3 hp=v3(b0.x,b0.y+.95f,b0.z)+fw*1.05f;
         glow.push_back({make_float4(hp,1.25f*pulse),make_float4(v3(1.f,.97f,.88f)*4.2f*pulse,1),simd_make_float4(0,1,0,0)});
         lamps.push_back({make_float4(hp,85.f),make_float4(v3(1.f,.96f,.86f)*1200.f*pulse,0),make_float4(normalize(fw+v3(0,-.06f,0)),.78f)});
+    }
+    if(race.mode==MODE_STUNT){          // the follow spot of the show: from above and behind, so that the rider is never a black shape
+        const Body& b0=race.b[0]; const float3 at=v3(b0.x,b0.y+.8f,b0.z),head=at-v3(sinf(b0.yaw),0,cosf(b0.yaw))*3.2f+v3(0,3.4f,0);
+        lamps.push_back({make_float4(head,14.f),make_float4(v3(1.f,.93f,.82f)*SPOT,0),make_float4(normalize(at-head),.55f)});
     }
     if(R.w->trk.def.biome!=CITY||race.mode!=MODE_ROAM) return;
     const CityGrid& G=cityGrid(); const auto&PL=cityPoiList();
