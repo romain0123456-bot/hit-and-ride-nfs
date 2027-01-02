@@ -10,6 +10,7 @@ namespace stairs {
 inline bool are(const char* name){ return std::strncmp(name,"ESCALIERS ",10)==0; }
 constexpr float RAIL=.35f;      // metres from the middle of the way to the handrail, towards the steps
 constexpr float OPEN=4.f;       // nothing stands near the ends: that is where ways meet
+constexpr float LIFT=.09f;      // the strip for bikes lies this far above the ground, over the paving
 struct Pt { float2 p, t, n; bool rail; };  // place in the middle of the way, direction of the climb, towards the steps; no rail in a sharp bend, it would bar the way
 // points every `step` metres or less from one end to the other, climbing towards the hill, which lies to the east; steps on the left
 inline std::vector<Pt> walk(std::vector<float2> line, float step){
