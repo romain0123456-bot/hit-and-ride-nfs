@@ -36,7 +36,7 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
         q.tune=(i==0||only==i)?std::clamp(g.playerTune.level[UP_ENGINE]*.22f+g.playerTune.level[UP_TURBO]*.12f+g.playerTune.exhaustMode*.12f,0.f,1.f):0.f;
         near.push_back({-q.gain,i}); }
     std::sort(near.begin(),near.end()); int most=std::min(R,6); for(int&w:who){ bool keep=false; for(int k=0;k<most;k++) keep|=near[k].second==w; if(!keep) w=-1; } for(int k=0;k<most;k++){ int i=near[k].second; bool have=false; for(int w:who) have|=w==i; if(!have) for(int&w:who) if(w<0){ w=i; break; } } for(int k=0;k<6;k++) if(who[k]>=0) n.bike[k]=h[who[k]];
-    float ve=cut||dt<=0?0:length(eye-lastEye)/dt; lastEye=eye; if(ve>130) ve=0; n.wind=std::clamp(ve/62,0.f,1.35f);
+    float ve=cut||dt<=0?0:length(eye-lastEye)/dt; lastEye=eye; if(ve>130) ve=0; n.wind=std::clamp(ve/62,0.f,1.35f); n.helmet=R&&only<0&&lastDist[0]>=0?std::clamp(1.12f/(1+lastDist[0]*.17f),.5f,1.f):.6f;          // loudest in the saddle, and behind the bike as much quieter as its engine
     if(R && only<0 && g.b[0].state!=AWAY){
         const Body&b=g.b[0]; float nr=1/(1+lastDist[0]*.12f), v=fabsf(b.speed);
         n.roll=std::min(1.2f,v/60)*nr; n.gravel=b.off*std::min(1.f,v/14)*nr*1.5f;
@@ -120,6 +120,17 @@ float Sound::oneShot(Shot&h){
     }
     h.what=0; return 0; }
 
+// ================================================================ the wind of speed: a whisper at 60 km/h, nearly as loud as the engine at 280
+void Rush::operator()(float wind,float&outL,float&outR){
+    if((k++&31)==0){ constexpr float dt=32/SR; v+=(wind-v)*dt/.22f;          // a cut to another camera does not chop it off
+        const float w=std::max(0.f,v-.12f), g=w*w/(.16f+w*w*.28f);          // rises fast from 80 km/h on, then levels off
+        slowL=std::clamp(gustL(d.n())*55,-1.f,1.f); slowR=std::clamp(gustR(d.n())*55,-1.f,1.f); const float fL=std::clamp(flutL(d.n())*11,-1.f,1.f), fR=std::clamp(flutR(d.n())*11,-1.f,1.f);          // gusts of seconds, turbulence of tenths
+        toL=g*(1+.22f*slowL+.20f*fL); toR=g*(1+.22f*slowR+.20f*fR); toBump=g*std::clamp(.45f+shake(d.n())*9,0.f,1.3f);
+        const float fc=190+430*std::min(v,1.3f); roarL.set(fc*(1+.15f*slowL),.55f); roarR.set(fc*(1+.15f*slowR),.55f); const float hc=1500+1900*std::min(v,1.3f); airL.set(hc*1.05f,.5f); airR.set(hc*.96f,.5f); high=.10f+.42f*std::min(v,1.3f); }
+    gL+=(toL-gL)*.003f; gR+=(toR-gR)*.003f; bump+=(toBump-bump)*.003f; if(gL<1e-5f&&gR<1e-5f){ outL=outR=0; return; }
+    const float c=d.n()*.6f, x=c+d.n()*.8f, y=c+d.n()*.8f; roarL(x); roarR(y); airL(x); airR(y); deep(c);
+    const float low=deep.lp*bump*.74f; outL=floorL(roarL.lp*gL*.38f+airL.bp*gL*high*.125f+low); outR=floorR(roarR.lp*gR*.38f+airR.bp*gR*high*.125f+low); }
+
 // ================================================================ 48,000 numbers a second
 void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
     if(!ready){ ready=true; playing.reserve(64); for(int k=0;k<6;k++) have[k]=false; wind1.set(420,.45f); wind2.set(1500,.5f); gravel1.set(620,.8f); gravel2.set(2300,.9f); skid1.set(780,2.5f); skid2.set(1540,2.3f); pad1.set(1800,1.1f); pad2.set(360,1.3f); scrub1.set(440,1.05f); sea1.set(520,.45f); for(int k=0;k<3;k++){ tyre[k].set(780,.7f); hum_[k].set(150,1.2f); } scr1.set(1450,3); scr2.set(2900,5); scr3.set(640,1.5f); rain1.set(3400,.5f); rain2.set(1500,2.2f); turbo1.set(2800,2.8f); turbo2.set(4600,2.4f); radioF.set(1650,1.35f); }
@@ -141,7 +152,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
     if(back.exchange(false)){ at=0; fade=.9f; }
     for(int i=0;i<n;i++){
         if((i&31)==0){ const float a=.045f; for(int k=0;k<6;k++){ auto&q=ear[k]; auto&w=g.bike[k]; if(w.gain>0&&(!have[k]||q.bike!=w.bike)){ if(!have[k]||q.gain<.004f){ eng[k].set(w.bike,k*7+3); q=w; q.gain=0; have[k]=true; } } bool same=q.bike==w.bike&&w.gain>0; q.limiter=same&&w.limiter; q.revs+=((same?w.revs:q.revs)-q.revs)*(q.limiter?.14f:a); q.gas+=(w.gas-q.gas)*a*2; q.gain+=((same?w.gain:0)-q.gain)*a; q.pan+=(w.pan-q.pan)*a; q.tune+=(w.tune-q.tune)*a; if(q.gain<1e-4f&&w.gain<=0) have[k]=false; farL[k].set(15000*expf(-w.far/110)+700); }
-            auto go=[&](float&x,float y){ x+=(y-x)*.03f; }; go(s.wind,g.wind); go(s.gravel,g.gravel); go(s.skid,g.skid); go(s.roll,g.roll); go(s.sea,g.sea); go(s.hum,g.hum); go(s.rain,g.rain); go(s.insects,g.insects); go(s.muffle,g.muffle); go(s.scrape,g.scrape); go(s.siren,g.siren); go(s.sirenPan,g.sirenPan); go(s.sirenRate,g.sirenRate);
+            auto go=[&](float&x,float y){ x+=(y-x)*.03f; }; go(s.wind,g.wind); go(s.helmet,g.helmet); go(s.gravel,g.gravel); go(s.skid,g.skid); go(s.roll,g.roll); go(s.sea,g.sea); go(s.hum,g.hum); go(s.rain,g.rain); go(s.insects,g.insects); go(s.muffle,g.muffle); go(s.scrape,g.scrape); go(s.siren,g.siren); go(s.sirenPan,g.sirenPan); go(s.sirenRate,g.sirenRate);
             go(s.brakePad,g.brakePad); go(s.brakeSpd,g.brakeSpd); go(s.frontLoad,g.frontLoad); go(s.wetRoad,g.wetRoad);
             go(s.turboSpool,g.turboSpool); go(s.tunnel,g.tunnel); go(s.nosBoost,g.nosBoost);
             for(int k=0;k<3;k++){ auto&c=carS[k]; auto&q=g.car[k]; if(c.gain<.003f&&q.gain>0){ c=q; c.gain=0; } go(c.gain,q.gain); if(q.gain>0){ go(c.pan,q.pan); go(c.rate,q.rate); c.size=q.size; } tyre[k].set(620*c.rate*c.rate,.6f); } go(worG,g.world*fxOn); go(musG,g.music*musicOn); wind1.set(200+430*s.wind,.5f); wind2.set(900+1500*s.wind,.55f); float c=17500*powf(.030f,s.muffle); mufL.set(c,.8f); mufR.set(c,.8f);
@@ -159,6 +170,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         }
         float l=0,rr=0,wet=0; for(int k=0;k<6;k++) if(have[k]){ auto&q=ear[k]; float x=farL[k](eng[k].tick(q.revs,std::clamp(q.gas,0.f,1.f),q.tune,q.limiter))*q.gain*.42f, p=(q.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x; }
         const float a=r.n(), b=r.n(), gu=gusts(r.n())*60; gustV+=(gu-gustV)*.0002f; float bl=1+.35f*std::clamp(gustV,-1.f,1.f), w=s.wind*s.wind; wind1(a); wind2(b); float wx=wind1.bp*w*.36f*bl+wind2.bp*w*w*.035f; l+=wx+wind2.hp*w*w*.004f; rr+=wx*.9f+wind1.hp*w*w*.004f;
+        { float x,y; rush(s.wind,x,y); l+=x*s.helmet; rr+=y*s.helmet; }          // open air: no echo
         l+=roll1(a)*s.roll*.75f; rr+=roll1.z*s.roll*.75f; if(s.gravel>.002f){ float gr=(r.u()<.05f?r.n()*4:0)+a*.35f; gravel1(gr); gravel2(gr); float x=(gravel1.bp+gravel2.bp*.6f)*s.gravel*.32f; l+=x; rr+=x*.85f; }
         // Realistic Turbocharger air-turbine spool rush (bandpassed compressor rush, zero harsh pure sine whistle)
         if(s.turboSpool>.04f){
