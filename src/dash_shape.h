@@ -6,8 +6,8 @@ struct DashShape {
     float w, h;        // outer size of a screen, or of the whole pair of clocks
     float r, dx;       // radius of a round clock, and how far left and right of the middle the two stand
 };
-// bikes in the order of bikes.mm: naked, sport, cruiser, scrambler, nineteen
+// bikes in the order of bikes.mm: naked, sport, cruiser, scrambler, nineteen, supermoto
 inline DashShape dashShape(int bike){
-    static const DashShape S[5]={ {0,470,200,0,0}, {0,480,206,0,0}, {1,248,248,124,0}, {0,420,206,0,0}, {2,436,212,106,110} };
-    return S[bike>=0&&bike<5?bike:0];
+    static const DashShape S[6]={ {0,470,200,0,0}, {0,480,206,0,0}, {1,248,248,124,0}, {0,420,206,0,0}, {2,436,212,106,110}, {0,280,224,0,0} };
+    return S[bike>=0&&bike<6?bike:0];
 }

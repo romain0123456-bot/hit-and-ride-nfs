@@ -1,5 +1,6 @@
 // The instruments on the handlebar, as the rider sees them in the first-person view. Each bike wears its own, made the way real ones are:
-// a sports LCD with shift lights, a colour TFT, one big chrome clock, a rally LCD, and a pair of classic clocks.
+// a sports LCD with shift lights, a colour TFT, one big chrome clock, a rally LCD, a pair of classic clocks,
+// and the supermoto's small night-blue computer.
 // Drawn in the display's own units (x right, y down, from its middle, sizes in dash_shape.h); UI::projectDash then lays it on the 3D housing.
 #pragma once
 #include "hud_common.h"
@@ -198,17 +199,42 @@ inline void twinClocks(UI&u,const Read&r){
     gearFigure(u,r,101,34,15,26,4.4f,ink,rgb(0x0E1712,.08f)); u.text(r.manual?"MAN":"AUTO",110,71,9.5f,ink,BOLD,1);
     clockNeedle(u,s,n); clockNeedle(u,t,n); clockGlass(u,-110,0,106,n); clockGlass(u,110,0,106,n);
     lamp(u,-25,91,8.5f,NEUTRAL,false,n); lamp(u,0,75,8.5f,r.reserve?FUEL:OIL,r.reserve,n); lamp(u,25,91,8.5f,BEAM,n>.5f,n); lamp(u,0,97,7,LEFT,false,n); }
+// ================================================================ the supermoto: a small squat computer, white figures on a night-blue screen,
+// the revs in a half circle over the speed, and a shift light standing out at each top corner
+inline void motardComputer(UI&u,const Read&r){
+    const float n=r.night, lit=1-.7f*n;
+    const bool flash=r.shift||r.fill>r.red*.93f;
+    for(float s:{-1.f,1.f}){ const float x=s*122, y=-84; disc(u,x,y,29,dim(rgb(0x2E3237),lit)); disc(u,x,y,26,dim(rgb(0x101214),lit)); disc(u,x,y,15,rgb(0x050607));
+        if(flash){ glow(u,x,y,34,rgb(0xB45CFF,.65f)); disc(u,x,y,11,rgb(0xC77DFF)); disc(u,x-3,y-4,3.5f,W(.85f)); } else { disc(u,x,y,11,rgb(0x2A1640)); disc(u,x-3,y-4,2.6f,W(.16f)); } }
+    plastic(u,280,224,58,n);
+    const float X=-122, Y=-90, SW=244, SH=170;
+    u.box(X-5,Y-5,SW+10,SH+10,rgb(0x010103),24); u.box(X,Y,SW,SH,rgb(0x0C0B33),20); u.box(X+20,Y+18,SW-40,SH-40,rgb(0x2A2380,.40f),50,60);
+    const float4 white=rgb(0xE6F0FF), violet=rgb(0xB45CFF), soft=rgb(0x9C9BE0), ghost=rgb(0xB9C4FF,.07f);
+    const int N=27; const float scale=r.scale*1000.f, cy=14;
+    auto P=[&](float a,float rad){ return at(sinf(a)*rad,cy-cosf(a)*rad); };
+    for(int i=0;i<N;i++){ const float f=(i+.5f)/N, a=lerpf(-1.95f,1.95f,f); const bool red=f*scale>=r.limit*r.red, on=f<=r.fill;
+        u.line({P(a,80),P(a,95+5*f)},7.5f,on?(red?rgb(0xFF3D6E):violet):(red?rgb(0x6A1B45):ghost)); }
+    const int every=r.scale>8?2:1;
+    for(int k=0;k<=r.scale;k+=every){ const float2 q=P(lerpf(-1.95f,1.95f,float(k)/r.scale),69); u.text(std::to_string(k),q.x,q.y+5,13.5f,k*1000>=r.limit*r.red?rgb(0xFF3D6E):soft,BOLD,1); }
+    figures(u,r.kmh,3,63,-24,31,58,8.5f,white,ghost);
+    u.text("km/h",0,49,13,soft,BOLD,1,1);
+    u.line({at(X+16,55),at(X+SW-16,55)},1.4f,rgb(0x9C9BE0,.4f));
+    u.box(-19,57,38,22,violet,5); u.text(r.reverse?"R":std::to_string(r.gear),0,75,22,rgb(0x0C0B33),BLACK,1);
+    u.text(num("%.0f °C",r.water),-62,74,16,white,SEMI,1); u.text(timeText(r.hour),62,74,16,white,SEMI,1);
+    sheen(u,X,Y,SW,SH,n,.5f);
+    lamp(u,-69,96,9.5f,NEUTRAL,false,n); lamp(u,-23,96,9.5f,LEFT,false,n); lamp(u,23,96,9.5f,RIGHT,false,n); lamp(u,69,96,9.5f,r.reserve?FUEL:BEAM,r.reserve||n>.5f,n);
+    u.text(r.name,0,-99,11.5f,dim(rgb(0xB9A6FF),1-.5f*n),BOLD,1,2.5f); }
 // ----------------------------------------------------------------
 inline void draw(UI&u,const Race&race,float hour){
     const Body&b=race.b[0]; const auto&spec=bikeList()[size_t(b.bike)];
-    static const float BEFORE[5]={12480,3906,28114,9542,17230};          // what each bike had already covered
+    static const float BEFORE[6]={12480,3906,28114,9542,17230,2471};          // what each bike had already covered
     Read r; r.bike=b.bike; r.gear=b.gear; r.reverse=b.speed<-.05f; r.kmh=int(roundf(fabsf(b.speed)*3.6f)); r.name=spec.name.c_str();
     r.rpm=bikeRpm(b.bike,b.rpm); r.limit=float(bikeRedline(b.bike)); r.scale=int(ceilf(r.limit/1000.f)); r.fill=std::min(1.f,r.rpm/(1000.f*r.scale)); r.red=.94f;
     r.shift=race.mode==MODE_DRAG&&b.rpm>=.80f&&b.rpm<=.965f&&b.gear<6;
-    r.trip=std::max(0.f,b.prog)*.001f; r.odo=BEFORE[b.bike>=0&&b.bike<5?b.bike:0]+r.trip;
+    r.trip=std::max(0.f,b.prog)*.001f; r.odo=BEFORE[b.bike>=0&&b.bike<6?b.bike:0]+r.trip;
     r.water=64+std::min(20.f,std::max(0.f,race.clock)*.25f)+std::clamp(b.rpm,0.f,1.f)*5;
     r.fuel=race.fuelEnabled?std::clamp(race.fuel,0.f,1.f):.86f; r.reserve=race.fuelEnabled&&race.lowFuel; r.manual=race.usesManualGears();
     r.hour=hour; const float h=fmodf(fmodf(hour,24.f)+24.f,24.f); r.night=1-smooth01((h-6.5f)/1.2f)*smooth01((19.6f-h)/1.4f);
-    switch(b.bike){ case 1: sportLcd(u,r); break; case 2: cruiserClock(u,r); break; case 3: rallyLcd(u,r); break; case 4: twinClocks(u,r); break; default: streetTft(u,r); }
+    switch(b.bike){ case 1: sportLcd(u,r); break; case 2: cruiserClock(u,r); break; case 3: rallyLcd(u,r); break; case 4: twinClocks(u,r); break; case 5: motardComputer(u,r); break; default: streetTft(u,r); }
 }
 }
