@@ -233,8 +233,8 @@ int partCost(int part, int nextLevel){
     return int(roundf(BASE[std::clamp(part,0,UP_COUNT-1)] * MUL[nextLevel] / 50.f)) * 50;
 }
 int bikePrice(int bikeIdx){
-    static const int P[5]={6500,12000,8500,4500,0};          // nineteen 500 = smallest free Story starter; scrambler 4.5k, naked 6.5k, cruiser 8.5k, superbike 12k
-    return (bikeIdx>=0&&bikeIdx<5) ? P[bikeIdx] : 0;
+    static const int P[6]={6500,12000,8500,4500,0,7500};          // nineteen 500 = smallest free Story starter; scrambler 4.5k, naked 6.5k, cruiser 8.5k, superbike 12k, supermoto 7.5k
+    return (bikeIdx>=0&&bikeIdx<6) ? P[bikeIdx] : 0;
 }
 
 const std::vector<NeonSpec>& neonList(){
