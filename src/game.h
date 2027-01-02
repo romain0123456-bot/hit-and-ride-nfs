@@ -15,6 +15,7 @@
 #include <set>
 #include "name.h"
 #include "contracts.h"
+#include "nametags.h"
 struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0, camX=0, camY=0, camZoom=0; int pad=0; };
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40, K_V=9, K_N=45, K_Z=6, K_Q=12, K_E=14, K_T=17, K_TAB=48, K_B=11, K_H=4, K_SHIFT=56 };
 #include "save.h"
@@ -125,6 +126,7 @@ struct Game {
     void update(float dt,const Keys&k); void draw(id<MTLTexture> out,id<MTLCommandBuffer> cb);
 private:
     friend struct CareerTest;
+    NameTags tags;          // which rider names are up
     Race was, view; std::shared_ptr<Tape> tape; int tail=0; float tvT=9;
     bool vista() const; bool onSquare() const; int onHeights() const; bool wasVista=false; bool twoLegs() const; int leg=0, firstPlace=0; float firstTime=0; bool halfway=false;   // the first or second mission is over: the view of the place fills the screen
     const vue::Vue* viewOf() const; bool postcard() const; bool wasCard=false;      // a mission with a view (nicevues.h); the countdown is showing it

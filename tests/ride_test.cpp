@@ -15,6 +15,7 @@
 #include "ride_view.h"
 #include "sound.h"
 #include "stunt.h"
+#include "nametags.h"
 #include <cstdlib>
 #include <unistd.h>
 #define CHECK(x) do { if(!(x)){ std::fprintf(stderr,"FAILED line %d: %s\n",__LINE__,#x); std::exit(1); } } while(0)
@@ -379,6 +380,25 @@ static void pursuitTest(){
     for(int mode:{MODE_DRAG,MODE_DRIFT}){
         r.startMode(t,mode,1,0,0,9); r.enablePatrol();
         CHECK(r.b.size()==1&&r.pursuit.heat==0);
+    }
+}
+
+// Riders side by side keep trading places: the names over their heads must not blink or jump for it.
+static void nameTagTest(){
+    NameTags tags;
+    auto rider=[](int i,float far,float x){ return NameTags::In{i,far,x,400,120,40,0,true}; };
+    int changes=0; size_t was=0; float y1=0;
+    for(int f=0;f<240;f++){          // four of them, the two nearest swapping places and the last pushing in and out of the third slot
+        const float w=f%2?.3f:-.3f;
+        auto out=tags.layout({rider(1,20+w,900),rider(2,20-w,1030+w*10),rider(3,40+w,1400),rider(4,40-w,600)},f/60.f,false);
+        if(f&&out.size()!=was) changes++; was=out.size();
+        for(auto&q:out) if(q.i==2){ if(f) CHECK(std::fabs(q.y-y1)<1); y1=q.y; }
+    }
+    CHECK(changes==0&&was==3);
+    for(int f=240;f<360;f++){          // one leaves for a single picture: nothing changes; for good: it fades out
+        std::vector<NameTags::In> in={rider(1,20,900)}; NameTags::In q=rider(2,30,1300); q.room=f!=260&&f<300; in.push_back(q);
+        float a=0; for(auto&o:tags.layout(in,f/60.f,false)) if(o.i==2) a=o.a;
+        if(f>=250&&f<300) CHECK(a==1); if(f==325) CHECK(a>0&&a<1); if(f==359) CHECK(a==0);
     }
 }
 
@@ -2260,7 +2280,7 @@ int main(){
     lookAroundTest();
     motorTest();
     signalTest();
-    rivalTest();
+    nameTagTest(); rivalTest();
     pursuitTest();
     roadblockTest();
     trafficTest();
