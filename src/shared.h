@@ -139,9 +139,20 @@ const float PROM_KERB[32]={-1244.6f,-1168.8f,-1094.5f,-1021.7f,-968.0f,-919.0f,-
 FN float promKerb(float x){ float u=(x+2100.f)*.01f; u=u<0.f?0.f:u>30.999f?30.999f:u; int i=int(u); return lerpf(PROM_KERB[i],PROM_KERB[i+1],u-float(i)); }
 FN bool onPromenade(float x,float z){ float d=z-promKerb(x); return x>-2100.f&&x<1000.f&&d>-26.f&&d<40.f; }          // red ground
 FN bool onMassena(float x,float z){ return fabs(x-346.f)<62.f&&fabs(z+172.f)<92.f; }          // black and white squares
+// The old town of Azura Bay: between boulevard Jean-Jaurès, the Cours Saleya, the Castle hill and Place Garibaldi (game metres).
+FN bool oldTownAt(float x,float z){ return x>560.f&&x<1000.f&&z>-405.f&&z<-40.f&&z<-255.f+.4515f*(x-373.f)-8.f; }
 // Same rain, rock and lighting functions in Metal and Vulkan. These use the
 // existing G-buffer and noise channels, without allocating a wetness texture.
 #if defined(__METAL_VERSION__) || defined(GAME_GLSL)
+// Its paving: small rounded setts in courses. s, d = across and along the courses, metres on the ground.
+// x = shade of the stone here, y and z = how its face leans along s and d, w = which tone of stone (0..1)
+FN float4 oldSetts(float s,float d,float dotSize){
+    float fade=1.f-sstep(.020f,.085f,dotSize), w=.135f, h=.145f;
+    float row=floor(s/h), shift=row*.5f+h01(int(row),5)*.3f, u=d/w+shift, col=floor(u), fx=u-col-.5f, fy=s/h-row-.5f;
+    float edge=min((.5f-fabs(fx))*w,(.5f-fabs(fy))*h), joint=1.f-sstep(.004f,.012f+dotSize*.5f,edge), tone=h01(int(col)+301,int(row)+17);
+    float shade=lerpf(.86f,(1.f-.55f*joint)*(.80f+.40f*tone),fade);
+    return float4(shade,fy*fy*fy*5.f*fade,fx*fx*fx*5.f*fade,h01(int(row)+71,int(col)+7));
+}
 FN float reliefLight(float4 heights,float4 weights,float y,float softness){
     float4 v=clamp((float4(y)-heights)*(.5f/softness)+.5f,0.f,1.f);
     return dot(weights,v*v*(3.f-2.f*v));

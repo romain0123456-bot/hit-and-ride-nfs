@@ -25,6 +25,7 @@ static bool onSeaFront(float2 p){ const float d=p.y-promKerb(p.x); return p.x>-2
 static int rossettiHouse(const NiceMap::House& h){ static const float AT[][2]={{819.2f,-220.1f},{832.6f,-221.7f},{853.7f,-203.6f},{857.8f,-214.1f},{843.5f,-185.4f},{829.3f,-182.7f},{846.2f,-228.4f}}; for(int i=0;i<7;i++) if(fabsf(h.c.x-AT[i][0])<1.5f&&fabsf(h.c.y-AT[i][1])<1.5f) return i+1; return 0; }
 static void rossettiDress(CityGeo&O,Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays,int r,bool bare);
 static void rossettiSquare(const CityGrid& G,CityGeo& O);
+namespace oldtown { static std::vector<float2> lit; static int count[4]; static void begin(CityGeo&O); static bool lane(const CityGrid& G,float2 a,float2 b,float& width); static void dress(const CityGrid& G,CityGeo&O,Geo&P,Geo&E,float2 a,float2 b,float base,float top,const Spec&s,int bays,float width,int kind,int seed); }          // see niceoldtown.h
 namespace centre { static const float2 HEART={1135.f,196.f}; }          // the statue of Place Garibaldi (see nicecentre.h)
 static bool ontoRossetti(float2 a,float2 b){ const float2 d=simd_normalize(b-a),n=simd_make_float2(d.y,-d.x),to=simd_make_float2(828.f,-203.f)-(a+b)*.5f; return simd_length(to)<30&&simd_dot(simd_normalize(to),n)>.35f; }          // does this wall look onto the square
 // what a house looks like, from where it stands and how tall it is
@@ -46,6 +47,8 @@ static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     if(isNegresco(h)){ s.tint=v3(1.f,1.f,1.f); s.style=0; s.mat=1; s.shutters=false; s.bay=3.3f; s.ww=.42f; s.wh=.66f; }
     if(h.nature==0&&h.floors==0&&simd_distance(h.c,simd_make_float2(1008.f,272.f))<42.f){ s.tint=v3(1.f,.98f,.95f); s.style=1; s.gk=0; s.nf=0; s.shutters=false; s.mat=2; }          // the museum of modern art
     if(h.nature==0&&H<30&&simd_distance(h.c,centre::HEART)<82.f){ s.tint=v3(.92f,.64f,.22f); s.mat=1; s.shutters=true; s.style=0; }
+    if(h.nature==0&&H<32&&oldTownAt(h.c.x,h.c.y)){          // the old town: ochre, orange and yellow renders, here and there a red or a salmon one, green shutters
+        static const float3 OLD[8]={v3(.90f,.57f,.17f),v3(.86f,.40f,.11f),v3(.95f,.72f,.28f),v3(.88f,.50f,.14f),v3(.94f,.66f,.22f),v3(.76f,.31f,.10f),v3(.66f,.20f,.11f),v3(.86f,.47f,.28f)}; s.tint=OLD[int(R(17)*7.99f)]; s.style=0; s.mat=1; s.shutters=true; }
     if(const int r=rossettiHouse(h)){ static const float3 TINT[7]={v3(.66f,.16f,.09f),v3(.80f,.34f,.18f),v3(.88f,.60f,.20f),v3(.84f,.43f,.13f),v3(.90f,.64f,.24f),v3(.86f,.66f,.36f),v3(.84f,.46f,.16f)};
         s.tint=TINT[r-1]; s.style=0; s.mat=1; s.shutters=true; s.seed=s.seed/5*5+(r==2||r==5?3:1); s.bay=2.5f; s.ww=.42f; s.wh=.64f; s.gk=1; }                  // warm renders and green shutters
     return s;
@@ -76,7 +79,7 @@ static void lampsAlong(const CityGrid& G,CityGeo& O){
         const auto& e=G.edges[size_t(ei)]; const auto& m=G.real->edges[size_t(ei)]; if(e.len<14) continue;
         const float step=e.pedestrian?24.f:e.isMain?30.f:34.f; int k=ei&1;
         for(float s=std::max(7.f,m.trimA+3);s<e.len-std::max(6.f,m.trimB+2);s+=step,k++) for(int side:{1,-1}){
-            const float sd=(k&1)?float(side):-float(side); float x,z,yaw; G.edgePose(ei,s,1,sd*(e.halfW+.85f),x,z,yaw); const float2 q=simd_make_float2(x,z); if((q.x>806&&q.x<851&&q.y>-221&&q.y<-188)||hypotf(x-cape::X,z-cape::Z)<85) continue;          // Place Rossetti has its own lanterns, and the garden of the villa its view
+            const float sd=(k&1)?float(side):-float(side); float x,z,yaw; G.edgePose(ei,s,1,sd*(e.halfW+.85f),x,z,yaw); const float2 q=simd_make_float2(x,z); if((q.x>806&&q.x<851&&q.y>-221&&q.y<-188)||(e.pedestrian&&oldTownAt(x,z))||hypotf(x-cape::X,z-cape::Z)<85) continue;          // Place Rossetti and the lanes of the old town have their own lanterns, and the garden of the villa its view
             if(G.real->inHouse(x,z)||(!e.pedestrian&&G.real->tarmac(x,z)<.45f)||G.elevation(x,z)<.8f||underRoad(G,x,z,9.5f)) continue;       // try the other pavement
             if(e.seafront&&seaSide(*G.real,x,z)) break;                                                     // the sea side has its own row, below
             const float3 f=v3(sinf(yaw),0,cosf(yaw)),in=v3(-f.z*sd,0,f.x*sd),p=v3(x,G.elevation(x,z)+.15f,z); const int type=e.seafront?3:e.pedestrian?0:e.halfW<2.9f?1:2; Geo scrap; (void)q;
@@ -119,26 +122,29 @@ static void terraceOnSea(const NiceMap&M,const CityGrid&G,Geo&P,float3 a,float3 
         tube(P,{p,p+up*.74f},.05f,.05f,6,post,DM); lathe(P,p+up*.74f,{simd_make_float2(.42f,0),simd_make_float2(.42f,.04f),simd_make_float2(.02f,.05f)},10,[&](int){ return post; },DM); }
 }
 static void houses(const CityGrid& G,CityGeo& O){
-    const NiceMap& M=*G.real; int shops=0;
+    const NiceMap& M=*G.real; int shops=0; oldtown::begin(O);
     for(size_t hi=0;hi<M.houses.size();hi++){
         const auto& h=M.houses[hi]; if(isMonument(h)) continue; const int seed=int(hi)*7+3; Spec s=specOf(G,h,seed); const size_t fb=size_t(farBlock(h.c)); Geo&F=O.bFront[fb],&P=O.bPlain[fb];
-        const int quarter=G.districtId(h.c.x,h.c.y)-20; const bool busy=(quarter>=1&&quarter<=4)||quarter==6||(quarter>=9&&quarter<=13); float base=1e9f; bool shop=false; for(int i=0;i<h.sides;i++){ const auto& w=M.sides[size_t(h.side0+i)]; const float2 m=(w.a+w.b)*.5f; if(w.street) base=std::min(base,M.height(m.x,m.y)+.15f); shop|=(w.street==1||(w.street&&busy))&&!w.hidden; } if(base>1e8f) base=h.lo+.15f; base=std::min(base,h.top-2.3f);
+        const int quarter=G.districtId(h.c.x,h.c.y)-20; const bool busy=(quarter>=1&&quarter<=4)||quarter==6||(quarter>=9&&quarter<=13); float base=1e9f; bool shop=false; for(int i=0;i<h.sides;i++){ const auto& w=M.sides[size_t(h.side0+i)]; const float2 m=(w.a+w.b)*.5f; if(w.street) base=std::min(base,M.height(m.x,m.y)+.15f); shop|=(w.street==1||(w.street&&busy))&&!w.hidden; } const bool old=h.nature==0&&h.near&&oldTownAt(h.c.x,h.c.y); std::vector<float> alley(size_t(h.sides),0.f); if(old) for(int i=0;i<h.sides;i++){ const auto& w=M.sides[size_t(h.side0+i)]; float wide=0; if(!w.hidden&&simd_distance(w.a,w.b)>1.6f&&oldtown::lane(G,w.a,w.b,wide)){ alley[size_t(i)]=wide; const float2 m=(w.a+w.b)*.5f; base=std::min(base,M.height(m.x,m.y)+.15f); } } if(base>1e8f) base=h.lo+.15f; base=std::min(base,h.top-2.3f);
         const float H=h.top-base; const int want=s.nf; s.gh=H<7?std::min(2.9f,H-.3f):shop?4.1f:3.3f; s.nf=want==0?0:std::max(H<4?0:1,int(roundf((H-s.gh-.4f)/3.05f))); if(h.floors>1&&abs(h.floors-1-s.nf)<=2&&(H-s.gh)/(h.floors-1)>2.5f) s.nf=h.floors-1; if(s.nf>0) s.fh=std::clamp((H-s.gh-.35f)/s.nf,2.5f,5.f); if(H<4) s.nf=0; if(!shop||h.use==2) s.gk=0; if(s.style==4) s.nf=std::max(1,int((H-1.5f)/11));
         const bool tiled=h.rise>0, palace=isNegresco(h); const float y1=palace?h.lo+19.2f:h.top+(tiled?0:.45f); if(palace){ s.gh=5.2f; s.nf=4; s.fh=3.35f; s.gk=0; negrescoRoof(M,h,O,y1); } const float cut=h.near?.42f:.30f; s.lit=cut;
         for(int i=0;i<h.sides;i++){
             const auto& w=M.sides[size_t(h.side0+i)]; if(w.hidden) continue; const float len=simd_distance(w.a,w.b); if(len<.25f) continue; const float3 a=v3(w.a.x,0,w.a.y),b=v3(w.b.x,0,w.b.y); Spec z=s; z.unit=std::clamp(int(roundf(6.4f/s.bay)),1,15); int bays=baysOf(len,z); if(len<2.1f){ z.nf=0; z.gk=0; bays=1; } else if(len<9){ bays=std::max(1,int(roundf(len/s.bay))); z.unit=std::clamp(bays,1,15); }
-            const float y0=std::min(w.low,base-.3f)<h.lo-.5f?std::min(h.lo-1.f,base-1.f):w.low; const int rh=rossettiHouse(h); const bool onPlace=rh&&len>3&&ontoRossetti(w.a,w.b); const bool front=(onPlace||((w.street==1||(w.street&&busy))&&len>4&&h.use!=2))&&z.gk>0; if(!front) z.gk=0;
+            const float y0=std::min(w.low,base-.3f)<h.lo-.5f?std::min(h.lo-1.f,base-1.f):w.low; const int rh=rossettiHouse(h); const bool onPlace=rh&&len>3&&ontoRossetti(w.a,w.b); const float lw=alley[size_t(i)]; const bool lshop=lw>2.8f&&!rh&&len>4.5f&&len<30&&h.use!=2&&h01(seed+i,41)<.3f; if(lshop) z.gk=1; const bool front=(lshop||onPlace||((w.street==1||(w.street&&busy))&&len>4&&h.use!=2))&&z.gk>0; if(!front) z.gk=0;
             wall(F,a,b,y0,y1,base,bays,z,front);
             if(onPlace) rossettiDress(O,O.bPlain[size_t(nearBlock((w.a+w.b)*.5f))],a,b,base,y1,z,bays,rh,!(w.street&&len>3.4f&&h.near));
-            if(w.street&&len>3.4f&&h.near&&!isBarWall(G,h.side0+i)&&!garageAt((w.a+w.b)*.5f)){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); const float3 out_=v3(b.z-a.z,0,a.x-b.x); const bool sea=onSeaFront(h.c)&&normalize(out_).z<-.6f;
-                if(palace){ frontage(O.bPlain[nb],a,b,base,y1,z,bays,false,false); negrescoFront(O.bPlain[nb],a,b,base,y1,z,bays); negrescoDress(O.bPlain[nb],a,b,base,y1,z,bays); } else frontage(O.bPlain[nb],a,b,base,y1,z,bays,front,sea);
+            if((w.street||lw>0)&&len>(lw>0?2.f:3.4f)&&h.near&&!isBarWall(G,h.side0+i)&&!garageAt((w.a+w.b)*.5f)){ const size_t nb=size_t(nearBlock((w.a+w.b)*.5f)); const float3 out_=v3(b.z-a.z,0,a.x-b.x); const bool sea=onSeaFront(h.c)&&normalize(out_).z<-.6f;
+                if(palace){ frontage(O.bPlain[nb],a,b,base,y1,z,bays,false,false); negrescoFront(O.bPlain[nb],a,b,base,y1,z,bays); negrescoDress(O.bPlain[nb],a,b,base,y1,z,bays); } else frontage(O.bPlain[nb],a,b,base,y1,z,bays,front||(lw>0&&h01(seed+i,43)<.55f),sea);
+                if(lw>0&&!onPlace) oldtown::dress(G,O,O.bPlain[nb],O.bNeon[nb],w.a,w.b,base,y1,z,bays,lw,lshop?2:front?1:0,seed*31+i);
                 if(sea&&!palace&&len>7&&h01(seed+i,11)<.45f) terraceOnSea(M,G,O.bPlain[nb],v3(a.x,base,a.z),v3(b.x,base,b.z),seed+i);
-                if(front&&!palace&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
+                if(lshop) shops++;          // a lane's shop is dressed by niceoldtown.h: no parasols nor hanging signs there
+                else if(front&&!palace&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
         }
         static const u8x4 TILES[8]={{172,98,68,255},{182,112,78,255},{156,84,60,255},{178,124,92,255},{164,104,80,255},{188,118,80,255},{144,92,72,255},{176,136,108,255}}; const int clay=int(h01(seed*5+1,seed*3+7)*7.99f); const u8x4 col=tiled?TILES[clay]:!h.near?TILES[clay]:h01(seed,9)<.5f?u8x4{150,144,136,255}:u8x4{168,158,146,255}; const u8x4 mr={0,214,0,uint8_t(tiled||!h.near?161:0)};          // 161: clay tiles, see mesh_fs
         if(!palace) for(size_t k=0;k+2<h.tri.size();k+=3){ float3 v[3]; for(int j=0;j<3;j++){ const auto q=h.tri[k+size_t(j)]; v[j]=v3(h.roof[q].x,h.top+(tiled&&h.up[q]?h.rise:0),h.roof[q].y); } float3 n=cross(v[1]-v[0],v[2]-v[0]); const float l=length(n); if(l<1e-5f) continue; n/=n.y<0?-l:l; const uint32_t o=uint32_t(P.v.size()); for(auto&p:v){ Vtx x={}; x.p={p.x,p.y,p.z}; x.n={n.x,n.y,n.z}; x.col=col; x.mr=mr; P.v.push_back(x); } for(uint32_t j=0;j<3;j++) P.i.push_back(o+j); }
     }
     printf("nice: %d houses, %d shop fronts\n",int(M.houses.size()),shops);
+    printf("nice: old town, %d walls dressed, %d bougainvillea, %d pots, %d café tables, %zu lantern lights\n",oldtown::count[0],oldtown::count[1],oldtown::count[2],oldtown::count[3],oldtown::lit.size());
 }
 // trees are drawn many at a time; three shapes each, by distance
 static void blob(Geo&g,float3 c,float rx,float ry,int seg,int rows,u8x4 col,int seed){
@@ -181,6 +187,7 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "nicepaillon.h"
 #include "nicebridges.h"
 #include "nicerossetti.h"
+#include "niceoldtown.h"
 #include "nicechateaudraw.h"
 #include "nicestairsdraw.h"
 #include "niceport.h"
