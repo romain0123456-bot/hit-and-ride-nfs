@@ -97,7 +97,8 @@ void Renderer::resize(int ow,int oh,float lo,float hi){
     g0=rt(dev,MTLPixelFormatRGBA8Unorm,MW,MH); g1=rt(dev,hf,MW,MH); g2=rt(dev,MTLPixelFormatRGBA8Unorm,MW,MH); vel=rt(dev,MTLPixelFormatRG16Float,MW,MH); em=rt(dev,MTLPixelFormatRG11B10Float,MW,MH); depth=rt(dev,MTLPixelFormatDepth32Float,MW,MH); hdr=rt(dev,hf,MW,MH,true); airT=rt(dev,hf,MW/2+1,MH/2+1,true); for(auto&t:taa) t=rt(dev,hf,OW,OH,true);
     for(int i=0;i<6;i++){ bloom[i]=rt(dev,hf,OW>>(i+1),OH>>(i+1),true); bloomU[i]=rt(dev,hf,OW>>(i+1),OH>>(i+1),true); }
     MTLFXTemporalScalerDescriptor*fd=[MTLFXTemporalScalerDescriptor new]; fd.colorTextureFormat=hf; fd.depthTextureFormat=MTLPixelFormatDepth32Float; fd.motionTextureFormat=MTLPixelFormatRG16Float; fd.outputTextureFormat=hf; fd.inputWidth=MW; fd.inputHeight=MH; fd.outputWidth=OW; fd.outputHeight=OH; fd.autoExposureEnabled=YES;
-    if(hi>lo){ fd.inputContentPropertiesEnabled=YES; fd.inputContentMinScale=std::max(1.f,1/hi-.02f); fd.inputContentMaxScale=std::min(3.f,1/lo+.02f); } fx=[fd newTemporalScalerWithDevice:dev]; if(!fx) fprintf(stderr,"no MetalFX here: the picture is only stretched, and its edges are not smoothed\n"); }          // a Mac in a virtual machine, for example GitHub's
+    if(hi>lo){ fd.inputContentPropertiesEnabled=YES; fd.inputContentMinScale=std::max(1.f,1/hi-.02f); fd.inputContentMaxScale=std::min(3.f,1/lo+.02f); } id<MTLSharedEvent> spare=[dev newSharedEvent]; fx=spare?[fd newTemporalScalerWithDevice:dev]:nil;          // the scaler stops the whole game when the Mac has no shared event left to give it, as another program can use them up
+    if(!fx) fprintf(stderr,"no MetalFX here: the picture is only stretched, and its edges are not smoothed\n"); }          // a Mac in a virtual machine, for example GitHub's
 
 float4 Renderer::light() const { return *(float4*)meterB.contents; }
 
