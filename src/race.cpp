@@ -165,7 +165,7 @@ bool Race::challengeOutrun(int rivalIdx, float targetGap){
 float3 Race::focus(int i) const { const Body&k=b[i]; if(k.state==RIDING||k.state==MOUNT||k.state==AWAY||doll.empty()) return v3(k.x,k.y,k.z); return doll[i].p[0]-v3(0,.45f,0); }
 
 void Race::resetStunts(){
-    wheelieAsked=false;
+    wheelieAsked=false; popRest=0;
     wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=forkLoad=balanceTime=0;
     driftAngle=rearSlide=powerSlide=0;
     clearDrift();
@@ -483,7 +483,7 @@ void Race::move(int i,Input in){
             if(exMode==2) alsBoost=.48f;
             popTimer=(exMode==2)?(.09f+.10f*rnd()):(.28f+.22f*rnd());
         }
-        const float snap=in.throttle-prevThrottle;
+        const float snap=in.throttle-prevThrottle; popRest=std::max(0.f,popRest-DT);
         prevThrottle=mix(prevThrottle,in.throttle,ease(10.f));
         prevGear=k.gear;
 
@@ -491,12 +491,12 @@ void Race::move(int i,Input in){
         else {
             // Natural power-wheelie lift in 1st gear / NOS + clutch-kick sustain via throttle
             if(wheelie<=0&&wheelieVel<=0&&!outOfFuel&&fb<.1f&&rb<.1f&&in.throttle>.88f&&!clutchHeld&&v>4.f&&v<24.f&&(k.gear==1||k.nitro>.2f)){
-                wheelieVel=(k.nitro>.2f?.48f:B.pop>0?.55f*B.pop:.19f)*(1.f-.16f*playerTune.swingarm);
-                wheelieAsked=B.pop>0;
+                wheelieVel=(k.nitro>.2f?.48f:.19f)*(1.f-.16f*playerTune.swingarm);
             }
-            // A light bike with a short wheelbase: snapping the throttle open is enough, upright and in the low gears.
-            if(B.pop>0&&wheelie<=.02f&&wheelieVel<.3f&&!outOfFuel&&fb<.1f&&rb<.1f&&!clutchHeld&&snap>.45f&&v>5.f&&v<34.f&&k.gear<=3&&fabsf(k.lean)<.12f){
-                wheelieVel=B.pop*(k.gear==1?1.35f:k.gear==2?1.25f:1.10f)*(1.f-.16f*playerTune.swingarm); wheelieAsked=true;
+            // A light bike with a short wheelbase: snapping the throttle open is enough, upright and in first or second,
+            // now and then. Otherwise it pulls like the others, so that riding hard is not one long wheelie.
+            if(B.pop>0&&popRest<=0&&wheelie<=.02f&&wheelieVel<.3f&&!outOfFuel&&fb<.1f&&rb<.1f&&!clutchHeld&&snap>.45f&&v>5.f&&v<20.f&&k.gear<=2&&fabsf(k.lean)<.12f){
+                wheelieVel=B.pop*1.15f*(1.f-.16f*playerTune.swingarm); popRest=8.f;
             }
             if(wheelie<=0&&wheelieVel<=0) wheelieAsked=false;
             if(wheelie>0||wheelieVel>.05f){
@@ -510,7 +510,7 @@ void Race::move(int i,Input in){
                 wAcc+=thrLift*softCap*(wheelieAsked?1.f:.86f);
                 wAcc-=rearBrakeNow*5.2f;                                                                             // rear brake smoothly catches & lowers wheelie!
                 wAcc-=frontBrakeNow*7.2f;                                                                            // front brake drops nose immediately
-                if(B.pop>0) wAcc-=3.2f*sstep(.30f,.80f,fabsf(k.steer));                                              // turning the bars sets it down again, so a bend is never missed
+                wAcc-=.15f*sstep(.30f,.80f,fabsf(k.steer));                                                         // turning the bars helps it down again
                 // Progressively catch excessive lift instead of riding the hard stop.
                 const float high=sstep(.40f,.61f,wheelie);
                 wAcc-=high*(2.5f+6.f*std::max(0.f,wheelieVel));

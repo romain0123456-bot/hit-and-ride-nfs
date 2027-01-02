@@ -22,7 +22,7 @@ struct BikeSpec {                // what makes one bike ride differently from an
     float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), grip in bends (the angle a real bike would need, radians)
     float agile, tough, dirt; float3 head, tail; Seat seat; float4 plate={.70f,-.95f,.80f,-.80f};
     float finalDrive=1.f;
-    float pop=0, most=0;                       // how readily the front wheel comes up when the throttle is snapped open (0 = it takes the clutch), and the speed it never rides above without nitro (m/s, 0 = only the air stops it)
+    float pop=0, most=0;                       // how readily the front wheel comes up when the throttle is snapped open in the low gears (0 = it takes the clutch), and the speed it never rides above without nitro (m/s, 0 = only the air stops it)
     float speedScale() const { return cbrtf(power/drag)*finalDrive; }
     float top() const;
 };
@@ -159,7 +159,8 @@ struct Race {
     float balanceTime=0;
     bool balanced() const { return balanceTime>=.2f; }
     bool highLift() const { return wheelie>frontLift.warning||stoppie>rearLift.warning; }
-    bool wheelieAsked=false;      // started on purpose (clutch, or an eager bike), not by the pull of first gear
+    bool wheelieAsked=false;      // started on purpose with the clutch, not by the pull of first gear
+    float popRest=0;             // seconds before an eager bike may lift its wheel on the throttle again
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
     static constexpr float driftWindow=1.65f;

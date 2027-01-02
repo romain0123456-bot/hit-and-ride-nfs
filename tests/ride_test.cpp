@@ -795,7 +795,7 @@ static void gripTest(){
     }
 }
 
-// Full gas only makes the front of an ordinary bike light; the supermoto comes up at every snap of the throttle and stops at 200.
+// Full gas only makes the front of an ordinary bike light; the supermoto comes up when it is snapped open in the low gears, now and then, and stops at 200.
 static void wheelieTest(){
     Track t=road();
     t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
@@ -819,14 +819,16 @@ static void wheelieTest(){
     float top=0, tuned=0; const float start=launch(4,0,top), roll=launch(4,50,top), quick=launch(4,80,top);
     { Race r; r.mine=4; for(int p=0;p<UP_COUNT;p++) r.playerTune.level[p]=3; r.playerTune.gearRatio=1; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,40);
       Input gas; gas.manual=true; gas.throttle=1; for(int j=0;j<120*25;++j){ r.step(gas); tuned=std::max(tuned,r.b[0].speed*3.6f); } }
-    { // turning the bars sets the wheel down again
-      Race r; r.mine=4; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,-40,50/3.6f); r.b[0].gear=2;
-      Input in; in.manual=true; for(int j=0;j<30;++j) r.step(in); in.throttle=1; for(int j=0;j<90;++j) r.step(in); CHECK(r.wheelie>.3f);
-      in.steer=1; for(int j=0;j<90;++j) r.step(in); printf("SUPERMOTO one second into a bend %.1f deg\n",r.wheelie*57.2958f); CHECK(r.wheelie<.2f); }
+    int lifts=0;
+    { // gas on and off for half a minute: not one long wheelie
+      Race r; r.mine=4; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,50/3.6f); r.b[0].gear=2;
+      Input in; in.manual=true; bool up=false; float time=0;
+      for(int j=0;j<120*30;++j){ in.throttle=j%240>=120; r.b[0].speed=std::min(r.b[0].speed,60/3.6f); r.step(in); const bool now=r.wheelie>.2f; lifts+=now&&!up; up=now; time+=now*DT; }
+      printf("SUPERMOTO gas on and off 15 times in town: %d wheelies, wheel up %.1f s of 30\n",lifts,time); CHECK(lifts>=2&&lifts<=5&&time<9); }
     const BikeBench n=benchBike(4,Tuning{});
     printf("SUPERMOTO | from rest %.1f deg, 50 km/h %.1f, 80 km/h %.1f | top %.0f km/h, card %.0f, fully tuned %.0f | 0-100 %.2f s\n",start,roll,quick,top,n.topKmh,tuned,n.sprint0100);
     slot=stock;
-    CHECK(start>20&&roll>20&&quick>15);
+    CHECK(start>10&&start<20&&roll>20&&quick<9);
     CHECK(top>165&&top<=200.5f&&tuned>190&&tuned<=200.5f&&fabsf(n.topKmh-top)<4);
 }
 
