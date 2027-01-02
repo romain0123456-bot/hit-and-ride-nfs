@@ -183,6 +183,7 @@ struct Race {
     float circle=0;              // the rear wheel slides round in a circle, -1 left .. 1 right
     int circleWay=0; float circleT=0;
     float spin=0;                // turning on the spot round the front wheel (rad/s, + to the right)
+    float creep=0;               // the rear tyre edging out under power at speed (rad), while nothing bigger is going on
     float dip=0;                 // part of the lean that a tight bend at low speed adds, without changing the line
     Trick trick() const {
         if(b.empty()||b[0].state!=RIDING||b[0].air) return TRICK_NONE;
@@ -204,7 +205,7 @@ struct Race {
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
     int stuntFigure=0; unsigned stuntSeen=0; float stuntTired[8]={};          // the figure being scored, those of the chain, how worn each one is (see stunt.h)
     void stuntStep(); int figureNow() const;
-    float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
+    float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false, clutchBlip=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
     float rainWet=0.f; // live rain surface wetness outside sheltered tunnels (0..1)

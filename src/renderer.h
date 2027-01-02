@@ -35,7 +35,7 @@ struct World {                    // everything that belongs to one track
         }
     }
     const LocalLights* lightsNear(float x,float z) const {
-        const int col=int(floorf((x-Track::ORG)/16)), row=int(floorf((z-Track::ORG)/16));
+        const int col=int(floorf((x-trk.ox)/16)), row=int(floorf((z-Track::ORG)/16));
         if(col<0||row<0||col>=512||row>=512) return nullptr;
         const int id=row*512+col;
         auto it=std::lower_bound(localLights.begin(),localLights.end(),id,
