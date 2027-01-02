@@ -2056,6 +2056,29 @@ static void stuntShowTest(Track& c){
     std::printf("stunt show: %.0f points in five seconds of burnout and spin\n",p.driftScore+p.driftChain*p.driftMul);
     CHECK((seen>>stunt::BURNOUT&1)&&(seen>>stunt::SPIN&1)&&p.driftMul>=1.5f&&stunt::outside(p.b[0].x,p.b[0].z)<=0);
 }
+// the French town: its own cars in the traffic, and police who come by car
+static void frenchStreetsTest(Track& c){
+    const CityGrid& G=cityGrid(); const auto& CL=carList(); int police=-1;
+    for(size_t i=0;i<CL.size();i++) if(CL[i].id=="police") police=int(i);
+    CHECK(police>=0&&CL.size()<=64);
+    Race r; r.trafficHour=18; r.startMode(c,MODE_ROAM,1,0,80,5); r.enablePatrol();
+    const float2 at=G.placeAt(43.69425,7.2570); r.placeAt(r.b[0],at.x,at.y,0,0);
+    Input still{}; still.manual=true; for(int i=0;i<600;i++){ r.step(still); r.events.clear(); }
+    int seen=0, foreign=0; for(const Car& k:r.car) if(k.hint>=0){ seen++; foreign+=CL[k.model].town==0; }
+    CHECK(seen>20&&foreign==0);
+    const int first=COP()+1, block=COP()+Pursuit::units;
+    CHECK(!r.copCar(COP())&&r.copCar(first)&&!r.copCar(COP()+2)&&r.copCar(block)&&!r.copCar(block+1));
+    // a bike that rides into the side of a police car stops there instead of going through it
+    r.car.clear(); r.copAt=1e9f; r.clock=5;
+    float x,z,yaw; int street=-1; for(size_t i=0;i<G.edges.size()&&street<0;i++) if(std::string(G.edges[i].name)=="PROMENADE DES ANGLAIS"&&G.edges[i].len>80) street=int(i);
+    CHECK(street>=0); G.edgePose(street,G.edges[street].len*.5f,1,0,x,z,yaw);
+    const float fx=sinf(yaw), fz=cosf(yaw);
+    r.placeAt(r.b[first],x,z,yaw+1.5707963f,0); r.placeAt(r.b[0],x-6*fx,z-6*fz,yaw,20);
+    float deepest=-100; for(int i=0;i<90;i++){ Body& k=r.b[first]; k.x=x; k.z=z; k.speed=0; k.state=RIDING; r.step(still); r.events.clear(); deepest=std::max(deepest,(r.b[0].x-x)*fx+(r.b[0].z-z)*fz+CL[police].wid*.5f+.40f); }
+    CHECK(deepest>-.5f&&deepest<.25f&&r.b[0].speed<=4.5f);          // it got there, and no further
+    r.b[0].state=RIDING; r.clock=5; r.fall(first,-1,simd_make_float3(0,2,0)); CHECK(r.b[first].state==RIDING);
+}
+
 static void realNiceTest(){
     const CityGrid& G=cityGridOf("nice"); CHECK(G.real&&G.edges.size()>2000);
     {   // the middle of the tarmac is never taken for pavement: the ground would come up through the road there
@@ -2169,7 +2192,7 @@ static void realNiceTest(){
             CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }
     }
     c.reroute(""); CHECK(fabsf(c.len-lap)<1.f);
-    niceRidersTest(c); stuntShowTest(c);
+    niceRidersTest(c); stuntShowTest(c); frenchStreetsTest(c);
     enterCity("city");
 }
 

@@ -2,7 +2,7 @@
 # Double-click to play HIT & RIDE.
 cd "$(dirname "$0")" || exit 1
 [ "$(uname)" = Linux ] && exec linux/play.sh
-if [ ! -f assets/.complete ] || [ ! -f assets/models/cars/saloon.glb ]; then
+if [ ! -f assets/.complete ] || [ ! -f assets/models/cars/deuche.glb ]; then
   echo "Fetching the free models and photos (once, about 1 GB)..."
   [ -x .venv/bin/python ] || python3 -m venv .venv || exit 1
   .venv/bin/pip install -q --disable-pip-version-check numpy scipy pillow && .venv/bin/python fetch_assets.py && touch assets/.complete || exit 1

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Everything in one go on Linux: fetches the models and photos (once), builds what has changed, plays. play.command calls this.
 cd "$(dirname "$0")/.." || exit 1
-if [ ! -f assets/.complete ] || [ ! -f assets/models/cars/saloon.glb ]; then
+if [ ! -f assets/.complete ] || [ ! -f assets/models/cars/deuche.glb ]; then
   echo "Fetching the free models and photos (once, about 1 GB)..."
   PY=python3          # the system's Python, if it has what the script needs; otherwise one of our own in .venv
   if ! python3 -I -c 'import numpy, scipy, PIL' 2>/dev/null; then

@@ -5,7 +5,7 @@
 # SIGN="Developer ID Application: ..." signs with a certificate of your own; without it the app is only signed for itself, and macOS asks before the first start.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -f assets/.complete ] || { echo "Start play.command once, it downloads the models and pictures."; exit 1; }
+[ -f assets/.complete ] && [ -f assets/models/cars/deuche.glb ] || { echo "Start play.command once, it downloads the models and pictures."; exit 1; }
 VERSION=$(tr -d ' \r\n' < version.txt); APP="dist/Hit and Ride.app"; IN="$APP/Contents"; R="$IN/Resources"
 ./build.sh
 echo "Preparing the four roads..."; ./rash --prepare; [ -f assets/cache/.prepared ]

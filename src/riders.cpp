@@ -199,10 +199,13 @@ static std::vector<Who>& riders(){       // skill 0..1, aggression 0..1, no weap
 const std::vector<Who>& riderList(){ return riders(); }
 void setMe(const std::string&name,const std::string&number){ Who&w=riders()[0]; w.name=w.back=name; w.number=number; }
 int carsOn(const TrackDef&d){ static const int n[4]={43,37,33,56}; static const float more=getenv("TRAFFIC")?float(atof(getenv("TRAFFIC"))):1; return int(n[d.biome&3]*more); }
-const std::vector<CarSpec>& carList(){
-    static const std::vector<CarSpec> L={ {"saloon",4.55f,1.80f,1.50f,6,15}, {"hatch",4.05f,1.74f,1.52f,5,15}, {"sport",4.35f,1.80f,1.45f,5,15}, {"suv",4.35f,1.85f,1.70f,6,15}, {"coupe",4.40f,1.72f,1.32f,4,15}, {"fastback",4.50f,1.75f,1.35f,4,15}, {"rally",3.95f,1.75f,1.38f,4,13}, {"mini",3.10f,1.45f,1.36f,3,13}, {"muscle",4.95f,1.90f,1.30f,3,11}, {"limo",5.25f,1.88f,1.42f,2,10},
-        {"offroad",4.10f,1.80f,1.80f,4,7}, {"ute",4.80f,1.80f,1.70f,4,7}, {"lifted",4.85f,1.95f,2.00f,4,6}, {"van",5.10f,2.00f,2.05f,4,15}, {"ambulance",5.50f,2.05f,2.60f,1,8}, {"lorry",6.70f,2.20f,2.90f,3,15}, {"armored",6.60f,2.30f,2.60f,1,10}, {"icecream",5.80f,2.20f,2.90f,1,9}, {"motorhome",7.60f,2.30f,2.80f,2,7}, {"townbus",10.2f,2.50f,3.00f,2,9},
-        {"taxi",5.05f,1.80f,1.55f,8,8}, {"schoolbus",9.30f,2.50f,2.80f,1,3} };
+const std::vector<CarSpec>& carList(){        // the last number: how much of it drives in the French town (0 = never there)
+    static const std::vector<CarSpec> L={ {"saloon",4.55f,1.80f,1.50f,6,15,3}, {"hatch",4.05f,1.74f,1.52f,5,15,5}, {"sport",4.35f,1.80f,1.45f,5,15,2}, {"suv",4.35f,1.85f,1.70f,6,15,4}, {"coupe",4.40f,1.72f,1.32f,4,15,2}, {"fastback",4.50f,1.75f,1.35f,4,15,1}, {"rally",3.95f,1.75f,1.38f,4,13,2}, {"mini",3.10f,1.45f,1.36f,3,13,1}, {"muscle",4.95f,1.90f,1.30f,3,11}, {"limo",5.25f,1.88f,1.42f,2,10},
+        {"offroad",4.10f,1.80f,1.80f,4,7}, {"ute",4.80f,1.80f,1.70f,4,7}, {"lifted",4.85f,1.95f,2.00f,4,6}, {"van",5.10f,2.00f,2.05f,4,15}, {"ambulance",5.50f,2.05f,2.60f,1,8}, {"lorry",6.70f,2.20f,2.90f,3,15,2}, {"armored",6.60f,2.30f,2.60f,1,10}, {"icecream",5.80f,2.20f,2.90f,1,9}, {"motorhome",7.60f,2.30f,2.80f,2,7}, {"townbus",10.2f,2.50f,3.00f,2,9,2},
+        {"taxi",5.05f,1.80f,1.55f,8,8}, {"schoolbus",9.30f,2.50f,2.80f,1,3},
+        // the French town's own
+        {"r208",4.05f,1.75f,1.45f,0,0,7}, {"r205",3.70f,1.60f,1.37f,0,0,4}, {"compact",3.80f,1.70f,1.45f,0,0,6}, {"punto",3.85f,1.70f,1.45f,0,0,3}, {"smart",2.70f,1.56f,1.55f,0,0,4}, {"r4",3.70f,1.55f,1.75f,0,0,3}, {"p504",4.80f,1.72f,1.55f,0,0,2}, {"deuche",3.85f,1.50f,1.60f,0,0,2}, {"hvan",4.60f,2.00f,2.30f,0,0,1}, {"camion",5.80f,2.10f,2.90f,0,0,2},
+        {"taxifr",4.55f,1.80f,1.62f,0,0,5}, {"police",4.35f,1.85f,1.82f,0,0,1} };
     return L;
 }
 // 12 Underground Moto paint finishes: bike, leathers, trim

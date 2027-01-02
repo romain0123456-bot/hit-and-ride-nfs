@@ -70,7 +70,7 @@ struct Effects {
         const Track&T=w.trk; owed.resize(g.b.size(),0); if(dt<=0) return;
         const float3 plNeon=(g.playerTune.neon>0&&g.playerTune.neon<int(neonList().size()))?neonList()[size_t(g.playerTune.neon)].col:v3(0,0,0);
         for(size_t i=0;i<g.b.size();i++){
-            const Body&b=g.b[i]; float3 at=v3(b.x,b.y,b.z); if(b.state==AWAY||length(at-eye)>120) continue;
+            const Body&b=g.b[i]; float3 at=v3(b.x,b.y,b.z); if(b.state==AWAY||g.copCar(int(i))||length(at-eye)>120) continue;
             if(b.state!=RIDING){ slide(g,w,int(i),dt); continue; }
             const float burnNow=(i==0)?std::max(g.burnout,.50f*sstep(.34f,.50f,fabsf(g.driftAngle))):0.f;          // a tyre spinning on the spot or sliding round in a circle
             if(b.speed<5&&burnNow<.04f) continue;
@@ -193,7 +193,7 @@ struct Effects {
     // the flame that stands at the pipe: a steady jet with nitro, a ball of fire with every bang. Each bike has its own (exhaust.h)
     void glowing(const Race&g,std::vector<Sprite>&o,const Camera&cam,float t){
         const float3 eye=cam.eye, cfd=normalize(cam.at-cam.eye), crt=normalize(cross(v3(0,1,0),cfd)), cup=cross(cfd,crt);
-        for(size_t idx=0;idx<g.b.size();idx++){ const auto&b=g.b[idx]; if(b.state!=RIDING||!burns(g,idx)) continue;
+        for(size_t idx=0;idx<g.b.size();idx++){ const auto&b=g.b[idx]; if(b.state!=RIDING||g.copCar(int(idx))||!burns(g,idx)) continue;
             const float bang=(idx==0)?std::max(std::min(1.3f,g.popFlash),std::min(1.f,popFlash*7.f)):0.f, jet=std::min(1.f,b.nitro*2.6f), burn=std::max(jet,bang);
             if(burn<=.03f) continue;
             const float swExt=(idx==0)?-0.14f*float(std::clamp(g.playerTune.swingarm,0,2)):0.f;

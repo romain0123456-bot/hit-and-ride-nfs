@@ -60,7 +60,7 @@ BikeBench benchBike(int idx, const Tuning& t, int crew=-1);
 struct Who { std::string name; float skill, anger; int weapon, bike; float3 paint, suit, trim; std::string back, number; int crew=0; };      // the people in the race: 0 is the player, the last one is the police
 const std::vector<Who>& riderList(); void setMe(const std::string&name,const std::string&number); inline int COP(){ return int(riderList().size())-1; }
 struct Paint { std::string name; float3 paint, suit, trim; }; const std::vector<Paint>& paintList(); int paintOf(int bike);      // paintOf = the colour a bike comes in
-struct CarSpec { std::string id; float len, wid, high; int share, where; }; const std::vector<CarSpec>& carList(); int carsOn(const TrackDef&d);             // traffic, and how much of it
+struct CarSpec { std::string id; float len, wid, high; int share, where, town=0; }; const std::vector<CarSpec>& carList(); int carsOn(const TrackDef&d);             // traffic, and how much of it; town = its share in the French town, whatever the others have
 enum { RIDING, FALL, LIE, RUN, MOUNT, AWAY };                      // what a rider is doing; AWAY = not here yet (police)
 enum { FIST, BAT, CHAIN, BATON, CROWBAR, HAMMER, WEAPONS }; const char* weaponName(int w);                                 // legacy enum kept for replay/renderer compatibility
 enum { P_NITRO, P_TURBO, P_AID, P_SHIELD, P_BAT, P_CHAIN, P_CROWBAR, P_HAMMER, P_KINDS };
@@ -263,6 +263,8 @@ struct Race {
     int closestPatrol() const;
     bool patrolSeesPlayer(int i) const;
     bool isBlocker(int i) const { return i>=COP()+Pursuit::units; }
+    // in the French town the second patrol and one half of a roadblock come by car
+    bool copCar(int i) const { return trk&&trk->nice()&&(i==COP()+1||i==COP()+Pursuit::units)&&i<int(b.size())&&b[i].who==COP(); }
     bool isInterceptor(int i) const { return i==COP()+2&&i<int(b.size())&&b[i].who==COP(); }
     float arrestProgress() const {
         return std::clamp(caught/(b[0].state==RIDING?2.8f:PACK.arrest),0.f,1.f);
@@ -292,7 +294,7 @@ struct Race {
     void write(FILE*f,const std::vector<Event>&ev,int version=6) const; bool read(FILE*f,int body=sizeof(Body),bool items=true,int version=5,size_t extSize=0);
 private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
-    void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
+    bool carBump(int car,int other); void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
     Input pursueCity(int i);
     Input cruiseCity(int i);
     bool sendPatrol(int slot);

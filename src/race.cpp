@@ -107,7 +107,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     const std::string way=tr.def.route; const bool closed=way=="saleya"||way=="medecin"||way=="gare"||way=="mathis";          // no car drives on these
     const int nCars=closed||mode==MODE_STUNT?0:openDrag()?std::min(cars,6):(mode==MODE_DRAG||mode==MODE_CHRONO?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
     car.assign(nCars,{}); carNav.assign(nCars,{});
-    const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
+    const auto&CL=carList(); auto fits=[&](int m){ return tr.nice()?CL[m].town:CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
     for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2&&!tr.nice()?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
     if(openDrag()){
         const CityGrid& G=cityGrid();
@@ -980,6 +980,7 @@ void Race::contact(){
     if(openCity()||openDrag()){
         for(int i=0;i<n;i++) for(int j=i+1;j<n;j++){
             Body&p=b[i], &q=b[j]; if(p.state!=RIDING||q.state!=RIDING||p.done||q.done) continue;
+            if(copCar(i)||copCar(j)){ copCar(i)?carBump(i,j):carBump(j,i); continue; }
             float dx=q.x-p.x, dz=q.z-p.z, d=hypotf(dx,dz); if(d>=1.35f||d<1e-4f) continue;
             float nx=dx/d, nz=dz/d, m=(1.35f-d)*.5f;
             if(isBlocker(j)){
@@ -998,7 +999,9 @@ void Race::contact(){
         }
         return;
     }
-    for(int i=0;i<n;i++)for(int j=i+1;j<n;j++){ Body&p=b[i],&q=b[j]; if(p.state==AWAY||q.state==AWAY) continue; float g=gap(q.s,p.s); if(fabsf(g)>2.2f) continue; float dd=q.d-p.d;
+    for(int i=0;i<n;i++)for(int j=i+1;j<n;j++){ Body&p=b[i],&q=b[j]; if(p.state==AWAY||q.state==AWAY) continue;
+        if(copCar(i)||copCar(j)){ if(p.state==RIDING&&q.state==RIDING) copCar(i)?carBump(i,j):carBump(j,i); continue; }
+        float g=gap(q.s,p.s); if(fabsf(g)>2.2f) continue; float dd=q.d-p.d;
         if(p.state==RIDING&&q.state==RIDING){ if(fabsf(dd)>=.78f) continue; float sg=dd>=0?1:-1;
             if(fabsf(g)>1.3f&&fabsf(dd)<.45f){ Body&back=g>0?p:q,&front=g>0?q:p; float c=back.speed-front.speed; if(c<=0) continue; if(c>17&&back.safe<=0&&front.safe<=0){ fall(g>0?i:j,-1,v3(0,3,0),.5f,.85f); continue; } back.speed-=c*.70f; front.speed+=c*.12f; back.wob=std::min(.8f,back.wob+c*.025f); front.wob=std::min(.8f,front.wob+c*.025f); if(c>2) events.push_back({BUMP,g>0?i:j,std::min(1.f,c/10)}); }
             else if(fabsf(g)<=1.75f){ float m=(.78f-fabsf(dd))/2, rel=(p.lat-q.lat)*sg; sideways(T,p,-sg*m); sideways(T,q,sg*m); if(rel>.4f){ const float mp=bikeList()[p.bike].tough, mq=bikeList()[q.bike].tough, u=mq/(mp+mq); p.shove-=sg*rel*1.0f*u; q.shove+=sg*rel*1.0f*(1-u); p.wob=std::min(.8f,p.wob+rel*.025f); q.wob=std::min(.8f,q.wob+rel*.025f); events.push_back({BUMP,i,std::min(1.f,rel/6)}); } } continue; }

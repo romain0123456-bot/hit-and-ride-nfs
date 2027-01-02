@@ -37,8 +37,18 @@ Streets, buildings, heights, vegetation and place names of the 1:1 town (`assets
 | Traffic: town bus | Generic Town Bus | own.guest | https://sketchfab.com/3d-models/generic-town-bus-14fe03d792914d51b6c6250b393c44fd |
 | Traffic: taxi | Old Taxicab - Low poly model | Daniel Zhabotinsky | https://sketchfab.com/3d-models/old-taxicab-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4 |
 | Traffic: school bus | Generic civil service vehicles pack | Comrade1280 | https://sketchfab.com/3d-models/generic-civil-service-vehicles-pack-8ff2a13f30914932a70c7950cfa58465 |
+| French town: Peugeot 208 style supermini | Nouvelle Peugeot 208 - lowpoly | GrunyStudio | https://sketchfab.com/3d-models/3d4a1578573645de9a2915e93b7edcf7 |
+| French town: 205 style hatchback | Vehicle - Peugeot 205 | thcyrax | https://sketchfab.com/3d-models/527949cddab34ea4b3b334b9a137d1be |
+| French town: 4L style van | renault 4L | Mohamed Fsili | https://sketchfab.com/3d-models/cfb86acde13541a7a6e45b46183580c3 |
+| French town: 504 style estate | Peugeot 504 break | Mohamed Fsili | https://sketchfab.com/3d-models/71831821ad8a4884b78b5996e6039fc5 |
+| French town: 2CV style car | Citroën 2 CV | helijah | https://sketchfab.com/3d-models/tsUhcbfiXRKN6XODFXz8jMHOWI9 |
+| French town: corrugated delivery van | French delivery van | Daniel Zhabotinsky | https://sketchfab.com/3d-models/a350a422d200485ea57778dc42139edc |
+| French town: city compact | City Compact '95 - Low poly model | Daniel Zhabotinsky | https://sketchfab.com/3d-models/122a22d210234596ad23623588d0d166 |
+| French town: small hatchback | Fiat  Punto mk2 - Low poly model | Daniel Zhabotinsky | https://sketchfab.com/3d-models/f57b9138ff96450e8d359304b15fc3de |
+| French town: two-seater | Smart ForTwo w451 Low poly model | Daniel Zhabotinsky | https://sketchfab.com/3d-models/25c6874d173a4f6ca63e150bbd505686 |
+| French town: box lorry | '90 Light Commercial Truck - Low poly model | Daniel Zhabotinsky | https://sketchfab.com/3d-models/663a0953c038434a918cb85725c88ffa |
 
-We changed them: cut the bikes into body, steering and wheels and gave them our own colours and names, dressed the body in leathers with a shader, resized the helmet, made the pictures on the cars smaller, gave the cars other paint, windows, rims and lamps and wheels that turn, added lamps, panniers and a siren mast to the police bike.
+We changed them: cut the bikes into body, steering and wheels and gave them our own colours and names, dressed the body in leathers with a shader, resized the helmet, made the pictures on the cars smaller, gave the cars other paint, windows, rims and lamps and wheels that turn, added lamps, panniers and a siren mast to the police bike. In the cars of the French town, `tools/french_cars.py` also takes out a few pieces, turns the yellow of the supermini into silver white, blanks its number plate and the maker's name at the back, and gives the black hatchback red paint and dark glass. The police car (on the generic SUV) and the French taxi (on the generic saloon) have roof lamps, a sign and a livery of our own.
 
 ## The supermoto (MIDNIGHT SM)
 - The model was made by Romain with Meshy. `tools/cut_supermoto.py` cut it into body, steering and wheels and made it lighter; it is in `assets/moto`.
