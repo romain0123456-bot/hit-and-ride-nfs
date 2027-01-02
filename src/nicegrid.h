@@ -230,6 +230,7 @@ std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
 }
 
 static int niceDistrict(const CityGrid& G, float x, float z) {
+    if (G.real->onCoast(x, z)) return x < 2960.f ? 21 : x < 4560.f || (x < 4760.f && z > 420.f) ? 22 : 23;          // the coast road, beyond the town
     if (x < 1020.f && G.real->height(x, z - 75.f) < 0.f) return 0;
     struct Place { double lon, lat; int id; };
     static const Place P[] = {{7.2625,43.6975,1},{7.2703,43.6975,2},{7.2765,43.6970,3},{7.2750,43.6958,3},{7.2855,43.6990,4},{7.2855,43.6960,4},{7.2800,43.6950,5},{7.2810,43.7012,6},{7.2900,43.7045,7},{7.2855,43.7080,8},{7.2755,43.7035,9},
@@ -240,8 +241,8 @@ static int niceDistrict(const CityGrid& G, float x, float z) {
 }
 static const char* niceDistrictName(int id) {
     static const char* const D[] = {"PROMENADE DES ANGLAIS","CARRÉ D'OR","PLACE MASSÉNA","VIEILLE VILLE","PORT LYMPIA","COLLINE DU CHÂTEAU","PLACE GARIBALDI","RIQUIER","ACROPOLIS","CARABACEL","JEAN-MÉDECIN",
-        "GARE · THIERS","LIBÉRATION","LES MUSICIENS","GAMBETTA","LES BAUMETTES","MAGNAN","SAINT-PHILIPPE · TZAREWITCH","CIMIEZ","MONT BORON","SAINT-ROCH"};
-    return D[std::clamp(id, 0, 20)];
+        "GARE · THIERS","LIBÉRATION","LES MUSICIENS","GAMBETTA","LES BAUMETTES","MAGNAN","SAINT-PHILIPPE · TZAREWITCH","CIMIEZ","MONT BORON","SAINT-ROCH","BASSE CORNICHE","VILLEFRANCHE-SUR-MER","SAINT-JEAN-CAP-FERRAT"};
+    return D[std::clamp(id, 0, 23)];
 }
 
 // ---------------------------------------------------------------- tarmac, junctions, paving, pavements and kerbs, tile by tile
@@ -250,9 +251,9 @@ void buildNiceRoadMesh(const CityGrid& G, std::vector<Vtx>& verts, std::vector<u
     const NiceMap& M = *G.real; verts.clear(); idx.clear(); chunks.clear();
     auto B = [](float v) { return uint8_t(std::clamp(v, 0.f, 255.f) + .5f); };
     auto normal = [&](float x, float z) { return simd_normalize(simd_make_float3(M.height(x - 1, z) - M.height(x + 1, z), 2.f, M.height(x, z - 1) - M.height(x, z + 1))); };
-    std::vector<std::vector<std::pair<float2, float2>>> kerb(M.tiles.size()); std::vector<int> tileAt(64 * 64, -1);
-    for (size_t t = 0; t < M.tiles.size(); t++) tileAt[size_t((M.tiles[t].z + 4096.f) / 128.f) * 64 + size_t((M.tiles[t].x + 4096.f) / 128.f)] = int(t);
-    for (const auto& k : M.kerbs) for (size_t i = 1; i < k.size(); i++) { const float2 m = (k[i] + k[i-1]) * .5f; const int t = tileAt[size_t((m.y + 4096.f) / 128.f) * 64 + size_t((m.x + 4096.f) / 128.f)]; if (t >= 0) kerb[size_t(t)].push_back({k[i-1], k[i]}); }
+    std::vector<std::vector<std::pair<float2, float2>>> kerb(M.tiles.size()); std::vector<int> tileAt(64 * 96, -1);          // 96 tiles of 128 m from west to east, 64 from south to north
+    for (size_t t = 0; t < M.tiles.size(); t++) tileAt[size_t((M.tiles[t].z + 4096.f) / 128.f) * 96 + size_t((M.tiles[t].x + 4096.f) / 128.f)] = int(t);
+    for (const auto& k : M.kerbs) for (size_t i = 1; i < k.size(); i++) { const float2 m = (k[i] + k[i-1]) * .5f; const int t = tileAt[size_t((m.y + 4096.f) / 128.f) * 96 + size_t((m.x + 4096.f) / 128.f)]; if (t >= 0) kerb[size_t(t)].push_back({k[i-1], k[i]}); }
     for (size_t t = 0; t < M.tiles.size(); t++) {
         const auto& T = M.tiles[t]; const uint32_t base = uint32_t(verts.size()); float lo = 1e9f, hi = -1e9f;
         for (const auto& r : T.v) {

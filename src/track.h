@@ -17,6 +17,8 @@ const std::vector<TrackDef>& trackList();
 struct TrackShape { std::vector<float2> p; float km=0; int corners=0; }; const TrackShape& shapeOf(int i);      // just the outline, for menus
 struct Track {
     static constexpr int M=4096; static constexpr float CELL=2, SIZE=M*CELL, ORG=-SIZE/2;   // the map: 8.2 km across, a height every 2 m
+    static constexpr float EAST=1536;       // the real town reaches further east, to Saint-Jean-Cap-Ferrat: its map is moved that way (whole tiles of 128 m)
+    float ox=ORG;                           // the western edge of the map; its southern edge is always ORG
     TrackDef def; int n=0; float ds=1, len=0;
     std::vector<float2> p, t;               // centre line every metre, and its direction
     std::vector<float> y, bank, curv;       // height, sideways slope, 1/radius (+ = bends right)

@@ -37,6 +37,9 @@ struct NiceMap {
     bool inHouse(float x,float z) const;
     float wallAt(float x,float z,float2&n) const;
     bool inside(float x,float z) const;
+    float outside(float x,float z,float2&out) const;                    // metres beyond the edge of where one can ride, negative inside (only exact near it); out = which way is out
+    bool onCoast(float x,float z) const;                                // along the coast road, beyond the town
+    std::vector<std::pair<float2,float2>> brim;                         // that edge: the world is on the left of every piece
 private:
     struct Grid {                                                       // what is near every square of the town
         float x0=0,z0=0,cell=16; int nx=0,nz=0; std::vector<uint32_t> start,item; std::vector<std::pair<uint32_t,uint32_t>> want;
@@ -47,7 +50,7 @@ private:
     };
     struct Seg { float2 a,b; uint32_t edge; };
     struct Face { float2 p[3]; };                                       // a triangle of drawn carriageway
-    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt,railAt,faceAt; std::vector<Seg> kerbSeg,roadSeg; std::vector<Face> face;
+    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt,railAt,faceAt,brimAt; std::vector<uint8_t> brimIn; std::vector<Seg> kerbSeg,roadSeg; std::vector<Face> face;
     float gx=0,gz=0,gs=4; int gnx=0,gnz=0; std::vector<float> land; std::vector<uint8_t> kind; float fs=16; int fn=0; std::vector<float> wide;
 };
 const NiceMap* niceMap();                                               // nullptr when the file is missing
@@ -96,6 +99,8 @@ bool NiceMap::load(const std::string& file){
         for(int j=0;j<nv;j++){ h.roof.push_back(h.c+simd_make_float2(v[j*3]*.01f,v[j*3+1]*.01f)); h.up.push_back(uint8_t(v[j*3+2])); } houses.push_back(std::move(h)); } }
     { Bytes&b=B["TREE"]; while(b.left()>=12){ Tree t; t.x=b.cm(); t.z=b.cm(); t.kind=b.get<int32_t>(); trees.push_back(t); } }
     for(auto k:{std::pair<const char*,std::vector<float2>*>{"LOOP",&lap},{"AREA",&area}}){ Bytes&b=B[k.first]; while(b.left()>=8){ const float x=b.cm(),y=b.cm(); k.second->push_back(simd_make_float2(x,y)); } }
+    std::vector<std::vector<float2>> rings{area}; if(B.count("ISLE")){ Bytes&b=B["ISLE"]; while(b.left()>=4){ std::vector<float2> r(b.get<uint32_t>()); for(auto&p:r){ p.x=b.cm(); p.y=b.cm(); } if(r.size()>2) rings.push_back(std::move(r)); } }
+    for(size_t q=0;q<rings.size();q++){ auto&r=rings[q]; double turn=0; for(size_t i=0,j=r.size()-1;i<r.size();j=i++) turn+=double(r[j].x)*r[i].y-double(r[i].x)*r[j].y; if((turn>0)!=(q==0)) std::reverse(r.begin(),r.end()); for(size_t i=0,j=r.size()-1;i<r.size();j=i++) if(simd_distance(r[j],r[i])>1e-3f) brim.push_back({r[j],r[i]}); }
     if(nodes.empty()||edges.empty()||land.size()!=kind.size()||lap.size()<100||area.size()<3) return false;
     for(auto&e:edges) if(e.pts.size()<2||size_t(e.a)>=nodes.size()||size_t(e.b)>=nodes.size()||size_t(e.name)>=names.size()) return false;
     const float X1=gx+(gnx-1)*gs, Z1=gz+(gnz-1)*gs; auto pad=[](float2 a,float2 b,float r,float2&lo,float2&hi){ lo=simd_min(a,b)-r; hi=simd_max(a,b)+r; }; float2 lo,hi;
@@ -105,6 +110,8 @@ bool NiceMap::load(const std::string& file){
     farAt.open(gx,gz,X1,Z1,64); for(size_t i=0;i<roadSeg.size();i++){ pad(roadSeg[i].a,roadSeg[i].b,0,lo,hi); farAt.add(lo,hi,uint32_t(i)); } farAt.close();
     sideAt.open(gx,gz,X1,Z1,8); for(auto&h:houses) if(h.near) for(int i=0;i<h.sides;i++){ auto&s=sides[size_t(h.side0+i)]; pad(s.a,s.b,4,lo,hi); sideAt.add(lo,hi,uint32_t(h.side0+i)); } sideAt.close();
     faceAt.open(gx,gz,X1,Z1,8); for(const auto&t:tiles) for(size_t i=0;i+2<t.far.size();i+=3){ Face f; bool road=true; for(int j=0;j<3;j++){ const auto&v=t.v[t.far[i+size_t(j)]]; road&=v.kind==ROAD||v.kind==JUNCTION; f.p[j]=simd_make_float2(t.x+v.x*.01f,t.z+v.z*.01f); } if(!road||fabsf((f.p[1].x-f.p[0].x)*(f.p[2].y-f.p[0].y)-(f.p[1].y-f.p[0].y)*(f.p[2].x-f.p[0].x))<1e-4f) continue; faceAt.add(simd_min(f.p[0],simd_min(f.p[1],f.p[2])),simd_max(f.p[0],simd_max(f.p[1],f.p[2])),uint32_t(face.size())); face.push_back(f); } faceAt.close();
+    brimAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<brim.size();i++){ pad(brim[i].first,brim[i].second,16,lo,hi); brimAt.add(lo,hi,uint32_t(i)); } brimAt.close();
+    brimIn.assign(size_t(brimAt.nx)*brimAt.nz,0); for(int j=0;j<brimAt.nz;j++){ const float z=brimAt.z0+(j+.5f)*brimAt.cell; std::vector<float> cut; for(const auto&s:brim) if((s.first.y>z)!=(s.second.y>z)) cut.push_back((s.second.x-s.first.x)*(z-s.first.y)/(s.second.y-s.first.y)+s.first.x); std::sort(cut.begin(),cut.end()); size_t k=0; for(int i=0;i<brimAt.nx;i++){ const float x=brimAt.x0+(i+.5f)*brimAt.cell; while(k<cut.size()&&cut[k]<x) k++; brimIn[size_t(j)*brimAt.nx+i]=k&1; } }
     trees.erase(std::remove_if(trees.begin(),trees.end(),[&](const Tree&t){ const float a=t.x-1221,b=t.z+593,u=.8f*a+.6f*b,v=.6f*a-.8f*b; return !clear(t.x,t.z,t.kind==2?.55f:.35f)||(t.x>806&&t.x<851&&t.z>-221&&t.z<-188)||(fabsf(u)<16&&v>-6&&v<42)||hypotf(t.x-371.5f,t.z+278)<10; const float ex=t.x+666.4f,ez=t.z+517.5f,k=std::clamp((ex*.96f+ez*.28f)/60.f,0.f,1.f); return hypotf(ex-57.6f*k,ez-16.8f*k)<17; }),trees.end());          // none grows out of the carriageway, in front of the war memorial, in the fountain or across the front of the Negresco
     trunkAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<trees.size();i++){ float2 p=simd_make_float2(trees[i].x,trees[i].z); trunkAt.add(p-1,p+1,uint32_t(i)); } trunkAt.close();
     std::vector<float2> edge; for(float x=-2096;x<=1000;x+=4){ const float k=promKerb(x); float z=k; while(z>k-34&&ground(x,z)==PAVED&&height(x,z)>1.2f) z-=.25f; edge.push_back(simd_make_float2(x,k-z>6&&k-z<33?z+.9f:1e9f)); }          // where the paving ends
@@ -158,7 +165,13 @@ float NiceMap::street(float x,float z,int*edge,float2*closest,bool riding) const
     }
     if(edge) *edge=at; if(closest) *closest=cl; return sqrtf(best);
 }
-bool NiceMap::inside(float x,float z) const { bool in=false; for(size_t i=0,j=area.size()-1;i<area.size();j=i++) if((area[i].y>z)!=(area[j].y>z)&&x<(area[j].x-area[i].x)*(z-area[i].y)/(area[j].y-area[i].y)+area[i].x) in=!in; return in; }
+float NiceMap::outside(float x,float z,float2&out) const {
+    const int c=brimAt.cellOf(x,z); out=simd_make_float2(0,0); if(c<0) return 1e9f; const uint32_t a=brimAt.start[c],b=brimAt.start[c+1];
+    if(a<b){ const float d=outline(simd_make_float2(x,z),brim.data(),&brimAt.item[a],&brimAt.item[0]+b,[](const std::pair<float2,float2>&s,float2&A,float2&B){ A=s.first; B=s.second; },out); if(fabsf(d)<15.9f) return d; }
+    return brimIn[size_t(c)]?-16.f:1e9f;
+}
+bool NiceMap::inside(float x,float z) const { float2 n; return outside(x,z,n)<=0; }
+bool NiceMap::onCoast(float x,float z) const { return x>2175+.132f*(z+500)&&x<5300&&z<1200; }
 // metres outside the nearest wall, negative in a house; only walls within 4 m are sure to be in the square, so anything further is "no wall here"
 float NiceMap::wallAt(float x,float z,float2&n) const {
     const int c=sideAt.cellOf(x,z); if(c<0||sideAt.start[c]==sideAt.start[c+1]) return 1e9f; uint32_t near=0; const float s=outline(simd_make_float2(x,z),sides.data(),&sideAt.item[sideAt.start[c]],&sideAt.item[0]+sideAt.start[c+1],[](const Side&q,float2&A,float2&B){ A=q.a; B=q.b; },n,&near);
@@ -189,7 +202,9 @@ bool NiceMap::collide(float&x,float&z,float r,float2&n,float&pen) const {
             if(ox<R&&oz<R){ if(ox>oz) push(simd_make_float2(a<0?-1.f:1.f,0),R-ox); else push(simd_make_float2(0,b<0?-1.f:1.f),R-oz); moved=true; } } }
         if(!moved) break;
     }
-    if(!inside(x,z)){ float best=1e18f; float2 q=simd_make_float2(0,0),p=simd_make_float2(x,z); for(size_t i=0,j=area.size()-1;i<area.size();j=i++){ const float2 a=area[j],d=area[i]-a; const float u=std::clamp(simd_dot(p-a,d)/std::max(simd_dot(d,d),1e-9f),0.f,1.f); const float2 c=a+d*u; const float e=simd_distance_squared(p,c); if(e<best){ best=e; q=c; } } const float l=sqrtf(best); if(l>1e-4f) push((q-p)/l,l+.02f); }
+    { float2 d; const bool coast=onCoast(x,z); const float R=coast?r:0.f,s=outside(x,z,d);          // a parapet along the coast road: one rides up to it, not through it
+        if(s>1e8f){ float best=1e18f; float2 q=simd_make_float2(0,0),p=simd_make_float2(x,z); for(const auto&w:brim){ const float2 a=w.first,e=w.second-a; const float u=std::clamp(simd_dot(p-a,e)/std::max(simd_dot(e,e),1e-9f),0.f,1.f); const float2 c=a+e*u; const float l=simd_distance_squared(p,c); if(l<best){ best=l; q=c; } } const float l=sqrtf(best); if(l>1e-4f) push((q-p)/l,l+R+.02f); }
+        else if(s>-R) push(-d,s+R+.02f); }
     for(int k=0;k<6;k++){ const float h=height(x,z); if(h>-.02f) break; float2 g=simd_make_float2(height(x+2,z)-height(x-2,z),height(x,z+2)-height(x,z-2)); const float l=simd_length(g); if(l<1e-4f) break; push(g/l,std::clamp(-h/(l*.25f),.05f,1.5f)); }
     return hit;
 }

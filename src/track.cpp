@@ -93,6 +93,7 @@ void Track::centreline(const std::vector<float3>&c){
 }
 void Track::outline(const TrackDef&d){
     def=d; town=d.biome==CITY?&cityGridOf(d.id):nullptr;
+    ox=nice()&&town->real?ORG+EAST:ORG;
     if(nice()&&town->real) finish(town->raceLoop(def.route)); else centreline(route());      // without its map the real town falls back on the other one
 }
 void Track::reroute(const std::string&to){
@@ -176,21 +177,21 @@ void Track::erode(std::vector<float>&g,int N){
 
 // ================================================================ build everything
 // a coarse picture of "how far is the road from here", needed before the hills are made: canyons follow the road, buildings keep off it
-void Track::nearGrid(){ const int S=512; const float U=SIZE/S; nearD.assign(S*S,0); nearS.assign(S*S,0); par(S,[&](int j){ for(int i=0;i<S;i++){ float x=ORG+(i+.5f)*U,z=ORG+(j+.5f)*U,b=1e18f; int k=0; for(int q=0;q<n;q+=8){ float d=simd_distance_squared(p[q],f2(x,z)); if(d<b){ b=d; k=q; } } nearD[size_t(j)*S+i]=sqrtf(b); nearS[size_t(j)*S+i]=float(k)/n; } }); }
-float2 Track::near(float x,float z) const { const int S=512; const float U=SIZE/S; float u=std::clamp((x-ORG)/U-.5f,0.f,S-1.01f),v=std::clamp((z-ORG)/U-.5f,0.f,S-1.01f); int i=int(u),j=int(v); u-=i;v-=j; const float*q=&nearD[size_t(j)*S+i]; return f2(lerpf(lerpf(q[0],q[1],u),lerpf(q[S],q[S+1],u),v),nearS[size_t(j)*S+i]); }
+void Track::nearGrid(){ const int S=512; const float U=SIZE/S; nearD.assign(S*S,0); nearS.assign(S*S,0); par(S,[&](int j){ for(int i=0;i<S;i++){ float x=ox+(i+.5f)*U,z=ORG+(j+.5f)*U,b=1e18f; int k=0; for(int q=0;q<n;q+=8){ float d=simd_distance_squared(p[q],f2(x,z)); if(d<b){ b=d; k=q; } } nearD[size_t(j)*S+i]=sqrtf(b); nearS[size_t(j)*S+i]=float(k)/n; } }); }
+float2 Track::near(float x,float z) const { const int S=512; const float U=SIZE/S; float u=std::clamp((x-ox)/U-.5f,0.f,S-1.01f),v=std::clamp((z-ORG)/U-.5f,0.f,S-1.01f); int i=int(u),j=int(v); u-=i;v-=j; const float*q=&nearD[size_t(j)*S+i]; return f2(lerpf(lerpf(q[0],q[1],u),lerpf(q[S],q[S+1],u),v),nearS[size_t(j)*S+i]); }
 void Track::build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> prog){
     outline(d); auto say=[&](float f,const char*s){ if(prog) prog(f,s); }; say(.02f,"Drawing the road"); nearGrid();
     const int N=M/2; const float C2=CELL*2; const size_t NN=size_t(N)*N; std::vector<float> g,dep; std::string file=cache+"/"+d.id+".land"; int head[2]={VERSION,N};
     const bool real=town&&town->real;                // measured ground: nothing to work out, nothing to keep
     if(FILE*f=real?nullptr:fopen(file.c_str(),"rb")){ int hd[2]={}; std::vector<float> r(NN),e(NN); if(fread(hd,4,2,f)==2&&hd[0]==VERSION&&hd[1]==N&&fread(r.data(),4,NN,f)==NN&&fread(e.data(),4,NN,f)==NN){ g.swap(r); dep.swap(e); } fclose(f); }
     if(g.empty()){
-        say(.08f,"Raising the hills"); g.resize(NN); par(N,[&](int j){ for(int i=0;i<N;i++) g[size_t(j)*N+i]=base(ORG+(i+.5f)*C2,ORG+(j+.5f)*C2); });
+        say(.08f,"Raising the hills"); g.resize(NN); par(N,[&](int j){ for(int i=0;i<N;i++) g[size_t(j)*N+i]=base(ox+(i+.5f)*C2,ORG+(j+.5f)*C2); });
         say(.3f,"Raining on them"); dep=g; if(d.biome!=CITY) erode(g,N); if(d.biome!=CITY&&d.biome!=COAST){       // no slope steeper than real rock can stand: every point may be at most so much higher than its neighbour
             const float st=d.biome==DESERT?3.4f:1.45f, a=C2*st, b=a*1.4142f; auto H=[&](int i,int j)->float&{ return g[size_t(j)*N+i]; }; for(int j=1;j<N-1;j++)for(int i=1;i<N-1;i++) H(i,j)=std::min({H(i,j),H(i-1,j)+a,H(i,j-1)+a,H(i-1,j-1)+b,H(i+1,j-1)+b}); for(int j=N-2;j>0;j--)for(int i=N-2;i>0;i--) H(i,j)=std::min({H(i,j),H(i+1,j)+a,H(i,j+1)+a,H(i+1,j+1)+b,H(i-1,j+1)+b}); } for(size_t i=0;i<NN;i++) dep[i]=g[i]-dep[i];
         if(FILE*f=real?nullptr:fopen(file.c_str(),"wb")){ fwrite(head,4,2,f); fwrite(g.data(),4,NN,f); fwrite(dep.data(),4,NN,f); fclose(f); } }
     say(.6f,"Cutting the road into the land");
     auto G=[&](float x,float z){                          // smooth (cubic) reading of the 4 m landscape
-        float u=(x-ORG)/C2-.5f,v=(z-ORG)/C2-.5f; int i=std::clamp(int(floorf(u)),1,N-3),j=std::clamp(int(floorf(v)),1,N-3); u=std::clamp(u-i,0.f,1.f);v=std::clamp(v-j,0.f,1.f);
+        float u=(x-ox)/C2-.5f,v=(z-ORG)/C2-.5f; int i=std::clamp(int(floorf(u)),1,N-3),j=std::clamp(int(floorf(v)),1,N-3); u=std::clamp(u-i,0.f,1.f);v=std::clamp(v-j,0.f,1.f);
         auto W=[](float t,float*w){ w[0]=(1-t)*(1-t)*(1-t)/6; w[1]=(3*t*t*t-6*t*t+4)/6; w[2]=(-3*t*t*t+3*t*t+3*t+1)/6; w[3]=t*t*t/6; }; float a[4],b[4]; W(u,a); W(v,b);
         float s=0; for(int q=0;q<4;q++)for(int r=0;r<4;r++) s+=a[r]*b[q]*g[size_t(j+q-1)*N+i+r-1]; return s; };
     // the road's own height: the land underneath, smoothed until a bike can take it flat out
@@ -213,12 +214,12 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
         par(tiles,[&](int row){
             for(int col=0;col<tiles;++col){
                 const int x=col*tile,z=row*tile;
-                cg.streetDistances(ORG+(x+.5f)*CELL,ORG+(z+.5f)*CELL,CELL,tile,dist.data()+z*M+x,M);
+                cg.streetDistances(ox+(x+.5f)*CELL,ORG+(z+.5f)*CELL,CELL,tile,dist.data()+z*M+x,M);
             }
         });
         const NiceWays*ways=real?niceWays():nullptr;
         par(M,[&](int b){ for(int a=0;a<M;a++){
-            size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
+            size_t o=size_t(b)*M+a; float X=ox+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
             if(real){
                 static constexpr float COVER[4]={0,2.5f,-2.5f,-1.1f};   // paved, green, pebbles, rock: the shaders read it as soil
                 h[o]=cg.elevation(X,Z)+cg.landOffset(X,Z); if(ways) h[o]=ways->carve(X,Z,h[o]); soil[o]=COVER[cg.real->ground(X,Z)&3]; continue;
@@ -235,14 +236,14 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
     } else {
         std::vector<float> ry(A,1e9f),w0(A,0),w1(A,0); const float RD=84;
         for(int i=0;i<n;i++){
-            bool wide=i%5==0; int R=int((wide?RD:26)/CELL)+1, cx=int((p[i].x-ORG)/CELL), cz=int((p[i].y-ORG)/CELL);
+            bool wide=i%5==0; int R=int((wide?RD:26)/CELL)+1, cx=int((p[i].x-ox)/CELL), cz=int((p[i].y-ORG)/CELL);
             for(int b=std::max(0,cz-R);b<=std::min(M-1,cz+R);b++)for(int a=std::max(0,cx-R);a<=std::min(M-1,cx+R);a++){
-                float X=ORG+(a+.5f)*CELL-p[i].x, Z=ORG+(b+.5f)*CELL-p[i].y, q=X*X+Z*Z; if(q>RD*RD) continue; size_t o=size_t(b)*M+a; float side=X*t[i].y-Z*t[i].x, along=X*t[i].x+Z*t[i].y;
+                float X=ox+(a+.5f)*CELL-p[i].x, Z=ORG+(b+.5f)*CELL-p[i].y, q=X*X+Z*Z; if(q>RD*RD) continue; size_t o=size_t(b)*M+a; float side=X*t[i].y-Z*t[i].x, along=X*t[i].x+Z*t[i].y;
                 if(wide){ float w=1/((q+30)*(q+30)); w0[o]+=w; w1[o]+=w*y[i]; }
                 if(fabsf(along)<=ds*.8f&&fabsf(side)<fabsf(dist[o])){ dist[o]=side; ry[o]=y[i]+(y[wrap(i+1)]-y[i])*along+bank[i]*std::clamp(side,-7.f,7.f); }
                 else if(wide){ float D=copysignf(sqrtf(q),side); if(fabsf(D)<fabsf(dist[o])-2){ dist[o]=D; ry[o]=1e9f; } } } }
         par(M,[&](int b){ for(int a=0;a<M;a++){
-            size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL,Z=ORG+(b+.5f)*CELL, v=G(X,Z), e=fabsf(dist[o]); v+=fbm(X*.06f,Z*.06f,4)*2.4f*sstep(2,12,v);
+            size_t o=size_t(b)*M+a; float X=ox+(a+.5f)*CELL,Z=ORG+(b+.5f)*CELL, v=G(X,Z), e=fabsf(dist[o]); v+=fbm(X*.06f,Z*.06f,4)*2.4f*sstep(2,12,v);
             if(w0[o]>0){ float s=w1[o]/w0[o], r=e<F+6&&ry[o]<1e8f?lerpf(ry[o],s,sstep(F+1,F+6,e)):s, W=12+1.5f*std::min(fabsf(v-r),36.f), k=sstep(F+.8f,F+.8f+W,e); v=lerpf(r,v,k)-.10f*sstep(F-.5f,F+1.5f,e)*(1-k); if(e<F) v=r-.35f; }
             h[o]=v; soil[o]=dep[size_t(b/2)*N+a/2]; } });
         // barriers where the land falls away, and on the outside of the tight bends
@@ -291,8 +292,8 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
 }
 
 // ================================================================ questions the game asks
-float Track::map(float x,float z) const { float u=std::clamp((x-ORG)/CELL-.5f,0.f,M-1.01f),v=std::clamp((z-ORG)/CELL-.5f,0.f,M-1.01f); int i=int(u),j=int(v); u-=i;v-=j; const float*q=&h[size_t(j)*M+i]; return lerpf(lerpf(q[0],q[1],u),lerpf(q[M],q[M+1],u),v); }
-float Track::roadDist(float x,float z) const { int i=int((x-ORG)/CELL),j=int((z-ORG)/CELL); return i<0||j<0||i>=M||j>=M?900:fabsf(dist[size_t(j)*M+i]); }
+float Track::map(float x,float z) const { float u=std::clamp((x-ox)/CELL-.5f,0.f,M-1.01f),v=std::clamp((z-ORG)/CELL-.5f,0.f,M-1.01f); int i=int(u),j=int(v); u-=i;v-=j; const float*q=&h[size_t(j)*M+i]; return lerpf(lerpf(q[0],q[1],u),lerpf(q[M],q[M+1],u),v); }
+float Track::roadDist(float x,float z) const { int i=int((x-ox)/CELL),j=int((z-ORG)/CELL); return i<0||j<0||i>=M||j>=M?900:fabsf(dist[size_t(j)*M+i]); }
 Track::Proj Track::project(float x,float z,int hint) const {
     float2 q=f2(x,z); int b=0; float best=1e18f; auto look=[&](int a,int e,int st){ for(int i=a;i<=e;i+=st){ int k=wrap(i); float d=simd_distance_squared(p[k],q); if(d<best){ best=d; b=k; } } };
     if(hint<0){ look(0,n-1,8); int c=b; look(c-10,c+10,1); } else look(hint-30,hint+45,1);
