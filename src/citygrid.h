@@ -12,6 +12,7 @@
 #include <vector>
 
 struct NiceMap;
+enum { MATTER_STONE, MATTER_METAL, MATTER_WOOD };
 struct CityGrid {
     const NiceMap* real = nullptr;            // set for the true 1:1 Nice: every question is then answered by the measured map
     static constexpr float WALK = 4.2f;       // sidewalk / shoulder width between curb and building frontages
@@ -153,6 +154,7 @@ struct CityGrid {
     float landOffset(float x, float z) const;
     // The real town has roads above and below one another. What carries a wheel at height y, kerbs included; roughness and walls for whoever is at that height
     float surface(float x, float z, float y) const;
+    int matter(float x, float z, float y) const;          // what stands next to this spot, for the ear: a MATTER_ value
     float roughness(float x, float z, float y) const;
     bool collide(float& x, float& z, float y, float radius, float2& outNormal, float& outPen) const;
     bool onFastRoad(float x, float z, float y) const;

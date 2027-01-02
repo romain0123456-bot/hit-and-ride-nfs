@@ -10,6 +10,7 @@
 // The tests exercise the production game state without an audio or video device.
 void Sound::stop(){}
 void Sound::play(int,float,float,int,float,int){}
+void Sound::impact(const Race&,const Event&,float,float){}
 // Launching a ride pulls these in; no test ever reaches the moment the world is loaded or the screen wiped.
 void Renderer::loadModels(){}
 std::shared_ptr<World> Renderer::build(const TrackDef&,std::function<void(float,const char*)>){ return nullptr; }
