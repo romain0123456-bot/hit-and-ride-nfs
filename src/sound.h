@@ -28,7 +28,15 @@ struct Scene {                                                               // 
     Heard bike[6]; struct Pass { float gain=0,pan=0,rate=1,size=0; } car[3]; float siren=0,sirenPan=0,sirenRate=1;      // cars and the police, rate = pitch change because they move
     float wind=0,gravel=0,skid=0,roll=0,sea=0,hum=0,insects=0,rain=0,scrape=0,world=1,music=1,muffle=0;
     float brakePad=0,brakeSpd=0,frontLoad=0,wetRoad=0;
-    float turboSpool=0,tunnel=0,nosBoost=0; };
+    float turboSpool=0,tunnel=0,nosBoost=0;
+    float breeze=0,surf=0,swell=0; };                                          // the real town only: wind on the heights, waves on the pebbles close by, the same sea heard from above
+// Wind and waves. Their own dice, filters and clocks, so that a road without them sounds the same to the sample
+struct OpenAir{ snd::Dice d{131}; int k=0,w=0;
+    float u=1,len=5,peak=.7f,gust=0,pa=0,pb=.3f,aL=0,aR=0,tL=0,tR=0,toL=0,toR=0,wh=0,whTo=0,thump=0,thumpTo=0;
+    snd::Filter l{400,.6f},r{400,.6f},lowL{75,.9f},lowR{82,.9f},pipe{1800,11}; snd::High1 hl{35},hr{35}; snd::Low1 sway{45},flL{220},flR{220};
+    float t=0,per=7,size=1,side=0,fc=300,env=0,envTo=0,back=0,backTo=0,far=0,farTo=0,grL=0,grR=0,hitL=0,hitR=0;
+    snd::Filter waveL{300,.6f},waveR{300,.6f},farL{320,.6f},farR{300,.6f},stoneL{2900,1.3f},stoneR{3500,1.3f};
+    void wind(float breeze,float&outL,float&outR); void sea(float surf,float swell,float&outL,float&outR); };
 struct Sound {
     enum { HIT=1, CLUNK, THUD, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CRASH, SWISH, PICK, BLAST, BACKFIRE, BOV, UPSHIFT, DOWNSHIFT };
     ~Sound(){ stop(); collectSongs(); delete comingList.exchange(nullptr); }
@@ -42,5 +50,5 @@ private:
     void*live=nullptr; Scene slot[4]; std::atomic<int> newest{0}; struct Shot{ int what; float power,pan; int age; uint32_t seed; moto::Transient transient; }; Shot queue[32]; std::atomic<uint32_t> put{0},got{0}; std::vector<Shot> playing;
     std::atomic<std::vector<std::shared_ptr<Tune>>*> comingList{nullptr},retiredList{nullptr}; std::vector<std::shared_ptr<Tune>> playlist; size_t trackIdx=0; std::shared_ptr<Tune> tune, prevTune; std::atomic<bool> back{false}; int at=0, prevAt=0; float fade=0, xfade=0, tuneStatic=0;
     Engine eng[6]; Heard ear[6]; bool have[6]={}; Scene s; snd::Dice r{7}; snd::Filter wind1,wind2,gravel1,gravel2,sea1,skid1,skid2,pad1,pad2,scrub1,mufL,mufR,ins,rain1,rain2,turbo1,turbo2,jet{240,.84f},spray{2600,.76f},injection{2150,.84f},radioF; float dropE=0; snd::Low1 gusts{.7f},waves{.13f},roll1{260},farL[6],skidLfo{105.f},subL{135},subR{135}; float gustV=0,waveV=0,phIns=0,rotorPh=0,skidMod=0,prevTurbo=0,prevGas=0,bovCd=0,limit=1; snd::Hall room{.55f,.9f,4200}, tunHall{1.15f,2.05f,2850,3}; std::vector<float> lastDist,cutT; std::vector<int> lastGear; int who[6]={-1,-1,-1,-1,-1,-1}, cwho[3]={-1,-1,-1}; std::vector<float> lastCar; float lastCop=-1; Scene::Pass carS[3]; snd::Filter tyre[3],hum_[3],scr1,scr2,scr3; float carPh[3]={},sirPh=0,sirLfo=0,scrE=0; simd_float3 lastEye{}; bool ready=false; float musG=0,worG=0;
-    float oneShot(Shot&h);
+    OpenAir hill; float oneShot(Shot&h);
 };

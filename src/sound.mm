@@ -7,6 +7,7 @@
 #include <unistd.h>
 #endif
 #include "sound.h"
+#include "citygrid.h"
 #include "math.h"
 using namespace snd;
 
@@ -72,7 +73,15 @@ void Sound::listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float wo
     if(const int unit=g.closestPatrol(); unit>=0){ const Body&b=g.b[unit]; float3 to=v3(b.x,b.y+1,b.z)-eye; float d=length(to), vr=cut||lastCop<0||dt<=0?0:std::clamp((d-lastCop)/dt,-70.f,70.f); lastCop=d; n.siren=1.15f/(1+d*.045f)*(b.state==RIDING?1:.5f); n.sirenRate=343/(343+vr); n.sirenPan=std::clamp(dot(to,right)/std::max(d,2.f)*std::min(1.f,d/6),-1.f,1.f)*.8f; } else lastCop=-1;
     int bio=g.trk?g.trk->def.biome:0; bool wetRain=rainOn||(g.trk&&bio==3&&g.trk->def.wet>.7f);
     const float citySea=(bio==3&&R)?(.62f*sstep(-290.f,-430.f,g.b[0].z)*(1.f-n.tunnel)):0.f;
-    n.sea=bio==0?.7f:citySea; n.insects=bio==0?.5f:bio==1?.8f:0; n.hum=bio==3?1:0; n.rain=wetRain?(n.tunnel>.5f?.15f:1):0; int k=(newest.load()+1)&3; slot[k]=n; newest.store(k,std::memory_order_release); }
+    n.sea=bio==0?.7f:citySea; n.insects=bio==0?.5f:bio==1?.8f:0; n.hum=bio==3?1:0; n.rain=wetRain?(n.tunnel>.5f?.15f:1):0;
+    // On the heights above the sea, and along the beach, the ear hears the open air (the sea is at height 0, to the south)
+    if(bio==3&&g.trk->town&&g.trk->town->real&&only<0){ const CityGrid&town=*g.trk->town;
+        float d=1e4f; if(eye.x>-2100&&eye.x<1000) d=eye.z-(promKerb(eye.x)-55);          // the water's edge lies some 55 m beyond the kerb of the Promenade
+        else { float dry=0; for(float s=0;s<=660;s+=30) if(town.elevation(eye.x,eye.z-s)<0){ float wet=s; for(int i=0;i<5;i++){ const float mid=(dry+wet)*.5f; (town.elevation(eye.x,eye.z-mid)<0?wet:dry)=mid; } d=wet; break; } else dry=s; }
+        const float clear=1-n.tunnel, up=sstep(10,35,eye.y), edge=(1-sstep(15,110,d))*(1-sstep(8,20,eye.y));
+        n.breeze=std::min(1.2f,sstep(8,70,eye.y)+.35f*edge)*(1-sstep(.06f,.5f,n.wind))*clear;          // the wind of speed takes its place
+        n.surf=(1-sstep(20,150,d))*(1-up)*clear; n.swell=(1-sstep(220,650,d))*up*clear; }
+    int k=(newest.load()+1)&3; slot[k]=n; newest.store(k,std::memory_order_release); }
 void Sound::play(int what,float power,float pan,int engine,float rpm,int mode){
     uint32_t k=put.load();
     if(k-got>=30) return;
@@ -96,6 +105,36 @@ void Sound::songs(std::vector<std::shared_ptr<Tune>> list){
     auto*p=new std::vector<std::shared_ptr<Tune>>(std::move(list));
     if(auto*o=comingList.exchange(p)) delete o;
 }
+
+// ================================================================ the open air: wind on a hilltop, waves on a beach of pebbles
+void OpenAir::wind(float breeze,float&outL,float&outR){
+    if((k++&31)==0){ constexpr float dt=32/SR;
+        u+=dt/len; if(u>=1){ u=0; len=d.in(3,9); peak=d.in(.55f,1); }          // one gust and its lull, never twice the same length
+        const float s=sinf(TURN*.5f*powf(u,.85f)); gust=std::clamp(peak*s*s+sway(d.n())*1.6f,0.f,1.f);
+        pa+=.071f*dt; pa-=floorf(pa); pb+=.097f*dt; pb-=floorf(pb); const float a=sinf(TURN*pa), b=sinf(TURN*pb), fc=230+1500*gust*gust, lv=.22f+.78f*gust;          // left and right drift on their own
+        l.set(fc*(1+.22f*a),.6f); r.set(fc*(1+.22f*b),.6f); pipe.set(1750+260*a+140*b,11);
+        toL=lv*(1+.25f*a); toR=lv*(1+.25f*b); thumpTo=gust*gust; whTo=sstep(.70f,.92f,gust);          // the stone balusters only sing in the strongest gusts
+        tL=std::min(1.f,fabsf(flL(d.n()))*9); tR=std::min(1.f,fabsf(flR(d.n()))*9); }
+    aL+=(toL-aL)*.004f; aR+=(toR-aR)*.004f; thump+=(thumpTo-thump)*.004f; wh+=(whTo-wh)*.002f;
+    const float c=d.n()*.55f, x=c+d.n()*.8f, y=c+d.n()*.8f; l(x); r(y); lowL(x); lowR(y);          // mostly different in each ear, so it is wide
+    const float whistle=wh>.001f?(pipe(d.n()),pipe.bp*wh*.0015f):0;
+    outL=(hl(l.lp*aL*.085f+lowL.bp*thump*(.25f+1.5f*tL)*.11f)+whistle)*breeze;
+    outR=(hr(r.lp*aR*.085f+lowR.bp*thump*(.25f+1.5f*tR)*.11f)+whistle*.6f)*breeze; }
+// A wave every 6 to 9 seconds: it swells, breaks, and drags the pebbles back down. Far below, only its low voice is left.
+void OpenAir::sea(float surf,float swell,float&outL,float&outR){
+    if((w++&31)==0){ constexpr float dt=32/SR;
+        t+=dt; if(t>=per){ t=0; per=d.in(6,9); size=d.in(.7f,1); side=d.in(-.3f,.3f); }
+        const float rise=sstep(0,1.9f,t)*(1-sstep(1.9f,3.2f,t)), hit=sstep(1.6f,2.05f,t), crash=hit*expf(-std::max(0.f,t-2.05f)/1.1f)*(1-sstep(4.8f,5.9f,t));
+        const float cut=lerpf(220+450*sstep(0,1.9f,t),600+3000*expf(-std::max(0.f,t-2.05f)/1.2f),hit); fc+=(cut-fc)*.03f; waveL.set(fc,.6f); waveR.set(fc*.9f,.6f);
+        envTo=.12f+(.40f*rise+crash)*size; backTo=sstep(2.6f,3.5f,t)*(1-sstep(3.8f,5.9f,t))*size; farTo=.35f+(.40f*rise+.60f*crash)*size; }
+    env+=(envTo-env)*.003f; back+=(backTo-back)*.003f; far+=(farTo-far)*.0006f;
+    outL=outR=0;
+    if(surf>.01f){ waveL(d.n()); waveR(d.n());
+        if(d.u()<.007f*back) grL=d.in(.3f,1); if(d.u()<.007f*back) grR=d.in(.3f,1); grL*=.975f; grR*=.975f; hitL+=(grL-hitL)*.15f; hitR+=(grR-hitR)*.15f;          // stone against stone, one grain at a time, without a hard edge
+        stoneL(d.n()*hitL); stoneR(d.n()*hitR);
+        outL=(waveL.lp*env*.064f*(1-side)+(stoneL.bp*.085f+stoneL.hp*.0012f*back)*back)*surf;
+        outR=(waveR.lp*env*.064f*(1+side)+(stoneR.bp*.085f+stoneR.hp*.0012f*back)*back)*surf; }
+    if(swell>.01f){ farL(d.n()); farR(d.n()); outL+=farL.lp*far*.105f*swell; outR+=farR.lp*far*.105f*swell; } }
 
 // ================================================================ single sounds
 float Sound::oneShot(Shot&h){
@@ -144,6 +183,7 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
             auto go=[&](float&x,float y){ x+=(y-x)*.03f; }; go(s.wind,g.wind); go(s.gravel,g.gravel); go(s.skid,g.skid); go(s.roll,g.roll); go(s.sea,g.sea); go(s.hum,g.hum); go(s.rain,g.rain); go(s.insects,g.insects); go(s.muffle,g.muffle); go(s.scrape,g.scrape); go(s.siren,g.siren); go(s.sirenPan,g.sirenPan); go(s.sirenRate,g.sirenRate);
             go(s.brakePad,g.brakePad); go(s.brakeSpd,g.brakeSpd); go(s.frontLoad,g.frontLoad); go(s.wetRoad,g.wetRoad);
             go(s.turboSpool,g.turboSpool); go(s.tunnel,g.tunnel); go(s.nosBoost,g.nosBoost);
+            go(s.breeze,g.breeze); go(s.surf,g.surf); go(s.swell,g.swell);
             for(int k=0;k<3;k++){ auto&c=carS[k]; auto&q=g.car[k]; if(c.gain<.003f&&q.gain>0){ c=q; c.gain=0; } go(c.gain,q.gain); if(q.gain>0){ go(c.pan,q.pan); go(c.rate,q.rate); c.size=q.size; } tyre[k].set(620*c.rate*c.rate,.6f); } go(worG,g.world*fxOn); go(musG,g.music*musicOn); wind1.set(200+430*s.wind,.5f); wind2.set(900+1500*s.wind,.55f); float c=17500*powf(.030f,s.muffle); mufL.set(c,.8f); mufR.set(c,.8f);
             // Modulation is evaluated once per 32 samples (1.5 kHz).
             skidMod=std::clamp(skidLfo(r.n())*4.f,-1.f,1.f);
@@ -198,6 +238,8 @@ void Sound::render(float*L,float*Rr,float*fl,float*fr,int n){
         for(int k=0;k<3;k++) if(carS[k].gain>.002f){ auto&c=carS[k]; float e=k==0?a:k==1?b:-a; tyre[k](e); carPh[k]+=(c.size>0?38.f:56.f)*c.rate/SR; carPh[k]-=floorf(carPh[k]); float p1=carPh[k]*TURN; hum_[k](sinf(p1)+.6f*sinf(p1*2+1)+.45f*sinf(p1*3+2)+.3f*sinf(p1*4.5f)); float x=(tyre[k].bp*.55f+tyre[k].lp*.25f+hum_[k].lp*(c.size>0?.34f:.20f))*c.gain*.34f, p=(c.pan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*.4f; }
         if(s.siren>.004f){ sirLfo+=.52f/SR; sirLfo-=floorf(sirLfo); float up=.5f-.5f*cosf(TURN*sirLfo); sirPh+=(640+520*up)*s.sirenRate/SR; sirPh-=floorf(sirPh); float w0=sinf(TURN*sirPh), x=tanhf(2.2f*w0+.5f*sinf(TURN*2*sirPh))*s.siren*.074f, p=(s.sirenPan+1)*TURN/8; l+=x*cosf(p)*1.414f; rr+=x*sinf(p)*1.414f; wet+=x*1.2f; }
         if(s.scrape>.004f){ if(r.u()<.0016f) scrE=.5f+r.u(); scrE*=.9990f; float e=a*(.35f+scrE); scr1(e); scr2(e); scr3(b); float x=(scr1.bp*.8f+scr2.bp*.6f+scr3.bp*.5f)*std::min(1.2f,s.scrape)*.34f; l+=x; rr+=x*.92f; wet+=x*.3f; }
+        if(s.breeze>.01f){ float x,y; hill.wind(s.breeze,x,y); l+=x; rr+=y; }          // open air: no room round it, so none of it feeds the reverb
+        if(s.surf>.01f||s.swell>.01f){ float x,y; hill.sea(s.surf,s.swell,x,y); l+=x; rr+=y; }
         // Room reverb + concrete Tunnel reverb when riding inside a tunnel/underpass
         float e1,e2,t1,t2; room(wet,e1,e2); tunHall(wet*s.tunnel,t1,t2);
         l=(l+e1*.13f+t1*.52f*s.tunnel)*worG; rr=(rr+e2*.13f+t2*.52f*s.tunnel)*worG;
