@@ -560,6 +560,8 @@ void Game::drawResult(UI&u){
     if(onTv()) drawTv(u); if(tvFull) return;
     if(vista()){                                      // nothing over the view but a few words along the bottom
         const float in=smooth01((pageT-1.2f)/1.f); if(in<=0) return; const int place=race.b[0].place;
+        if(halfway){ u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0); u.text("SAINT-JEAN-CAP-FERRAT  ·  VILLA EPHRUSSI",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
+            u.text("ALLER : "+std::to_string(firstPlace)+(firstPlace==1?"ER":"E")+" EN "+clockText(firstTime)+"   ·   TOUT SE JOUE AU RETOUR",74,u.H-44,26,UG_CYAN(in),BOLD_I); u.text("ENTRÉE : REPARTIR VERS AZURA BAY",u.W-72,u.H-44,24,W(.8f*in),BOLD_I,2); return; }
         u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0);
         u.text(onSquare()?"PLACE ROSSETTI · AZURA BAY":"AZURA BAY VUE DE LA COLLINE DU CHÂTEAU",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
         u.text(dayClockText()+"   ·   "+std::to_string(place)+(place==1?"ER":"E")+(lastCashGain>0?"   ·   +$"+std::to_string(lastCashGain)+"   ·   +"+std::to_string(lastRepGain)+" REP":""),74,u.H-44,26,UG_CYAN(in),BOLD_I);

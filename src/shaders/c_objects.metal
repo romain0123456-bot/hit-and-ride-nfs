@@ -167,6 +167,14 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
             N=normalize(N+float3(0,fade*(ridges-.5f)*.7f,0));
         }
     }
+    if(ob.kind==6 && surfaceTag==156){                      // a wall of rough stones in pale mortar: every stone its own size, shade and bulge
+        float3 n0=normalize(v.n); float2 side=fabs(n0.y)>.7f?float2(1,0):normalize(float2(-n0.z,n0.x)+.0001f); float2 q=fabs(n0.y)>.7f?v.w.xz:float2(dot(v.w.xz,side),v.w.y); q*=float2(2.1f,3.3f);
+        float2 cell=floor(q), from=float2(0); float d1=9.f, d2=9.f, own_=0.f;
+        for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ float2 k=cell+float2(i,j); float a=fract(sin(dot(k,float2(127.1f,311.7f)))*4375.85f), b=fract(sin(dot(k,float2(269.5f,183.3f)))*4375.85f); float2 to=k+float2(.15f+.7f*a,.15f+.7f*b)-q; float d=max(fabs(to.x),fabs(to.y))*.6f+length(to)*.5f; if(d<d1){ d2=d1; d1=d; from=to; own_=a*.6f+b*.4f; } else d2=min(d2,d); }
+        float px=max(fwidth(q.x),fwidth(q.y)), fade=1.f-smoothstep(.22f,.9f,px), joint=(1.f-smoothstep(.02f,.10f+px*.8f,d2-d1))*fade, grain=vnoise(q.x*6.f,q.y*6.f), stain=vnoise(v.w.x*.35f+v.w.z*.4f,v.w.y*.5f+v.w.x*.1f);
+        c*=(1.f+fade*(.62f*(own_-.5f)+.26f*(grain-.5f)))*(.80f+.36f*stain); c=mix(c,c*.50f,joint); rough=.88f;
+        N=normalize(N-fade*(float3(side.x,0,side.y)*from.x*.55f+float3(0,from.y*.55f,0)));
+    }
     if(ob.kind==6 && surfaceTag==151){
         float u=abs(N.x)>abs(N.z)?v.w.z:v.w.x;
         float grain=vnoise(1.8f*u,42.f*v.w.y+vnoise(u,v.w.y)*4.f);
