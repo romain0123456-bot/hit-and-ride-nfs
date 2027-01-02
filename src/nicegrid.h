@@ -1,6 +1,7 @@
 // The true 1:1 Nice as a CityGrid: streets for traffic and GPS, traffic lights, road mesh. Only included by citygrid.cpp.
 #pragma once
 #include "nicechateau.h"
+#include "nicestairs.h"
 #include "nicerossettiway.h"
 #include "nicesaleyaway.h"
 #include "nicecape.h"
@@ -39,6 +40,13 @@ CityGrid::CityGrid(const NiceMap& map) : real(&map) {
     for (int i = 0; i < 60; i++) {
         const float a = i * 6.f; if (chateau::gate(a + 3.f)) continue; const float2 p = chateau::rim(a), q = chateau::rim(a + 6.f), t = q - p, m = (p + q) * .5f;
         parapets.push_back(makeSolid(m.x, m.y, simd_length(t) * .5f + .1f, .25f, atan2f(-t.y, t.x)));
+    }
+    // the stairs down to the old town: the handrail beside the strip for bikes, and the bollards that keep wheels off the steps
+    for (const auto& e : edges) {
+        if (!stairs::are(e.name)) continue;
+        const auto line = stairs::walk(e.pts, 1.5f); if (line.empty()) continue;
+        for (size_t i = 0; i + 1 < line.size(); i++) { if (!line[i].rail || !line[i+1].rail) continue; const float2 a = line[i].p + line[i].n * stairs::RAIL, b = line[i+1].p + line[i+1].n * stairs::RAIL, t = b - a, m = (a + b) * .5f; parapets.push_back(makeSolid(m.x, m.y, simd_length(t) * .5f, .08f, atan2f(-t.y, t.x))); }
+        for (const auto* q : {&line.front(), &line.back()}) for (float d = stairs::RAIL + .75f; d < e.halfW - .1f; d += .8f) { const float2 p = q->p + q->n * d; parapets.push_back(makeSolid(p.x, p.y, .2f, .2f, 0.f)); }
     }
     // lights where big streets meet. Crossings of two carriageways share one controller
     std::vector<int> ctl(nodes.size(), -1); int groups = 0;

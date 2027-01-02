@@ -107,6 +107,7 @@ void Track::reroute(const std::string&to){
     racingLine();
     if(to=="ephrussi"){ float best=1e9f; int at=0; for(int i=0;i<n;i++){ const float d=fabsf(simd_distance(p[i],f2(cape::X,cape::Z))-6.f); if(d<1.f){ at=i; break; } if(d<best){ best=d; at=i; } } turnBack=at*ds; }          // where the way reaches the garden of the villa
     carsTo=1e9f; if(to=="rossetti"){ const float s=project(372.f,-431.5f,-1).s; carsTo=std::min(s,len-s); }           // they stay on the Promenade and the quay
+    if(to=="sommet"){ const float s=project(1191.f,-250.f,-1).s; carsTo=std::min(s,len-s); }          // none follows up our road to the terrace: it goes nowhere, they would be lost on top
 }
 // The streets are often narrower than the road of a race, and the line cuts their corners: measure the tarmac, so nobody aims for a pavement, and find our side of the road
 void Track::measureStreets(){

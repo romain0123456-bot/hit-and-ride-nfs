@@ -178,6 +178,7 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "nicebridges.h"
 #include "nicerossetti.h"
 #include "nicechateaudraw.h"
+#include "nicestairsdraw.h"
 #include "niceport.h"
 #include "nicefront.h"
 #include "nicecentre.h"
@@ -190,7 +191,7 @@ namespace nicetown {
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_W+NEAR_N*NEAR_W); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_W);i<n;i++) O.bReach[i]=300.f; for(int z=0;z<int((2048+4096)/FAR_M);z++) for(int x=int((2560+4096)/FAR_M);x<int((5376+4096)/FAR_M);x++) O.bReach[size_t(z*FAR_W+x)]=3600.f;          // the corniche lies behind Mont Boron, seen from the town
     cityPoisOf("nice"); garages(G,O);          // the four garages, on the walls their places stand in front of
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); harbour(G,O); rauba(G,O); beaches(G,O); centre::market(G,O); centre::show(G,O); centre::garibaldi(G,O); centre::mamac(G,O); centre::carousel(G,O); centre::theatre(G,O); fast::avenue(G,O); fast::garden(G,O); fast::gantries(G,O); fast::parvis(G,O); coast::roadside(G,O); coast::canopy(G,O); coast::beyond(G,O); coast::anchorages(G,O); coast::villa(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); hillStairs(G,O); harbour(G,O); rauba(G,O); beaches(G,O); centre::market(G,O); centre::show(G,O); centre::garibaldi(G,O); centre::mamac(G,O); centre::carousel(G,O); centre::theatre(G,O); fast::avenue(G,O); fast::garden(G,O); fast::gantries(G,O); fast::parvis(G,O); coast::roadside(G,O); coast::canopy(G,O); coast::beyond(G,O); coast::anchorages(G,O); coast::villa(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_W)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }
