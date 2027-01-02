@@ -25,6 +25,7 @@ struct Track {
     float carsTo=1e9f;                      // where the cars of a race leave its route: beyond, the lanes are too narrow for them
     std::vector<float> roomL, roomR;        // the real town: metres free of walls each side of the line (empty = the whole road)
     std::vector<float> kerbL, kerbR;        // the same: metres of tarmac for a bike, negative where the line cuts a corner and the street begins further over
+    bool aloft=false;                       // the route runs on the viaduct of the voie Mathis: y[] holds its heights
     float turnBack=0;                       // the same: a run up to a place and back down the same street: where it turns round (0 = a real loop)
     std::vector<float2> narrow;             // the same: stretches, from and to, where a car leaves no room to pass it
     bool inNarrow(float s,float before=0,float after=0) const { for(const auto&w:narrow) if(s>w.x-before&&s<w.y+after) return true; return false; }

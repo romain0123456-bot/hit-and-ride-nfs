@@ -688,6 +688,22 @@ static void viewTest(){
     }
 }
 
+static void lookAroundTest(){
+    LookAround a; for(int i=0;i<30;i++) a.step(1,-1,0,false,1/60.f);
+    CHECK(a.yaw>1.3f&&a.yaw<1.5f&&a.lift>.7f);                                   // right stick: round to the right; pulled down: camera up
+    const float kept=a.yaw; for(int i=0;i<300;i++) a.step(0,0,0,false,1/60.f);
+    CHECK(a.yaw==kept);                                                          // standing still it stays where it was put
+    for(int i=0;i<30;i++) a.step(0,0,20,false,1/60.f);
+    CHECK(a.yaw==kept);                                                          // not at once when riding
+    for(int i=0;i<240;i++) a.step(0,0,20,false,1/60.f);
+    CHECK(a.yaw==0&&a.lift==0);                                                  // then home
+    for(int i=0;i<600;i++) a.step(1,0,20,false,1/60.f);
+    CHECK(fabsf(a.yaw)<=3.1416f);                                                // all the way round, as often as one likes
+    for(int i=0;i<90;i++) a.step(1,0,20,true,1/60.f);
+    CHECK(a.yaw==0&&a.head>1.6f&&a.head<1.8f);                                   // in the helmet only the head turns
+    for(int i=0;i<90;i++) a.step(0,0,20,true,1/60.f);
+    CHECK(fabsf(a.head)<.001f);
+}
 static void slipstreamTest(){
     Track t=road();
     Input coast; coast.manual=true;
@@ -2065,7 +2081,7 @@ static void realNiceTest(){
         CHECK(std::string(m.trackId)=="nice");
         c.reroute(m.route);
         int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
-        const float least=std::string(m.route)=="saleya"||std::string(m.route)=="garibaldi"?400.f:1500.f;          // round the market and round Place Garibaldi the loops are short on purpose
+        const std::string way=m.route; const float least=way=="gare"?250.f:way=="saleya"||way=="garibaldi"?400.f:1500.f;          // the station forecourt, the market and Place Garibaldi are short loops on purpose
         if(!(c.len>least&&c.len<lap)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
         CHECK(c.len>least&&c.len<lap&&tight==0&&m.startS<c.len);
         int wrong=0; if(m.mode!=MODE_CIRCUIT) for(float s=m.startS;s<std::min(m.startS+m.distOrLaps,c.len);s+=4){          // and no race is laid against the one-way signs, not even those of the lanes
@@ -2136,6 +2152,7 @@ int main(){
     passTest();
     handlingTest();
     viewTest();
+    lookAroundTest();
     motorTest();
     signalTest();
     rivalTest();

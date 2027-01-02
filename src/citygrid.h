@@ -196,6 +196,7 @@ struct CityGrid {
 
     // Keep chase/crash camera outside buildings & cliffs
     void clampCamera(float& x, float& z) const;
+    float houseGap(float x, float z) const;          // metres to the nearest house front of the measured map, negative inside; very large = none near
 
     // Sample position & yaw along any road edge (dir = +1 from a->b, -1 from b->a)
     void edgePose(int edgeIdx, float sAlong, int dir, float lane, float& outX, float& outZ, float& outYaw) const;
