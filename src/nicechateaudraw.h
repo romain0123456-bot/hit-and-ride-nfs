@@ -16,17 +16,19 @@ static void hillTop(const CityGrid& G,CityGeo& O){
     // the paving: a compass rose of stone over the tarmac, its long point towards the sunset
     const float y=H+.03f; const float3 c=v3(X,y+.004f,Z); Geo&P=O.bPlain[size_t(nearBlock(simd_make_float2(X,Z)))],&F=O.bPlain[size_t(farBlock(simd_make_float2(X,Z)))];
     for(int i=0;i<48;i++){ const float a=i*7.5f,b=a+7.5f; const u8x4 col=(i&1)?stone:pale; quad(P,at(rim(a,7.6f),y),at(rim(b,7.6f),y),at(rim(a,10.4f),y),at(rim(b,10.4f),y),col,smooth); quad(P,at(rim(a,10.4f),y),at(rim(b,10.4f),y),at(rim(a,10.9f),y),at(rim(b,10.9f),y),terra,smooth); }
-    for(int i=0;i<8;i++){ const float a=237.f+i*45.f; const float len=i==0?9.4f:(i&1)?4.2f:6.8f; quad(P,c,at(rim(a-14.f,1.6f),y+.006f),at(rim(a,len),y+.006f),at(rim(a+14.f,1.6f),y+.006f),(i&1)?dark:i?pale:terra,smooth); }
+    for(int i=0;i<8;i++){ const float a=237.f+i*45.f; const float len=i==0?9.4f:(i&1)?4.2f:6.8f; quad(P,c,at(rim(a-14.f,1.6f),y+.006f),at(rim(a+14.f,1.6f),y+.006f),at(rim(a,len),y+.006f),(i&1)?dark:i?pale:terra,smooth); }
     // the balustrade of white stone all around, open where the road comes in: a rail over turned balusters, with a pier every fifteen degrees
     for(int i=0;i<120;i++){
         const float a=i*3.f,b=a+3.f; if(gate(a+1.5f)) continue; const float3 p=at(rim(a),H+.12f),q=at(rim(b),H+.12f),m=(p+q)*.5f; const float len=length(q-p),yw=yawOf((q-p)/len);
         box(F,m+up*1.03f,v3(len+.02f,.11f,.34f),yw,pale,rough); box(P,m+up*.945f,v3(len+.02f,.06f,.24f),yw,stone,rough); box(F,m+up*.10f,v3(len+.02f,.20f,.36f),yw,stone,rough);
         for(int k=0;k<4;k++){ const float3 s=p+(q-p)*((k+.5f)/4); if(i%5==0&&k==0) continue; tube(P,{s+up*.19f,s+up*.30f},.062f,.062f,8,pale,rough); tube(P,{s+up*.30f,s+up*.46f},.050f,.088f,8,pale,rough); tube(P,{s+up*.46f,s+up*.80f},.088f,.042f,8,pale,rough); tube(P,{s+up*.80f,s+up*.92f},.062f,.062f,8,pale,rough); }
-        if(i%5==0){ box(F,p+up*.58f,v3(.40f,1.16f,.40f),yw,stone,rough); box(F,p+up*1.19f,v3(.50f,.09f,.50f),yw,pale,rough); }
+        for(const float3 e:{p,q}) if(e.x==p.x&&e.z==p.z?i%5==0:gate(b+1.5f)){ box(F,e+up*.58f,v3(.40f,1.16f,.40f),yw,stone,rough); box(F,e+up*1.19f,v3(.50f,.09f,.50f),yw,pale,rough); }          // and one at each end, by the road
     }
     // the rock below it is walled up, as the old fortress was
     for(int i=0;i<72;i++){
         const float a=i*5.f,b=a+5.f; if(gate(a+2.5f)) continue; const float2 p=rim(a,RIM+1.1f),q=rim(b,RIM+1.1f),o=rim(a,RIM+6.f),r=rim(b,RIM+6.f);
+        // where the grass comes up to the terrace there is no wall to cap: only the foot of the balustrade, down into the ground
+        if(std::max(G.elevation(p.x,p.y),G.elevation(q.x,q.y))>H-.8f){ const float2 u=rim(a,RIM+.17f),w=rim(b,RIM+.17f); quad(F,at(u,std::min(H-.3f,G.elevation(p.x,p.y)-.7f)),at(w,std::min(H-.3f,G.elevation(q.x,q.y)-.7f)),at(u,H+.16f),at(w,H+.16f),stone,rough); continue; }
         const float yp=std::min(H-3.f,G.elevation(o.x,o.y)-1.f),yq=std::min(H-3.f,G.elevation(r.x,r.y)-1.f);
         quad(F,at(p,std::max(yp,H-15.f)),at(q,std::max(yq,H-15.f)),at(p,H+.12f),at(q,H+.12f),(i&1)?dim(stone,.82f):dim(stone,.74f),rough);
         quad(F,at(rim(a),H+.13f),at(rim(b),H+.13f),at(p,H+.12f),at(q,H+.12f),stone,rough);
