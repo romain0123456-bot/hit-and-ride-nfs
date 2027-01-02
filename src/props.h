@@ -3,6 +3,7 @@
 #include "assets.h"
 #include "track.h"
 #include "promenade.h"
+#include "people.h"
 #include <map>
 struct Strip { Mesh plain, signs, front, neon, wires; float3 c; float r; float reach=1e9f; };              // 100 m of roadside: solid things, painted boards, house fronts, glowing signs, overhead wires
 struct Mover { Mesh plain; float3 at, axis; float speed; };                               // turns round a fixed point
@@ -12,12 +13,12 @@ struct Scatter { std::vector<PropPart> lod[3]; float upto[3]={0,0,0}; std::vecto
 struct Props {
     Mesh tram{};
     std::vector<Stroll> walkers;
-    std::vector<Mesh> steps;
+    People people;
     static constexpr int CELLS=128; std::vector<Strip> strips; std::vector<Scatter> kinds; id<MTLTexture> signs; std::vector<Light> lamps; std::vector<Strip> blocks; std::vector<Mover> movers; id<MTLTexture> neon, wall[8];      // blocks = the rest of the city, further back
     void build(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root,const Track&t);
 };
 void lathe(Geo&o,float3 c,const std::vector<float2>&prof,int seg,std::function<u8x4(int)> col,u8x4 mr);
 void board(Geo&o,float3 c,float w,float h,float3 right,float3 up,R4 r,u8x4 mr);
 struct Grown { Geo lod[3], leaf[3]; float upto[3]; std::vector<Inst> at; };                      // one kind of tree, and everywhere it stands; leaf = cards that wear the picture of a spray of leaves
-struct CityGeo { std::vector<Grown> grown; std::vector<float> bReach; std::vector<Geo> plain, signs, front, neon, bPlain, bFront, bNeon; std::vector<Light> lamps; Geo wheel, tram; std::vector<Stroll> walkers; std::vector<Geo> steps; float3 wheelAt; std::map<std::string,std::vector<Inst>> things; };     // per strip, and per block of the city behind
+struct CityGeo { std::vector<Grown> grown; std::vector<float> bReach; std::vector<Geo> plain, signs, front, neon, bPlain, bFront, bNeon; std::vector<Light> lamps; Geo wheel, tram; std::vector<Stroll> walkers; float3 wheelAt; std::map<std::string,std::vector<Inst>> things; };     // per strip, and per block of the city behind
 void buildCity(const Track&T,CityGeo&g); id<MTLTexture> paintNeon(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&root); bool cityBend(const Track&T,int i,int side);
