@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: assets
-          key: assets-${{ hashFiles('fetch_assets.py', 'tools/cut_bikes.py', 'tools/shrink_glb.py', 'assets/cards/*', 'assets/nice/*', 'assets/garage/*', 'assets/bars/*', 'assets/moto/*') }}
+          key: assets-${{ hashFiles('fetch_assets.py', 'tools/cut_bikes.py', 'tools/shrink_glb.py', 'assets/cards/*', 'assets/nice/*', 'assets/garage/*', 'assets/bars/*', 'assets/moto/*', 'assets/menu/*') }}
       - name: Fetch the free models and pictures
         if: steps.kept.outputs.cache-hit != 'true'
         run: |

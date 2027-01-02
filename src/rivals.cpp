@@ -377,7 +377,7 @@ void Race::prepareRivals(int mission){
        mode==MODE_ROAM||mode==MODE_DRIFT||mode==MODE_CHRONO||fieldSize()<2) return;
     // Match the mission groups in career.cpp, not the current save. Replaying
     // the opening race should never pit a stock bike against the final grid.
-    const int tier=mission>=12?3:mission>=6?2:mission>=1?1:0;
+    const int tier=mission>=missionIndex("m13")?3:mission>=missionIndex("m07")?2:mission>=1?1:0;
     if(tier==0) return;
     auto builds=std::make_shared<std::vector<RivalSetup>>();
     const int count=fieldSize();
@@ -390,10 +390,10 @@ void Race::prepareRivals(int mission){
         tune.level[UP_WEIGHT]=tier-1+(who.crew==CREW_JACKALS);
         tune.level[UP_BRAKES]=tier;
         tune.level[UP_TIRES]=tier-1+(who.crew==CREW_PHANTOMS);
-        tune.level[UP_TURBO]=tier-1;
+        tune.level[UP_NOS]=tier-1;
         tune.gearRatio=who.crew==CREW_REDLINE?.32f:who.crew==CREW_JACKALS?-.24f:0.f;
         tune.suspStiff=who.crew==CREW_PHANTOMS?.55f:0.f;
-        builds->push_back({tunedBike(rider.bike,tune,who.crew),tune.level[UP_TURBO]});
+        builds->push_back({tunedBike(rider.bike,tune,who.crew),tune.level[UP_NOS]});
         rider.tanks=tune.maxTanks();
     }
     preparation=builds;
@@ -1030,7 +1030,7 @@ void Race::resolveCarCollisions(){
                     ++passChain;
                     passTime=passWindow;
                     const bool oncoming=(kfx*cs+kfz*cc)<0.f;
-                    const float bonus=(oncoming?34.f:24.f)*(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.10f);
+                    const float bonus=(oncoming?34.f:24.f)*(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_NOS]*.10f);
                     nosCharge+=bonus*nosMultiplier();
                     styleScore+=oncoming?250.f:150.f;
                     events.push_back({NEAR_MISS,0,relSp});

@@ -53,11 +53,11 @@ void niceDay(DayLight& dl);                   // the real Nice round midday: pal
 const char* cityDistrictName(float frac);
 
 // ---------------------------------------------------------------- garage tuning & visual customisation per bike
-enum TunePart { UP_ENGINE=0, UP_TURBO=1, UP_BRAKES=2, UP_TIRES=3, UP_WEIGHT=4, UP_COUNT=5 };
+enum TunePart { UP_ENGINE=0, UP_TURBO=1, UP_BRAKES=2, UP_TIRES=3, UP_WEIGHT=4, UP_NOS=5, UP_EXHAUST=6, UP_COUNT=7 };          // the numbers are in the saved games: add at the end
 struct Tuning {
-    int level[UP_COUNT]={0,0,0,0,0};          // 0 = Stock, 1 = Street, 2 = Pro, 3 = Extreme
+    int level[UP_COUNT]={};                   // 0 = Stock, 1 = Street, 2 = Pro, 3 = Extreme
     int neon=0;                               // 0 = Off, 1..N = neon underglow colour
-    int flame=0;                              // 0..3 = NOS exhaust flame colour
+    int flame=0;                              // 0 = the colours of the exhaust fitted to this bike (exhaust.h), 1..4 = a colour of one's own
     int finish=0;                             // 0=Brillant, 1=Mat, 2=Métallisé, 3=Nacré, 4=Chrome
     int vinyl=0;                              // 0=Aucun, 1=Bandes Racing, 2=Flammes, 3=Tribal 2000s, 4=Damier, 5=Carbone
     int vinylCol=0;                           // 0..7 accent colour for vinyls & pearlescent shift
@@ -68,9 +68,9 @@ struct Tuning {
     float gearRatio=0.f;                      // -1.0 (Accél / Drag) .. +1.0 (V.Max / Autoroute)
     float suspStiff=0.f;                      // -1.0 (Souple / Stunt) .. +1.0 (Ferme / Piste)
     int boostMap=1;                           // 0=Éco / Couple, 1=Street, 2=Race / High Boost
-    int exhaustMode=1;                        // 0=Stock, 1=Pops & Bangs, 2=Anti-Lag
+    int exhaustMode=1;                        // how it bangs, once another exhaust is fitted: 0=quiet, 1=Pops & Bangs, 2=Anti-Lag (with a turbo)
     int totalLevel() const { int s=0; for(int l:level) s+=l; return s; }
-    int maxTanks() const { return 1 + std::clamp(level[UP_TURBO], 0, 3); }          // 1..4 bottles
+    int maxTanks() const { return 1 + std::clamp(level[UP_NOS], 0, 3); }          // 1..4 bottles
 };
 constexpr int STARTER_BIKE = 4;               // NINETEEN 500 (500cc single-cylinder — smallest bike, free Story starter)
 const char* partName(int part);
@@ -148,6 +148,7 @@ struct MissionSpec {
     float back=0;                             // a mission in two legs: after a halt at the far end, the metres of the race home (0 = one leg)
 };
 const std::vector<MissionSpec>& missionList();
+int missionIndex(const char* id);          // its rank in the list, -1 if there is none
 int missionRematchCash(const MissionSpec& m); // reduced rematch purse when replaying an already-cleared mission
 int missionRematchRep(const MissionSpec& m);
 

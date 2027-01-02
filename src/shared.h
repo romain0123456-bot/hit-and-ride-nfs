@@ -187,6 +187,16 @@ FN float3 lampAir(Light l,float3 eye,float3 vd,float dist){
     }
     float h=sqrt(h2+soft); if(l.dir.w<=-.9f) k*=.72f; return l.col.rgb*(k*k*((atan((t1-b)/h)-atan((t0-b)/h))/h+(l.dir.w>.6f?.011f*min(t1-t0,26.f):0.f)));          // a headlight is a focused beam: it carries further than 1/r2
 }
+// The flame of an exhaust mirrored by wet ground. Flames are drawn after the light, so the mirror in the light pass never sees them: here the mirrored
+// line of sight is measured against the flame itself, a line from the pipe (posR, dir) as wide as -dir.w-2. Still water shows its shape, damp tarmac draws it out into a streak towards the eye.
+FN float3 flameMirror(Light l,float3 w,float3 R,float rough,float t){
+    float3 d=l.dir.xyz, p=w-l.posR.xyz; float dd=max(dot(d,d),1e-4f), rd=dot(R,d), b=dot(R,p), c=dot(d,p);
+    float u=clamp((c-rd*b)/max(dd-rd*rd,1e-4f),0.f,1.f), s=max(u*rd-b,0.f); u=clamp((c+s*rd)/dd,0.f,1.f);
+    float3 q=p+R*s-d*u; float a=rough*rough; q.y/=1.f+7.f*sstep(.02f,.22f,a);
+    float wid=(-2.f-l.dir.w)*(.55f+1.9f*u*(1.f-u))*(.70f+.60f*vnoise(u*4.f-t*11.f,t*7.f)), r=wid+s*a*.55f, g=exp(-dot(q,q)/(r*r))*wid/r;
+    float top=max(l.col.r,max(l.col.g,l.col.b)); float3 tint=l.col.rgb/max(top,1e-3f);
+    return (tint*(1.f-.55f*u)+float3(1.f,.9f,.8f)*(.35f*exp(-u*6.f)))*(g*l.col.w*4.2f);
+}
 // The path of light under a low sun or moon. Near waves make their own sparkles; further out the slopes are smaller than a dot and only their spread is left.
 FN float seaGlitter(float3 N,float3 V,float3 L,float dist,float2 w,float t){
     float far=sstep(20.f,420.f,dist), a=mix(.055f,.20f,far); float3 n=normalize(mix(N,float3(0.f,1.f,0.f),.55f*far)), H=normalize(L+V); float nh=clamp(dot(n,H),0.f,1.f), a2=a*a, d=nh*nh*(a2-1.f)+1.f;

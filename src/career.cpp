@@ -1,5 +1,6 @@
 // Underground Moto career data: modes, day/night lighting profiles, crews, garage upgrades, missions, city districts, and FM radio stations.
 #include "career.h"
+#include "exhaust.h"
 #include "winter.h"
 #include "citygrid.h"
 #include "garagespot.h"
@@ -216,16 +217,18 @@ const char* cityDistrictName(float frac){
 }
 
 const char* partName(int part){
-    static const char* const N[UP_COUNT]={"MOTEUR / ECU","TURBO / NOS","FREINS","PNEUS & SUSP.","ALLÈGEMENT"};
+    static const char* const N[UP_COUNT]={"CARTOGRAPHIE","TURBO","FREINS","PNEUS & SUSP.","ALLÈGEMENT","RÉSERVE NOS","ÉCHAPPEMENT"};
     return N[std::clamp(part,0,UP_COUNT-1)];
 }
 const char* partDesc(int part){
     static const char* const D[UP_COUNT]={
         "Puissance accrue, accélération plus vive et vitesse de pointe en hausse",
-        "Bouteilles NOS supplémentaires (jusqu'à 4), boost renforcé et recharge plus rapide",
+        "Beaucoup plus de couple dès que la pression monte, avec le sifflement et la décharge",
         "Disques carbone-céramique pour un freinage plus mordant et des entrées serrées",
         "Gomme slick et fourche préparée pour plus d'adhérence, d'angle et d'agilité",
-        "Carénage carbone pour des départs 0-100 et reprises Drag plus explosifs"
+        "Carénage carbone pour des départs 0-100 et reprises Drag plus explosifs",
+        "Bouteilles NOS supplémentaires (jusqu'à 4), boost renforcé et recharge plus rapide",
+        "Une ligne propre à cette moto : son timbre, ses détonations et ses flammes"
     };
     return D[std::clamp(part,0,UP_COUNT-1)];
 }
@@ -234,7 +237,7 @@ const char* stageName(int lvl){
     return S[std::clamp(lvl,0,3)];
 }
 int partCost(int part, int nextLevel){
-    static const int BASE[UP_COUNT]={900,850,650,750,700};
+    static const int BASE[UP_COUNT]={900,1100,650,750,700,600,800};
     static const float MUL[4]={0.f,1.0f,2.25f,4.6f};
     if(nextLevel<1||nextLevel>3) return 0;
     return int(roundf(BASE[std::clamp(part,0,UP_COUNT-1)] * MUL[nextLevel] / 50.f)) * 50;
@@ -261,13 +264,16 @@ const std::vector<NeonSpec>& neonList(){
 
 const std::vector<FlameSpec>& flameList(){
     static const std::vector<FlameSpec> L={
-        {"NITRO BLUE",    v3(.35f,.68f,1.f),   v3(1.f,.38f,.06f), 0x38A8FF},
+        {"D'ORIGINE",      v3(1.f,.80f,.42f),   v3(1.f,.34f,.05f), 0xFF8A2A},          // shown as the flame of the bike's own exhaust: flameOf()
         {"PLASMA VIOLET", v3(.72f,.30f,1.f),   v3(1.f,.12f,.62f), 0xB84DFF},
         {"ACID GREEN",    v3(.30f,1.f,.35f),   v3(.05f,.85f,.50f),0x30FF68},
         {"SOLAR ORANGE",  v3(1.f,.85f,.30f),   v3(1.f,.24f,.02f), 0xFF6A10},
+        {"NITRO BLUE",    v3(.35f,.68f,1.f),   v3(.06f,.24f,1.f), 0x38A8FF},
     };
     return L;
 }
+
+FlameSpec flameOf(int flame,int model){ return flame<=0||flame>=int(flameList().size())?exhaustKit(model).flame:flameList()[size_t(flame)]; }
 
 const char* finishName(int f){
     static const char* const N[FINISH_COUNT]={"BRILLANT","MAT SATIN","MÉTALLISÉ","NACRÉ CAMÉLÉON","CHROME MIROIR"};
@@ -290,15 +296,17 @@ const char* boostMapName(int m){
     return N[std::clamp(m,0,BOOST_MAP_COUNT-1)];
 }
 const char* exhaustModeName(int m){
-    static const char* const N[EXHAUST_MODE_COUNT]={"STOCK (SOBRE)","POPS & BANGS","ANTI-LAG (RAFALE)"};
+    static const char* const N[EXHAUST_MODE_COUNT]={"SOBRE","POPS & BANGS","ANTI-LAG (RAFALE)"};
     return N[std::clamp(m,0,EXHAUST_MODE_COUNT-1)];
 }
 const char* dynoRowHint(int row, const Tuning& t){
-    if(row==UP_ENGINE) return "MOTEUR : +puissance haut régime, V.Max en hausse & timbre d'échappement plus expressif.";
-    if(row==UP_TURBO)  return "TURBO / NOS : +1 bouteille NOS (max 4), boost plus fort & recharge accélérée.";
+    if(row==UP_ENGINE) return "CARTOGRAPHIE : reprogrammation de l'injection, +puissance à haut régime & V.Max en hausse.";
+    if(row==UP_TURBO)  return "TURBO : gros gain de couple quand la pression monte, sifflement & décharge à chaque lâcher de gaz.";
     if(row==UP_BRAKES) return "FREINS : distance 100->0 raccourcie sur sec & pluie, freinages plus tardifs.";
     if(row==UP_TIRES)  return "PNEUS : +angle en courbe, freinage sec/pluie amélioré (tunnels toujours secs).";
     if(row==UP_WEIGHT) return "ALLÈGEMENT : 0-100 & reprises plus vifs, changements d'angle plus rapides.";
+    if(row==UP_NOS)    return "RÉSERVE NOS : +1 bouteille (max 4), boost plus long, plus fort & recharge accélérée.";
+    if(row==UP_EXHAUST) return "ÉCHAPPEMENT : une ligne propre à cette moto, avec son timbre, ses détonations et ses flammes.";
     if(row==UP_COUNT){
         if(t.gearRatio<-.15f) return "BOÎTE COURTE : 0-100 & reprises +vives (Drag/Ville) · V.Max autoroute réduite.";
         if(t.gearRatio>.15f)  return "BOÎTE LONGUE : V.Max Autoroute A8 en hausse · accélérations plus progressives.";
@@ -314,9 +322,9 @@ const char* dynoRowHint(int row, const Tuning& t){
         if(t.boostMap==2) return "CARTO RACE : souffle turbo & pointe max — plus exigeant sur chaussée mouillée.";
         return "CARTO STREET : équilibre relances rapides et contrôle sur sec comme sous pluie.";
     }
-    if(t.exhaustMode==0) return "ÉCHAPPEMENT STOCK : sonorité propre et discrète sans crépitements.";
-    if(t.exhaustMode==2) return "ANTI-LAG : maintien de pression turbo au lâcher de gaz & rafales à l'échappement.";
-    return "POPS & BANGS : crépitements sportifs à la décélération et aux rétrogradages.";
+    if(t.exhaustMode==0) return "PÉTARADES SOBRES : une flamme aux passages de rapport à haut régime, rien à la décélération.";
+    if(t.exhaustMode==2) return "ANTI-LAG : avec un turbo, garde la pression au lâcher de gaz & rafales à l'échappement.";
+    return "POPS & BANGS : détonations et flammes à la décélération et aux changements de rapport.";
 }
 const std::vector<AccentSpec>& accentList(){
     static const std::vector<AccentSpec> L={
@@ -403,13 +411,14 @@ const char* storyObjectiveText(int stage){
         "Course du soir : de la Promenade à la place Rossetti, au coucher du soleil !",
         "Passe au Rassemblement de Motards du Port Lympia puis gagne la course de nuit devant le Negresco.",
         "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses dans le centre et la vieille ville !",
-        "Domine les drifts, les duels Outrun & la Finale Nuit Néon d'Azura Bay !"
+        "Domine les drifts et les duels, puis les hauteurs : mont Alban, Cimiez et la finale de l'Observatoire !"
     };
     return O[std::clamp(stage,0,6)];
 }
 
 const std::vector<MissionSpec>& missionList(){
-    // every mission is driven in the town: its route (see niceRoutes in nicegrid.h) and how far along it the start line is
+    // the m.. missions are driven in the town: their route (see niceRoutes in nicegrid.h) and how far along it the start line is.
+    // The c.. missions leave town, one on each of the four original circuits. A save keeps them by id, never by rank.
     static const std::vector<MissionSpec> L={
         // Ch.1 — Premiers Tours de Roue
         {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
@@ -422,25 +431,34 @@ const std::vector<MissionSpec>& missionList(){
         {"m06","L'HEURE BLEUE DU PORT",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_PHANTOMS, 2900, 460, 4100.f, 1100.f, 6, "Un grand tour qui part et finit au port Lympia, entre les bateaux et les façades ocre.", "chateau"},
         // Ch.6 — Drag sur la Promenade, puis le centre et la vieille ville : un lieu avec sa vue par course (voir nicevues.h)
         {"m07","DRAG À L'AUBE · ALBERT-IER",    "nice",   MODE_DRAG,    TOD_MORNING, CREW_JACKALS,  3200, 520,  970.f, 1900.f, 1, "1000 m à fond le long du jardin Albert-Ier, entre les palmiers et la mer, au lever du jour. Boîte manuelle.", "mer"},
+        {"c01","SPRINT DE LA CORNICHE · BAYVIEW",  "coast",  MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3300, 530, 3800.f,  200.f, 6, "Hors d'Azura Bay : la route côtière de Bayview Village au soleil couchant, du motel à la station Route 99."},
         {"m08","STUNT DE NUIT · MASSÉNA",       "nice",   MODE_STUNT,   TOD_NIGHT,   CREW_JACKALS,  3400, 540,15000.f,    0.f, 0, "La place est à toi 90 secondes : wheelings, stoppies, burnouts, tours sur place. Varie les figures : les répéter paie de moins en moins.", "chateau"},
         {"m09","COUCHER SUR LE PAILLON",        "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3600, 580, 3500.f, 2750.f, 6, "Départ le long du miroir d'eau au soleil couchant, puis le port et la vieille ville.", "chateau"},
         {"m10","NUIT PLACE GARIBALDI",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_REDLINE,  4000, 640,    3.f, 1350.f, 7, "3 tours sous les arcades : la place Garibaldi, la rue Ségurane et le haut du port.", "garibaldi"},
         {"m11","DUEL SOUS LA PLUIE · MAMAC",    "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_PHANTOMS, 4200, 660,  240.f, 2050.f, 1, "Duel 1v1 au pied des tours de marbre du musée, sur chaussée mouillée. Prends 240 m !", "chateau"},
+        {"c02","PLEIN GAZ À MIDI · RED MESA",      "desert", MODE_SPRINT,  TOD_DAY,     CREW_JACKALS,  4300, 680, 4200.f,  600.f, 6, "Longues lignes droites et virages aveugles dans le canyon, sous le soleil de midi."},
         {"m12","GLISSES AU MARCHÉ · SALEYA",    "nice",   MODE_DRIFT,   TOD_MORNING, CREW_PHANTOMS, 4400, 700, 6000.f,   20.f, 0, "Le marché du cours Saleya est à toi : tourne autour des étals et enchaîne les glisses.", "saleya"},
         // Ch.7 — Roi d'Azura Bay
         {"m13","DRAG DE NUIT · JEAN-MÉDECIN",   "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  5000, 780,  750.f,  110.f, 1, "750 m tout droit de la place Masséna vers la gare, entre les rails du tramway et sous les néons.", "medecin"},
         {"m14","OUTRUN DE LA CATHÉDRALE RUSSE", "nice",   MODE_OUTRUN,  TOD_DAY,     CREW_JACKALS,  4800, 740,  220.f,   20.f, 1, "Duel 1v1 autour des bulbes verts de la cathédrale russe : prends 220 m !", "russe"},
         {"m15","SPRINT SOUS LA PLUIE · MATHIS", "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_PHANTOMS, 5200, 800, 2400.f,  150.f, 6, "Pleine vitesse sur la voie Mathis, au-dessus des toits et sous la pluie. Aucune voiture : que toi et eux.", "mathis"},
+        {"c03","DUEL DES ÉPINGLES · GLACIER",      "alpine", MODE_OUTRUN,  TOD_MORNING, CREW_PHANTOMS, 5400, 840,  200.f,  300.f, 1, "Duel 1v1 au petit matin sur le col de Glacier Touge : prends 200 m dans les épingles !"},
         {"m16","DRIFT DEVANT LA GARE",          "nice",   MODE_DRIFT,   TOD_SUNSET,  CREW_REDLINE,  5600, 880, 11000.f,  20.f, 1, "Le parvis de la gare Thiers est à toi : enchaîne les glisses, objectif 11 000 pts.", "gare"},
         // the basse corniche along the sea, a halt in the garden of the villa, then the race home
         {"m17","CAP SUR SAINT-JEAN-CAP-FERRAT", "nice",   MODE_SPRINT,  TOD_DAY,     CREW_APEX,     5800, 900, 7840.f,  400.f, 5, "Du port Lympia à la villa Ephrussi par la route du bord de mer. Deux manches : l'aller, une pause sur la vue, puis le retour à gagner.", "ephrussi", 7650.f},
-        {"m18","GRAND PRIX DE LA GARE",         "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     6400, 980,    2.f, 2800.f, 7, "2 tours rapides de la Libération à l'avenue Jean Médecin.", "liberation"},
-        {"m19","BOSS OUTRUN · PROMENADE",       "nice",   MODE_OUTRUN,  TOD_SUNSET,  CREW_APEX,     7200,1150,  300.f,  600.f, 1, "Duel de boss au coucher du soleil sur la Promenade : prends 300 m !", "mer"},
-        {"m20","ROI D'AZURA BAY · FINALE",      "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,    12000,1800,    3.f, 3400.f, 7, "Grande finale en 3 tours, départ Place Masséna sous les néons d'Azura Bay !", "chateau"}
+        // the three heights above the town (niceheights.h): daybreak by the fort, the night of Cimiez, and down from the Observatory to the sea
+        {"m18","L'AUBE SUR LE MONT ALBAN",      "nice",   MODE_SPRINT,  TOD_MORNING, CREW_APEX,     6400, 980, 3730.f, 1150.f, 5, "Les lacets du mont Boron au lever du jour, jusqu'au fort du mont Alban et sa vue sur la rade de Villefranche.", "alban"},
+        {"m19","LA NUIT DE CIMIEZ",             "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_APEX,     7200,1150, 3880.f, 3860.f, 6, "Départ au monastère, puis les arènes, le Régina illuminé et la descente des palaces jusqu'à la place Masséna.", "cimiez"},
+        {"c04","DRAG DE NUIT · RIVIERA CLASSIC",   "city",   MODE_DRAG,    TOD_NIGHT,   CREW_APEX,     7800,1250,  970.f,  100.f, 1, "Retour aux origines : 1000 m tout droit de nuit sur Riviera Classic, juste avant la finale. Boîte manuelle."},
+        {"m20","ROI D'AZURA BAY · FINALE",      "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,    12000,1800, 9050.f, 9030.f, 1, "Le dernier duel : de la coupole de l'Observatoire à la Promenade, par la Grande Corniche, pendant que la ville s'allume.", "observatoire"}
     };
     return L;
 }
 
+int missionIndex(const char* id){
+    const auto&L=missionList(); for(int i=0;i<int(L.size());i++) if(!strcmp(L[size_t(i)].id,id)) return i;
+    return -1;
+}
 int missionRematchCash(const MissionSpec& m){
     return std::min(1800, std::max(450, int(roundf(m.cash * .35f / 50.f)) * 50));
 }
@@ -503,7 +521,7 @@ static const std::vector<CityPoi>& nicePois(const CityGrid& G){
             {43.697184,7.286374,{"pub_phantom","VIPER SYNDICATE · QUAI","","Rejoindre VIPER SYNDICATE (+20% REP & débloque shops)",POI_PUB,CREW_PHANTOMS,0,1,0,0,0x39FF5A,v3(.16f,1.f,.30f),false}},
             {43.705484,7.290140,{"pub_jackals","ASPHALT RATZ · RIQUIER","","Rejoindre ASPHALT RATZ (+12% Départ & débloque shops)",POI_PUB,CREW_JACKALS,0,1,0,0,0xFF7A14,v3(1.f,.42f,.04f),false}},
             {43.6951,7.2655,{"mis_spot","RENDEZ-VOUS PROMENADE","","Lancer la mission en cours / Course du soir Promenade",POI_MISSION,0,0,1,0,0,0xFFE030,v3(1.f,.88f,.18f),false}},
-            {43.6975,7.2712,{"mis_massena","DÉPART PLACE MASSÉNA","","Grand départ course de nuit depuis Place Masséna",POI_MISSION,1,0,1,0,0,0xFF8C24,v3(1.f,.56f,.14f),false}},
+            {43.6975,7.2712,{"mis_massena","DÉPART PLACE MASSÉNA","","Les courses de nuit, puis les dernières missions",POI_MISSION,1,0,1,0,0,0xFF8C24,v3(1.f,.56f,.14f),false}},
             {43.6906,7.2470,{"mis_drag","DRAG 1000M · PROMENADE","","Départ officiel 1000 m en ligne droite (boîte manuelle)",POI_MISSION,2,0,1,0,0,0xFF3850,v3(1.f,.22f,.30f),false}},
             {43.6935,7.2535,{"gas_prom","STATION PROMENADE · OUEST","","Station-service 24/7 — Faire le plein d'essence",POI_GAS,0,0,1,0,0,0xFFAA18,v3(1.f,.68f,.10f),false}},
             {43.7062,7.2885,{"gas_a8","STATION RIQUIER · EST","","Station-service 24/7 — Faire le plein d'essence",POI_GAS,1,0,1,0,0,0xFFAA18,v3(1.f,.68f,.10f),false}},
@@ -519,6 +537,9 @@ static const std::vector<CityPoi>& nicePois(const CityGrid& G){
             {43.70943,7.26168,{"see_sud","GARE DU SUD · LIBÉRATION","","La halle et le marché de la Libération",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.70826,7.28275,{"see_acropolis","ACROPOLIS · EXPOSITIONS","","Le long du Paillon, vers l'est",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.69624,7.32868,{"see_ephrussi","VILLA EPHRUSSI · CAP-FERRAT","","Au bout de la corniche, la vue sur la baie de Beaulieu",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70097,7.30044,{"see_alban","FORT DU MONT ALBAN","","La vue sur la baie et la rade de Villefranche",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.72060,7.27850,{"see_cimiez","MONASTÈRE DE CIMIEZ","","Les jardins, les arènes et les palaces de la colline",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.72688,7.29907,{"see_dome","OBSERVATOIRE · GRANDE CORNICHE","","La grande coupole au-dessus de toute la ville",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
         };
         std::vector<CityPoi> all;
         for(auto s:S){                       // the door is at the kerb of the street it stands on

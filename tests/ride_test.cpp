@@ -3,6 +3,7 @@
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "nicemap.h"
+#include "niceheights.h"
 #include "nicestairs.h"
 #include "niceways.h"
 #include "tram.h"
@@ -384,22 +385,22 @@ static void pursuitTest(){
 static void rivalTest(){
     Track t=road();
     Race r;
-    r.playerTune.level[UP_TURBO]=3;
+    r.playerTune.level[UP_NOS]=3;
     r.startMode(t,MODE_SPRINT,4,0,0,8,2400,220);
     r.prepareRivals(0);
     CHECK(!r.rivalSetup(1)&&r.b[1].tanks==1&&r.b[0].tanks==4);
-    r.startMode(t,MODE_CIRCUIT,8,0,0,8);
-    r.prepareRivals(19);
+    r.startMode(t,missionList()[size_t(missionIndex("m20"))].mode,8,0,0,8);
+    r.prepareRivals(missionIndex("m20"));
     r.enablePatrol();
     CHECK(!r.rivalSetup(0)&&!r.rivalSetup(COP()));
     CHECK(r.rivalSetup(1)&&r.rivalSetup(4)&&r.b[1].tanks==3);
     CHECK(r.rivalSetup(1)->bike.power>bikeList()[r.b[1].bike].power);
     CHECK(r.rivalSetup(3)->bike.pull>bikeList()[r.b[3].bike].pull);
     CHECK(r.rivalSetup(4)->bike.agile>bikeList()[r.b[4].bike].agile);
-    CHECK(r.b[0].tanks==4&&r.playerTune.level[UP_TURBO]==3);
+    CHECK(r.b[0].tanks==4&&r.playerTune.level[UP_NOS]==3);
     r.startMode(t,MODE_DRAG,2,0,0,8);
     CHECK(!r.preparation&&r.b[1].tanks==1);
-    r.prepareRivals(6);
+    r.prepareRivals(missionIndex("m07"));
     CHECK(r.b[1].tanks==2);
     r.clock=5;
     Body& diesel=r.b[1];
@@ -425,7 +426,7 @@ static void rivalTest(){
     r.clock+=6;
     CHECK(r.rival(1).nitro);
     r.startMode(t,MODE_ROAM,2,0,0,8);
-    r.prepareRivals(19);
+    r.prepareRivals(missionIndex("m20"));
     CHECK(!r.preparation&&!r.rival(1).nitro);
     const int edge=cityGrid().a8Edges.front();
     float x,z,yaw;
@@ -765,7 +766,7 @@ static void passTest(){
     CHECK(me.tanks==1&&r.nosCharge<=100.f);
     // Max turbo and crew bonuses can take a full gauge above 200%.
     r.playerCrew=CREW_APEX;
-    r.playerTune.level[UP_TURBO]=3;
+    r.playerTune.level[UP_NOS]=3;
     me.tanks=3; r.nosCharge=99.8f;
     traffic(-close,-1);
     drive(40);
@@ -1672,7 +1673,7 @@ static void replayCodecTest(){
     // Phase 5.3: Versioned Replay Codec V2 (KM06) round-trip, seek across 60-frame chunks,
     // cross-platform RAW codec, incompatible codec rejection, and KM05/KM04 backwards-compatibility.
     static_assert(sizeof(RideHead)==40,"RideHead size");
-    static_assert(sizeof(RideMetaV2)==176,"RideMetaV2 size");
+    static_assert(sizeof(RideMetaV2)==184,"RideMetaV2 size");
     static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 size");
     Track t=road();
     Race src;
@@ -1681,6 +1682,7 @@ static void replayCodecTest(){
     src.playerTune.level[UP_ENGINE]=3;
     src.playerTune.level[UP_TURBO]=2;
     src.playerTune.level[UP_TIRES]=3;
+    src.playerTune.level[UP_NOS]=1; src.playerTune.level[UP_EXHAUST]=3;
     src.playerTune.neon=4;
     src.playerTune.vinyl=3;
     src.playerTune.gearRatio=.35f;
@@ -1738,11 +1740,13 @@ static void replayCodecTest(){
         CHECK(rd.dataOffset==long(sizeof(RideHead)+sizeof(RideMetaV2)));
         CHECK(rd.tuning().level[UP_ENGINE]==3&&rd.tuning().neon==4&&fabsf(rd.tuning().gearRatio-.35f)<1e-5f);
         Race frame;
-        int count=0;
+        int count=0; float frame0x=0;
         while(rd.next(frame)){
             if(count==0){
+                frame0x=frame.b[0].x;
                 CHECK(frame.mode==MODE_ROAM&&frame.roam&&frame.playerCrew==CREW_PHANTOMS);
                 CHECK(frame.playerTune.level[UP_TURBO]==2&&frame.playerTune.exhaustMode==2);
+                CHECK(frame.playerTune.level[UP_NOS]==1&&frame.playerTune.level[UP_EXHAUST]==3);
                 CHECK(frame.roadwork.active&&frame.roadwork.edge==4&&fabsf(frame.roadwork.pos-120.f)<1e-4f);
                 CHECK(frame.incident.active&&frame.incident.edge==7&&frame.incident.carIdx==9);
                 CHECK(frame.events.size()==1&&frame.events[0].kind==GO);
@@ -1774,6 +1778,14 @@ static void replayCodecTest(){
             m->codec=(nativeRideCodec()==RIDE_CODEC_LZFSE)?RIDE_CODEC_ZSTD:RIDE_CODEC_LZFSE;
             RideReader badRd;
             CHECK(!badRd.open(fmemopen(bad.data(),bad.size(),"rb")));
+            // A ride saved when turbo and bottles were one part is eight bytes shorter, and still plays.
+            std::vector<uint8_t> older((uint8_t*)buf,(uint8_t*)buf+len);
+            reinterpret_cast<RideMetaV2*>(older.data()+sizeof(RideHead))->metaSize=RideMetaV2::OLD;
+            older.erase(older.begin()+sizeof(RideHead)+RideMetaV2::OLD,older.begin()+sizeof(RideHead)+sizeof(RideMetaV2));
+            RideReader oldRd; Race was;
+            CHECK(oldRd.open(fmemopen(older.data(),older.size(),"rb"))&&oldRd.next(was));
+            CHECK(was.playerTune.level[UP_TURBO]==2&&was.playerTune.level[UP_NOS]==2&&was.playerTune.level[UP_EXHAUST]==0);
+            CHECK(was.events.size()==1&&fabsf(was.b[0].x-frame0x)<1e-3f);
         }
         free(buf);
     }
@@ -1994,7 +2006,7 @@ static void niceRidersTest(Track& c){
     }
     roam.say("bikers in town"); CHECK(roam.n>2500&&roam.way/roam.n>9&&roam.off*50<roam.n&&roam.against*200<roam.n&&roam.left*100<roam.n&&roam.down*30<roam.n);
     duel.say("bikers in a duel"); CHECK(duel.way/duel.n>11&&duel.off*25<duel.n&&duel.against*50<duel.n&&duel.down*5<duel.n);
-    Manners race,cars; for(int i:{0,5,16}){
+    Manners race,cars; for(int i:{missionIndex("m01"),missionIndex("m06"),missionIndex("m17")}){
         const auto& m=missionList()[size_t(i)]; c.reroute(m.route); Race r; Person person; r.trafficHour=18; r.startMode(c,m.mode,m.rivals+1,3,38,uint32_t(7+i),m.distOrLaps,m.startS); r.prepareRivals(i);
         for(int q=0;q<120*100&&!r.b[0].done;q++){ r.step(person.press(r)); r.events.clear(); if(q%30||r.clock<2) continue;
             for(int k=1;k<r.fieldSize();k++) if(!r.b[k].done) race.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING);
@@ -2003,9 +2015,24 @@ static void niceRidersTest(Track& c){
     race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*40<race.n);          // nobody left behind a car in a narrow street
     cars.say("cars in the races"); CHECK(cars.n>2000&&cars.off*100<cars.n&&cars.against*200<cars.n&&cars.left*100<cars.n&&cars.still*5<cars.n);
 }
+// one mission on each of the four original circuits: ranked between the town missions, on a road long enough, and raced to the end
+static void circuitMissionsTest(){
+    const char* tracks[4]={"coast","desert","alpine","city"}; const char* after[4]={"m07","m11","m15","m19"};
+    CHECK(missionList().size()==24&&std::string(missionList().back().id)=="m20");
+    for(int q=0;q<4;q++){
+        const std::string id="c0"+std::to_string(q+1); const int i=missionIndex(id.c_str()); CHECK(i>0&&i==missionIndex(after[q])+1); if(i<0) continue;
+        const auto& m=missionList()[size_t(i)]; CHECK(std::string(m.trackId)==tracks[q]&&!*m.route);
+        Track t; for(const auto& d:trackList()) if(d.id==m.trackId) t.build(trackAtTime(d,m.tod),"",nullptr);
+        Race r; Person person; person.fights=false; r.trafficHour=todToHour(m.tod); r.startMode(t,m.mode,m.rivals+1,3,38,uint32_t(11+q),m.distOrLaps,m.startS); r.prepareRivals(i);
+        int falls=0; for(int k=0;k<120*400&&!r.b[0].done;k++){ Input flat{}; flat.throttle=1; r.step(r.openDrag()?flat:person.press(r));          // the drag strip of the old town is a straight of its own: throttle open
+            for(const auto& e:r.events) falls+=e.kind==FELL&&e.rider==0; r.events.clear(); }
+        std::printf("%s on %s: %.0f s, place %d, %d falls, %.0f m of road\n",m.id,m.trackId,r.b[0].done,r.b[0].place,falls,t.len);
+        CHECK(r.b[0].done>0);
+    }
+}
 // the stunt show of mission 8: on Place Masséna, figures score there and nowhere else, different ones multiply, and the clock ends it
 static void stuntShowTest(Track& c){
-    const auto& m=missionList()[7]; CHECK(m.mode==MODE_STUNT&&m.distOrLaps>0);
+    const auto& m=missionList()[size_t(missionIndex("m08"))]; CHECK(m.mode==MODE_STUNT&&m.distOrLaps>0);
     c.reroute(m.route); Race r; r.startMode(c,m.mode,m.rivals+1,0,38,8,m.distOrLaps,m.startS);
     CHECK(r.fieldSize()==1&&r.car.empty()&&r.openCity()&&r.driftTarget==m.distOrLaps&&stunt::outside(r.b[0].x,r.b[0].z)<0);
     r.clock=1; r.b[0].speed=4; r.wheelie=.3f; r.slowLift=1; for(int i=0;i<120;i++) r.stuntStep();
@@ -2108,11 +2135,12 @@ static void realNiceTest(){
     Track c; for(const auto& d:trackList()) if(d.id=="nice") c.outline(d);
     const float lap=c.len;
     for(const auto& m:missionList()){
+        if(m.id[0]=='c') continue;          // the four on the original circuits: circuitMissionsTest
         CHECK(std::string(m.trackId)=="nice");
         c.reroute(m.route);
         int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
         const std::string way=m.route; const float least=way=="gare"?250.f:way=="saleya"||way=="garibaldi"?400.f:1500.f;          // the station forecourt, the market and Place Garibaldi are short loops on purpose
-        const float most=way=="ephrussi"?18000.f:lap;          // as far as Cap Ferrat and back
+        const float most=way=="ephrussi"?18000.f:way=="observatoire"?19500.f:way=="alban"?9500.f:lap;          // as far as Cap Ferrat, the Observatory or the fort of Mont Alban, and back
         if(!(c.len>least&&c.len<most)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
         CHECK(c.len>least&&c.len<most&&tight==0&&m.startS<c.len);
         int wrong=0; if(m.mode!=MODE_CIRCUIT) for(float s=m.startS;s<std::min(m.startS+m.distOrLaps,c.len);s+=4){          // and no race is laid against the one-way signs, not even those of the lanes
@@ -2130,6 +2158,12 @@ static void realNiceTest(){
         if(std::string(m.route)=="ephrussi"){                        // the first leg of the seventeenth ends by the garden of the villa on Cap Ferrat, the second at the port
             const float end=c.turnBack+70+m.back; const float3 v=c.at(c.turnBack,0); std::printf("villa at %.0f m of %.0f, %.0f %.0f, %.1f m up\n",c.turnBack,c.len,v.x,v.z,G.elevation(v.x,v.z));
             CHECK(m.back>0&&m.startS+m.distOrLaps<c.turnBack-20.f&&m.startS+m.distOrLaps>c.turnBack-140.f&&end<c.len-40.f&&end>c.len-500.f&&hypotf(v.x-5046.f,v.z+307.f)<9.f&&G.elevation(v.x,v.z)>57.f&&G.streetName(5110,-389)=="VILLA EPHRUSSI"); }
+        if(const auto*W=heights::wayOf(m.route)){                    // the three heights: where each of those races starts and ends, and how far up it is there
+            const float from=m.startS,to=m.startS+m.distOrLaps; const float3 p=c.at(from,0),q=c.at(to,0); const float up=G.elevation(p.x,p.z),down=G.elevation(q.x,q.z); std::printf("%s: %s from %.0f m up at %.0f %.0f to %.0f m up at %.0f %.0f, %.0f m round\n",m.id,m.route,up,p.x,p.z,down,q.x,q.z,c.len);
+            CHECK(to<c.len-40.f&&(W->round>0)==(c.turnBack>0));
+            if(!strcmp(m.route,"alban")) CHECK(up<60&&fabsf(down-heights::FORT_H)<8&&to<c.turnBack-20&&to>c.turnBack-90&&hypotf(q.x-heights::FORT_X,q.z-heights::FORT_Z)<80);
+            else if(!strcmp(m.route,"cimiez")) CHECK(up>105&&down<15&&hypotf(p.x-heights::ABBEY_X,p.z-heights::ABBEY_Z)<60&&hypotf(q.x-290.f,q.z+190.f)<150);          // from the monastery to Place Masséna
+            else CHECK(up>360&&down<12&&from>c.turnBack&&hypotf(p.x-heights::DOME_X,p.z-heights::DOME_Z)<80&&G.streetName(q.x,q.z)=="PROMENADE DES ANGLAIS"); }
         if(std::string(m.route)=="rossetti"){                        // the second one finishes on Place Rossetti, before the cathedral
             const float at=c.project(814.8f,-205.5f,-1).s; std::printf("Place Rossetti at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }
@@ -2162,9 +2196,45 @@ static void testFastRoads(){
     CHECK(holes==0); CHECK(below>500); CHECK(drop==0);
 }
 
+// Each preparation does one clear thing: no fire without another exhaust, one line of exhausts per bike, a turbo one feels.
+static void preparationTest(){
+    Track t=road();
+    struct Run{ int bangs=0; float flash=0, pull=0, top=0; };
+    auto ride=[&](int bike,int turbo,int exhaust,int mode,float seconds){
+        Race g; g.mine=bike; g.playerTune.level[UP_TURBO]=turbo; g.playerTune.level[UP_EXHAUST]=exhaust; g.playerTune.exhaustMode=mode;
+        g.start(t,1,0,0,1); g.clock=5; g.b[0].gear=1; g.place(g.b[0],100,0,2);
+        Run r; float from=0;
+        for(int i=0;i<int(seconds/DT);++i){
+            const float now=i*DT; Input in; in.manual=true; in.throttle=seconds<12&&now>8.5f&&now<10?0:1;
+            g.events.clear(); g.step(in);
+            for(auto&e:g.events) r.bangs+=e.kind==BACKFIRE;
+            const float kmh=g.b[0].speed*3.6f; r.flash=std::max(r.flash,g.popFlash); r.top=std::max(r.top,kmh);
+            if(!from&&kmh>=60) from=now; if(!r.pull&&kmh>=140) r.pull=now-from;
+            if(g.b[0].s>3800) g.b[0].s-=3600;
+        }
+        return r;
+    };
+    for(int b=0;b<BIKES();++b){
+        for(int mode=0;mode<3;++mode){ const Run stock=ride(b,0,0,mode,11); CHECK(stock.bangs==0&&stock.flash==0); }
+        const Run stock=ride(b,0,0,1,11), loud=ride(b,0,1,1,11), one=ride(b,1,0,1,11), three=ride(b,3,0,1,11);
+        CHECK(loud.bangs>=2&&loud.flash>.5f);
+        CHECK(fabsf(loud.pull-stock.pull)<.03f);          // noise is not power
+        CHECK(stock.pull>0&&one.pull<stock.pull*.88f&&three.pull<stock.pull*.72f);
+        const ExhaustKit& k=exhaustKit(bikeList()[b].model);
+        for(int o=0;o<b;++o){ const ExhaustKit& q=exhaustKit(bikeList()[o].model);
+            CHECK(std::string(k.stage[0])!=q.stage[0]&&std::string(k.voice)!=q.voice&&std::string(k.flame.name)!=q.flame.name&&k.bang!=q.bang&&k.bark!=q.bark&&length(k.flame.outer-q.flame.outer)>.08f); }
+        using moto::Cue;          // a bang starts hard but stays within the scale, and dies away
+        for(int stage=1;stage<4;++stage){ moto::Transient f; f.set(Cue::Pop,.5f,.9f,stage,37+b,&k); float peak=0,last=0;
+            for(int i=0;i<=int(f.duration()*snd::SR)+1;++i){ const float x=f.tick(i/snd::SR); CHECK(std::isfinite(x)); peak=std::max(peak,fabsf(x)); last=x; }
+            CHECK(peak>.3f&&peak<1&&fabsf(last)<.01f); }
+    }
+    for(int b=0;b<BIKES();++b) if(bikeList()[b].id=="supermoto") CHECK(ride(b,3,3,1,40).top<=201.f);
+}
 int main(){
     motorcycleAudio();
+    preparationTest();
     realNiceTest(); testFastRoads(); enterCity("city");
+    circuitMissionsTest();
     promenadeTest();
     niceStreetsTest();
     tramTest();

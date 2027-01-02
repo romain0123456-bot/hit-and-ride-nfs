@@ -22,7 +22,8 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RESULT) drawResult(u);
     }
     if(!plain) drawToast(u); drawWipe(u);
-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED&&!shedRiding; v.studio=page==SHED?&shedStudio:nullptr; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()&&!vista()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+    View v; const bool choosing=staged(); if(choosing!=wasStaged){ wasStaged=choosing; cut=true; }          // the bike being chosen stands in the workshop
+    v.race=choosing?&stage:&seen(); v.looks=page==SHED?&shedLooks:choosing?&stageLooks:&looks; v.bare=(page==SHED&&!shedRiding)||choosing; v.studio=page==SHED?&shedStudio:choosing?&stageStudio:nullptr; v.who=page==SHED?bike:choosing?freeBikeIdx:0; v.sprites=choosing?nullptr:&glow; v.lights=choosing?nullptr:&lamps; v.cam=choosing?Camera{v3(0,1.55f,0),v3(0,1.55f,1),45.93f,0}:shot; v.eyes=ours()&&shown==EYES; v.t=t; const bool dry=choosing||(page==HOME&&terrace); v.rain=dry?0:show.rain; v.storm=dry?0:std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():page==HOME&&terrace?TERRACE_HOUR:dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()&&!vista()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
 }
 void Game::drawToast(UI&u){
     if(toastT<=0||page==RESULT) return;
@@ -36,7 +37,7 @@ void Game::drawToast(UI&u){
 void Game::drawLoading(UI&u){
     float cx=u.W/2, w=720; const float y=140;
     u.pic(11,cx-220,y,440,275);
-    ugLogo(u,cx-270,y+290,540,1);
+    ugLogo(u,cx-320,y+285,640,1);
     float p=prog;
     ugFrame(u,cx-w/2,y+550,w,16,1,6,UG_CYAN(1),UG_DARK(1));
     if(p>.01f) u.box(cx-w/2+3,y+553,(w-6)*p,10,UG_CYAN(1),4);
@@ -69,193 +70,6 @@ void Game::drawRadio(UI&u,float x,float y,float a,bool compact){
     u.text(line2,bx+68,by+58,20,UG_CYAN(.90f*a),SEMI);
 }
 
-// ================================================================ HOME SCREEN (Inspired by Moto Underground Concept)
-void Game::drawHome(UI&u){
-    if(panel==SETTINGS){ drawSettings(u); return; } if(panel==STATS){ drawStats(u); return; }
-    if(panel==CREWS){ drawCrews(u); return; } if(panel==MISSIONS){ drawMissions(u); return; }
-    if(panel==WORLDMAP){ drawWorldMap(u); return; } if(panel==PUB){ drawPub(u); return; }
-    if(panel==FREERIDE){ drawFreeRide(u); return; }
-
-    const float in=smooth01(pageT/.6f), sl=(1-in)*-60, M=64;
-    u.fade(0,0,u.W*.42f,u.H,K(.78f*in),K(0));
-    u.fade(0,u.H*.74f,u.W,u.H*.26f,K(0),K(.86f*in),true);
-
-    // ---- Top-Left: MOTO UNDERGROUND — TUNING & STREET RACING
-    ugLogo(u,M+sl,26,530,in);
-
-    // ---- Top-Right: Pilot Profile Card (PILOTE, REP Stars, NIVEAU, CRÉDITS)
-    const int ownIdx=ownsBike(bike)?bike:(ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE);
-    const bool hasCrew=(crew>=0&&crew<CREW_COUNT);
-    const CrewSpec* cr=hasCrew?&crewList()[size_t(crew)]:nullptr;
-    {
-        const float cw=450, ch=114, cx=u.W-M-cw, cy=28;
-        const bool ov=!panel&&over(cx,cy,cw,ch);
-        if(ov&&click) open(STATS);
-        ugFrame(u,cx,cy,cw,ch,in,12,ov?GOLD(1):UG_CYAN(1),UG_BG(1));
-        const int lvl=1+totalRep()/300;
-        const int stars=std::clamp(1+totalRep()/500,1,5);
-        u.text("PILOTE : "+myName,cx+22,cy+36,24,W(in),BLACK_I,0,1);
-        u.text("REP :",cx+22,cy+68,20,W(.78f*in),BOLD_I,0,1);
-        ugStars(u,cx+80,cy+68,16,stars,5,in);
-        u.text("NIVEAU "+std::to_string(lvl),cx+208,cy+68,20,W(.94f*in),BOLD_I,0,1);
-        u.text("CRÉDITS : "+moneyText(cash()),cx+22,cy+98,22,GREEN(in),BLACK_I,0,1);
-        // Helmet / Pilot Avatar Badge
-        const float ax=cx+cw-96, ay=cy+15, as=82;
-        u.box(ax,ay,as,as,UG_DARK(.95f*in),10);
-        u.box(ax,ay,as,as,UG_CYAN(.75f*in),10,0,2);
-        u.box(ax+18,ay+14,46,42,W(.85f*in),18);
-        u.box(ax+24,ay+24,34,16,UG_DARK(.95f*in),6);
-        u.box(ax+14,ay+56,54,18,hasCrew?rgb(cr->hex,.95f*in):UG_CYAN(.85f*in),6);
-        // Live 24h Riviera Day/Night Clock pill right below Pilot Profile Card (click or press T to jump phase)
-        const float ty=cy+ch+12, th=40;
-        const bool tov=!panel&&over(cx,ty,cw,th);
-        if(tov&&click){ setTod(tod+1); sound.play(Sound::CLICK); say(dayClockText(),1.8f); }
-        ugFrame(u,cx,ty,cw,th,in,8,tov?GOLD(1):UG_CYAN(.72f),UG_DARK(.90f));
-        u.text(dayClockText(),cx+18,ty+27,20,GOLD(in),BLACK_I,0,1);
-        u.text(cycleModeName(cycleMode),cx+cw-18,ty+27,15,tov?W(in):UG_CYAN(.88f*in),BOLD_I,2,1);
-    }
-
-    // ---- Left Navigation Panel (9 rows inside glowing cyan Underground frame)
-    const int doneM=missionsDoneCount();
-    const auto&L=trackList();
-    struct MRow { const char* label; std::string val; };
-    const MRow rows[9]={
-        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURA BAY · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
-        {"BALADE LIBRE",             "AZURA BAY, RUE PAR RUE"},
-        {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
-        {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
-        {"CARTE DU MONDE & GPS",     "AZURA BAY"},
-        {"MISSIONS CARRIÈRE",        std::to_string(doneM)+" / "+std::to_string(missionList().size())},
-        {"GANGS DE MOTARDS",         hasCrew?cr->name:"AUCUN GANG"},
-        {"OPTIONS & RÉGLAGES",       cycleModeName(cycleMode)},
-        {"QUITTER",                  ""}
-    };
-    const float fx=M+sl, fy=254, fw=500, fh=568;
-    ugFrame(u,fx,fy,fw,fh,in,12,UG_CYAN(1),UG_BG(1));
-    const float rx=fx+18, rw=fw-36, ry0=fy+18, rh=52, rstep=60;
-    for(int i=0;i<9;i++){
-        const float ry=ry0+i*rstep;
-        const bool ov=!panel&&over(rx,ry,rw,rh);
-        if(ov){ if(homeRow!=i) homeRow=i; if(click&&wipe<0) homeAction(i,0); }
-        const bool sel=(homeRow==i);
-        if(sel){
-            u.box(rx-2,ry-2,rw+4,rh+4,UG_CYAN(.26f*in),9,10);
-            u.box(rx,ry,rw,rh,UG_SEL(in),7);
-            u.box(rx,ry,rw,rh,UG_CYAN(in),7,0,2.2f);
-            u.box(rx,ry+8,5,rh-16,UG_CYAN(in),2);
-        } else {
-            u.box(rx,ry,rw,rh,UG_DARK((ov?.85f:.66f)*in),7);
-            u.box(rx,ry,rw,rh,UG_STEEL(in),7,0,1.2f);
-        }
-        u.text(rows[i].label,rx+18,ry+34,24,W((sel?1.f:.90f)*in),BLACK_I,0,.5f);
-        if(i==0&&sel) u.text(">",rx+rw-18,ry+36,30,UG_CYAN(in),BLACK_I,2);
-        else if(rows[i].val.size()){
-            float vs=16.5f;
-            if(u.width(rows[i].val,vs,BOLD_I)>210) vs*=210/u.width(rows[i].val,vs,BOLD_I);
-            u.text(rows[i].val,rx+rw-16,ry+33,vs,sel?UG_CYAN(in):W(.58f*in),BOLD_I,2);
-        }
-    }
-
-    // ---- Bottom-Right: Bike Stats Card (MOTO : ..., VITESSE MAX, ACCÉLÉRATION, MANIABILITÉ, NITRO)
-    ugBikeCard(u,u.W-M-408,u.H-62-22-204,408,ownIdx,tuningOf(ownIdx),crew,in);
-
-    // ---- Bottom Footer Bar (Controls + Now Playing Song & BPM)
-    const RadioStation&rs=radioList()[size_t(radioIdx)];
-    const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    bool radClick=false;
-    ugFooter(u,{{"ENTER","SÉLECTIONNER"},{"B","GARAGE"},{"TAB","CARTE GPS"},{"J/K","RADIO"}},rs,playing,sound.songBpm.load(),in,&radClick,!panel,mouse,click);
-    if(radClick) setRadio(radioIdx+1,true);
-
-    if(panel==LEAVE) drawLeave(u);
-}
-
-// ================================================================ BALADE LIBRE & COURSE RAPIDE (CHOISIR CIRCUIT, MODE & MOTO)
-void Game::drawFreeRide(UI&u){
-    const float M=72, in=1.f;
-    u.fade(0,0,u.W,u.H,UG_DARK(.88f),UG_DARK(.88f));
-    ugLogo(u,M,24,420,in);
-    ugFrame(u,u.W-M-460,34,460,66,in,10,UG_CYAN(1),UG_BG(1));
-    u.text(freeIsRace?"COURSE RAPIDE  ·  CIRCUIT & MOTO":"BALADE LIBRE  ·  MODE EXPLORATION",u.W-M-230,75,22,UG_CYAN(in),BLACK_I,1,1.5f);
-
-    const auto&L=trackList();
-    const int rMode=freeIsRace?1:-1, rTod=freeIsRace?2:1, rBike=freeIsRace?3:2, rGo=freeIsRace?4:3;
-    // Section 1: Circuit, Mode (if Course Rapide) & Heure du jour
-    const float sx=M, sy=222, sw=u.W-2*M, sh=332;
-    ugFrame(u,sx,sy,sw,sh,in,12,freeRow<=rTod?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
-    u.text(freeIsRace?"1. CIRCUIT, MODE & HEURE":"1. CHOISIR LE CIRCUIT & L'HEURE",sx+26,sy+38,24,freeRow<=rTod?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
-
-    if(freeIsRace){
-        const float mx=sx+sw-720, my=sy+14, mw=320, mh=40;
-        const bool ov=over(mx,my,mw,mh), sel=(freeRow==rMode);
-        if(ov){ freeRow=rMode; if(click){ gameMode=(gameMode+1)%MODE_COUNT; while(gameMode==MODE_ROAM||gameMode==MODE_STUNT) gameMode=(gameMode+1)%MODE_COUNT; sound.play(Sound::CLICK); } }
-        ugFrame(u,mx,my,mw,mh,in,8,sel?GOLD(1):UG_CYAN(.75f),sel?UG_SEL(1):UG_DARK(1));
-        u.text("MODE : <  "+std::string(modeName(gameMode))+"  >",mx+mw/2,my+27,20,sel?W(in):GOLD(in),BLACK_I,1,1);
-    }
-
-    // Time of Day pill top-right inside Section 1
-    {
-        const float tx=sx+sw-380, ty=sy+14, tw=356, th=40;
-        const bool ov=over(tx,ty,tw,th), sel=(freeRow==rTod);
-        if(ov){ freeRow=rTod; if(click){ setTod(tod+1); sound.play(Sound::CLICK); } }
-        ugFrame(u,tx,ty,tw,th,in,8,sel?GOLD(1):UG_CYAN(.7f),sel?UG_SEL(1):UG_DARK(1));
-        u.text("<  "+dayClockText()+"  >",tx+tw/2,ty+27,20,sel?GOLD(in):W(in),BLACK_I,1,1);
-    }
-
-    const int N=int(L.size()); const float gap=20, cw=(sw-52-(N-1)*gap)/N, ch=228, cy=sy+66;
-    for(int i=0;i<N;i++){
-        const bool sel=(i==pick); const float cx=sx+26+i*(cw+gap);
-        const bool ov=over(cx,cy,cw,ch);
-        if(ov&&click){ freeRow=0; pick=i; sound.play(Sound::CLICK); }
-        u.pic(i,cx,cy,cw,ch,9,simd_make_float4(1,1,1,sel?1.f:.62f));
-        u.box(cx,cy,cw,ch,UG_DARK(sel?.25f:.62f),9);
-        if(sel) ugFrame(u,cx-2,cy-2,cw+4,ch+4,in,10,freeRow==0?GOLD(1):UG_CYAN(1),make_float4(0,0,0,0));
-        else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
-        u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
-        u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
-        const char*sub=(i==0)?"CIRCUIT + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":L[size_t(i)].id=="nice"?"LA VILLE DE LA CARRIÈRE, 1:1":"MONTAGNE TOUGE";
-        u.text(sub,cx+16,cy+ch-12,16,W(.78f),BOLD_I);
-    }
-
-    // Section 2: Choisir sa Moto (toutes débloquées en Balade Libre / Course Rapide!)
-    const float by=sy+sh+22, bh=340;
-    ugFrame(u,sx,by,sw,bh,in,12,freeRow==rBike?UG_CYAN(1):UG_STEEL(1),UG_BG(1));
-    u.text("2. CHOISIR SA MOTO (TOUTES DISPONIBLES)",sx+26,by+38,24,freeRow==rBike?UG_CYAN(in):W(.85f),BLACK_I,0,1.5f);
-
-    const int NB=BIKES(); const float bgap=16, bw=(sw-52-440-(NB-1)*bgap)/NB, bcy=by+64, bch=180;
-    for(int i=0;i<NB;i++){
-        const BikeSpec&B=bikeList()[size_t(i)];
-        const bool sel=(i==freeBikeIdx); const float bx=sx+26+i*(bw+bgap);
-        const bool ov=over(bx,bcy,bw,bch);
-        if(ov&&click){ freeRow=rBike; freeBikeIdx=i; sound.play(Sound::CLICK); }
-        if(sel) ugFrame(u,bx,bcy,bw,bch,in,10,freeRow==rBike?GOLD(1):UG_CYAN(1),UG_SEL(.92f));
-        else { u.box(bx,bcy,bw,bch,UG_DARK(.82f),10); u.box(bx,bcy,bw,bch,UG_STEEL(in),10,0,1.5f); }
-        u.text(B.name,bx+bw/2,bcy+46,std::min(23.f,23*(bw-14)/u.width(B.name,23,BLACK_I)),sel?W(in):UG_CYAN(in),BLACK_I,1);          // seven in a row: long names shrink
-        u.text(upper(B.kind),bx+bw/2,bcy+74,16,W(.72f),BOLD_I,1);
-        const BikeBench F=benchBike(i,tuningOf(i),crew);
-        char sp[24]; snprintf(sp,sizeof sp,"%.0f KM/H",F.topKmh);
-        u.text(sp,bx+bw/2,bcy+118,26,W(in),BLACK_I,1);
-        ugSegBar(u,bx+16,bcy+136,bw-32,10,std::clamp((F.topKmh-170)/160,.15f,1.f),sel?W(1):UG_CYAN(1),in,8);
-    }
-
-    // Live Bike Stats Card on right side of Section 2
-    ugBikeCard(u,sx+sw-436,by+52,410,freeBikeIdx,tuningOf(freeBikeIdx),crew,in);
-
-    // Launch CTA Button
-    {
-        const float lw=380, lh=58, lx=sx+26, ly=by+bh-76;
-        const bool ov=over(lx,ly,lw,lh), sel=(freeRow==rGo||ov);
-        if(ov&&click&&wipe<0){ launchFreeRide(); return; }
-        ugFrame(u,lx,ly,lw,lh,in,10,sel?GREEN(1):UG_CYAN(1),sel?rgb(0x12784A,.95f):UG_SEL(1));
-        u.text(freeIsRace?"LANCER LA COURSE >":"LANCER LA BALADE >",lx+lw/2,ly+38,26,W(in),BLACK_I,1,1);
-    }
-
-    const RadioStation&rs=radioList()[size_t(radioIdx)];
-    const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    bool radClick=false;
-    ugFooter(u,{{"ENTER","CONFIRMER"},{"SPACE","LANCER"},{"UP DOWN","SECTION"},{"< >","CHANGER"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),in,&radClick,true,mouse,click);
-    if(radClick) setRadio(radioIdx+1,true);
-}
-
 void Game::drawPause(UI&u){
     u.fade(0,0,u.W,u.H,UG_DARK(.74f),UG_DARK(.74f));
     const int N=12; const float fw=700, fh=766, fx=u.W/2-fw/2, fy=186;
@@ -266,9 +80,8 @@ void Game::drawPause(UI&u){
     const std::string n[N]={"REPRENDRE","CARTE DU MONDE & GPS","RECOMMENCER","HEURE DU JOUR","CYCLE JOUR / NUIT","RADIO FM","BOÎTE DE VITESSES","CAMÉRA","AIDE AU FREINAGE","SAUVEGARDER","MENU PRINCIPAL","QUITTER"};
     for(int i=0;i<N;i++){
         const float yy=y+i*st; if(!panel&&pauseRow(mouse)==i) item=i; const bool on=i==item;
-        if(on) ugFrame(u,x,yy,w,h,1,8,UG_CYAN(1),UG_SEL(1));
-        else { u.box(x,yy,w,h,UG_DARK(.78f),8); u.box(x,yy,w,h,UG_STEEL(1),8,0,1.2f); }
-        u.text(n[i],x+22,yy+33,24,W(on?1:.90f),BLACK_I);
+        ugButton(u,x,yy,w,h,on);
+        u.text(n[i],x+58,yy+33,24,W(on?1:.90f),BOLD);
         std::string val;
         if(i==1) val=gpsPoi>=0?cityPoiList()[size_t(gpsPoi)].name:"CHOISIR";
         else if(i==3) val=dayClockText();
@@ -466,32 +279,6 @@ void Game::drawCrews(UI&u){
     ugFooter(u,{{"ENTER","GPS VERS LE BAR"},{"< >","CHOISIR"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
 }
 
-void Game::drawMissions(UI&u){
-    const float M=72, W2=u.W-2*M; u.fade(0,0,u.W,u.H,UG_DARK(.93f),UG_DARK(.93f));
-    ugLogo(u,M,22,360,1); u.box(M,160,64,5,UG_CYAN(),2); u.text("MISSIONS CARRIÈRE",M+78,169,25,W(.92f),BOLD_I,0,4);
-    const auto&ML=missionList(); int doneN=0; for(int i=0;i<int(ML.size());i++) if(missionDone(i)) doneN++;
-    ugFrame(u,u.W-M-420,34,420,58,1,10,GREEN(1),UG_BG(1));
-    u.text(std::to_string(doneN)+" / "+std::to_string(ML.size())+" TERMINÉES  ·  "+moneyText(cash()),u.W-M-210,70,22,GREEN(),BLACK_I,1);
-    const float y0=206, st=82, h=72;
-    for(int v=0;v<8&&missionScroll+v<int(ML.size());v++){
-        const int i=missionScroll+v; const MissionSpec&m=ML[size_t(i)];
-        const float y=y0+v*st; const bool on=i==row, done=missionDone(i), ov=over(M,y,W2,h);
-        if(ov&&click){ row=i; launchMission(i); return; }
-        const CrewSpec&cr=crewList()[size_t(m.crew)];
-        if(on) ugFrame(u,M,y,W2,h,1,9,UG_CYAN(1),UG_SEL(1));
-        else { u.box(M,y,W2,h,UG_DARK(.78f),9); u.box(M,y,W2,h,UG_STEEL(1),9,0,1.2f); }
-        u.box(M+2,y+6,8,h-12,rgb(cr.hex,1),2);
-        u.text(std::to_string(i+1)+".  "+m.title+(done?"   [TERMINÉE]":""),M+28,y+32,26,done?GREEN():W(),BLACK_I);
-        u.text(std::string(m.brief),M+28,y+58,19,W(.74f),MEDIUM);
-        u.text(std::string(modeName(m.mode))+"  ·  "+todName(m.tod)+"  ·  "+cr.name,M+W2-340,y+34,20,UG_CYAN(),BOLD_I,2);
-        const int rewCash=done?missionRematchCash(m):m.cash, rewRep=done?missionRematchRep(m):m.rep;
-        u.text((done?"REVANCHE  ":"")+moneyText(rewCash)+"   +"+std::to_string(rewRep)+" REP",M+W2-24,y+46,done?22:26,done?UG_CYAN():GOLD(),BLACK_I,2);
-    }
-    const RadioStation&rs=radioList()[size_t(radioIdx)];
-    const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    ugFooter(u,{{"ENTER","LANCER LA MISSION"},{"UP DOWN","DÉFILER (20)"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
-}
-
 void Game::drawSettings(UI&u){
     const float M=72, w=std::min(960.f,u.W*.58f); u.fade(0,0,u.W*.74f,u.H,UG_DARK(.94f),K(0)); u.fade(0,u.H-190,u.W,190,K(0),UG_DARK(.85f),true);
     ugLogo(u,M,20,340,1); u.box(M,154,64,5,UG_CYAN(),2); u.text("OPTIONS · CYCLE 24H & BOÎTE DE VITESSES",M+78,163,22,W(.92f),BOLD_I,0,2.5f);
@@ -563,7 +350,8 @@ void Game::drawResult(UI&u){
         if(halfway){ u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0); u.text("SAINT-JEAN-CAP-FERRAT  ·  VILLA EPHRUSSI",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
             u.text("ALLER : "+std::to_string(firstPlace)+(firstPlace==1?"ER":"E")+" EN "+clockText(firstTime)+"   ·   TOUT SE JOUE AU RETOUR",74,u.H-44,26,UG_CYAN(in),BOLD_I); u.text("ENTRÉE : REPARTIR VERS AZURA BAY",u.W-72,u.H-44,24,W(.8f*in),BOLD_I,2); return; }
         u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0);
-        u.text(onSquare()?"PLACE ROSSETTI · AZURA BAY":"AZURA BAY VUE DE LA COLLINE DU CHÂTEAU",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
+        static const char*const HIGH[5]={"","LE MONT ALBAN · LA RADE DE VILLEFRANCHE","PLACE MASSÉNA · AZURA BAY","LA PROMENADE · ROI D'AZURA BAY","LA PROMENADE DES ANGLAIS · AZURA BAY"};
+        u.text(onHeights()?HIGH[onHeights()+(onHeights()==3&&place>1)]:onSquare()?"PLACE ROSSETTI · AZURA BAY":"AZURA BAY VUE DE LA COLLINE DU CHÂTEAU",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
         u.text(dayClockText()+"   ·   "+std::to_string(place)+(place==1?"ER":"E")+(lastCashGain>0?"   ·   +$"+std::to_string(lastCashGain)+"   ·   +"+std::to_string(lastRepGain)+" REP":""),74,u.H-44,26,UG_CYAN(in),BOLD_I);
         u.text("ENTRÉE : REJOUER   ·   ÉCHAP : CONTINUER",u.W-72,u.H-44,24,W(.8f*in),BOLD_I,2);
         return;

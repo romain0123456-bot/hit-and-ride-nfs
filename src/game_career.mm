@@ -2,6 +2,13 @@
 #include "game.h"
 #include <cmath>
 
+// Until 2027 the turbo and the bottles were one part. Whoever had bought it owns both now, stage for stage.
+void Game::splitParts(){
+    if(save.get("parts")>=2) return;
+    bool any=false;
+    for(int b=0;b<BIKES();b++){ const std::string id="up_"+bikeList()[size_t(b)].id+"_"; const float had=save.get(id+std::to_string(UP_TURBO)); if(had>0&&save.get(id+std::to_string(UP_NOS))<had){ save.n[id+std::to_string(UP_NOS)]=had; any=true; } }
+    save.n["parts"]=2; if(any) save.store();
+}
 // ================================================================ career helpers (Garage tuning, ownership, missions, FM Radio)
 int Game::paintNow(int b) const { return std::clamp(int(save.get("paint_"+bikeList()[std::clamp(b,0,BIKES()-1)].id,float(paintOf(b)))),0,int(paintList().size())-1); }
 Tuning Game::tuningOf(int b) const {
@@ -27,7 +34,7 @@ Look Game::lookFor(int b, const Tuning& tu, int paintIdx) const {
     (void)b;
     // a member who has made RUNNER rides in the gang's jacket
     const bool jacket=crew>=0&&crew<CREW_COUNT&&crewRankLevel(crewRep(crew))>=GIFT_JACKET;
-    return {p.paint,jacket?gangStyle(crew).suit:p.suit,jacket?gangStyle(crew).trim:p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load()};
+    return {p.paint,jacket?gangStyle(crew).suit:p.suit,jacket?gangStyle(crew).trim:p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load(),tu.level[UP_EXHAUST]};
 }
 Look Game::lookOf(int b) const {
     return lookFor(b, tuningOf(b), paintNow(b));
@@ -424,7 +431,7 @@ void Game::enterPoi(int poiIdx){
         pubCrew=std::clamp(p.param,0,CREW_COUNT-1); pubJobs=false;
         go([this]{ open(PUB); });
     } else if(p.kind==POI_MISSION){
-        if(p.param==1){ launchMission(storyStage()==4?nextMission():(missionsDoneCount()>=16?19:3)); }        // Départ Place Masséna (m04 / Finale m20)
+        if(p.param==1){ launchMission(storyStage()==4?nextMission():(missionsDoneCount()>=int(missionList().size())-4?(nextMission()<0?int(missionList().size())-1:nextMission()):missionIndex("m04"))); }        // Départ Place Masséna (m04 / Finale m20)
         else if(p.param==2){ launchMission(6); }                              // Drag 1000m Ligne Droite (m07)
         else if(storyStage()==3){ launchMission(nextMission()); }                         // Ch.4 Soirée sur la Promenade (m02)
         else if(activeMission>=0&&activeMission<int(missionList().size())) launchMission(activeMission);
@@ -545,7 +552,7 @@ void Game::grantRewards(bool won, int place, bool isOutrun){
                 baseCash=rCash+5*lastStyleRep; baseRep=rRep+lastStyleRep;
                 lastRankUp="REVANCHE GAGNÉE · PRIME DE REMATCH";
             }
-            // Auto-select next incomplete mission (-1 once all 20 missions are complete)
+            // Auto-select next incomplete mission (-1 once every mission is complete)
             activeMission=nextMission();
         }
     }

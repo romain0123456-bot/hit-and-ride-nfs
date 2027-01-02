@@ -246,6 +246,13 @@ struct CareerTest {
             CHECK(reloaded.ownsBike(secondBike)&&reloaded.save.get("career_complete")>.5f);
             fs::remove_all(tmpDir);
         }
+        // A career saved before the circuit missions keeps everything it won; the first of them simply becomes the next race.
+        {
+            Game old(renderer,"");
+            for(int i=1;i<=10;i++) old.save.n["mis_m"+std::string(i<10?"0":"")+std::to_string(i)]=1;
+            CHECK(old.missionsDoneCount()==10&&old.nextMission()==missionIndex("c01"));
+            CHECK(old.missionDone(missionIndex("m10"))&&!old.missionDone(missionIndex("m11")));
+        }
 
         // Free ride lends every bike; a new career owns the smallest one alone, whatever was ridden before.
         {
@@ -265,7 +272,7 @@ struct CareerTest {
 
         // S7.38: French localization sanity checks (no leftover English labels in career modes & parts).
         CHECK(std::string(modeName(MODE_ROAM))=="BALADE LIBRE");
-        CHECK(std::string(partName(UP_ENGINE))=="MOTEUR / ECU");
+        CHECK(std::string(partName(UP_ENGINE))=="CARTOGRAPHIE");
         CHECK(std::string(partName(UP_BRAKES))=="FREINS");
         CHECK(std::string(partName(UP_TIRES))=="PNEUS & SUSP.");
         CHECK(std::string(partName(UP_WEIGHT))=="ALLÈGEMENT");
@@ -493,6 +500,12 @@ struct CareerTest {
             const Tuning rT=d2.tuningOf(STARTER_BIKE);
             CHECK(fabsf(rT.gearRatio-.75f)<.01f&&fabsf(rT.suspStiff+.5f)<.01f&&rT.boostMap==0&&rT.exhaustMode==2);
             fs::remove_all(tmpDir);
+            // The old part "TURBO / NOS" became two: whoever paid for it keeps both, and is given them only once.
+            Game d3(renderer,""); const std::string part="up_"+bikeList()[STARTER_BIKE].id+"_";
+            d3.save.n.erase("parts"); d3.save.n[part+std::to_string(UP_TURBO)]=2; d3.splitParts();
+            CHECK(d3.tuningOf(STARTER_BIKE).level[UP_TURBO]==2&&d3.tuningOf(STARTER_BIKE).level[UP_NOS]==2&&d3.tuningOf(STARTER_BIKE).level[UP_EXHAUST]==0);
+            d3.save.n[part+std::to_string(UP_TURBO)]=3; d3.splitParts();
+            CHECK(d3.tuningOf(STARTER_BIKE).level[UP_NOS]==2);
             // All 9 Performance/Dyno rows provide clear non-empty French tradeoff hints.
             for(int row=0;row<UP_COUNT+4;++row) CHECK(std::string(dynoRowHint(row,rT)).size()>20);
         }

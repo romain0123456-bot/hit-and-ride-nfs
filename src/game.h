@@ -4,6 +4,7 @@
 #include "camera.h"
 #include "garage.h"          // after camera.h: they bring in `using namespace simd`, which Apple's headers cannot take
 #include "garagespot.h"
+#include "exhaust.h"
 #include "tv.h"
 #include "sound.h"
 #include "feel.h"
@@ -65,6 +66,12 @@ struct Game {
     float shedPreviewHour() const { return shedLight==1?13.0f:(shedLight==2?23.2f:dayTime); }
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
     float radioToastT=0, flashT=0;
+    // the menus: the emblem pointed at in the gang line, the evening on the Château behind the home screen,
+    // and the workshop where the bike being chosen for a ride or a race stands
+    int gangPick=0; bool terrace=false, wasStaged=false; static constexpr float TERRACE_HOUR=16.86f;
+    Race stage; const World* stageWorld=nullptr; std::vector<Look> stageLooks; Studio stageStudio;
+    static int gangSlot(int s){ static const char*const ID[4]={"apex","phantoms","redline","jackals"}; for(int i=0;i<CREW_COUNT;i++) if(std::string(crewList()[size_t(i)].id)==ID[s&3]) return i; return 0; }          // the order of the emblems
+    bool staged() const { return page==HOME&&panel==FREERIDE&&!stage.b.empty(); }
     Game(Renderer&r,const std::string&rt):R(r),root(rt),home(rt){}
     void start(); void jump(float s); void showRide(std::function<bool(Race&)> f,int laps,int paint){ ride(); replay=f; race.laps=laps?laps:race.laps; const Paint&p=paintList()[std::clamp(paint,0,int(paintList().size())-1)]; looks[0]={p.paint,p.suit,p.trim}; }
     void resume(){ cut=true; }
@@ -119,7 +126,7 @@ struct Game {
 private:
     friend struct CareerTest;
     Race was, view; std::shared_ptr<Tape> tape; int tail=0; float tvT=9;
-    bool vista() const; bool onSquare() const; bool wasVista=false; bool twoLegs() const; int leg=0, firstPlace=0; float firstTime=0; bool halfway=false;   // the first or second mission is over: the view of the place fills the screen
+    bool vista() const; bool onSquare() const; int onHeights() const; bool wasVista=false; bool twoLegs() const; int leg=0, firstPlace=0; float firstTime=0; bool halfway=false;   // the first or second mission is over: the view of the place fills the screen
     const vue::Vue* viewOf() const; bool postcard() const; bool wasCard=false;      // a mission with a view (nicevues.h); the countdown is showing it
     bool onTv() const { return page==RESULT&&tv.k>=0; } const Race& seen() const { return onTv()?tv.view:page==SHED?race:view; }
     CamRig rig; Camera shot; std::vector<Look> looks; bool cut=true; float acc=0, wipe=-1, dim=1, slowT=0; int pick=0, loaded=-1, asked=-1, item=0, lastShot=-1, steps=0;
@@ -135,7 +142,7 @@ private:
     std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx); void launchChrono(int trackIdx, bool freeMode=false);
-    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedPose(); void arrive(const GarageFront&f,int tab,const std::string&name); void frontPage(const Keys&k,float dt); void drawFront(UI&u); void garageChange(int item,int dir,bool enter); void garageBuy(); void dress();
+    void homePage(const Keys&k,float dt); void terraceScene(); void stageBike(); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedPose(); void arrive(const GarageFront&f,int tab,const std::string&name); void frontPage(const Keys&k,float dt); void drawFront(UI&u); void garageChange(int item,int dir,bool enter); void exhaustDemo(int stage); int demoStage=1, demoShots=0; float demoT=0, demoWait=0; void splitParts(); void garageBuy(); void dress();
     void happened(const Event&e); void hear(const Race&g,const Event&e); void watch(float dt); void startLamps(const Race&g); void poiBeacons(); void grantRewards(bool won,int place,bool isOutrun);
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();

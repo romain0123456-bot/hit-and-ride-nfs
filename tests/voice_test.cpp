@@ -20,4 +20,12 @@ int main(int c,char**v){
         CHECK(peak<2.2f); CHECK(step<1.2f);          // no click between two stretches of the recording
         CHECK(dB[0]>-29&&dB[0]<-20); CHECK(dB[1]>-14&&dB[1]<-7); CHECK(dB[1]>dB[0]+9); CHECK(dB[3]<dB[1]-6);          // as loud as each other, and louder with the throttle open
     }
+    {   // The bangs of the exhausts: recorded, sharp from the first moment, and bright. Below 1 kHz alone it is a thud, not a crack.
+        int b=-1; CHECK(bangBank.load(root+"/assets/moto/bangs.pcm"));
+        for(b=0;b<7&&!bad;b++) for(int stage=1;stage<4;stage++) for(uint32_t seed=1;seed<9;seed++){
+            moto::Transient f; f.set(moto::Cue::Pop,.5f,.9f,stage,seed*7919,&exhaustKit(b)); CHECK(f.clip!=nullptr);
+            float peak=0, last=0; int at=0; double all=0, high=0; Filter split(1500,.7f); const int n=int(f.duration()*SR);
+            for(int i=0;i<=n;i++){ const float x=f.tick(i/SR); CHECK(std::isfinite(x)); split(x); if(fabsf(x)>peak){ peak=fabsf(x); at=i; } if(i<960){ all+=x*x; high+=split.hp*split.hp; } last=x; }
+            CHECK(peak>.4f&&peak<1.1f); CHECK(at<SR*.02f); CHECK(high>all*.08); CHECK(fabsf(last)<.02f); }
+    }
     printf(bad?"%d checks failed\n":"the voices are fine\n",bad); return bad?1:0; }

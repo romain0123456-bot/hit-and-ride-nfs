@@ -10,7 +10,7 @@ static u8x4 mixed(u8x4 a,u8x4 b,float k){ auto q=[&](int x,int y){ return uint8_
 // ---------------------------------------------------------------- along the road: a station every three metres or so, on the edge of where one can ride
 struct Station { float2 p,out; float y,rise; bool open; };             // rise = how much higher the land behind the edge is than the road
 enum Side { PARAPET, RAILING, RETAINING, GARDEN_, BALUSTER };
-static bool byTheGarden(float2 p){ return simd_distance(p,simd_make_float2(cape::X,cape::Z))<27.f; }
+static bool byTheGarden(float2 p){ return simd_distance(p,simd_make_float2(cape::X,cape::Z))<27.f||simd_distance(p,simd_make_float2(1014.f,2343.f))<24.f; }          // or before the monastery of Cimiez
 static std::vector<std::vector<Station>> stations(const NiceMap&M){
     std::vector<std::vector<Station>> runs; std::vector<float2> line;
     auto flush=[&]{ if(line.size()<2){ line.clear(); return; }
@@ -66,11 +66,16 @@ static void roadside(const CityGrid&G,CityGeo&O){
 // ---------------------------------------------------------------- the woods of the cape and the corniches, seen from across the bay: the dark heart of every crown, which its leaves hide from nearby
 static void canopy(const CityGrid&G,CityGeo&O){
     const NiceMap&M=*G.real; int n=0;
-    for(size_t i=0;i<M.trees.size();i++){ const auto&t=M.trees[i]; if(t.kind<0||t.kind==2||t.kind>3||!M.onCoast(t.x,t.z)) continue; const float r=h01(int(i),71),s=t.kind==3?.82f+.3f*r:.62f+.72f*r; const bool pine=t.kind==1,alone=M.street(t.x,t.z,nullptr,nullptr)<150;
-        const float R=(pine?2.5f:2.1f)*s*(alone?1.f:2.1f),H=(pine?.85f:1.6f)*s*(alone?1.f:1.5f),y=G.elevation(t.x,t.z)+(pine?7.5f:4.9f)*s*(alone?1.f:.85f); Geo&g=O.bPlain[size_t(farBlock(simd_make_float2(t.x,t.z)))]; const u8x4 top=pine?u8x4{74,96,52,255}:u8x4{92,112,60,255},low=dim(top,.58f);
-        const uint32_t k=uint32_t(g.v.size()); auto add=[&](float3 q,float3 nn,u8x4 c){ Vtx v={}; v.p={q.x,q.y,q.z}; nn=normalize(nn); v.n={nn.x,nn.y,nn.z}; v.col=c; v.mr={0,226,0,0}; g.v.push_back(v); }; const float3 c=v3(t.x,y,t.z); add(c+v3(0,H,0),v3(0,1,0),top); add(c-v3(0,H*.8f,0),v3(0,-.3f,1),low);
+    for(size_t i=0;i<M.trees.size();i++){ const auto&t=M.trees[i]; if(t.kind<0||t.kind==2||t.kind>3||!M.onCoast(t.x,t.z)) continue; const float r=h01(int(i),71),s=t.kind==3?.82f+.3f*r:.62f+.72f*r; const bool pine=t.kind==1,alone=M.street(t.x,t.z,nullptr,nullptr)<150; const bool thin=t.z>1562&&!alone; if(thin&&(i&1)) continue;          // behind the town one crown stands for two
+        const float R=(pine?2.5f:2.1f)*s*(alone?1.f:thin?2.7f:2.1f),H=(pine?.85f:1.6f)*s*(alone?1.f:1.5f),y=G.elevation(t.x,t.z)+(pine?7.5f:4.9f)*s*(alone?1.f:.85f); Geo&g=O.bPlain[size_t(farBlock(simd_make_float2(t.x,t.z)))]; const u8x4 top=pine?u8x4{74,96,52,255}:u8x4{92,112,60,255},low=dim(top,.58f);
+        const uint32_t k=uint32_t(g.v.size()); auto add=[&](float3 q,float3 nn,u8x4 c){ Vtx v={}; v.p={q.x,q.y,q.z}; nn=normalize(nn); v.n={nn.x,nn.y,nn.z}; v.col=c; v.mr={0,226,0,0}; g.v.push_back(v); }; const float3 c=v3(t.x,y,t.z);
+        const bool high=heights::above(t.x,t.z);          // seen from the heights a crown is its upper half only and a trunk; both stay inside the tree drawn close to
+        add(c+v3(0,H,0),v3(0,1,0),top); if(!high) add(c-v3(0,H*.8f,0),v3(0,-.3f,1),low);
+        const uint32_t first=high?k+1:k+2;
         for(int j=0;j<5;j++){ const float a=j*1.2566f+r*6,w=R*(.82f+.36f*h01(int(i),j)); const float3 d=v3(cosf(a),0,sinf(a)); add(c+d*w,d+v3(0,.35f,0),mixed(low,top,.55f)); }
-        for(uint32_t j=0;j<5;j++){ const uint32_t p=k+2+j,q=k+2+(j+1)%5; for(uint32_t e:{k,p,q,k+1,q,p}) g.i.push_back(e); } n++; }
+        for(uint32_t j=0;j<5;j++){ const uint32_t p=first+j,q=first+(j+1)%5; for(uint32_t e:{k,p,q}) g.i.push_back(e); if(!high) for(uint32_t e:{k+1,q,p}) g.i.push_back(e); }
+        if(high){ const float ground=y-(pine?7.5f:4.9f)*s*(alone?1.f:.85f),half=(alone?.16f:.45f)*s;          // two crossed blades, wider where no street comes near
+            for(const float3 d:{v3(1,0,0),v3(0,0,1)}){ const uint32_t b=uint32_t(g.v.size()); const float3 foot=v3(c.x,ground,c.z); add(foot-d*half,v3(d.z,.3f,d.x),{88,72,56,255}); add(foot+d*half,v3(d.z,.3f,d.x),{88,72,56,255}); add(c+v3(0,H*.5f,0),v3(d.z,.3f,d.x),{88,72,56,255}); for(uint32_t e:{b,b+1,b+2}) g.i.push_back(e); } } n++; }
     printf("nice: %d crowns on the slopes of the coast\n",n);
 }
 

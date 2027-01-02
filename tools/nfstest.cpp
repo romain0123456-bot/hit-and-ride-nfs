@@ -99,7 +99,7 @@ int main() {
     CHECK(bJack.pull > b3.pull, "CREW_JACKALS perk did not boost launch pull");
     CHECK(paintList().size() >= 12, "expected >=12 underground paints, got %zu", paintList().size());
     CHECK(neonList().size() >= 9, "expected >=9 neon options, got %zu", neonList().size());
-    CHECK(flameList().size() == 4, "expected 4 NOS flame options, got %zu", flameList().size());
+    CHECK(flameList().size() == 5, "expected 5 NOS flame options, got %zu", flameList().size());
     for (int ri = 0; ri < int(riderList().size()); ri++) {
         const auto& r = riderList()[size_t(ri)];
         CHECK(r.weapon == 0, "rider %s still has Road Rash weapon %d", r.name.c_str(), r.weapon);
@@ -301,12 +301,12 @@ int main() {
         CHECK(allFinite && rms > 0.05 && rms < 0.95, "underground PCM abnormal (finite=%d rms=%.4f)", allFinite, rms);
     }
 
-    // ---------------------------------------------------------------- 8. Crews & 20 Missions Integrity (incl. Drag 1000m, Place Masséna, Port & Street X / Drift)
+    // ---------------------------------------------------------------- 8. Crews & 24 Missions Integrity (incl. Drag 1000m, Place Masséna, Port & Street X / Drift)
     {
         const auto& crews = crewList();
         const auto& missions = missionList();
         CHECK(crews.size() == 4, "expected 4 biker crews, got %zu", crews.size());
-        CHECK(missions.size() == 20, "expected 20 missions, got %zu", missions.size());
+        CHECK(missions.size() == 24, "expected 24 missions, got %zu", missions.size());
         int todSeen[TOD_COUNT] = {}, crewSeen[CREW_COUNT] = {}, modeSeen[MODE_COUNT] = {};
         for (const auto& m : missions) {
             CHECK(ids.count(m.trackId) == 1, "mission %s invalid trackId %s", m.id, m.trackId);

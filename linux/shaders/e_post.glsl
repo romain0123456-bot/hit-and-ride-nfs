@@ -66,7 +66,8 @@ void main(){ UO o=ui_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_uv=o.uv; o_q
 #endif
 #ifdef E_ui_fs
 float4 ui_fs(UO v){
-    float4 c=v.col; float a=c.a; if(v.kind.x>3.5) return float4(textureLod(sampler2D(TEX(3),smpC),v.uv,0).rgb*c.rgb*a,a);          // a bar seen from inside
+    float4 c=v.col; float a=c.a; if(v.kind.x>4.5f){ float4 t=textureLod(sampler2DArray(TEXA(1),smpC),float3(v.uv,uint(v.kind.y)),0); a*=t.a; return float4(c.rgb*t.rgb*a,a); }          // a piece cut out of a picture
+    if(v.kind.x>3.5) return float4(textureLod(sampler2D(TEX(3),smpC),v.uv,0).rgb*c.rgb*a,a);          // a bar seen from inside
     if(v.kind.x>2.5f){ float4 t=texture(sampler2D(TEX(2),smpC),v.uv,-.6f); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
     if(v.kind.x>.5f&&v.kind.x<1.5f) a*=textureLod(sampler2D(TEX(0),smpC),v.uv,0).r;
     else { float2 b=v.box.xy, p=v.kind.x>1.5f?(v.q-.5f)*2*b:v.q; if(v.kind.x>1.5f){ float4 t=textureLod(sampler2DArray(TEXA(1),smpC),float3(float2(v.kind.z+v.uv.x*(v.kind.w-v.kind.z),v.box.w>0?.5f+(v.uv.y-.5f)*v.box.w:v.uv.y),uint(v.kind.y)),0); if(v.kind.y>7.5f){ c.rgb*=t.rgb; a*=t.a; } else c.rgb*=t.rgb*(1-.88f*smoothstep(.52f,.90f,v.uv.y)); }          // darker at the bottom, where the name stands

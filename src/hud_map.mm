@@ -6,9 +6,10 @@
 // ================================================================ MINIMAP (Connected Azuria Bay + Autoroute A8 + Drag 1000m + Route 99 + Bayview Village + Live GPS!)
 struct CityMapRect {
     float x0, y0, sc, ox, oy;
-    static CityMapRect fit(float rx, float ry, float rw, float rh, bool coast = false) {          // coast = the window moves east, from the port to Cap Ferrat
+    static CityMapRect fit(float rx, float ry, float rw, float rh, int sheet = 0) {          // 1 = the window moves east, from the port to Cap Ferrat; 2 = north, to Cimiez and the Observatory
         const bool real = cityGrid().real;
-        const float wx0 = coast ? 1060.f : real ? -2130.f : -1290.f, wx1 = coast ? 5460.f : real ? 2480.f : 2860.f, wz0 = coast ? -1560.f : real ? -1290.f : -645.f, wz1 = coast ? 1240.f : real ? 1560.f : 740.f;
+        const bool coast = sheet == 1, high = sheet == 2;
+        const float wx0 = high ? -700.f : coast ? 1060.f : real ? -2130.f : -1290.f, wx1 = high ? 3910.f : coast ? 5460.f : real ? 2480.f : 2860.f, wz0 = high ? 740.f : coast ? -1560.f : real ? -1290.f : -645.f, wz1 = high ? 3590.f : coast ? 1240.f : real ? 1560.f : 740.f;
         const float sc = std::min(rw / (wx1 - wx0), rh / (wz1 - wz0));
         const float usedW = (wx1 - wx0) * sc, usedH = (wz1 - wz0) * sc;
         return {wx0, wz1, sc, rx + (rw - usedW) * .5f, ry + (rh - usedH) * .5f};
@@ -230,15 +231,17 @@ void Game::drawWorldMap(UI&u){
     // Right Canvas: Full Connected Open-World (Azuria Bay + Autoroute Nord A8 + Drag 1000m + Tunnel 99 + Bayview Village)
     const float mx=lx+lw+32, my=186, mw=u.W-M-mx, mh=u.H-my-94;
     ugFrame(u,mx,my,mw,mh,1,12,UG_CYAN(1),UG_BG(1));
-    const bool coastMap=G.real&&((mapSel>=0&&mapSel<N&&PL[size_t(mapSel)].wx>2480.f)||(inCity&&px>2480.f));
-    const CityMapRect MR=CityMapRect::fit(mx+32,my+54,mw-64,mh-106,coastMap);
+    auto sheetOf=[](float x,float z){ return z>1500.f?2:x>2480.f?1:0; };
+    const int spot=!G.real?0:mapSel>=0&&mapSel<N&&sheetOf(PL[size_t(mapSel)].wx,PL[size_t(mapSel)].wz)?sheetOf(PL[size_t(mapSel)].wx,PL[size_t(mapSel)].wz):inCity?sheetOf(px,pz):0;
+    const bool coastMap=spot==1,highMap=spot==2;
+    const CityMapRect MR=CityMapRect::fit(mx+32,my+54,mw-64,mh-106,spot);
     auto onSheet=[&](float2 p){ return p.x>mx+8&&p.x<mx+mw-8&&p.y>my+8&&p.y<my+mh-8; };
 
     // Curved Mediterranean Baie des Anges sea + pebble beach shoreline across the entire southern coast
     if(coastMap){
         const int SLICES=110; const float dx=4400.f/SLICES,step=20.f; for(int s=0;s<SLICES;s++){ const float x=MR.x0+(s+.5f)*dx; float from=1e9f; for(float z=-1560.f;z<=1240.f+step;z+=step){ const bool wet=z<=1240.f&&G.real->height(x,z)<0; if(wet&&from>1e8f) from=z; if(!wet&&from<1e8f){ const float2 p0=MR.pt(x-dx*.5f,z),p1=MR.pt(x+dx*.5f,from); u.box(p0.x,p0.y,p1.x-p0.x+1.f,p1.y-p0.y,rgb(0x093B5E,.88f),0); from=1e9f; } } }
         const float2 wl=MR.pt(4150.f,-1180.f); u.text("MER MÉDITERRANÉE",wl.x,wl.y,15,CYAN(.62f),BOLD_I,1,3);
-    } else {
+    } else if(!highMap){
         const int SLICES=80;
         const float wx0=MR.x0, wx1=MR.x0+(G.real?4610.f:4150.f), wzBot=G.real?-1290.f:-640.f, dx=(wx1-wx0)/float(SLICES);
         std::vector<float2> surf; surf.reserve(SLICES+1);
@@ -291,7 +294,8 @@ void Game::drawWorldMap(UI&u){
 
     // Full Organic Polyline Road Network: Azuria Bay + Drag 1000m (Crimson) + Autoroute Nord A8 (Emerald) + Basse Corniche (Cyan) + Bayview Village (Gold)
     if(G.real) for(const auto& way:mapStreets(G)){
-        if(coastMap?way.pts.front().x<1060.f||way.pts.back().x<1060.f||way.pts.front().y>1240.f||way.pts.back().y>1240.f:way.pts.front().x>2480.f||way.pts.back().x>2480.f) continue;
+        auto away=[&](float2 q){ return q.x<MR.x0||q.y>MR.y0||(highMap?q.x>3910.f||q.y<740.f:!coastMap&&q.x>2480.f); };
+        if(away(way.pts.front())||away(way.pts.back())) continue;
         std::vector<float2> line; line.reserve(way.pts.size()); for(const auto& q:way.pts) line.push_back(MR.pt(q.x,q.y));
         u.line(line,way.rank>1?5.0f:way.rank?3.0f:1.6f,way.rank>2?rgb(0xFF9A30,.96f):way.rank>1?rgb(0xE8FAFF,.94f):W(way.rank?.74f:.34f));
     } else for(int ei=0;ei<int(G.edges.size());ei++){
@@ -345,7 +349,9 @@ void Game::drawWorldMap(UI&u){
             {"PORT LYMPIA",           1700.f, -330.f, W(.50f), 12.5f}
         };
         static const DLabel corniche[6]={{"PORT LYMPIA",1700.f,-330.f,W(.50f),12.5f},{"CAP D'AZURA",2700.f,-1180.f,W(.50f),12.5f},{"MONT BORON",2560.f,-560.f,W(.50f),12.5f},{"VILLEFRANCHE-SUR-MER",3560.f,930.f,W(.50f),12.5f},{"RADE DE VILLEFRANCHE",3980.f,-360.f,CYAN(.62f),12.5f},{"SAINT-JEAN-CAP-FERRAT",5060.f,-760.f,GOLD(.70f),12.5f}};
-        if(coastMap) for(const auto& d:corniche){ const float2 p=MR.pt(d.wx,d.wz); u.text(d.name,p.x,p.y,d.sz,d.col,BLACK_I,1,1.4f); }
+        static const DLabel heights[7]={{"LIBÉRATION",-350.f,1230.f,W(.50f),12.5f},{"CIMIEZ",640.f,2480.f,GOLD(.70f),12.5f},{"ACROPOLIS",1420.f,960.f,W(.50f),12.5f},{"RIQUIER",1950.f,800.f,W(.50f),12.5f},{"GRANDE CORNICHE",3060.f,1900.f,rgb(0xE8FAFF,.80f),12.5f},{"OBSERVATOIRE",2060.f,3060.f,GOLD(.70f),12.5f},{"VILLEFRANCHE-SUR-MER",3560.f,930.f,W(.50f),12.5f}};
+        if(highMap) for(const auto& d:heights){ const float2 p=MR.pt(d.wx,d.wz); u.text(d.name,p.x,p.y,d.sz,d.col,BLACK_I,1,1.4f); }
+        else if(coastMap) for(const auto& d:corniche){ const float2 p=MR.pt(d.wx,d.wz); u.text(d.name,p.x,p.y,d.sz,d.col,BLACK_I,1,1.4f); }
         else if(G.real) for(const auto& d:nice){ float2 p=MR.pt(d.wx,d.wz); u.text(d.name,p.x,p.y,d.sz,d.col,BLACK_I,1,1.4f); }
         else for(const auto& d:dl){
             float2 p=MR.pt(d.wx,d.wz);

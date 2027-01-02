@@ -37,6 +37,11 @@ shapely.prepare(TOWN)
 # The places it goes by, out and back: on the cape, up the avenue Denis Semeria and down the avenue de Grasseuil
 COAST_OUT = [(7.2918, 43.6935), (7.2958, 43.6876), (7.3046, 43.6868), (7.3062, 43.6966), (7.3103, 43.7057), (7.3190, 43.7068), (7.32667, 43.7016), (7.3277, 43.6965), (7.32880, 43.69405), (7.3293, 43.6955), (7.3283, 43.69685)]
 COAST_BACK = [(7.32880, 43.69405), (7.32545, 43.70045), (7.32667, 43.7016), (7.3190, 43.7068), (7.3103, 43.7057), (7.3062, 43.6966), (7.3046, 43.6868), (7.2958, 43.6876), (7.2918, 43.6935)]
+# and the three heights above the town (metres, x east, z north), each there and back: Mont Boron and the fort of Mont Alban, up by the forest road
+# and home by the Moyenne Corniche; Cimiez, round by its arena and its monastery; the Observatory, and the Grande Corniche down to Riquier
+HEIGHTS = [[(2429, -1219), (2542, -1073), (2679, -303), (2779, 221)], [(2779, 221), (2679, -303), (2604, 437), (2309, 351), (2110, 251)],
+           [(433, 1422), (514, 2142), (860, 2080), (1008, 2320), (993, 2423)], [(993, 2423), (745, 2378), (629, 2316), (514, 2142), (433, 1422)],
+           [(2159, 1036), (2580, 2144), (2932, 2457), (2871, 2714), (2735, 2987), (2666, 3132)], [(2666, 3132), (2735, 2987), (2871, 2714), (2932, 2457), (2580, 2144), (2159, 1036)]]
 VERGE = 3.1                                    # metres from its kerb to the parapet, which nobody rides through
 
 load = lambda n: json.load(open(os.path.join(DATA, n + '.json')))
@@ -81,7 +86,7 @@ def inland(x, z):
 
 # ---------------------------------------------------------------- streets
 class Edge: pass
-raw = []; EAST = box(1900, -1700, 5700, 1200)
+raw = []; EAST = box(1900, -1700, 5700, 1200); NORTH = box(300, 1000, 3500, 3700); DOME_HILL = box(2580, 2440, 2990, 3330)          # the grounds of the Observatory
 # The Colline du Château is ours to arrange (the player's wish): two roads lead up, Montée Montfort from the port and Montée Eberlé
 # from Garibaldi; no dead end where the traffic gets lost; the other ways are for walkers; and the stairs down to the old town are
 # real stairs, with a flat strip beside them that a bike can take (drawn by src/nicestairs.h, which knows them by their name).
@@ -95,7 +100,7 @@ for f in load('troncon_de_route'):
     stairs = nat == 'Escalier' and name in STAIRS and within(q, 940, 1130, -300, 10)
     if (nat in ('Escalier', 'Chemin', 'Bac ou liaison maritime') and not stairs) or p['etat_de_l_objet'] != 'En service' or p['fictif']: continue
     line = LineString(q); town = TOWN.intersects(line)
-    if not town and not EAST.intersects(line): continue
+    if not town and not EAST.intersects(line) and not NORTH.intersects(line): continue
     lvl = int(p['position_par_rapport_au_sol'] or 0); acc = p['acces_vehicule_leger']
     # Montée Eberlé down to Garibaldi is shut to cars in real life; here it is the road up from the north, with the few metres that join it
     north = (name == 'MONTÉE EBERLÉ' and acc != 'Libre') or (not name and acc != 'Libre' and within(q, 1200, 1210, 60, 86))
@@ -108,8 +113,10 @@ for f in load('troncon_de_route'):
     if stairs: name, nat, acc = STAIRS[name], 'Sentier', 'Libre'
     if nat == 'Sentier' and (not name or lvl != 0): continue
     if acc == 'Physiquement impossible' and not name: continue
-    if acc == 'Restreint aux ayants droit' and not name and not (q[:, 0].min() > 5000 and q[:, 0].max() < 5120 and q[:, 1].min() > -470 and q[:, 1].max() < -230): continue          # but the drive of the Villa Ephrussi
+    if acc == 'Restreint aux ayants droit' and not name and not (q[:, 0].min() > 5000 and q[:, 0].max() < 5120 and q[:, 1].min() > -470 and q[:, 1].max() < -230) and not DOME_HILL.contains(line): continue          # but the drive of the Villa Ephrussi
     e = Edge(); e.town = town; e.coast = False; e.main = str(p['cpx_numero'] or '') in ('M6098', 'M25', 'M125'); e.p = q; e.h = c[:, 2]; e.lvl = lvl; e.name = name; e.imp = int(p['importance'] or 6)
+    if not town: e.name = name = {'RTE GRANDE CORNICHE': 'GRANDE CORNICHE', 'RTE NATIONALE SEPT': 'GRANDE CORNICHE', "RTE DE L'OBSERVATOIRE": "ROUTE DE L'OBSERVATOIRE"}.get(name, name)
+    if not name and DOME_HILL.contains(line): e.name = name = "ROUTE DE L'OBSERVATOIRE"
     e.fast = 'MATHIS' in name or nat in ('Bretelle', 'Type autoroutier')
     e.w = float(p['largeur_de_chaussee'] or 4); e.lanes = int(p['nombre_de_voies'] or 1) or 1
     e.ped = nat == 'Sentier' or acc != 'Libre' or alley
@@ -119,6 +126,17 @@ for f in load('troncon_de_route'):
     if s == 'Sens inverse': e.p = e.p[::-1]; e.h = e.h[::-1]
     raw.append(e)
 key = lambda q: (round(q[0] * 4), round(q[1] * 4))
+def take(out, a, b):
+    h, back = [(0., a, None, -1)], {}
+    while h:
+        d, k, pr, i = heapq.heappop(h)
+        if k in back: continue
+        back[k] = (pr, i)
+        if k == b: break
+        for k2, j, l in out[k]:
+            if k2 not in back: heapq.heappush(h, (d + l, k2, k, j))
+    assert b in back, ('no way', a, b)
+    while back[b][0] is not None: e = raw[back[b][1]]; e.coast = not TOWN.contains(LineString(e.p)); e.ped &= not e.coast; b = back[b][0]
 def coast():
     """marks the pieces of the coast road: the shortest way along its places, out and back, obeying the signs and keeping to the numbered roads"""
     out = collections.defaultdict(list)
@@ -130,17 +148,18 @@ def coast():
     ks = sorted({key(q) for e in raw if (e.main or not e.name and EAST.contains(LineString(e.p))) and not e.fast for q in (e.p[0], e.p[-1])} & set(out)); spot = np.array(ks) / 4          # the places are on a numbered road, or on the drive of the villa
     for via in (COAST_OUT, COAST_BACK):
         at_ = [ks[int(np.argmin(np.hypot(*(spot - world(*v)).T)))] for v in via]
-        for a, b in zip(at_, at_[1:]):
-            h, back = [(0., a, None, -1)], {}
-            while h:
-                d, k, pr, i = heapq.heappop(h)
-                if k in back: continue
-                back[k] = (pr, i)
-                if k == b: break
-                for k2, j, l in out[k]:
-                    if k2 not in back: heapq.heappush(h, (d + l, k2, k, j))
-            assert b in back, ('no way', a, b)
-            while back[b][0] is not None: e = raw[back[b][1]]; e.coast = not TOWN.contains(LineString(e.p)); e.ped &= not e.coast; b = back[b][0]
+        for a, b in zip(at_, at_[1:]): take(out, a, b)
+    # the heights: any road cars can take, the private ones only where there is no other
+    out = collections.defaultdict(list)
+    for i, e in enumerate(raw):
+        if e.fast or e.ped and e.town: continue
+        l = float(np.hypot(*np.diff(e.p, axis=0).T).sum()) * (4 if e.ped else 1)
+        out[key(e.p[0])].append((key(e.p[-1]), i, l))
+        if not e.one: out[key(e.p[-1])].append((key(e.p[0]), i, l))
+    ks = sorted(out); spot = np.array(ks) / 4
+    for via in HEIGHTS:
+        at_ = [ks[int(np.argmin(np.hypot(*(spot - np.array(v, float)).T)))] for v in via]
+        for a, b in zip(at_, at_[1:]): take(out, a, b)
     l = [e for e in raw if e.coast]; log('coast road:', round(sum(float(np.hypot(*np.diff(e.p, axis=0).T).sum()) for e in l)), 'm;', ', '.join(dict.fromkeys(f'{e.name or "?"} ({e.lvl})' for e in l)))
 coast(); raw = [e for e in raw if e.town or e.coast]
 log(len(raw), 'street segments in the area')
@@ -166,13 +185,21 @@ def climb():
 # The garden of the Villa Ephrussi: the drive goes on round the palace to the terrace in front of it. Ours too; also in src/nicecape.h
 GARDEN = np.array([5046., -307.]); GARDEN_R, GARDEN_H = 12., 58.6
 def drive_up():
-    end = max((e for e in raw if e.coast and e.name == ''), key=lambda e: e.h.max()); at = end.p[-1] if end.h[-1] > end.h[0] else end.p[0]
+    end = max((e for e in raw if e.coast and e.name == '' and e.p[0][0] > 4900), key=lambda e: e.h.max()); at = end.p[-1] if end.h[-1] > end.h[0] else end.p[0]
     p = curve([at, (5004, -242.5), (4996.5, -254), (4998, -268), (5005, -281), (5015, -291), (5030, -299), tuple(GARDEN)]); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
     e = Edge(); e.p = p; e.h = np.interp(s, [0, 40, s[-1]], [float(end.h.max()), GARDEN_H, GARDEN_H]); e.lvl = 1; e.name = 'VILLA EPHRUSSI'; e.imp = 5; e.fast = False; e.w = 4.; e.lanes = 2
     e.ped = e.dual = e.round = e.one = False; e.town = False; e.coast = True; raw.append(e)
     for q in raw:
-        if q.coast and q.name == '': q.name = 'VILLA EPHRUSSI'
+        if q.coast and q.name == '' and q.p[0][0] > 4900: q.name = 'VILLA EPHRUSSI'
     log('drive of the villa: %.0f m from' % s[-1], at.round(1))
+# Where the two other dead ends of the heights turn round: below the fort of Mont Alban, and before the great dome of the Observatory. Also in src/niceheights.h
+FORT = np.array([2782., 212.]); FORT_H = 216.0; DOME = np.array([2666., 3112.]); DOME_H = 371.0; ROUND_R = 12.
+ROUNDS = [(GARDEN, GARDEN_R, GARDEN_H, 9.), (FORT, ROUND_R, FORT_H, 9.), (DOME, ROUND_R, DOME_H, 9.)]          # centre, radius, height, and how far the ground takes to get back to its own
+def turning(c, high, name):
+    """the last metres to the middle of such a round"""
+    at = min((q for e in raw if e.coast for q in (e.p[0], e.p[-1])), key=lambda q: np.hypot(*(q - c))); p = np.array([at, c]); p = curve(np.array([at, (at + c) / 2, c]))
+    e = Edge(); e.p = p; e.h = np.full(len(p), high); e.lvl = 1; e.name = name; e.imp = 5; e.fast = False; e.w = 4.; e.lanes = 2
+    e.ped = e.dual = e.round = e.one = False; e.town = False; e.coast = True; raw.append(e); log(name, 'turns round', round(float(np.hypot(*(at - c))), 1), 'm from the end of the road')
 # Step 1 is the ground-level city: the Mathis viaduct, its ramps and the tunnels come later. Short bridges over a railway stay.
 ground = [LineString(e.p) for e in raw if e.lvl == 0 and not e.fast]; gt = STRtree(ground)
 def keep(e):
@@ -181,7 +208,7 @@ def keep(e):
     l = LineString(e.p); inner = shapely.ops.substring(l, .04, .96, normalized=True)
     return not any(ground[i].crosses(l) and not ground[i].touches(l) for i in gt.query(inner))
 raw = [e for e in raw if e.coast or keep(e)]
-climb(); drive_up()
+climb(); drive_up(); turning(FORT, FORT_H, 'FORT DU MONT ALBAN'); turning(DOME, DOME_H, "ROUTE DE L'OBSERVATOIRE")
 # clip at the edge of the area
 E = []
 for e in raw:
@@ -283,8 +310,8 @@ log(len(nodes), 'junctions')
 
 # ---------------------------------------------------------------- buildings
 class House: pass
-COAST = unary_union([e.line for e in E if e.coast]); AREA = unary_union([TOWN, COAST.buffer(30)]); shapely.prepare(AREA)
-BACK = TOWN.buffer(1500).union(COAST.buffer(1100))          # buildings further than this are not worth a polygon
+COAST = unary_union([e.line for e in E if e.coast]); HILLS = unary_union([e.line for e in E if e.coast and (e.line.centroid.y > 1000 or (e.line.centroid.x < 2900 and e.line.centroid.y > -1230 and 'CARNOT' not in e.name and 'MAETERLINCK' not in e.name))]); SHORE = COAST.difference(HILLS.buffer(.1)); AREA = unary_union([TOWN, COAST.buffer(30)]); shapely.prepare(AREA)
+BACK = TOWN.buffer(1500).union(SHORE.buffer(1100)).union(HILLS.buffer(700))          # buildings further than this are not worth a polygon
 H = []
 NEAR = TOWN.buffer(60).union(COAST.buffer(45)); shapely.prepare(NEAR); shapely.prepare(BACK)
 for f in load('batiment'):
@@ -318,13 +345,13 @@ for i, e in enumerate(E):
     if side < 2 * half + .4 and not e.ped: half = max(e.w / 2 * .92, min(half, side / 2 - .15), 1.6)          # two carriageways side by side
     e.hw = round(float(half), 2); e.clear = clear
     e.lanes = max(1, min(e.lanes, int((2 * e.hw + .3) // 2.6)))
-AREA = unary_union([TOWN] + [e.line.buffer(e.hw + VERGE, quad_segs=4) for e in E if e.coast] + [Point(GARDEN).buffer(GARDEN_R + 9)]); shapely.prepare(AREA)      # where one can ride
+AREA = unary_union([TOWN] + [e.line.buffer(e.hw + VERGE, quad_segs=4) for e in E if e.coast] + [Point(c).buffer(R + 9) for c, R, *_ in ROUNDS]); shapely.prepare(AREA)      # where one can ride
 WALL = TOWN.buffer(3).union(AREA); WALL = Polygon(WALL.exterior, [q for q in WALL.interiors if Polygon(q).area > 60]).simplify(.04)
 log('tarmac width: mean', round(2 * np.mean([e.hw for e in E]), 1), 'm')
 
 # ---------------------------------------------------------------- the height of everything: smoothed ground, with the streets laid flat across and gentle along
 S = 4.                                        # metres per height sample
-GX0, GZ0, GNX, GNZ = -2400., -2900., 2008, 1200
+GX0, GZ0, GNX, GNZ = -2400., -2900., 2008, 1680
 gx, gz = GX0 + np.arange(GNX) * S, GZ0 + np.arange(GNZ) * S; X, Z = np.meshgrid(gx, gz)
 base = ndimage.gaussian_filter(lidar(X, Z), 1.1); shore = inland(X, Z)
 def at(G, x, z): return ndimage.map_coordinates(G, [(np.asarray(z) - GZ0) / S, (np.asarray(x) - GX0) / S], order=1, mode='nearest')
@@ -350,7 +377,8 @@ for e in E:
 land = np.where(W > 0, base * (1 - K) + K * Y / np.maximum(W, 1e-9), base)
 # the terrace on top of the hill is flat as a table, out to its parapet; the rock falls away below it
 _k = np.clip((13. - np.maximum(0, np.hypot(X - TERRACE[0], Z - TERRACE[1]) - TERRACE_R - 8)) / 13., 0, 1); land = land + (TERRACE_H - land) * _k * _k * (3 - 2 * _k)
-_k = np.clip((9. - np.maximum(0, np.hypot(X - GARDEN[0], Z - GARDEN[1]) - GARDEN_R - 8)) / 9., 0, 1); land = land + (GARDEN_H - land) * _k * _k * (3 - 2 * _k)
+for c, R, high, far_ in ROUNDS:
+    _k = np.clip((far_ - np.maximum(0, np.hypot(X - c[0], Z - c[1]) - R - 8)) / far_, 0, 1); land = land + (high - land) * _k * _k * (3 - 2 * _k)
 # the sea bed falls away from the waterline; quays stay above it
 land = np.where(shore < 0, np.where(K > .6, np.maximum(land, .9), -np.minimum(.7 - shore * .09, 14)), np.maximum(land, np.minimum(.35 + shore * .05, 1.0)))
 log('steepest street', round(100 * max(steep)), '%, mean', round(100 * float(np.mean(steep)), 1), '%')
@@ -372,7 +400,7 @@ for n in range(len(NP)):                      # round the kerbs at the corners
     if len(l) < 3: continue
     r = max(E[i].hw for i in l) + 7; disc = Point(NP[n]).buffer(r); loc = unary_union([carbuf[i] for i in tt.query(disc)]).intersection(disc.buffer(6))
     fill.append(loc.buffer(4.5, quad_segs=5).buffer(-4.5, quad_segs=5).intersection(disc))
-extra = unary_union(fill + [Point(TERRACE).buffer(TERRACE_R, quad_segs=16), Point(GARDEN).buffer(GARDEN_R, quad_segs=16)]).difference(house.buffer(1.0)); tar = unary_union([tar, extra]).buffer(.02).buffer(-.02)
+extra = unary_union(fill + [Point(TERRACE).buffer(TERRACE_R, quad_segs=16)] + [Point(c).buffer(R, quad_segs=16) for c, R, *_ in ROUNDS]).difference(house.buffer(1.0)); tar = unary_union([tar, extra]).buffer(.02).buffer(-.02)
 tar = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 7]) for p in parts(tar)])          # no kerb round a puddle
 shapely.prepare(tar); log('tarmac', round(tar.area / 1e4, 1), 'ha')
 
@@ -520,8 +548,8 @@ for reach, code in ((16., 2), (7.5, 1)):           # 1 = on the pavement (shops)
 log('walls', len(M_), 'hidden', int((low > roofs[own] - .4).sum()), 'on a street', int((street > 0).sum()))
 
 # ---------------------------------------------------------------- woods, beaches, rocks: what the ground is made of (0 paved, 1 green, 2 pebbles, 3 rock)
-kind = np.zeros_like(land, np.uint8); trees = []; rng, rng2 = np.random.default_rng(7), np.random.default_rng(11); T250, C150, C900 = TOWN.buffer(250), COAST.buffer(150), COAST.buffer(900); shapely.prepare(T250)
-kind[(X > 2175) & ~shapely.contains_xy(T250, X, Z)] = 1                # gardens between the villas of the corniche
+kind = np.zeros_like(land, np.uint8); trees = []; rng, rng2 = np.random.default_rng(7), np.random.default_rng(11); T250, C150, C900 = TOWN.buffer(250), COAST.buffer(150), SHORE.buffer(900).union(HILLS.buffer(600)); shapely.prepare(T250)
+kind[((X > 2175) | (Z > 1900)) & ~shapely.contains_xy(T250, X, Z)] = 1                # gardens between the villas of the corniche
 solid = STRtree([h.g for h in houses if h.near] + tp)
 for f in load('zone_de_vegetation'):
     nat = f['properties']['nature']
@@ -561,6 +589,9 @@ for e in E:                                    # none on the stairs of the hill
 # the garden of the villa is open, and so is its view: the bay of Beaulieu and its cliffs to the north-east, the one of Villefranche to the west
 _d = trees[:, :2] - GARDEN; _r = np.hypot(*_d.T); _brg = np.degrees(np.arctan2(_d[:, 0], _d[:, 1])) % 360
 trees = trees[~((_r < GARDEN_R + 12) | ((abs(trees[:, 0] - 5052) < 26) & (trees[:, 1] < -290) & (trees[:, 1] > -372)) | ((_r < 75) & (_brg > 35) & (_brg < 115)))]
+# nor anything on the two other rounds, nor before their views: the roadstead of Villefranche from the fort, the town and its bay from the Observatory
+for c, R, a0, a1, reach in ((FORT, 12., 35, 200, 170), (DOME, 12., 150, 290, 110)):
+    _d = trees[:, :2] - c; _r = np.hypot(*_d.T); _brg = np.degrees(np.arctan2(_d[:, 0], _d[:, 1])) % 360; trees = trees[~((_r < R + 12) | ((_r < reach) & (_brg > a0) & (_brg < a1)))]
 # trees and palms along the avenues that have them
 ROWS = [('Promenade des Anglais', 2, 13, 1.6), ('Quai des États-Unis', 2, 13, 1.6), ('Boulevard Victor Hugo', 3, 11, 1.3), ('Boulevard Gambetta', 3, 14, 1.3), ('Boulevard Dubouchage', 3, 12, 1.3), ('Boulevard Carabacel', 3, 12, 1.3),
         ('Boulevard Jean Jaurès', 3, 12, 1.4), ('Avenue Félix Faure', 2, 13, 1.5), ('Avenue Jean Médecin', 3, 13, 3.4), ('Boulevard François Grosso', 3, 13, 1.3), ('Boulevard de Cimiez', 3, 13, 1.4), ('Avenue de Verdun', 2, 13, 1.5),
