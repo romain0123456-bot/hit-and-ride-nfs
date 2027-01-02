@@ -3,6 +3,7 @@
 #include "winter.h"
 #include "nicechateau.h"
 #include "stunt.h"
+#include "nicecape.h"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -191,12 +192,14 @@ void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(S
 static const float BEST[4]={580,2780,1780,320};          // Promenade des Anglais coastal showcase for Nice — Côte d'Azur
 const vue::Vue* Game::viewOf() const {
     if(runningMission<0||runningMission>=int(missionList().size())||!R.w||!R.w->trk.town||!R.w->trk.town->real) return nullptr;
-    const MissionSpec&m=missionList()[size_t(runningMission)]; return m.trackId==R.w->trk.def.id&&m.mode==gameMode?vue::of(m.id):nullptr;
+    const MissionSpec&m=missionList()[size_t(runningMission)]; return m.trackId==R.w->trk.def.id&&m.mode==gameMode?vue::of((std::string(m.id)+(leg&&m.back>0?"b":"")).c_str()):nullptr;
 }
 bool Game::postcard() const { return (page==RIDE||page==PAUSED)&&viewOf()&&!race.b.empty()&&race.clock<vue::LOOK; }
 bool Game::onSquare() const { return runningMission>=0&&R.w&&std::string(R.w->trk.def.route)=="rossetti"; }
-bool Game::vista() const { return (winter::on()||onSquare())&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
+bool Game::twoLegs() const { return runningMission>=0&&runningMission<int(missionList().size())&&missionList()[size_t(runningMission)].back>0&&R.w&&R.w->trk.turnBack>0&&R.w->trk.def.route==missionList()[size_t(runningMission)].route; }          // there, a halt, and back
+bool Game::vista() const { return (winter::on()||onSquare()||halfway)&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
 void Game::attract(float from){
+    leg=0; halfway=false;
     winter::on()=false;
     page=HOME; pageT=0; homeRow=wait||demo!=ME?0:1; freeBike=false; runningMission=-1; activeMission=nextMission(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
     race.roam=false; tape=nullptr; tail=0; tv.clear(); tvFull=false; dress();
@@ -210,7 +213,7 @@ void Game::attract(float from){
 
 void Game::launchMission(int idx){
     const auto&ML=missionList(); if(idx<0||idx>=int(ML.size())) return;
-    freeBike=false; runningMission=activeMission=idx; const MissionSpec&m=ML[size_t(idx)];
+    freeBike=false; leg=0; halfway=false; runningMission=activeMission=idx; const MissionSpec&m=ML[size_t(idx)];
     gameMode=m.mode; roam=(gameMode==MODE_ROAM); tod=m.tod; dayTime=todToHour(tod);
     save.n["mode"]=float(gameMode); save.n["tod"]=float(tod); save.n["hour"]=dayTime; save.store();
     for(int i=0;i<int(trackList().size());i++) if(trackList()[size_t(i)].id==m.trackId){ pick=i; break; }
@@ -231,6 +234,7 @@ void Game::launchChrono(int trackIdx, bool freeMode){
 }
 
 void Game::ride(){
+    if(halfway){ halfway=false; leg=1; } else if(leg&&(runningMission<0||(!race.b.empty()&&race.b[0].done>0&&race.b[0].place==1))) leg=0;          // home after the halt; a lost way home is tried again from the halt
     if(!freeBike){
         if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
         lastOwnedBike=bike;
@@ -248,7 +252,8 @@ void Game::ride(){
     }
     if(runningMission>=0&&runningMission<int(missionList().size())){
         const MissionSpec&m=missionList()[size_t(runningMission)];
-        if(m.trackId==R.w->trk.def.id&&m.mode==useMode){ distOrLaps=m.distOrLaps; atS=m.startS; nRiders=std::min(COP(),m.rivals+1); }
+        if(m.trackId==R.w->trk.def.id&&m.mode==useMode){ distOrLaps=m.distOrLaps; atS=m.startS; nRiders=std::min(COP(),m.rivals+1);
+            if(!twoLegs()) leg=0; else if(leg){ atS=R.w->trk.turnBack+70; distOrLaps=m.back; } }
     }
     if(useMode==MODE_ROAM){
         nRiders=5;                                       // player + 4 roaming crew riders around the city!
@@ -258,7 +263,7 @@ void Game::ride(){
     const vue::Vue*V=viewOf(); if(V){ dayTime=V->hour; tod=hourToTod(dayTime); }
     const float waitT=V?vue::WAIT:(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT||useMode==MODE_CHRONO||useMode==MODE_STUNT)?4.2f:5.4f);
     race.manualGear=manualGear;
-    race.fuelEnabled=(demo==ME&&!wait&&!freeBike);
+    race.fuelEnabled=(demo==ME&&!wait&&!freeBike&&!twoLegs());          // the long way to Cap Ferrat is ridden on one tank
     race.trafficHour=dayTime;
     // The tank stays untouched in exhibition modes. Race::move gates consumption.
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
@@ -474,6 +479,8 @@ void Game::update(float dt,const Keys&k){
     shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t);
     if(vista()&&onSquare()){                               // from the top of Place Rossetti: the terraces, the fountain, the cathedral and its bell tower
         const float a=sinf(pageT*.10f); const float ground=cityGrid().elevation(812.f,-208.f); shot.eye=v3(841.5f-1.5f*a,ground+4.6f,-194.5f-1.2f*a); shot.at=v3(812.f,ground+8.5f,-208.5f+2.5f*a); shot.fov=66; shot.roll=0; if(!wasVista) cut=true; }
+    else if(vista()&&halfway){                             // from the garden of the villa: the bay of Beaulieu, its cliffs and the boats at anchor
+        const float a=(39.f+9.f*sinf(pageT*.16f))*float(M_PI)/180; shot.eye=v3(cape::X+14.f,cape::H+4.4f,cape::Z-1.f); shot.at=shot.eye+v3(sinf(a)*100,-9.f,cosf(a)*100); shot.fov=60; shot.roll=0; if(!wasVista) cut=true; if(pageT>12&&wipe<0&&!busy) go([&]{ ride(); }); }
     else if(vista()){                                      // from the terrace: the bay, the Promenade and the sun, as on a postcard
         const float a=(249.f+9.f*sinf(pageT*.12f))*float(M_PI)/180; shot.eye=v3(chateau::X-20.5f,chateau::H+4.2f,chateau::Z-3.f); shot.at=shot.eye+v3(sinf(a)*100,-17.f,cosf(a)*100); shot.fov=62; shot.roll=0; if(!wasVista) cut=true; }
     wasVista=vista();
@@ -594,6 +601,9 @@ void Game::happened(const Event&e){
         int k=std::clamp(race.b[0].sect-1,0,1); split[k]=e.power; std::string key="s"+std::to_string(k)+"_"+id; if(save.n.count(key)&&best0>0){ delta=e.power-save.n[key]; haveDelta=true; deltaT=3.5f; }
     }
     if(e.kind==LAP){ lapList.push_back(e.power); haveDelta=best0>0; delta=e.power-best0; deltaT=4.5f; if(best0<=0||e.power<best0){ bool first=best0<=0; best0=e.power; record=true; save.n["best_"+id]=e.power; for(int k=0;k<2;k++) save.n["s"+std::to_string(k)+"_"+id]=split[k]; save.store(); say((first?"PREMIER TOUR  ":"RECORD DU TOUR  ")+clockText(e.power),3.2f,!first); sound.play(Sound::CHIME); } else if(race.b[0].lap<race.laps) say(race.b[0].lap==race.laps-1?"DERNIER TOUR":"TOUR "+std::to_string(race.b[0].lap+1)); }
+    if(e.kind==FINISH&&twoLegs()&&!leg){          // the far end of the first leg: no prize yet, only the view
+        halfway=true; firstPlace=race.b[0].place; firstTime=race.b[0].done; page=RESULT; pageT=0; lastShot=-1; slowT=0; toastT=0; tape=nullptr; tail=0; sound.play(Sound::CHIME); return;
+    }
     if(e.kind==FINISH){
         const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.mode==MODE_DRIFT||race.mode==MODE_STUNT)?(race.driftScore>=race.driftTarget):(race.mode==MODE_CHRONO)?(race.chronoMedalNow()>=1):(race.b[0].place==1);
         if(demo==ME&&!replay) grantRewards(won,race.b[0].place,race.mode==MODE_OUTRUN);

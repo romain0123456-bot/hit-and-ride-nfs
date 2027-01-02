@@ -6,6 +6,30 @@
 #include <string>
 #include <vector>
 
+// The middle of avenue Jean Médecin, from the foot of Place Masséna to avenue Thiers, and the two ends of the drift loop before the station
+// (see nicefastway.h). No tree stands in the lanes laid along them.
+static const float NICE_AVENUE[][2]={{292,-110},{250,-19},{208,72},{188,117},{146,208},{104,299},{62,390},{20,481},{-21,571},{-63,662},{-70,678}};
+static const float NICE_PARVIS[][2]={{-360.4f,546.9f},{-246.f,616.6f},{-252.2f,626.8f},{-366.6f,557.1f}};
+// The two trams waiting in the middle of avenue Jean Médecin: from and to (see nicefastdecor.h).
+static const float NICE_TRAMS[][4]={{141.5f,217.2f,127.f,247.6f},{55.5f,404.f,41.6f,434.5f}};
+// What the fast town of missions 13 to 16 plants in the ground (drawn by nicefastdecor.h, met by NiceMap::collide): kind 0 = the feet of the
+// arches of avenue Jean Médecin, two by two; 1 = the cypresses before the Russian cathedral; 2 = the light posts of the station.
+struct NicePost { float x,z,r; int kind; };
+inline const std::vector<NicePost>& niceFastPosts(){
+    static const std::vector<NicePost> posts=[]{
+        std::vector<NicePost> o; float run=0,next=30;
+        for(int i=0;i<10;i++){ const float dx=NICE_AVENUE[i+1][0]-NICE_AVENUE[i][0],dz=NICE_AVENUE[i+1][1]-NICE_AVENUE[i][1],len=hypotf(dx,dz);
+            for(;next<=run+len;next+=34){ const float u=(next-run)/len,x=NICE_AVENUE[i][0]+dx*u,z=NICE_AVENUE[i][1]+dz*u;
+                for(float side:{-12.f,12.f}) o.push_back({x-dz/len*side,z+dx/len*side,.16f,0}); }
+            run+=len; }
+        const float dx=20/88.29f,dz=86/88.29f;          // avenue Nicolas II, towards the door
+        for(float side:{-7.5f,7.5f}) for(float s=10;s<76;s+=7.5f) o.push_back({-996+dx*s-dz*side,436+dz*s+dx*side,.6f,1});
+        for(int k=0;k<5;k++){ const float s=10.f+26.f*k; o.push_back({-357+.854f*s-.520f*18,549+.520f*s+.854f*18,.12f,2}); }
+        return o;
+    }();
+    return posts;
+}
+static const float NICE_GATE[][4]={{-981.1f,515.0f,-988.5f,516.7f},{-974.5f,513.4f,-967.1f,511.7f}};          // the railing on both sides of the cathedral's gate
 struct NiceMap {
     static constexpr double LON0=7.2660, LAT0=43.6990;
     static float2 world(double lon,double lat){                          // where a place on Earth is in the game, metres
@@ -37,6 +61,9 @@ struct NiceMap {
     bool inHouse(float x,float z) const;
     float wallAt(float x,float z,float2&n) const;
     bool inside(float x,float z) const;
+    float outside(float x,float z,float2&out) const;                    // metres beyond the edge of where one can ride, negative inside (only exact near it); out = which way is out
+    bool onCoast(float x,float z) const;                                // along the coast road, beyond the town
+    std::vector<std::pair<float2,float2>> brim;                         // that edge: the world is on the left of every piece
 private:
     struct Grid {                                                       // what is near every square of the town
         float x0=0,z0=0,cell=16; int nx=0,nz=0; std::vector<uint32_t> start,item; std::vector<std::pair<uint32_t,uint32_t>> want;
@@ -47,7 +74,7 @@ private:
     };
     struct Seg { float2 a,b; uint32_t edge; };
     struct Face { float2 p[3]; };                                       // a triangle of drawn carriageway
-    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt,railAt,faceAt; std::vector<Seg> kerbSeg,roadSeg; std::vector<Face> face;
+    Grid kerbAt,roadAt,walkAt,farAt,sideAt,trunkAt,railAt,faceAt,brimAt; std::vector<uint8_t> brimIn; std::vector<Seg> kerbSeg,roadSeg; std::vector<Face> face;
     float gx=0,gz=0,gs=4; int gnx=0,gnz=0; std::vector<float> land; std::vector<uint8_t> kind; float fs=16; int fn=0; std::vector<float> wide;
 };
 const NiceMap* niceMap();                                               // nullptr when the file is missing
@@ -96,6 +123,8 @@ bool NiceMap::load(const std::string& file){
         for(int j=0;j<nv;j++){ h.roof.push_back(h.c+simd_make_float2(v[j*3]*.01f,v[j*3+1]*.01f)); h.up.push_back(uint8_t(v[j*3+2])); } houses.push_back(std::move(h)); } }
     { Bytes&b=B["TREE"]; while(b.left()>=12){ Tree t; t.x=b.cm(); t.z=b.cm(); t.kind=b.get<int32_t>(); trees.push_back(t); } }
     for(auto k:{std::pair<const char*,std::vector<float2>*>{"LOOP",&lap},{"AREA",&area}}){ Bytes&b=B[k.first]; while(b.left()>=8){ const float x=b.cm(),y=b.cm(); k.second->push_back(simd_make_float2(x,y)); } }
+    std::vector<std::vector<float2>> rings{area}; if(B.count("ISLE")){ Bytes&b=B["ISLE"]; while(b.left()>=4){ std::vector<float2> r(b.get<uint32_t>()); for(auto&p:r){ p.x=b.cm(); p.y=b.cm(); } if(r.size()>2) rings.push_back(std::move(r)); } }
+    for(size_t q=0;q<rings.size();q++){ auto&r=rings[q]; double turn=0; for(size_t i=0,j=r.size()-1;i<r.size();j=i++) turn+=double(r[j].x)*r[i].y-double(r[i].x)*r[j].y; if((turn>0)!=(q==0)) std::reverse(r.begin(),r.end()); for(size_t i=0,j=r.size()-1;i<r.size();j=i++) if(simd_distance(r[j],r[i])>1e-3f) brim.push_back({r[j],r[i]}); }
     if(nodes.empty()||edges.empty()||land.size()!=kind.size()||lap.size()<100||area.size()<3) return false;
     for(auto&e:edges) if(e.pts.size()<2||size_t(e.a)>=nodes.size()||size_t(e.b)>=nodes.size()||size_t(e.name)>=names.size()) return false;
     const float X1=gx+(gnx-1)*gs, Z1=gz+(gnz-1)*gs; auto pad=[](float2 a,float2 b,float r,float2&lo,float2&hi){ lo=simd_min(a,b)-r; hi=simd_max(a,b)+r; }; float2 lo,hi;
@@ -105,7 +134,10 @@ bool NiceMap::load(const std::string& file){
     farAt.open(gx,gz,X1,Z1,64); for(size_t i=0;i<roadSeg.size();i++){ pad(roadSeg[i].a,roadSeg[i].b,0,lo,hi); farAt.add(lo,hi,uint32_t(i)); } farAt.close();
     sideAt.open(gx,gz,X1,Z1,8); for(auto&h:houses) if(h.near) for(int i=0;i<h.sides;i++){ auto&s=sides[size_t(h.side0+i)]; pad(s.a,s.b,4,lo,hi); sideAt.add(lo,hi,uint32_t(h.side0+i)); } sideAt.close();
     faceAt.open(gx,gz,X1,Z1,8); for(const auto&t:tiles) for(size_t i=0;i+2<t.far.size();i+=3){ Face f; bool road=true; for(int j=0;j<3;j++){ const auto&v=t.v[t.far[i+size_t(j)]]; road&=v.kind==ROAD||v.kind==JUNCTION; f.p[j]=simd_make_float2(t.x+v.x*.01f,t.z+v.z*.01f); } if(!road||fabsf((f.p[1].x-f.p[0].x)*(f.p[2].y-f.p[0].y)-(f.p[1].y-f.p[0].y)*(f.p[2].x-f.p[0].x))<1e-4f) continue; faceAt.add(simd_min(f.p[0],simd_min(f.p[1],f.p[2])),simd_max(f.p[0],simd_max(f.p[1],f.p[2])),uint32_t(face.size())); face.push_back(f); } faceAt.close();
-    trees.erase(std::remove_if(trees.begin(),trees.end(),[&](const Tree&t){ const float a=t.x-1221,b=t.z+593,u=.8f*a+.6f*b,v=.6f*a-.8f*b; return !clear(t.x,t.z,t.kind==2?.55f:.35f)||(t.x>806&&t.x<851&&t.z>-221&&t.z<-188)||(fabsf(u)<16&&v>-6&&v<42)||hypotf(t.x-371.5f,t.z+278)<10; const float ex=t.x+666.4f,ez=t.z+517.5f,k=std::clamp((ex*.96f+ez*.28f)/60.f,0.f,1.f); return hypotf(ex-57.6f*k,ez-16.8f*k)<17; }),trees.end());          // none grows out of the carriageway, in front of the war memorial, in the fountain or across the front of the Negresco
+    brimAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<brim.size();i++){ pad(brim[i].first,brim[i].second,16,lo,hi); brimAt.add(lo,hi,uint32_t(i)); } brimAt.close();
+    brimIn.assign(size_t(brimAt.nx)*brimAt.nz,0); for(int j=0;j<brimAt.nz;j++){ const float z=brimAt.z0+(j+.5f)*brimAt.cell; std::vector<float> cut; for(const auto&s:brim) if((s.first.y>z)!=(s.second.y>z)) cut.push_back((s.second.x-s.first.x)*(z-s.first.y)/(s.second.y-s.first.y)+s.first.x); std::sort(cut.begin(),cut.end()); size_t k=0; for(int i=0;i<brimAt.nx;i++){ const float x=brimAt.x0+(i+.5f)*brimAt.cell; while(k<cut.size()&&cut[k]<x) k++; brimIn[size_t(j)*brimAt.nx+i]=k&1; } }
+    auto near=[](const float (*line)[2],int count,bool closed,float x,float z,float within){ for(int i=0;i+(closed?0:1)<count;i++){ const float* a=line[i]; const float* b=line[(i+1)%count]; const float ex=b[0]-a[0],ez=b[1]-a[1],u=std::clamp(((x-a[0])*ex+(z-a[1])*ez)/(ex*ex+ez*ez),0.f,1.f); if(hypotf(x-a[0]-ex*u,z-a[1]-ez*u)<within) return true; } return false; };
+    trees.erase(std::remove_if(trees.begin(),trees.end(),[&](const Tree&t){ const float a=t.x-1221,b=t.z+593,u=.8f*a+.6f*b,v=.6f*a-.8f*b; return !clear(t.x,t.z,t.kind==2?.55f:.35f)||near(NICE_AVENUE,11,false,t.x,t.z,9.5f)||near(NICE_PARVIS,4,true,t.x,t.z,7.f)||(t.x>806&&t.x<851&&t.z>-221&&t.z<-188)||(fabsf(u)<16&&v>-6&&v<42)||hypotf(t.x-371.5f,t.z+278)<10; const float ex=t.x+666.4f,ez=t.z+517.5f,k=std::clamp((ex*.96f+ez*.28f)/60.f,0.f,1.f); return hypotf(ex-57.6f*k,ez-16.8f*k)<17; }),trees.end());          // none grows out of the carriageway, in front of the war memorial, in the fountain or across the front of the Negresco
     trunkAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<trees.size();i++){ float2 p=simd_make_float2(trees[i].x,trees[i].z); trunkAt.add(p-1,p+1,uint32_t(i)); } trunkAt.close();
     std::vector<float2> edge; for(float x=-2096;x<=1000;x+=4){ const float k=promKerb(x); float z=k; while(z>k-34&&ground(x,z)==PAVED&&height(x,z)>1.2f) z-=.25f; edge.push_back(simd_make_float2(x,k-z>6&&k-z<33?z+.9f:1e9f)); }          // where the paving ends
     std::vector<float2> line=edge; for(int i=0;i<int(edge.size());i++){ float s=0; int n=0; for(int j=std::max(0,i-4);j<=std::min(int(edge.size())-1,i+4);j++) if(edge[size_t(j)].y<1e8f){ s+=edge[size_t(j)].y-promKerb(edge[size_t(j)].x); n++; } line[size_t(i)].y=n>6?promKerb(edge[size_t(i)].x)+s/n:1e9f; }
@@ -158,7 +190,13 @@ float NiceMap::street(float x,float z,int*edge,float2*closest,bool riding) const
     }
     if(edge) *edge=at; if(closest) *closest=cl; return sqrtf(best);
 }
-bool NiceMap::inside(float x,float z) const { bool in=false; for(size_t i=0,j=area.size()-1;i<area.size();j=i++) if((area[i].y>z)!=(area[j].y>z)&&x<(area[j].x-area[i].x)*(z-area[i].y)/(area[j].y-area[i].y)+area[i].x) in=!in; return in; }
+float NiceMap::outside(float x,float z,float2&out) const {
+    const int c=brimAt.cellOf(x,z); out=simd_make_float2(0,0); if(c<0) return 1e9f; const uint32_t a=brimAt.start[c],b=brimAt.start[c+1];
+    if(a<b){ const float d=outline(simd_make_float2(x,z),brim.data(),&brimAt.item[a],&brimAt.item[0]+b,[](const std::pair<float2,float2>&s,float2&A,float2&B){ A=s.first; B=s.second; },out); if(fabsf(d)<15.9f) return d; }
+    return brimIn[size_t(c)]?-16.f:1e9f;
+}
+bool NiceMap::inside(float x,float z) const { float2 n; return outside(x,z,n)<=0; }
+bool NiceMap::onCoast(float x,float z) const { return x>2175+.132f*(z+500)&&x<5300&&z<1200; }
 // metres outside the nearest wall, negative in a house; only walls within 4 m are sure to be in the square, so anything further is "no wall here"
 float NiceMap::wallAt(float x,float z,float2&n) const {
     const int c=sideAt.cellOf(x,z); if(c<0||sideAt.start[c]==sideAt.start[c+1]) return 1e9f; uint32_t near=0; const float s=outline(simd_make_float2(x,z),sides.data(),&sideAt.item[sideAt.start[c]],&sideAt.item[0]+sideAt.start[c+1],[](const Side&q,float2&A,float2&B){ A=q.a; B=q.b; },n,&near);
@@ -175,6 +213,9 @@ bool NiceMap::collide(float&x,float&z,float r,float2&n,float&pen) const {
         const float s=wallAt(x,z,d); if(s<r){ push(d,r-s); moved=true; }
         const int c=trunkAt.cellOf(x,z); if(c>=0) for(uint32_t i=trunkAt.start[c];i<trunkAt.start[c+1];i++){ const Tree&t=trees[trunkAt.item[i]]; const float a=x-t.x,b=z-t.z,l=hypotf(a,b),R=r+.24f; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
         const int q=railAt.cellOf(x,z); if(q>=0) for(uint32_t i=railAt.start[q];i<railAt.start[q+1];i++){ const auto&s=rails[railAt.item[i]]; const float2 a=s.first,e=s.second-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.08f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(0,1),R-l); moved=true; } }
+        for(const auto&t:NICE_TRAMS){ const float2 a=simd_make_float2(t[0],t[1]),e=simd_make_float2(t[2],t[3])-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+1.25f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(1,0),R-l); moved=true; } }
+        for(const auto&c:niceFastPosts()){ const float a=x-c.x,b=z-c.z,R=r+c.r; if(fabsf(a)>=R||fabsf(b)>=R) continue; const float l=hypotf(a,b); if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
+        for(const auto&t:NICE_GATE){ const float2 a=simd_make_float2(t[0],t[1]),e=simd_make_float2(t[2],t[3])-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.4f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(1,0),R-l); moved=true; } }
         // the Coulee verte: the wooden whale, turtle and dolphins, the feet of the steel arc; and the letters on the quay (see nicepaillon.h)
         for(const auto&c:{simd_make_float3(755,-70,2.3f),simd_make_float3(806,-29,.5f),simd_make_float3(815,-35,.5f),simd_make_float3(277.6f,-278.6f,1.1f),simd_make_float3(322.4f,-261.4f,1.1f)}){ const float a=x-c.x,b=z-c.y,l=hypotf(a,b),R=r+c.z; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
         for(const auto&w:{simd_make_float4(771,-57.5f,797,-43),simd_make_float4(1051.7f,-579.2f,1049.7f,-558.8f),simd_make_float4(1046.8f,-588,1045.8f,-548)}){ /* the third: behind the letters, where the ground falls away under the paving */ const float2 a=simd_make_float2(w.x,w.y),e=simd_make_float2(w.z,w.w)-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+(w.x<900?3.1f:.5f); if(l<R){ push(l>1e-3f?o/l:simd_make_float2(.7f,.7f),R-l); moved=true; } }
@@ -189,7 +230,9 @@ bool NiceMap::collide(float&x,float&z,float r,float2&n,float&pen) const {
             if(ox<R&&oz<R){ if(ox>oz) push(simd_make_float2(a<0?-1.f:1.f,0),R-ox); else push(simd_make_float2(0,b<0?-1.f:1.f),R-oz); moved=true; } } }
         if(!moved) break;
     }
-    if(!inside(x,z)){ float best=1e18f; float2 q=simd_make_float2(0,0),p=simd_make_float2(x,z); for(size_t i=0,j=area.size()-1;i<area.size();j=i++){ const float2 a=area[j],d=area[i]-a; const float u=std::clamp(simd_dot(p-a,d)/std::max(simd_dot(d,d),1e-9f),0.f,1.f); const float2 c=a+d*u; const float e=simd_distance_squared(p,c); if(e<best){ best=e; q=c; } } const float l=sqrtf(best); if(l>1e-4f) push((q-p)/l,l+.02f); }
+    { float2 d; const bool coast=onCoast(x,z); const float R=coast?r:0.f,s=outside(x,z,d);          // a parapet along the coast road: one rides up to it, not through it
+        if(s>1e8f){ float best=1e18f; float2 q=simd_make_float2(0,0),p=simd_make_float2(x,z); for(const auto&w:brim){ const float2 a=w.first,e=w.second-a; const float u=std::clamp(simd_dot(p-a,e)/std::max(simd_dot(e,e),1e-9f),0.f,1.f); const float2 c=a+e*u; const float l=simd_distance_squared(p,c); if(l<best){ best=l; q=c; } } const float l=sqrtf(best); if(l>1e-4f) push((q-p)/l,l+R+.02f); }
+        else if(s>-R) push(-d,s+R+.02f); }
     for(int k=0;k<6;k++){ const float h=height(x,z); if(h>-.02f) break; float2 g=simd_make_float2(height(x+2,z)-height(x-2,z),height(x,z+2)-height(x,z-2)); const float l=simd_length(g); if(l<1e-4f) break; push(g/l,std::clamp(-h/(l*.25f),.05f,1.5f)); }
     return hit;
 }

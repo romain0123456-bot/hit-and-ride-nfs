@@ -1,6 +1,7 @@
 // In-ride HUD: rider tags, GPS guidance, mode banners, helmet dash, analog tachometer & speedometer.
 #include "hud_common.h"
 #include "stunt.h"
+#include "nicemap.h"
 #include "hud_dash.h"
 
 // ================================================================ WHILE RIDING (PURE NFSU2 HUD — ANALOG GAUGES, GPS, FUEL, SHOPS, GAS & BIKE MEET)
@@ -214,7 +215,7 @@ void Game::drawModeHud(UI&u,float a){
     const bool city=(R.w->trk.def.biome==CITY);
     const std::string street=city?(cityGrid().onFastRoad(me.x,me.z,me.y)?std::string("VOIE PIERRE MATHIS"):cityGrid().streetName(me.x,me.z)):"", quarter=city?cityGrid().districtName(me.x,me.z):"";
     const std::string place=city?(street.empty()?quarter:street):R.w->trk.def.name;
-    streetBand(u,place+(R.w->trk.def.id=="nice"?" - AZURA BAY":""),a);
+    streetBand(u,place+(R.w->trk.def.id!="nice"?std::string():cityGrid().real&&cityGrid().real->onCoast(me.x,me.z)?" - "+quarter:std::string(" - AZURA BAY")),a);
     const std::string under=race.mode==MODE_ROAM?dayClockText():std::string(modeName(race.mode))+"  ·  "+dayClockText(); const float uw=u.width(under,18,BOLD_I,1)+28;
     u.box(u.W/2-uw/2,101,uw,23,GLASS(.75f*a),6); u.text(under,u.W/2,118,18,W(.90f*a),BOLD_I,1,1);
 
@@ -319,7 +320,7 @@ void Game::drawModeHud(UI&u,float a){
         const bool ps=(PAD>1);
         const char* hint=race.clock<0
             ?(PAD?(ps?"DÉPART ZONE VERTE  ·  (L2 + L1 + R2 PUIS LÂCHE L1 = BURN PNEU)":"DÉPART ZONE VERTE  ·  (LT + LB + RT PUIS LÂCHE LB = BURN PNEU)"):"DÉPART ZONE VERTE  ·  (FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT = BURN PNEU)")
-            :(PAD?(ps?"DRAG 1000M BOÎTE MANUELLE  —  R1 MONTER  ·  CARRÉ DESCENDRE":"DRAG 1000M BOÎTE MANUELLE  —  RB MONTER  ·  X DESCENDRE"):"DRAG 1000M BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE");
+            :(PAD?(ps?"BOÎTE MANUELLE  —  R1 MONTER  ·  CARRÉ DESCENDRE":"BOÎTE MANUELLE  —  RB MONTER  ·  X DESCENDRE"):"BOÎTE MANUELLE  —  X / R1 MONTER  ·  Z / CARRÉ DESCENDRE");
         if(compact) hint=race.clock<0
             ?(PAD?(ps?"BURN · L2 + L1 + R2 PUIS LÂCHE L1":"BURN · LT + LB + RT PUIS LÂCHE LB"):"BURN · FREIN AV + SHIFT + GAZ PUIS LÂCHE SHIFT")
             :(PAD?(ps?"R1 MONTER  ·  CARRÉ DESCENDRE":"RB MONTER  ·  X DESCENDRE"):"X / R1 MONTER  ·  Z / CARRÉ DESCENDRE");
@@ -451,7 +452,7 @@ void Game::drawHud(UI&u){
     }
     // Top-right clock + Cash/Style
     else { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
-      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":race.mode==MODE_STUNT?"STUNT SHOW":race.mode==MODE_CHRONO?"CHRONO":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG "+std::to_string(int(race.targetDist+.5f))+" M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":race.mode==MODE_STUNT?"STUNT SHOW":race.mode==MODE_CHRONO?"CHRONO":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.passChain>0){
           char label[80];

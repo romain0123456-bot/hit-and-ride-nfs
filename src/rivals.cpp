@@ -648,7 +648,7 @@ Input Race::rival(int i){
 
 // ================================================================ cars: traffic + NFSU2 Near-Miss NOS recharge
 bool Race::enter(Car&c,float from,float to){
-    const float me=b.empty()?0:b[0].s, last=std::min(trk->carsTo,trk->turnBack>0?trk->turnBack-60.f:1e9f);
+    const float me=b.empty()?0:b[0].s, last=trk->lastCar(me);
     for(int k=0;k<12;k++){ float s=trk->wrapS(me+from+(to-from)*rnd()); bool free=true;
         if(k<11&&trk->inNarrow(s,20)) continue;
         if(s>last){ if(k<11) continue; if(me>BEHIND) s=rnd()*(me-BEHIND); }          // beyond the last street for cars: lanes too narrow for them, or the way back of a dead-end run. Then it waits its turn far behind us
@@ -944,7 +944,7 @@ void Race::traffic(){
 
     // Circuit / Sprint / Drift / Canyon / Touge Traffic AI
     if(car.size()&&b.size()){ bool any=false; for(auto&c:car){ const float g=gap(c.s,b[0].s); any|=g>-BEHIND-60&&g<AHEAD+150; } if(!any){ for(auto&c:car) c.s=-1; for(auto&c:car){ const bool back=rnd()<.22f; enter(c,back?-BEHIND:70,back?-70:AHEAD); } }
-        else for(auto&c:car) if(c.stop<1e5f){ const float g=gap(c.s,b[0].s); if(g<-BEHIND||(T.turnBack>0&&c.s>T.turnBack-60.f&&fabsf(g)>90.f)) enter(c,AHEAD-260,AHEAD); else if(g>AHEAD+120){ if(c.way>0&&b[0].speed<14) enter(c,-BEHIND+20,-BEHIND+130); else enter(c,AHEAD-120,AHEAD+40); } } }
+        else for(auto&c:car) if(c.stop<1e5f){ const float g=gap(c.s,b[0].s); if(g<-BEHIND||(T.turnBack>0&&c.s>T.lastCar(b[0].s)&&fabsf(g)>90.f)) enter(c,AHEAD-260,AHEAD); else if(g>AHEAD+120){ if(c.way>0&&b[0].speed<14) enter(c,-BEHIND+20,-BEHIND+130); else enter(c,AHEAD-120,AHEAD+40); } } }
     for(auto&c:car){ const CarSpec&S=carList()[c.model]; c.stop=std::max(0.f,c.stop-DT);
         // a car in a lane too narrow to be passed would hold the whole race up: none goes in unless we are close enough to see it, and then it hurries through
         const bool tight=c.stop<1e5f&&!b.empty()&&T.inNarrow(c.s,45,20);
@@ -1092,7 +1092,7 @@ void Race::resolveCarCollisions(){
             }
 
             // Keep bike synchronized with street/building boundaries & track projection after car push-out!
-            if(isCity){ float2 bn; float bpen; cityGrid().collide(k.x,k.z,.65f,bn,bpen); }
+            if(isCity){ float2 bn; float bpen; cityGrid().collide(k.x,k.z,k.y,.65f,bn,bpen); }
             auto np=T.project(k.x,k.z,k.hint);
             k.d=np.d; k.hint=np.i;
             if(!open) k.s=np.s;

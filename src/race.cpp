@@ -103,7 +103,8 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     }
     if(mode==MODE_OUTRUN&&outrunRival>0) outrunBase=0;          // rival starts 10 m ahead; player must reach +250 m
     // Traffic setup (6 outer-lane cars on 1000m Drag strip; 8 in Drift; 10 in Chrono)
-    const int nCars=std::string(tr.def.route)=="saleya"||mode==MODE_STUNT?0:openDrag()?std::min(cars,6):(mode==MODE_DRAG||mode==MODE_CHRONO?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
+    const std::string way=tr.def.route; const bool closed=way=="saleya"||way=="medecin"||way=="gare"||way=="mathis";          // no car drives on these
+    const int nCars=closed||mode==MODE_STUNT?0:openDrag()?std::min(cars,6):(mode==MODE_DRAG||mode==MODE_CHRONO?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
     car.assign(nCars,{}); carNav.assign(nCars,{});
     const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
     for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2&&!tr.nice()?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
@@ -1051,7 +1052,7 @@ void Race::step(const Input&p){
             k.wheel+=k.speed*DT/.31f;
             continue;
         }
-        const float runoff=std::string(trk->def.route)=="sommet"||std::string(trk->def.route)=="rossetti"?0.f:24.f;          // on top of the hill, and on Place Rossetti, one stops and looks
+        const float runoff=std::string(trk->def.route)=="sommet"||std::string(trk->def.route)=="rossetti"||(std::string(trk->def.route)=="ephrussi"&&k.s<trk->turnBack+200)?0.f:24.f;          // on top of the hill, on Place Rossetti and in the garden of the villa one stops and looks
         move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:runoff) : k.done ? autopilot(i,99,runoff) : rival(i));
     }
     stuntStep();
