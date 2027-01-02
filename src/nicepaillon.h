@@ -44,7 +44,7 @@ static bool taken(float x,float z){
     const float2 p=simd_make_float2(x,z),r=p-MIRROR; if(fabsf(simd_dot(r,MU))<MHL+3&&fabsf(simd_dot(r,MV))<MHW+3) return true;
     if(toSegment(p,WHALE_A,WHALE_B)<9||simd_distance(p,TURTLE)<6||simd_distance(p,DOLPHIN1)<6||simd_distance(p,DOLPHIN2)<6||simd_distance(p,MANTA)<6) return true;
     if(toSegment(p,ARC_A,ARC_B)<5) return true;
-    if(x>1038&&x<1060&&z>-586&&z<-552) return true;
+    if(x>1020&&x<1060&&z>-592&&z<-548) return true;
     for(const auto&s:smoothPaths()) for(size_t i=0;i+1<s.size();i+=2) if(toSegment(p,s[i],s[std::min(i+2,s.size()-1)])<4.2f) return true;
     return false;
 }
@@ -71,8 +71,8 @@ static void walks(const CityGrid&G,CityGeo&O){
     for(const auto&s:smoothPaths()){ const int n=int(s.size());
         auto side=[&](int i){ const float2 d=simd_normalize(s[size_t(std::min(n-1,i+1))]-s[size_t(std::max(0,i-1))]); return simd_make_float2(-d.y,d.x); };
         for(int i=0;i+1<n;i++){ const float2 a=s[size_t(i)],b=s[size_t(i+1)],na=side(i),nb=side(i+1); if(!open_(G,a.x,a.y,W+.4f)||!open_(G,b.x,b.y,W+.4f)) continue; Geo&g=O.bPlain[size_t(nearBlock(a))];
-            for(int k=0;k<2;k++){ const float u=-W+k*W,v=u+W; laid(G,g,a+na*u,a+na*v,b+nb*u,b+nb*v,.04f,((i/2+k)&1)?PALE:u8x4{204,194,174,255},M0); }
-            for(float k:{-1.f,1.f}) laid(G,g,a+na*(k*W),a+na*(k*(W+.28f)),b+nb*(k*W),b+nb*(k*(W+.28f)),.06f,EDGE,M0);
+            for(int k=0;k<2;k++){ const float u=-W+k*W,v=u+W; laid(G,g,a+na*u,a+na*v,b+nb*u,b+nb*v,.065f,((i/2+k)&1)?PALE:u8x4{204,194,174,255},M0); }          // above the pavements of the road mesh (.20)
+            for(float k:{-1.f,1.f}) laid(G,g,a+na*(k*W),a+na*(k*(W+.28f)),b+nb*(k*W),b+nb*(k*(W+.28f)),.085f,EDGE,M0);
             metres++;
         }
         for(int i=6;i<n-4;i+=9){ const float2 a=s[size_t(i)],m=side(i); const float k=(i/9)&1?1.f:-1.f; Geo&g=O.bPlain[size_t(nearBlock(a))];
@@ -166,6 +166,39 @@ static void steelArc(const CityGrid&G,CityGeo&O){
     for(float2 p:{ARC_A,ARC_B}){ box(g,onGround(G,p.x,p.y,.05f),v3(2.4f,.5f,1.8f),atan2f(-u.y,u.x),EDGE,M0); O.lamps.push_back({make_float4(onGround(G,p.x,p.y,.8f)+n*1.6f,22),make_float4(v3(1,.55f,.28f)*260,0),make_float4(0,1,0,-1)}); }
 }
 
+// ---------------------------------------------------------------- the ground under the letters: the quay carried round the point, from the
+// road to a wall on the sea. Same line, height and colours as the rest of that sea front, so that the two meet without a step.
+static void point(const CityGrid&G,CityGeo&O){
+    const NiceMap&M=*G.real; const auto loop=G.raceLoop("chateau"); if(loop.size()<8) return;
+    struct At { float2 road,n; float kerb,edge,y; bool coast; };          // coast: the way runs along the sea here, not round the point
+    std::vector<At> all;
+    for(size_t i=0;i<loop.size();i+=2){
+        const float2 p=loop[i]; if(p.x<860||p.x>1275||p.y>-440) continue; const float2 t=simd_normalize(loop[(i+2)%loop.size()]-p); if(t.x<-.3f) continue;
+        const float2 n=simd_make_float2(t.y,-t.x); float kerb=2.f; while(kerb<14&&M.tarmac(p.x+n.x*kerb,p.y+n.y*kerb)<1.4f) kerb+=.5f;
+        float edge=kerb; while(edge<45&&M.height(p.x+n.x*edge,p.y+n.y*edge)>.2f) edge+=1.f; if(edge>=45||edge<kerb+1) continue;
+        all.push_back({p,n,kerb,edge,M.height(p.x,p.y)+.23f,t.x>=.15f});
+    }
+    int from=-1,to=-1; for(int i=0;i<int(all.size());i++){ if(all[size_t(i)].coast&&all[size_t(i)].road.y>-550) from=i; if(from>=0&&to<0&&all[size_t(i)].coast&&all[size_t(i)].road.y<-586) to=i; }
+    if(from<0||to<=from) return;
+    auto edgeAt=[&](int i){ float s=0; int k=0; for(int q=i,c=0;q>=0&&c<4;q--) if(all[size_t(q)].coast||(i>from&&i<to)){ s+=all[size_t(q)].edge; k++; c++; }
+        for(int q=i+1,c=0;q<int(all.size())&&c<3;q++) if(all[size_t(q)].coast||(i>from&&i<to)){ s+=all[size_t(q)].edge; k++; c++; }
+        return std::max(all[size_t(i)].kerb+1.5f,s/std::max(1,k)-.5f); };
+    const float3 up=v3(0,1,0); const u8x4 stone={196,172,140,255},cope={232,222,202,255},paved={150,122,108,255},white={236,236,230,255},rough={0,222,0,0},satin={80,120,0,0};
+    for(int i=from;i<to;i++){
+        const At&a=all[size_t(i)],&b=all[size_t(i+1)]; const float ea=edgeAt(i),eb=edgeAt(i+1);
+        auto A=[&](float d,float y){ const float2 q=a.road+a.n*d; return v3(q.x,y,q.y); }; auto B=[&](float d,float y){ const float2 q=b.road+b.n*d; return v3(q.x,y,q.y); };
+        Geo&W=O.bPlain[size_t(farBlock(a.road))],&D=O.bPlain[size_t(nearBlock(a.road))];
+        quad(W,A(a.kerb,a.y),B(b.kerb,b.y),A(ea,a.y),B(eb,b.y),paved,rough);
+        quad(W,A(ea+.25f,-1.2f),B(eb+.25f,-1.2f),A(ea,a.y),B(eb,b.y),stone,rough);
+        quad(W,A(ea+.04f,a.y-.35f),B(eb+.04f,b.y-.35f),A(ea+.22f,a.y),B(eb+.22f,b.y),cope,rough);
+        quad(W,A(ea-.45f,a.y+.06f),B(eb-.45f,b.y+.06f),A(ea+.22f,a.y+.06f),B(eb+.22f,b.y+.06f),cope,rough);
+        const float3 ra=A(ea-.15f,a.y),rb=B(eb-.15f,b.y); const float len=length(rb-ra);
+        for(float y:{1.05f,.58f}) tube(D,{ra+up*y,rb+up*y},y>1?.045f:.025f,y>1?.045f:.025f,y>1?6:4,white,satin);
+        for(float u=0;u<len;u+=1.8f){ const float3 p=ra+(rb-ra)*(u/std::max(len,.1f)); tube(D,{p,p+up*1.05f},.035f,.035f,5,white,satin); }
+        if(i==from) quad(W,A(a.kerb,-1.2f),A(ea,-1.2f),A(a.kerb,a.y),A(ea,a.y),stone,rough);          // closed at both ends
+        if(i+1==to) quad(W,B(b.kerb,-1.2f),B(eb,-1.2f),B(b.kerb,b.y),B(eb,b.y),stone,rough);
+    }
+}
 // ---------------------------------------------------------------- I (heart) AZURA BAY, on the quay under the Chateau, the bay behind
 static const char* glyph(char c){
     switch(c){
@@ -207,14 +240,8 @@ static void loveSign(const CityGrid&G,CityGeo&O){
                 const bool hash=*c=='#'; bar(g,f,p,q,hash?TH*.8f:TH,DEPTH,hash?red:white,hash?darkred:navy,.004f*k);
                 tube(g,{f.P(p.x,p.y,DEPTH*.5f+.07f),f.P(q.x,q.y,DEPTH*.5f+.07f)},.035f,.035f,5,cyan,NEON(30)); } }
         u+=w+GAP; }
-    // the terrace it stands on, and a railing at the edge of the rock
-    const NiceMap&M=*G.real;
-    for(int i=0;i<7;i++) for(int j=0;j<20;j++){ const float x=1045.4f+i*1.5f,z=-585.f+j*1.6f; if(!M.clear(x+.75f,z+.8f,1.0f)||M.inHouse(x+.75f,z+.8f)) continue;
-        laid(G,O.bPlain[size_t(nearBlock(simd_make_float2(x,z)))],simd_make_float2(x,z),simd_make_float2(x+1.5f,z),simd_make_float2(x,z+1.6f),simd_make_float2(x+1.5f,z+1.6f),.035f,((i+j)&1)?u8x4{208,196,176,255}:u8x4{188,174,156,255},M0); }
-    { Geo&d=O.bPlain[size_t(nearBlock(mid))]; const u8x4 blue={38,104,178,255};
-      for(float z=-585;z<-553;z+=1.6f){ const float3 a=onGround(G,1045.6f,z,0),b=onGround(G,1045.6f,z+1.6f,0); tube(d,{a,a+v3(0,1.05f,0)},.045f,.045f,5,blue,{120,130,0,0}); for(float y:{.55f,1.05f}) tube(d,{a+v3(0,y,0),b+v3(0,y,0)},.03f,.03f,4,blue,{120,130,0,0}); } }
     for(int i=0;i<5;i++){ const float3 p=line.P(len*(i+.5f)/5,0,4.f); const float3 col=(i&1)?v3(.15f,.70f,1.f):v3(1.f,.18f,.62f); O.lamps.push_back({make_float4(p.x,G.elevation(p.x,p.z)+1.2f,p.z,11),make_float4(col*70,0),make_float4(0,1,0,-1)}); }
     printf("nice: I love Azura Bay, %.1f m of letters\n",len);
 }
-static void build(const CityGrid&G,CityGeo&O){ walks(G,O); waterMirror(G,O); seaCreatures(G,O); steelArc(G,O); loveSign(G,O); }
+static void build(const CityGrid&G,CityGeo&O){ walks(G,O); waterMirror(G,O); seaCreatures(G,O); steelArc(G,O); point(G,O); loveSign(G,O); }
 }
