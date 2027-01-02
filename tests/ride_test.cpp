@@ -1907,7 +1907,7 @@ static void niceRidersTest(Track& c){
             for(int k=1;k<r.fieldSize();k++) if(!r.b[k].done) race.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING);
             if(q%120==0) for(const auto& o:r.car) if(fabsf(o.x)<1e5f) cars.look(G,o.x,o.z,o.yaw,o.v,true); }
     }
-    race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*20<race.n);
+    race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*40<race.n);          // nobody left behind a car in a narrow street
     cars.say("cars in the races"); CHECK(cars.n>2000&&cars.off*100<cars.n&&cars.against*200<cars.n&&cars.left*100<cars.n&&cars.still*5<cars.n);
 }
 static void realNiceTest(){

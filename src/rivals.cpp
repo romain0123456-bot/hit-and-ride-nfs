@@ -650,6 +650,7 @@ Input Race::rival(int i){
 bool Race::enter(Car&c,float from,float to){
     const float me=b.empty()?0:b[0].s, last=std::min(trk->carsTo,trk->turnBack>0?trk->turnBack-60.f:1e9f);
     for(int k=0;k<12;k++){ float s=trk->wrapS(me+from+(to-from)*rnd()); bool free=true;
+        if(k<11&&trk->inNarrow(s,20)) continue;
         if(s>last){ if(k<11) continue; if(me>BEHIND) s=rnd()*(me-BEHIND); }          // beyond the last street for cars: lanes too narrow for them, or the way back of a dead-end run. Then it waits its turn far behind us
         for(auto&o:car) if(&o!=&c&&o.s>=0&&o.way==c.way&&fabsf(gap(o.s,s))<12+(carList()[o.model].len+carList()[c.model].len)*.5f) free=false; if(free||k==11){ c.s=s; c.d=trk->lane.empty()?c.way*trk->def.half*LANE:trk->val(trk->lane,s); c.v=c.want; c.stop=c.brake=c.hurt=0; c.hint=-1; c.yaw=0; return free; } } return false; }
 void Race::traffic(){
@@ -944,13 +945,18 @@ void Race::traffic(){
     // Circuit / Sprint / Drift / Canyon / Touge Traffic AI
     if(car.size()&&b.size()){ bool any=false; for(auto&c:car){ const float g=gap(c.s,b[0].s); any|=g>-BEHIND-60&&g<AHEAD+150; } if(!any){ for(auto&c:car) c.s=-1; for(auto&c:car){ const bool back=rnd()<.22f; enter(c,back?-BEHIND:70,back?-70:AHEAD); } }
         else for(auto&c:car) if(c.stop<1e5f){ const float g=gap(c.s,b[0].s); if(g<-BEHIND||(T.turnBack>0&&c.s>T.turnBack-60.f&&fabsf(g)>90.f)) enter(c,AHEAD-260,AHEAD); else if(g>AHEAD+120){ if(c.way>0&&b[0].speed<14) enter(c,-BEHIND+20,-BEHIND+130); else enter(c,AHEAD-120,AHEAD+40); } } }
-    for(auto&c:car){ const CarSpec&S=carList()[c.model]; c.stop=std::max(0.f,c.stop-DT); float want=c.stop>0?0:c.want, room=9+c.v*c.v/11; int i0=T.wrap(int(c.s/T.ds)); want=std::min(want,1.02f*sqrtf(3.6f/std::max(fabsf(T.curv[i0]),1e-4f)));
+    for(auto&c:car){ const CarSpec&S=carList()[c.model]; c.stop=std::max(0.f,c.stop-DT);
+        // a car in a lane too narrow to be passed would hold the whole race up: none goes in unless we are close enough to see it, and then it hurries through
+        const bool tight=c.stop<1e5f&&!b.empty()&&T.inNarrow(c.s,45,20);
+        if(tight&&T.inNarrow(c.s)){ const float g=gap(c.s,b[0].s); if((g>150||g<-60)&&enter(c,AHEAD-260,AHEAD)) continue; }
+        float want=c.stop>0?0:tight?std::max(c.want,15.f):c.want, room=9+c.v*c.v/11; int i0=T.wrap(int(c.s/T.ds)); want=std::min(want,1.02f*sqrtf(3.6f/std::max(fabsf(T.curv[i0]),1e-4f)));
         bool hardBrake=false;
         for(auto&o:car) if(&o!=&c&&o.way==c.way){ float g=gap(o.s,c.s)*c.way; if(g>0&&g<room+S.len) want=std::min(want,g<S.len+3.5f?0:o.v); }
         const bool town=!T.lane.empty(); const float lane=town?T.val(T.lane,c.s+4+c.v*.3f):c.way*T.def.half*LANE, edge=std::max(T.def.half*LANE,T.def.half-S.wid/2+.30f); float side=lane, rush=.8f;
         const float inner=town?lane-.4f:std::min(c.way*1.5f,c.way*edge), outer=town?std::max(lane,T.val(T.kerbR,c.s)+.45f-S.wid/2):std::max(c.way*1.5f,c.way*edge);
         for(size_t j=0;j<b.size();j++){ const Body&o=b[j]; if(o.state!=RIDING) continue; const float g=gap(o.s,c.s), rel=o.speed-c.way*c.v; if(g*rel>=0||fabsf(rel)<4||fabsf(g)>S.len/2+6+fabsf(rel)*2.4f||fabsf(g)<S.len*.3f||fabsf(o.d-c.d)>S.wid/2+1.5f) continue; const float away=c.d>=o.d?1:-1; side=std::clamp(o.d+away*(S.wid/2+1.55f),inner,outer); rush=2.8f; if(j==0&&c.way<0){ want=std::min(want,c.want*.35f); hardBrake=true; } }
         for(size_t j=0;j<b.size();j++){ const Body&o=b[j]; if(o.state==AWAY) continue; float g=gap(o.s,c.s)*c.way; const float band=S.wid*.5f+1.15f;
+            if(o.state==RIDING&&g<S.len*.5f&&fabsf(o.d-c.d)>S.wid*.5f) continue;          // beside us, not before us: waiting for it would pin it to the wall for good
             if(g>0&&g<room+8&&fabsf(o.d-c.d)<band&&(o.state!=RIDING||o.speed*c.way<c.v-1.2f)){
                 const float clear=std::max(0.f,g-(S.len*.5f+4.5f));
                 const float capV=(clear<=0.f)?0.f:sqrtf(2.f*8.0f*clear);
@@ -1057,14 +1063,14 @@ void Race::resolveCarCollisions(){
 
             // Stop or slow the car immediately on collision so it NEVER drives through the motorcycle!
             if(!sideHit&&al<0.f&&impactIn<5.f){}                      // nudged from behind in a queue: it drives on
-            else if(!sideHit||impactIn>4.f){ c.stop=std::max(c.stop,3.5f); c.v*=.20f; c.brake=1.f; }
-            else { c.v*=.72f; c.brake=1.f; }
+            else if((!sideHit||impactIn>4.f)&&!(!openCity()&&trk->inNarrow(c.s,0,20))){ c.stop=std::max(c.stop,3.5f); c.v*=.20f; c.brake=1.f; }
+            else if(impactIn>1.f){ c.v*=.72f; c.brake=1.f; }          // a bike that only rubs along its side does not hold it
 
             // Hard impact -> realistic crash (unless invulnerable safe window or race already finished)
             const float crashThresh=sideHit?(i?9.5f:10.5f):(i?9.0f:12.0f);
             if(clock>0&&impactIn>crashThresh&&k.safe<=0&&!k.done){
                 events.push_back({HIT_CAR,i,std::min(1.f,impactIn/28.f)});
-                c.stop=5.f;
+                c.stop=!openCity()&&trk->inNarrow(c.s,0,20)?.6f:5.f;
                 fall(i,-1,v3(nx*3.2f,2.8f+std::min(4.f,impactIn*.075f),nz*3.2f),.18f,.36f);
                 break;
             }

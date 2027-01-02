@@ -105,7 +105,7 @@ void Track::reroute(const std::string&to){
 }
 // The streets are often narrower than the road of a race, and the line cuts their corners: measure the tarmac, so nobody aims for a pavement, and find our side of the road
 void Track::measureStreets(){
-    for(auto*v:{&roomL,&roomR,&kerbL,&kerbR,&own,&lane}) v->clear(); turnBack=0; if(!nice()||!town||!town->real) return;
+    for(auto*v:{&roomL,&roomR,&kerbL,&kerbR,&own,&lane}) v->clear(); narrow.clear(); turnBack=0; if(!nice()||!town||!town->real) return;
     { int same=0,all=0; for(int i=n/20;i<n*9/20;i+=5,all++) same+=simd_distance(p[i],p[n-i])<7.f; if(same>all*4/5) turnBack=len/2; }
     constexpr float STEP=.25f, EDGE=.55f, CAR=.95f; const float reach=def.half-.75f, far=def.half+1.75f;
     std::vector<float> wl(n),wr(n),l(n),r(n),o(n,-99.f),c(n,0.f); std::vector<uint8_t> known(n,0);
@@ -128,6 +128,7 @@ void Track::measureStreets(){
         kerbL[i]=a; kerbR[i]=b; roomL[i]=std::max(a,wa); roomR[i]=std::max(b,wb); own[i]=std::clamp(m,-a,std::max(-a,b-1.2f));
         const float right=b-CAR+EDGE; lane[i]=std::clamp(s,std::min(-a+CAR-EDGE,right),right);
     }
+    for(int i=0,from=-1;i<=n;i++){ const bool tight=i<n&&kerbL[i]+kerbR[i]<2.6f; if(tight){ if(from<0) from=i; continue; } if(from>=0&&(i-from)*ds>50) narrow.push_back(simd_make_float2(from*ds,i*ds)); from=-1; }
 }
 void Track::finish(std::vector<float2> d,int ease){
     respace(d,1);
