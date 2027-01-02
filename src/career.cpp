@@ -382,7 +382,7 @@ const char* storyChapterTitle(int stage){
         "CH.2  ·  REJOINDRE UN GANG DE MOTARDS",
         "CH.3  ·  LE PLEIN AVANT LA NUIT",
         "CH.4  ·  SOIRÉE SUR LA PROMENADE",
-        "CH.5  ·  RASSEMBLEMENT PORT & PLACE MASSÉNA",
+        "CH.5  ·  RASSEMBLEMENT PORT & NUIT DU NEGRESCO",
         "CH.6  ·  DRAG 1000M & LIBÉRATION",
         "CH.7  ·  ROI D'AZURA BAY"
     };
@@ -394,7 +394,7 @@ const char* storyObjectiveText(int stage){
         "Mission 1 réussie ! File au bar d'un gang (GPS) pour l'intégrer et débloquer les Ateliers.",
         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
         "Rejoins la course du soir sur la Promenade des Anglais au coucher du soleil !",
-        "Passe au Rassemblement de Motards du Port Lympia puis gagne le départ Place Masséna.",
+        "Passe au Rassemblement de Motards du Port Lympia puis gagne la course de nuit devant le Negresco.",
         "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses jusqu'à la Libération !",
         "Domine les drifts, les duels Outrun & la Finale Nuit Néon d'Azura Bay !"
     };
@@ -408,11 +408,11 @@ const std::vector<MissionSpec>& missionList(){
         {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
         // Ch.3/4 — Soirée sur la Promenade & premiers runs
         {"m02","SOIRÉE SUR LA PROMENADE",       "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 3000.f,  500.f, 5, "Course au coucher du soleil sur la Promenade des Anglais face à la Baie !", "mer"},
-        {"m03","BOUCLE DU CARRÉ D'OR",          "nice",   MODE_CIRCUIT, TOD_DAY,     CREW_REDLINE,  2300, 360,    2.f,  100.f, 6, "2 tours en plein jour entre la Promenade et le boulevard Victor Hugo.", "carre"},
-        // Ch.5 — Rassemblement au Port & Départ Place Masséna
-        {"m04","DÉPART PLACE MASSÉNA",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 3400.f, 6, "Grand départ nocturne Place Masséna, puis tour du Château et du port.", "chateau"},
-        {"m05","DUEL DU PORT LYMPIA",           "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_JACKALS,  2600, 420,  200.f, 1200.f, 1, "Défi 1v1 sur les quais du port : prends 200 m d'avance !", "chateau"},
-        {"m06","SPRINT QUAI DES ÉTATS-UNIS",    "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_PHANTOMS, 2900, 460, 3600.f, 2400.f, 6, "Sprint doré devant les Ponchettes, la Colline du Château et le Port Lympia.", "mer"},
+        {"m03","MATIN SUR LA BAIE",             "nice",   MODE_CIRCUIT, TOD_MORNING, CREW_REDLINE,  2300, 360,    1.f,  760.f, 6, "Départ au quai Rauba-Capeu face à la baie, puis un tour du Château et du port.", "chateau"},
+        // Ch.5 — Rassemblement au Port & Nuit du Negresco
+        {"m04","NUIT DEVANT LE NEGRESCO",       "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 1890.f, 6, "Palmiers et néons : départ devant le Negresco, deux tours par la Promenade et le boulevard Victor Hugo.", "carre"},
+        {"m05","DUEL DU QUAI DES ÉTATS-UNIS",   "nice",   MODE_OUTRUN,  TOD_SUNSET,  CREW_JACKALS,  2600, 420,  200.f, 2330.f, 1, "Défi 1v1 en fin d'après-midi, entre la mer et les façades : prends 200 m d'avance !", "mer"},
+        {"m06","L'HEURE BLEUE DU PORT",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_PHANTOMS, 2900, 460, 4100.f, 1100.f, 6, "Un grand tour qui part et finit au port Lympia, entre les bateaux et les façades ocre.", "chateau"},
         // Ch.6 — Drag 1000 m sur la Promenade, puis les quartiers nord
         {"m07","DRAG 1000M · PROMENADE",        "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  3200, 520,  970.f,  600.f, 1, "1000 m à fond sur la Promenade des Anglais ! Boîte manuelle.", "mer"},
         {"m08","DRAG 1000M · PLEIN JOUR",       "nice",   MODE_DRAG,    TOD_DAY,     CREW_JACKALS,  3400, 540,  970.f,  600.f, 1, "La revanche des 1000 m sur la Promenade, sous le soleil de la Côte d'Azur.", "mer"},

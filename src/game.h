@@ -1,5 +1,6 @@
 // Underground Moto game loop: Home, Garage Tuning Shop, Crews, Missions, Riding (Free Roam / Circuit / Sprint / Drag / Outrun), Pause, Result & FM Radio.
 #pragma once
+#include "nicevues.h"
 #include "camera.h"
 #include "garage.h"          // after camera.h: they bring in `using namespace simd`, which Apple's headers cannot take
 #include "garagespot.h"
@@ -118,6 +119,7 @@ private:
     friend struct CareerTest;
     Race was, view; std::shared_ptr<Tape> tape; int tail=0; float tvT=9;
     bool vista() const; bool wasVista=false;                      // the first mission is over: the view from the top fills the screen
+    const vue::Vue* viewOf() const; bool postcard() const; bool wasCard=false;      // a mission with a view (nicevues.h); the countdown is showing it
     bool onTv() const { return page==RESULT&&tv.k>=0; } const Race& seen() const { return onTv()?tv.view:page==SHED?race:view; }
     CamRig rig; Camera shot; std::vector<Look> looks; bool cut=true; float acc=0, wipe=-1, dim=1, slowT=0; int pick=0, loaded=-1, asked=-1, item=0, lastShot=-1, steps=0;
     std::vector<Event> unsaved; bool wantReset=false, wantNitro=false, wantShiftUp=false, wantShiftDown=false, wantChallenge=false;

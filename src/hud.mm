@@ -356,8 +356,8 @@ void Game::drawPub(UI&u){
 // ================================================================ PORT D'AZURIA BIKE MEET OVERLAY (RASSEMBLEMENT DES MOTARDS)
 void Game::drawMeet(UI&u){
     u.fade(0,0,u.W,u.H,UG_DARK(.84f),UG_DARK(.84f));
-    static const int MEET_MIS[4]={4, 3, 1, 6}; // Duel du Port (m05), Départ Place Masséna (m04), Soirée Promenade (m02), Drag 1000m (m07)
-    static const char* MEET_TAGS[4]={"PORT · OUTRUN","PLACE MASSÉNA","PROMENADE · SOIR","LIGNE DROITE · 1000M"};
+    static const int MEET_MIS[4]={4, 3, 1, 6}; // Duel du quai (m05), Nuit du Negresco (m04), Soirée Promenade (m02), Drag 1000m (m07)
+    static const char* MEET_TAGS[4]={"QUAI · OUTRUN","NEGRESCO · NUIT","PROMENADE · SOIR","LIGNE DROITE · 1000M"};
     const auto&ML=missionList();
 
     const float w=1040, h=764, x=u.W/2-w/2, y=u.H/2-h/2-10;

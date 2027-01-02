@@ -187,6 +187,11 @@ void Game::start(){
 
 void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(Sound::WHOOSH,.8f); } }
 static const float BEST[4]={580,2780,1780,320};          // Promenade des Anglais coastal showcase for Nice — Côte d'Azur
+const vue::Vue* Game::viewOf() const {
+    if(runningMission<0||runningMission>=int(missionList().size())||!R.w||!R.w->trk.town||!R.w->trk.town->real) return nullptr;
+    const MissionSpec&m=missionList()[size_t(runningMission)]; return m.trackId==R.w->trk.def.id&&m.mode==gameMode?vue::of(m.id):nullptr;
+}
+bool Game::postcard() const { return (page==RIDE||page==PAUSED)&&viewOf()&&!race.b.empty()&&race.clock<vue::LOOK; }
 bool Game::vista() const { return winter::on()&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
 void Game::attract(float from){
     winter::on()=false;
@@ -246,7 +251,8 @@ void Game::ride(){
         if(returnS>=0.f&&R.w->trk.def.biome==CITY&&!hasReturnPos){ atS=returnS; returnS=-1.f; }
     } else if(useMode==MODE_DRAG||useMode==MODE_OUTRUN){ nRiders=2; }
     else if(useMode==MODE_DRIFT||useMode==MODE_CHRONO){ nRiders=1; }
-    const float waitT=(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT||useMode==MODE_CHRONO)?4.2f:5.4f);
+    const vue::Vue*V=viewOf(); if(V){ dayTime=V->hour; tod=hourToTod(dayTime); }
+    const float waitT=V?vue::WAIT:(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT||useMode==MODE_CHRONO)?4.2f:5.4f);
     race.manualGear=manualGear;
     race.fuelEnabled=(demo==ME&&!wait&&!freeBike);
     race.trafficHour=dayTime;
@@ -262,7 +268,7 @@ void Game::ride(){
     }
     roam=race.roam;
     if(useMode==MODE_ROAM){ race.clock=race.b[0].lapT0=3; tally("free"); autoSetGps(); }
-    else if(useMode==MODE_OUTRUN){ race.clock=race.b[0].lapT0=1; }
+    else if(useMode==MODE_OUTRUN&&!V){ race.clock=race.b[0].lapT0=1; }
     race.help=save.get("help")>.5f; person={}; person.fights=false;
     lapList.clear(); record=haveDelta=false; deltaT=toastT=slowT=lostT=wrongT=0; placeWas=0; placeT=9;
     const std::string id=R.w->trk.key(); best0=roam?0:save.get("best_"+id); for(int k=0;k<2;k++) split[k]=0;
@@ -342,7 +348,9 @@ void Game::update(float dt,const Keys&k){
     dim+=((page==HOME&&(loaded!=pick)?.85f:0.f)-dim)*(1-expf(-dt*7));
     if(page==LOADING||!R.w) return;
     // Live accelerated 24h Mediterranean cycle or Rainy Neon Night preset
-    if(cycleMode==2&&!winter::on()){ dayTime=23.25f; tod=TOD_NIGHT; }
+    const vue::Vue*held=page==RIDE||page==PAUSED||page==RESULT?viewOf():nullptr;      // a mission with a view keeps its hour
+    if(held){ dayTime=held->hour; tod=hourToTod(dayTime); }
+    else if(cycleMode==2&&!winter::on()){ dayTime=23.25f; tod=TOD_NIGHT; }
     else if(autoCycle&&!winter::on()&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
         const float speedH=(page==RIDE)?(24.f/144.f):(24.f/180.f);
         dayTime=fmodf(dayTime+dt*speedH,24.f);
@@ -461,6 +469,11 @@ void Game::update(float dt,const Keys&k){
     if(vista()){                                           // from the terrace: the bay, the Promenade and the sun, as on a postcard
         const float a=(249.f+9.f*sinf(pageT*.12f))*float(M_PI)/180; shot.eye=v3(chateau::X-20.5f,chateau::H+4.2f,chateau::Z-3.f); shot.at=shot.eye+v3(sinf(a)*100,-17.f,cosf(a)*100); shot.fov=62; shot.roll=0; if(!wasVista) cut=true; }
     wasVista=vista();
+    const bool card=postcard();
+    if(card){ const vue::Vue&v=*viewOf(); const float base=R.w->trk.town->elevation(v.x,v.z),drift=(race.clock+vue::WAIT)/(vue::WAIT+vue::LOOK);      // the camera creeps in while it looks
+        const float3 eye=v3(v.x,base+v.h,v.z),at=v3(v.tx,base+v.th,v.tz); shot.eye=eye+(at-eye)*(.018f*drift); shot.at=at; shot.fov=v.fov; shot.roll=0; }
+    if(card!=wasCard) cut=true;
+    wasCard=card;
     show.step(view,*R.w,dt*pace,shot,cut,visRain>.15f); show.rain=cut?visRain:show.rain+(visRain-show.rain)*(1.f-expf(-dt*5.f)); startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());
 }
 
@@ -981,7 +994,7 @@ void Game::panelKeys(const Keys&k){
         return;
     }
     if(panel==MEET){
-        static const int MEET_MIS[4]={4, 3, 1, 6}; // Duel du Port (m05), Départ Place Masséna (m04), Soirée Promenade (m02), Drag 1000m (m07)
+        static const int MEET_MIS[4]={4, 3, 1, 6}; // Duel du quai (m05), Nuit du Negresco (m04), Soirée Promenade (m02), Drag 1000m (m07)
         if(hit(K_ESC)){ panel=NOTHING; sound.play(Sound::CLICK); return; }
         if(hit(K_UP,13)){ row=(row+4)%5; sound.play(Sound::CLICK); }
         if(hit(K_DOWN,1)){ row=(row+1)%5; sound.play(Sound::CLICK); }
