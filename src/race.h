@@ -9,11 +9,11 @@
 constexpr float DT=1.f/120, G=9.81f, LANE=.56f, AHEAD=1200, BEHIND=420;          // LANE = where the cars drive: this share of the way from the middle to the edge; AHEAD, BEHIND = metres of road round the player on which there is traffic
 
 struct Input { float throttle=0, brake=0, frontBrake=0, rearBrake=0, clutch=0, steer=0; bool reset=false, hit=false, kick=false, manual=false, nitro=false, stick=false, shiftUp=false, shiftDown=false; };      // frontBrake/rearBrake = independent brakes; clutch = hold + rev + release for wheelie; shiftUp/shiftDown = manual gears
-struct Feel { float up=2.2f, back=8.0f, flip=9.0f, curve=.40f, roll0=13, roll1=8.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
+struct Feel { float up=2.5f, back=8.0f, flip=9.0f, curve=.40f, roll0=15, roll1=10.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
 struct Pack { float base=.80f, near=.16f, far=.22f, ahead=.07f, first=75, every=110, chase=42, arrest=4.8f; }; extern Pack PACK;    // how fast the others ride, how much they wait for us, how often the police comes
 
 constexpr float SHARP=2.4f;        // our bikes turn this much harder than real ones at the same angle: 30 degrees are enough for the tightest bend
-struct Arcade { float turn=1.5f, scrub=5.4f, coast=3.6f, brake=1.35f, rail=18.5f; }; extern Arcade ARC;          // only for a person: crisp street handling without unfair barrier throws
+struct Arcade { float turn=1.5f, scrub=4.2f, coast=3.6f, brake=1.35f, rail=18.5f; }; extern Arcade ARC;          // only for a person: crisp street handling without unfair barrier throws
 inline float bite(float steer){ return 1+(ARC.turn-1)*sstep(.35f,1,fabsf(steer)); }                 // small corrections stay gentle
 
 struct Seat { float3 grip={32.5f,110.5f,21.5f}, hip={0,93.5f,-33}, peg={23.5f,40.5f,-33}; float fwd=.44f, toe=-.42f; };      // where hands, hips and feet go (centimetres), how far the back leans (radians), how far the toes point down
@@ -22,10 +22,12 @@ struct BikeSpec {                // what makes one bike ride differently from an
     float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), grip in bends (the angle a real bike would need, radians)
     float agile, tough, dirt; float3 head, tail; Seat seat; float4 plate={.70f,-.95f,.80f,-.80f};
     float finalDrive=1.f;
+    float pop=0, most=0;                       // how readily the front wheel comes up when the throttle is snapped open in the low gears (0 = it takes the clutch), and the speed it never rides above without nitro (m/s, 0 = only the air stops it)
     float speedScale() const { return cbrtf(power/drag)*finalDrive; }
     float top() const;
 };
 void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
+BikeSpec supermotoRide();                    // how a supermoto rides: nervous, eager front wheel, 200 km/h at most. The bike that uses it brings its own name, model, lamps and seat
 const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
 int bikeRedline(int idx);
 // Body::rpm is crank speed / redline, including at idle. Keep the replay layout.
@@ -157,10 +159,14 @@ struct Race {
     float balanceTime=0;
     bool balanced() const { return balanceTime>=.2f; }
     bool highLift() const { return wheelie>frontLift.warning||stoppie>rearLift.warning; }
+    bool wheelieAsked=false;      // started on purpose with the clutch, not by the pull of first gear
+    float popRest=0;             // seconds before an eager bike may lift its wheel on the throttle again
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
     static constexpr float driftWindow=1.65f;
     float counterTime=0;
+    // A tyre moving a few degrees is grip at work, not a trick worth a badge.
+    bool sliding() const { return (powerSlide>.18f||rearSlide>.18f)&&fabsf(driftAngle)>.09f; }
     bool controlledDrift() const { return counterTime>=.15f; }
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;

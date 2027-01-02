@@ -597,7 +597,7 @@ int main() {
         float sx, sz, sy; G11.edgePose(2, 120.f, 1, 0.f, sx, sz, sy);
         rd.placeAt(rd.b[0], sx, sz, sy, 26.f);
         rd.b[0].gear = 2;
-        // 11a. Corner-exit power-slide: lean right + pin full throttle early -> rear slides gently without falling
+        // 11a. Corner exit: lean right + pin full throttle early -> the rear moves a little, and never throws the rider
         float maxPowerSlide = 0.f, maxPowerDrift = 0.f;
         for (int i = 0; i < 180; i++) {
             Input in{}; in.manual = true; in.throttle = 1.f; in.steer = 0.75f;
@@ -606,7 +606,8 @@ int main() {
             maxPowerDrift = std::max(maxPowerDrift, fabsf(rd.driftAngle));
         }
         CHECK(rd.b[0].falls == 0 && rd.b[0].state == RIDING, "Corner-exit power-slide caused an unfair fall!");
-        CHECK(maxPowerSlide > 0.30f && maxPowerDrift > 0.06f && maxPowerDrift < 0.32f,
+        // On the street the tail only moves a few degrees; the full slide belongs to the drift contests (ride_test, gripTest).
+        CHECK(maxPowerSlide > 0.10f && maxPowerDrift > 0.02f && maxPowerDrift < 0.11f,
               "Power-slide out of expected controllable window (slide=%.2f drift=%.3f rad)", maxPowerSlide, maxPowerDrift);
 
         // 11b. Rear-brake slide: heavy rear brake while turning -> smooth controllable tail slide & clean recovery on release
@@ -730,7 +731,7 @@ int main() {
             rd.fall(0, 1, v3(0,0,0));
             CHECK(rd.driftChain == 0.f, "Crash failed to wipe unbanked driftChain (%.1f)", rd.driftChain);
             // Build chain again and straighten to bank it into driftScore
-            rd.place(rd.b[0], 180.f, 0.f, 30.f); rd.b[0].state = RIDING; rd.b[0].gear = 3;
+            rd.place(rd.b[0], 180.f, 0.f, 30.f); rd.b[0].state = RIDING; rd.b[0].gear = 3; rd.wallScrapeT = 0.f; // the first run may end against the barrier
             for (int i = 0; i < 110; i++) { Input in{}; in.manual = true; in.throttle = 1.f; in.rearBrake = 0.65f; in.steer = 0.85f; rd.step(in); }
             for (int i = 0; i < 260; i++) { Input in{}; in.manual = true; in.throttle = 0.6f; in.steer = 0.f; rd.step(in); }
             printf("[12d] Phase 4: MODE_DRIFT chainBuilt=%.0f, bankedScore=%.0f\n", chainBuilt, rd.driftScore);
