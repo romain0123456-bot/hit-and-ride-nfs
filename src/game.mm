@@ -2,6 +2,7 @@
 #include "game.h"
 #include "winter.h"
 #include "nicechateau.h"
+#include "stunt.h"
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -609,7 +610,7 @@ void Game::watch(float dt){
     if(!open&&v>14&&b.state==RIDING&&race.mode!=MODE_DRAG) for(float m=6;m<v*3.4f+20;m+=4){ float lim=T.val(T.vmax,b.s+m), cv=T.val(T.curv,b.s+m); if(fabsf(cv)<.0045f||lim>v*1.02f) continue; float slow=std::max(0.f,v*v-lim*lim)/(2*7.5f), hurry=slow/std::max(m,1.f); if(hurry>need||!dir){ need=std::max(need,hurry); if(!dir) dir=cv>0?1:-1; } must|=slow>m*.80f&&v>lim*1.10f; }
     if(dir){ bend=dir; bendT=std::min(1.f,bendT+dt*7); hard=must; } else bendT=std::max(0.f,bendT-dt*4);
     const float e=remainderf(b.yaw-T.dir(T.wrap(int(b.s/T.ds))),6.2831853f);
-    lostT=open?(b.state==RIDING&&cityGrid().distFromAsphalt(b.x,b.z)>6.5f&&fabsf(v)<4.f?lostT+dt:0.f):(b.state==RIDING&&fabsf(b.d)>T.def.half+2.5f&&fabsf(v)<7?lostT+dt:0);
+    lostT=race.trick()!=TRICK_NONE||(race.mode==MODE_STUNT&&stunt::outside(b.x,b.z)<=0)?0:open?(b.state==RIDING&&cityGrid().distFromAsphalt(b.x,b.z)>6.5f&&fabsf(v)<4.f?lostT+dt:0.f):(b.state==RIDING&&fabsf(b.d)>T.def.half+2.5f&&fabsf(v)<7?lostT+dt:0);
     wrongT=(!race.roam&&!race.openDrag()&&b.state==RIDING&&fabsf(e)>2.1f&&v>3)?wrongT+dt:0;
     // Low fuel alert & automatic Bayview Village arrival discovery via Autoroute A8 / Basse Corniche
     if(race.fuelEnabled&&race.lowFuel&&!lowFuelWarned){
