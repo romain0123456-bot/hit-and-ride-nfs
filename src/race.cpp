@@ -956,7 +956,7 @@ void Race::step(const Input&p){
             k.wheel+=k.speed*DT/.31f;
             continue;
         }
-        const float runoff=std::string(trk->def.route)=="sommet"?0.f:24.f;          // on top of the hill one stops and looks
+        const float runoff=std::string(trk->def.route)=="sommet"||std::string(trk->def.route)=="rossetti"?0.f:24.f;          // on top of the hill, and on Place Rossetti, one stops and looks
         move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:runoff) : k.done ? autopilot(i,99,runoff) : rival(i));
     }
     resolveCarCollisions();
@@ -994,5 +994,5 @@ Input Race::autopilot(int i,float lane,float cap,float keen) const {
     if(!T.roomL.empty()) tgt=std::clamp(tgt,-T.val(T.roomL,k.s+look),T.val(T.roomR,k.s+look));
     float cv=T.val(T.curv,k.s+v*.10f), want=atanf((tgt-k.d)/look)+cv*v*.30f/4.2f;
     Input in; in.steer=std::clamp(want/eMax,-1.f,1.f);
-    float lim=std::min(cap,T.val(T.vmax,k.s+v*.06f)*keen); in.throttle=k.speed<lim?1:.15f; in.brake=std::clamp((k.speed-lim-.6f)*.35f,0.f,1.f); if(in.brake>.05f) in.throttle=0; return in;
+    float lim=std::min(cap,T.val(T.vmax,k.s+v*.06f)*keen); in.throttle=k.speed<lim?1:.15f; in.brake=std::clamp((k.speed-lim-.6f)*.35f,0.f,1.f); if(in.brake>.05f) in.throttle=0; if(cap<=0){ in.throttle=0; in.brake=.7f; } return in;          // told to stop: stay stopped, no creeping on
 }

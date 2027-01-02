@@ -22,6 +22,7 @@ struct Track {
     std::vector<float> y, bank, curv;       // height, sideways slope, 1/radius (+ = bends right)
     std::vector<float> line, vmax, brk;     // racing line (metres right of centre), fastest sensible speed on it, braking zones 0..1
     std::vector<uint8_t> rail;              // bit 0 = barrier on the left, bit 1 = on the right
+    float carsTo=1e9f;                      // where the cars of a race leave its route: beyond, the lanes are too narrow for them
     std::vector<float> roomL, roomR;        // loops through the real town: free metres each side of the centre line (empty = the whole road)
     std::vector<float> h, dist, soil;       // landscape height; signed distance to the road (right is +); soil dropped (+) or washed off (-) by the rain
     void build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> progress);
@@ -47,5 +48,5 @@ struct Track {
     float bar() const { return def.half+(def.biome==CITY?.95f:.75f); }          // where the barrier stands
 private:
     std::vector<float> nearD, nearS; void nearGrid(); float2 near(float x,float z) const;      // rough distance to the road and how far round the lap, before the land exists
-    void centreline(const std::vector<float3>&c); void finish(std::vector<float2> d); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
+    void centreline(const std::vector<float3>&c); void finish(std::vector<float2> d,int ease=9); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
 };

@@ -1937,6 +1937,9 @@ static void realNiceTest(){
         if(std::string(m.route)=="sommet"){                          // the finish of the first mission is where the road reaches the terrace
             const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
+        if(std::string(m.route)=="rossetti"){                        // the second one finishes on Place Rossetti, before the cathedral
+            const float at=c.project(814.8f,-205.5f,-1).s; std::printf("Place Rossetti at %.0f m of %.0f\n",at,c.len);
+            CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }
     }
     c.reroute(""); CHECK(fabsf(c.len-lap)<1.f&&c.roomL.empty());
     enterCity("city");

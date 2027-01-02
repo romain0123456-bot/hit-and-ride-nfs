@@ -889,7 +889,7 @@ void Race::traffic(){
             }
             if(o.state!=RIDING&&!doll.empty()){ auto q=T.project(doll[j].p[0].x,doll[j].p[0].z,o.hint); float g2=gap(q.s,c.s)*c.way; if(g2>0&&g2<room+8&&fabsf(q.d-c.d)<band){ const float clear2=std::max(0.f,g2-(S.len*.5f+4.5f)); want=std::min(want,clear2<=0.f?0.f:sqrtf(2.f*8.0f*clear2)); hardBrake=true; } }
         }
-        float a=std::clamp((want-c.v)*(hardBrake?3.2f:1.6f),hardBrake?-14.f:-8.5f,2.2f); c.v=std::max(0.f,c.v+a*DT); c.brake=mix(c.brake,(a<-.65f||hardBrake||c.stop>0||(want<.5f&&c.v<1.2f))?1.f:0.f,ease(15)); c.s=T.wrapS(c.s+c.way*c.v*DT); const float d0=c.d; if(c.v>.5f) c.d+=std::clamp(side-c.d,-2.0f*DT,2.0f*DT)*std::min(1.f,fabsf(side-c.d)*rush); c.hurt=std::max(0.f,c.hurt-DT);
+        float a=std::clamp((want-c.v)*(hardBrake?3.2f:1.6f),hardBrake?-14.f:-8.5f,2.2f); c.v=std::max(0.f,c.v+a*DT); c.brake=mix(c.brake,(a<-.65f||hardBrake||c.stop>0||(want<.5f&&c.v<1.2f))?1.f:0.f,ease(15)); c.s=T.wrapS(c.s+c.way*c.v*DT); if(c.s>T.carsTo) c.s=fmodf(c.s,T.carsTo); const float d0=c.d; if(c.v>.5f) c.d+=std::clamp(side-c.d,-2.0f*DT,2.0f*DT)*std::min(1.f,fabsf(side-c.d)*rush); c.hurt=std::max(0.f,c.hurt-DT);
         int i=T.wrap(int(c.s/T.ds)); c.hint=i; float3 p=T.at(c.s,c.d); c.x=p.x; c.y=p.y; c.z=p.z; { const float to=T.dir(i)+(c.way<0?float(M_PI):0)+atanf((c.d-d0)/DT*c.way/std::max(c.v,4.f)); c.yaw=c.yaw==0?remainderf(to,6.2831853f):remainderf(c.yaw+remainderf(to-c.yaw,6.2831853f)*ease(9),6.2831853f); } float hl=S.len*.30f, yf=T.at(c.s+hl*c.way,c.d).y, yr=T.at(c.s-hl*c.way,c.d).y; c.y=(yf+yr)/2; c.grade=atan2f(yf-yr,2*hl); c.roll=atan2f(T.at(c.s,c.d+.8f*c.way).y-T.at(c.s,c.d-.8f*c.way).y,1.6f); c.wheel=fmodf(c.wheel+c.v*DT/.33f,6.2831853f); }
 }
 
