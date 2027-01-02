@@ -101,7 +101,7 @@ void Track::reroute(const std::string&to){
     for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
     rail.assign(n,0); measureStreets();
     racingLine();
-    carsTo=to=="rossetti"?project(542.f,-427.f,-1).s:1e9f;           // they stay on the Promenade and the quay
+    carsTo=1e9f; if(to=="rossetti"){ const float s=project(372.f,-431.5f,-1).s; carsTo=std::min(s,len-s); }           // they stay on the Promenade and the quay
 }
 // The streets are often narrower than the road of a race, and the line cuts their corners: measure the tarmac, so nobody aims for a pavement, and find our side of the road
 void Track::measureStreets(){
@@ -148,7 +148,7 @@ void Track::racingLine(){
     for(int it=0;it<900;it++) for(int k=0;k<m;k++){ int i=k*G; float2 mid=(P(k-1)+P(k+1))*.5f, wide=(P(k-1)+P(k+1))*(4/6.f)-(P(k-2)+P(k+2))*(1/6.f), w=lerp2(wide,mid,.18f); o[k]=std::clamp(o[k]+(simd_dot(w-p[i],rightOf(t[i]))-o[k])*.8f,own.empty()?-W:own[i],own.empty()?W:std::max(own[i],std::min(kerbR[i],std::max(W,own[i]+1.2f)))); }
     line.resize(n); for(int i=0;i<n;i++){ float f=float(i)/G; int k=int(f); line[i]=lerpf(o[k%m],o[(k+1)%m],f-k); } smooth(line,8,2);
     std::vector<float2> q(n); for(int i=0;i<n;i++) q[i]=p[i]+rightOf(t[i])*line[i];
-    vmax.resize(n); for(int i=0;i<n;i++){ float2 a=q[wrap(i-7)],b=q[i],c=q[wrap(i+7)]; float A=fabsf((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)), k=2*A/std::max(simd_distance(a,b)*simd_distance(b,c)*simd_distance(a,c),1e-3f); vmax[i]=std::min(78.f,sqrtf(11.6f/std::max(k,1e-4f))); }
+    vmax.resize(n); for(int i=0;i<n;i++){ float2 a=q[wrap(i-7)],b=q[i],c=q[wrap(i+7)]; float A=fabsf((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)), k=2*A/std::max(simd_distance(a,b)*simd_distance(b,c)*simd_distance(a,c),1e-3f); vmax[i]=std::min(78.f,sqrtf(11.6f/std::max(k,1e-4f))); if(!roomL.empty()&&roomL[i]+roomR[i]<4.f) vmax[i]=std::min(vmax[i],10+6*(roomL[i]+roomR[i])); }          // slower between two walls
     std::vector<float> top=vmax; for(int k=0;k<2;k++) for(int i=n-1;i>=0;i--){ float v=vmax[wrap(i+1)]; vmax[i]=std::min(vmax[i],sqrtf(v*v+2*7.2f*ds)); }
     brk.resize(n); for(int i=0;i<n;i++) brk[i]=sstep(1,9,std::min(top[i],70.f)-vmax[i]); smooth(brk,10,2);
 }

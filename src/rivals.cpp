@@ -648,9 +648,9 @@ Input Race::rival(int i){
 
 // ================================================================ cars: traffic + NFSU2 Near-Miss NOS recharge
 bool Race::enter(Car&c,float from,float to){
-    const float me=b.empty()?0:b[0].s, turn=trk->turnBack;
+    const float me=b.empty()?0:b[0].s, last=std::min(trk->carsTo,trk->turnBack>0?trk->turnBack-60.f:1e9f);
     for(int k=0;k<12;k++){ float s=trk->wrapS(me+from+(to-from)*rnd()); bool free=true;
-        if(turn>0&&s>turn-60.f){ if(k<11) continue; if(me>BEHIND) s=rnd()*(me-BEHIND); }          // past the end of a dead-end run: the same street again, against the traffic. Then it waits its turn far behind us
+        if(s>last){ if(k<11) continue; if(me>BEHIND) s=rnd()*(me-BEHIND); }          // beyond the last street for cars: lanes too narrow for them, or the way back of a dead-end run. Then it waits its turn far behind us
         for(auto&o:car) if(&o!=&c&&o.s>=0&&o.way==c.way&&fabsf(gap(o.s,s))<12+(carList()[o.model].len+carList()[c.model].len)*.5f) free=false; if(free||k==11){ c.s=s; c.d=trk->lane.empty()?c.way*trk->def.half*LANE:trk->val(trk->lane,s); c.v=c.want; c.stop=c.brake=c.hurt=0; c.hint=-1; c.yaw=0; return free; } } return false; }
 void Race::traffic(){
     const Track&T=*trk;

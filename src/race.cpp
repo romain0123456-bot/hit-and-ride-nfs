@@ -839,7 +839,8 @@ void Race::move(int i,Input in){
             events.push_back({RESET,i,1});
         }
     } else {
-        if(!in.manual){ bool lost=(fabsf(n.d)>H+2.5f&&k.speed<9)||fabsf(e)>1.9f; k.stuck=lost?k.stuck+DT:0; }
+        // in town, whoever has missed a corner would race on along another street: back to the course with them
+        if(!in.manual){ bool lost=(fabsf(n.d)>H+2.5f&&(k.speed<9||(!T.own.empty()&&fabsf(n.d)>H+6.f)))||fabsf(e)>1.9f; k.stuck=lost?k.stuck+DT:0; }
         if((!in.manual&&k.stuck>1.8f)||fabsf(n.d)>58||k.y<.4f||in.reset){ place(k,k.s,std::clamp(k.d,-2.f,2.f),in.manual?0:12); if(i==0) resetStunts(); events.push_back({RESET,i,1}); }
     }
 }
