@@ -8,7 +8,7 @@
 struct RiderPose { float lean=0, steer=0, tuck=0, brake=0, t=0, speed=0, foot=0; int act=0, side=1, tool=0; float actT=0, hurt=0; bool onBar=false; float3 bar[2]={v3(0,0,0),v3(0,0,0)}, about=v3(0,0,0), axis=v3(0,1,0); float turn=0; bool steady=false; float3 shoulder[2]={v3(0,0,0),v3(0,0,0)}; float pitch=0, rise=0; };      // act 1 = punch or swing, 2 = kick; side 1 = right; hurt = pushed to the right (+) or left (-); foot = left foot on the ground; onBar = the hands take these two grips (centimetres) and turn with the fork about this axis, as the rider sees it in the first-person view; steady = his shoulders are held where the camera wants them (centimetres), so that however bike and body lean his arms come in from below
 // Near the balance point he gets up on the pegs and works with his weight: over the tank on the front wheel, back on the rear one.
 inline void balanceOn(RiderPose&p,const Body&b){ p.pitch=b.pitch*sstep(.25f,.60f,fabsf(b.pitch)); p.rise=b.pitch>0?sstep(.34f,.62f,b.pitch):.60f*sstep(.64f,.80f,-b.pitch); }
-inline float tuckOf(const Body&b){ return sstep(18,52,b.speed)*(.4f+.6f*b.throttle); }          // how low he lies on the tank
+inline float tuckOf(const Body&b){ return sstep(18,52,b.speed)*(.4f+.6f*b.throttle)*(b.bike==6?.2f:1.f); }          // how low he lies on the tank: behind the touring bike's fairing he sits up
 struct Held { float3 at=v3(0,0,0), dir=v3(0,1,0); };                                  // what he holds: where, and which way it points
 struct Rider {
     Skin s; int hips,sp0,sp1,sp2,neck,head,arm[2],fore[2],hand[2],mid[2],leg[2],shin[2],foot[2],toe[2]; std::vector<int> finger;   // finger joint number 1..3, 0 = not a finger
@@ -56,4 +56,4 @@ struct Rider {
 };
 // where his eyes are, in metres and in the bike's own space: they move with him when he ducks, leans and brakes. Without it a camera at a fixed place ends up inside his chest
 inline const Rider*RIG=nullptr;          // the one skeleton, once it has been loaded
-inline float3 eyesOf(const Body&b){ const Seat&seat=bikeList()[b.bike].seat; if(!RIG) return v3(0,1.40f,.16f); static thread_local std::vector<float4x4> M; M.resize(RIG->s.name.size()); RiderPose p; p.lean=b.lean; p.steer=b.steer; p.tuck=tuckOf(b); p.brake=b.brake; RIG->solve(p,seat,M.data()); const float3 h=RIG->s.bind[RIG->head]; float4 e=simd_mul(M[RIG->head],simd_make_float4(h.x,h.y+10.5f,h.z+6.f,1)); return v3(-e.x,e.y,e.z)*.01f; }
+inline float3 eyesOf(const Body&b){ const Seat&seat=bikeList()[b.bike].seat; if(!RIG) return v3(0,1.40f,.16f); static thread_local std::vector<float4x4> M; M.resize(RIG->s.name.size()); RiderPose p; p.lean=b.lean; p.steer=b.steer; p.tuck=tuckOf(b); p.brake=b.brake; RIG->solve(p,seat,M.data()); const float3 h=RIG->s.bind[RIG->head]; float4 e=simd_mul(M[RIG->head],simd_make_float4(h.x,h.y+10.5f,h.z+6.f,1)); return v3(-e.x,e.y+(b.bike==6?12.f:0.f),e.z)*.01f; }          // the touring bike: a little taller, to see the road over the fairing
