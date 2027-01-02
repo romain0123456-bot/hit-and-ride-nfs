@@ -428,10 +428,10 @@ const std::vector<MissionSpec>& missionList(){
         {"m11","DUEL SOUS LA PLUIE · MAMAC",    "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_PHANTOMS, 4200, 660,  240.f, 2050.f, 1, "Duel 1v1 au pied des tours de marbre du musée, sur chaussée mouillée. Prends 240 m !", "chateau"},
         {"m12","GLISSES AU MARCHÉ · SALEYA",    "nice",   MODE_DRIFT,   TOD_MORNING, CREW_PHANTOMS, 4400, 700, 6000.f,   20.f, 0, "Le marché du cours Saleya est à toi : tourne autour des étals et enchaîne les glisses.", "saleya"},
         // Ch.7 — Roi d'Azura Bay
-        {"m13","DRAG 1000M · ROI DU BITUME",    "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  5000, 780,  970.f,  600.f, 1, "Duel ultime sur 1000 m avec trafic à esquiver !", "mer"},
-        {"m14","OUTRUN DU CARRÉ D'OR",          "nice",   MODE_OUTRUN,  TOD_DAY,     CREW_JACKALS,  4800, 740,  220.f,  500.f, 1, "Duel 1v1 au soleil entre les immeubles Belle Époque : prends 220 m !", "carre"},
-        {"m15","SPRINT DE MINUIT · LIBÉRATION", "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_PHANTOMS, 5200, 800, 3600.f,  200.f, 6, "Rues étroites et angles droits en pleine nuit. La précision fait la victoire.", "liberation"},
-        {"m16","DRIFT DE LA LIBÉRATION",        "nice",   MODE_DRIFT,   TOD_SUNSET,  CREW_REDLINE,  5600, 880, 11000.f,1600.f, 1, "Enchaîne les glisses contrôlées au coucher du soleil : objectif 11 000 pts.", "liberation"},
+        {"m13","DRAG DE NUIT · JEAN-MÉDECIN",   "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  5000, 780,  750.f,  110.f, 1, "750 m tout droit de la place Masséna vers la gare, entre les rails du tramway et sous les néons.", "medecin"},
+        {"m14","OUTRUN DE LA CATHÉDRALE RUSSE", "nice",   MODE_OUTRUN,  TOD_DAY,     CREW_JACKALS,  4800, 740,  220.f,   20.f, 1, "Duel 1v1 autour des bulbes verts de la cathédrale russe : prends 220 m !", "russe"},
+        {"m15","SPRINT SOUS LA PLUIE · MATHIS", "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_PHANTOMS, 5200, 800, 2400.f,  150.f, 6, "Pleine vitesse sur la voie Mathis, au-dessus des toits et sous la pluie. Aucune voiture : que toi et eux.", "mathis"},
+        {"m16","DRIFT DEVANT LA GARE",          "nice",   MODE_DRIFT,   TOD_SUNSET,  CREW_REDLINE,  5600, 880, 11000.f,  20.f, 1, "Le parvis de la gare Thiers est à toi : enchaîne les glisses, objectif 11 000 pts.", "gare"},
         // the basse corniche along the sea, a halt in the garden of the villa, then the race home
         {"m17","CAP SUR SAINT-JEAN-CAP-FERRAT", "nice",   MODE_SPRINT,  TOD_DAY,     CREW_APEX,     5800, 900, 7840.f,  400.f, 5, "Du port Lympia à la villa Ephrussi par la route du bord de mer. Deux manches : l'aller, une pause sur la vue, puis le retour à gagner.", "ephrussi", 7650.f},
         {"m18","GRAND PRIX DE LA GARE",         "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     6400, 980,    2.f, 2800.f, 7, "2 tours rapides de la Libération à l'avenue Jean Médecin.", "liberation"},
