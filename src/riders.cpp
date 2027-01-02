@@ -53,7 +53,7 @@ const Transmission& transmission(int engine){
 // The model and the voice that go with supermotoRide()
 static BikeSpec supermoto(){
     BikeSpec B=supermotoRide(); B.id="supermoto"; B.name="MIDNIGHT SM"; B.model=B.engine=5;
-    B.head={0,.985f,.430f}; B.tail={0,.935f,-.945f}; B.seat={{34,117,17},{0,100.5f,-23},{19,41,-19},.30f,-.42f}; B.plate={.790f,-.945f,.900f,-.860f};
+    B.head={0,.985f,.430f}; B.tail={0,.935f,-.945f}; B.seat={{34,117,17},{0,100.5f,-23},{19,41,-19},.30f,-.42f}; B.plate={.832f,-.962f,.958f,-.880f};
     return B;
 }
 const std::vector<BikeSpec>& bikeList(){
