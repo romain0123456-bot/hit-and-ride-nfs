@@ -2,6 +2,7 @@
 #pragma once
 #include "nicechateau.h"
 #include "nicerossettiway.h"
+#include "nicesaleyaway.h"
 
 // ---------------------------------------------------------------- streets, lights and barriers
 CityGrid::CityGrid(const NiceMap& map) : real(&map) {
@@ -130,6 +131,8 @@ static const std::vector<NiceRoute>& niceRoutes() {
         {"chateau", {{43.69530,7.27200},{43.69340,7.28030},{43.69750,7.28360},{43.70100,7.28120},{43.70120,7.27500}}},
         // Carré d'Or: Promenade, Gambetta, Victor Hugo
         {"carre",{{43.69500,7.26000},{43.69540,7.26600},{43.69820,7.26500},{43.69750,7.25850}}},
+        // Place Garibaldi: round the square, down rue Catherine Ségurane and back by the port and rue Cassini
+        {"garibaldi",{{43.70091,7.28014},{43.70026,7.27878},{43.70047,7.27989},{43.69986,7.28089},{43.70017,7.28169}}},
         // Libération: the station, the Gare du Sud and the avenues above
         {"liberation",{{43.70457,7.26246},{43.70943,7.26168},{43.71100,7.26420},{43.70800,7.26650},{43.70322,7.26568}}},
     };
@@ -150,6 +153,7 @@ std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
     if (!real) return {};
     if (route == "sommet") return niceEased(chateau::climb());
     if (route == "rossetti") return rossetti::way();                       // narrow lanes: eased lightly by Track, not here
+    if (route == "saleya") return saleya::way();
     const NiceRoute* want = nullptr; for (const auto& r : niceRoutes()) if (route == r.id) want = &r;
     if (!want) return real->lap;
     // the states: a street and a direction (2*street, +1 against the drawing). Dead ends and what only leads into them are no place for a loop

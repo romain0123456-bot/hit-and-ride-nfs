@@ -6,7 +6,7 @@
 #include "math.h"
 
 const char* modeName(int mode){
-    static const char* const N[MODE_COUNT]={"BALADE LIBRE","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT","CHRONO"};
+    static const char* const N[MODE_COUNT]={"BALADE LIBRE","CIRCUIT","SPRINT","DRAG","OUTRUN","STREET X · DRIFT","CHRONO","STUNT"};
     return N[std::clamp(mode,0,MODE_COUNT-1)];
 }
 const char* modeDesc(int mode){
@@ -17,7 +17,8 @@ const char* modeDesc(int mode){
         "Drag 1000 m en duel : boîte manuelle & trafic !",
         "Duel 1v1 en ville (appel de phares H) : prends 250 m d'avance pour gagner.",
         "Street X / Drift : enchaîne les glisses contrôlées & frôlements de murs pour scorer !",
-        "Contre-la-montre à checkpoints : enchaîne les 4 secteurs et vise la médaille d'Or !"
+        "Contre-la-montre à checkpoints : enchaîne les 4 secteurs et vise la médaille d'Or !",
+        "Figures sur la place : wheelings, stoppies, burnouts et rotations. Enchaîne pour multiplier."
     };
     return D[std::clamp(mode,0,MODE_COUNT-1)];
 }
@@ -401,7 +402,7 @@ const char* storyObjectiveText(int stage){
         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
         "Course du soir : de la Promenade à la place Rossetti, au coucher du soleil !",
         "Passe au Rassemblement de Motards du Port Lympia puis gagne la course de nuit devant le Negresco.",
-        "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses jusqu'à la Libération !",
+        "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses dans le centre et la vieille ville !",
         "Domine les drifts, les duels Outrun & la Finale Nuit Néon d'Azura Bay !"
     };
     return O[std::clamp(stage,0,6)];
@@ -419,13 +420,13 @@ const std::vector<MissionSpec>& missionList(){
         {"m04","NUIT DEVANT LE NEGRESCO",       "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 1890.f, 6, "Palmiers et néons : départ devant le Negresco, deux tours par la Promenade et le boulevard Victor Hugo.", "carre"},
         {"m05","DUEL DU QUAI DES ÉTATS-UNIS",   "nice",   MODE_OUTRUN,  TOD_SUNSET,  CREW_JACKALS,  2600, 420,  200.f, 2330.f, 1, "Défi 1v1 en fin d'après-midi, entre la mer et les façades : prends 200 m d'avance !", "mer"},
         {"m06","L'HEURE BLEUE DU PORT",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_PHANTOMS, 2900, 460, 4100.f, 1100.f, 6, "Un grand tour qui part et finit au port Lympia, entre les bateaux et les façades ocre.", "chateau"},
-        // Ch.6 — Drag 1000 m sur la Promenade, puis les quartiers nord
-        {"m07","DRAG 1000M · PROMENADE",        "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  3200, 520,  970.f,  600.f, 1, "1000 m à fond sur la Promenade des Anglais ! Boîte manuelle.", "mer"},
-        {"m08","DRAG 1000M · PLEIN JOUR",       "nice",   MODE_DRAG,    TOD_DAY,     CREW_JACKALS,  3400, 540,  970.f,  600.f, 1, "La revanche des 1000 m sur la Promenade, sous le soleil de la Côte d'Azur.", "mer"},
-        {"m09","GRANDE TRAVERSÉE · MER ET PORT","nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3600, 580, 3800.f, 1800.f, 6, "Plein gaz de la Promenade au port, puis retour par le centre-ville.", "mer"},
-        {"m10","CIRCUIT LIBÉRATION",            "nice",   MODE_CIRCUIT, TOD_SUNSET,  CREW_REDLINE,  4000, 640,    2.f,  200.f, 7, "Circuit urbain entre la gare, Gambetta et la Libération.", "liberation"},
-        {"m11","OUTRUN PLACE MASSÉNA",          "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_PHANTOMS, 4200, 660,  240.f, 3400.f, 1, "Duel 1v1 en plein centre-ville depuis la Place Masséna. Prends 240 m !", "chateau"},
-        {"m12","PORT DRIFT SESSION",            "nice",   MODE_DRIFT,   TOD_NIGHT,   CREW_PHANTOMS, 4400, 700, 8000.f, 1000.f, 1, "Street X / Drift : score 8 000 pts en glisse sur les quais du port !", "chateau"},
+        // Ch.6 — Drag sur la Promenade, puis le centre et la vieille ville : un lieu avec sa vue par course (voir nicevues.h)
+        {"m07","DRAG À L'AUBE · ALBERT-IER",    "nice",   MODE_DRAG,    TOD_MORNING, CREW_JACKALS,  3200, 520,  970.f, 1900.f, 1, "1000 m à fond le long du jardin Albert-Ier, entre les palmiers et la mer, au lever du jour. Boîte manuelle.", "mer"},
+        {"m08","STUNT DE NUIT · MASSÉNA",       "nice",   MODE_STUNT,   TOD_NIGHT,   CREW_JACKALS,  3400, 540,15000.f,    0.f, 0, "La place est à toi 90 secondes : wheelings, stoppies, burnouts, tours sur place. Varie les figures : les répéter paie de moins en moins.", "chateau"},
+        {"m09","COUCHER SUR LE PAILLON",        "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3600, 580, 3500.f, 2750.f, 6, "Départ le long du miroir d'eau au soleil couchant, puis le port et la vieille ville.", "chateau"},
+        {"m10","NUIT PLACE GARIBALDI",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_REDLINE,  4000, 640,    3.f, 1350.f, 7, "3 tours sous les arcades : la place Garibaldi, la rue Ségurane et le haut du port.", "garibaldi"},
+        {"m11","DUEL SOUS LA PLUIE · MAMAC",    "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_PHANTOMS, 4200, 660,  240.f, 2050.f, 1, "Duel 1v1 au pied des tours de marbre du musée, sur chaussée mouillée. Prends 240 m !", "chateau"},
+        {"m12","GLISSES AU MARCHÉ · SALEYA",    "nice",   MODE_DRIFT,   TOD_MORNING, CREW_PHANTOMS, 4400, 700, 6000.f,   20.f, 0, "Le marché du cours Saleya est à toi : tourne autour des étals et enchaîne les glisses.", "saleya"},
         // Ch.7 — Roi d'Azura Bay
         {"m13","DRAG 1000M · ROI DU BITUME",    "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  5000, 780,  970.f,  600.f, 1, "Duel ultime sur 1000 m avec trafic à esquiver !", "mer"},
         {"m14","OUTRUN DU CARRÉ D'OR",          "nice",   MODE_OUTRUN,  TOD_DAY,     CREW_JACKALS,  4800, 740,  220.f,  500.f, 1, "Duel 1v1 au soleil entre les immeubles Belle Époque : prends 220 m !", "carre"},

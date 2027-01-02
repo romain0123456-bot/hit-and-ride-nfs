@@ -136,6 +136,9 @@ struct Pursuit {
     }
 };
 
+// What the player is doing with the bike, for whoever counts tricks.
+enum Trick { TRICK_NONE, TRICK_WHEELIE, TRICK_SLOW_WHEELIE, TRICK_STOPPIE, TRICK_BURNOUT, TRICK_SPIN, TRICK_CIRCLE };
+
 struct RideFrameExtV2 {
     float rainWet=0.f, trafficHour=13.f, pursuitEscape=0.f;
     float wheelie=0.f, stoppie=0.f, driftAngle=0.f, burnout=0.f, popFlash=0.f;
@@ -166,9 +169,29 @@ struct Race {
     };
     static constexpr BalanceZone frontLift{.30f,.50f,.55f,.66f,.30f};
     static constexpr BalanceZone rearLift{.15f,.265f,.29f,.38f,.22f};
+    // Held on purpose at low speed, the bike stands close to its balance point.
+    static constexpr BalanceZone slowZone{.52f,.92f,.95f,1.02f,.45f};
+    static constexpr BalanceZone noseZone{.42f,.80f,.84f,.90f,.45f};
+    const BalanceZone& frontZone() const { return slowLift>.5f?slowZone:frontLift; }
+    const BalanceZone& rearZone() const { return noseLift>.5f?noseZone:rearLift; }
     float balanceTime=0;
     bool balanced() const { return balanceTime>=.2f; }
-    bool highLift() const { return wheelie>frontLift.warning||stoppie>rearLift.warning; }
+    bool highLift() const { return wheelie>frontZone().warning||stoppie>rearZone().warning; }
+    // Slow riding. Every one of these has its own controls and grows from 0 to 1, so ordinary riding never meets them.
+    float slowLift=0;            // on the rear wheel at walking pace: the gas lifts, the rear brake holds
+    float noseLift=0;            // rolling on the front wheel: front brake with the clutch in
+    float circle=0;              // the rear wheel slides round in a circle, -1 left .. 1 right
+    int circleWay=0; float circleT=0;
+    float spin=0;                // turning on the spot round the front wheel (rad/s, + to the right)
+    float dip=0;                 // part of the lean that a tight bend at low speed adds, without changing the line
+    Trick trick() const {
+        if(b.empty()||b[0].state!=RIDING||b[0].air) return TRICK_NONE;
+        if(fabsf(spin)>.6f) return TRICK_SPIN;
+        if(fabsf(circle)>.45f) return TRICK_CIRCLE;
+        if(wheelie>.14f) return slowLift>.5f?TRICK_SLOW_WHEELIE:TRICK_WHEELIE;
+        if(stoppie>.08f) return TRICK_STOPPIE;
+        return burnout>.16f?TRICK_BURNOUT:TRICK_NONE;
+    }
     bool wheelieAsked=false;      // started on purpose with the clutch, not by the pull of first gear
     float popRest=0;             // seconds before an eager bike may lift its wheel on the throttle again
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
@@ -179,6 +202,8 @@ struct Race {
     bool sliding() const { return (powerSlide>.18f||rearSlide>.18f)&&fabsf(driftAngle)>.09f; }
     bool controlledDrift() const { return counterTime>=.15f; }
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
+    int stuntFigure=0; unsigned stuntSeen=0; float stuntTired[8]={};          // the figure being scored, those of the chain, how worn each one is (see stunt.h)
+    void stuntStep(); int figureNow() const;
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
@@ -204,7 +229,7 @@ struct Race {
     int outrunRival=-1, nearRival=-1, outrunResult=0; float outrunGap=0, outrunTarget=250.f, outrunBase=0;
     int rivalInvite=-1; float rivalInviteT=0, rivalInviteCd=0;
     bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
-    bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
+    bool openCity() const { return trk && trk->def.biome==CITY && (mode==MODE_ROAM||mode==MODE_STUNT); }          // no course: the whole town, or the square of the stunt mission
     bool openDrag() const { return trk && trk->def.biome==CITY && !trk->nice() && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
