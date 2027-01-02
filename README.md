@@ -143,6 +143,7 @@ Releasing the throttle (or the brake, in a stoppie) brings the wheel back down.
 | `LB` | `L1` | **Clutch** (the engine revs up; release for a **Wheelie**) |
 | `RB` / `X` | `R1` / `Square` | **Shift Up / Shift Down** (Manual Gearbox & Drag) |
 | Left stick | Left stick | Steer & lean |
+| Right stick | Right stick | Turn the camera round the bike (sideways) and raise or lower it; it comes home once you let go and ride on. In the helmet view, turn the rider's head |
 | `A` | `Cross` | Fire NOS |
 | `D-Pad Up` | `D-Pad Up` | Enter **Shop / Biker Pub** or Outrun Duel |
 | `D-Pad L / R` | `D-Pad L / R` | Previous / Next FM Radio station |

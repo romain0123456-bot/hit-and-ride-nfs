@@ -688,6 +688,22 @@ static void viewTest(){
     }
 }
 
+static void lookAroundTest(){
+    LookAround a; for(int i=0;i<30;i++) a.step(1,-1,0,false,1/60.f);
+    CHECK(a.yaw>1.3f&&a.yaw<1.5f&&a.lift>.7f);                                   // right stick: round to the right; pulled down: camera up
+    const float kept=a.yaw; for(int i=0;i<300;i++) a.step(0,0,0,false,1/60.f);
+    CHECK(a.yaw==kept);                                                          // standing still it stays where it was put
+    for(int i=0;i<30;i++) a.step(0,0,20,false,1/60.f);
+    CHECK(a.yaw==kept);                                                          // not at once when riding
+    for(int i=0;i<240;i++) a.step(0,0,20,false,1/60.f);
+    CHECK(a.yaw==0&&a.lift==0);                                                  // then home
+    for(int i=0;i<600;i++) a.step(1,0,20,false,1/60.f);
+    CHECK(fabsf(a.yaw)<=3.1416f);                                                // all the way round, as often as one likes
+    for(int i=0;i<90;i++) a.step(1,0,20,true,1/60.f);
+    CHECK(a.yaw==0&&a.head>1.6f&&a.head<1.8f);                                   // in the helmet only the head turns
+    for(int i=0;i<90;i++) a.step(0,0,20,true,1/60.f);
+    CHECK(fabsf(a.head)<.001f);
+}
 static void slipstreamTest(){
     Track t=road();
     Input coast; coast.manual=true;
@@ -2153,6 +2169,7 @@ int main(){
     passTest();
     handlingTest();
     viewTest();
+    lookAroundTest();
     motorTest();
     signalTest();
     rivalTest();
