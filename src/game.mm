@@ -372,6 +372,7 @@ void Game::update(float dt,const Keys&k){
         tod=hourToTod(dayTime);
     }
     if(!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)) weatherCycle.advance(dt,cycleMode);
+    if(held&&held->rain<0&&cycleMode==1){ weatherCycle.rain=weatherCycle.wetness=0; weatherCycle.haze=1; rainHeld=true; } else
     if(held&&held->rain>0){ weatherCycle.rain=held->rain; weatherCycle.wetness=std::min(.92f,held->rain*1.05f); weatherCycle.haze=1.f+.55f*held->rain; rainHeld=true; }          // and its weather
     else if(rainHeld){ weatherCycle.advance(0.f,cycleMode,true); rainHeld=false; }
     show.fx.models=&R.models; show.fx.renderTime=t; show.fx.hour=dayTime;

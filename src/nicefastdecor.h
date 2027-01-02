@@ -25,12 +25,13 @@ static void arch(CityGeo&O,float3 mid,float3 across,float half,float high,u8x4 c
 // ---------------------------------------------------------------- avenue Jean Médecin: rails, two trams waiting, arches of light
 static void tramSet(const CityGrid&G,CityGeo&O,float2 from,float2 to){
     const float2 d=simd_normalize(to-from); const float len=simd_distance(from,to); const float3 f=v3(d.x,0,d.y),r=v3(-d.y,0,d.x),up=v3(0,1,0); const float yaw=atan2f(-f.z,f.x);
-    const u8x4 white={232,234,238,255},glass={170,214,240,255},band={196,44,50,255};
+    const u8x4 white={232,234,238,255},glass={122,126,112,255},band={196,44,50,255};
     for(float s=0;s<len-1;s+=6.5f){ const float2 p=from+d*(s+3.1f); const float3 o=v3(p.x,G.elevation(p.x,p.y)+.2f,p.y); Geo&g=O.bPlain[size_t(farBlock(p))],&n=O.bPlain[size_t(nearBlock(p))];          // five short cars and their bellows
-        box(g,o+up*.75f,v3(6.1f,.9f,2.4f),yaw,white,{60,110,0,0}); box(g,o+up*1.85f,v3(6.1f,1.3f,2.36f),yaw,glass,GLOW(40)); box(g,o+up*2.85f,v3(6.1f,.7f,2.4f),yaw,white,{60,110,0,0});
+        box(g,o+up*.75f,v3(6.1f,.9f,2.4f),yaw,white,{60,110,0,0}); box(g,o+up*1.85f,v3(6.1f,1.3f,2.36f),yaw,glass,GLOW(9)); box(g,o+up*2.42f,v3(5.9f,.10f,2.39f),yaw,{255,236,200,255},GLOW(30)); box(g,o+up*2.85f,v3(6.1f,.7f,2.4f),yaw,white,{60,110,0,0});
         box(n,o+up*1.16f,v3(6.14f,.12f,2.44f),yaw,band,{80,90,0,0}); box(n,o+up*.3f,v3(4.2f,.4f,2.0f),yaw,DARK,{0,200,0,0});
         for(int k=-2;k<=2;k++) for(int side:{-1,1}) box(n,o+f*(k*1.22f)+r*(side*1.2f)+up*1.85f,v3(.1f,1.3f,.06f),yaw,white,{60,110,0,0});
-        box(n,o+f*3.2f+up*1.6f,v3(.45f,2.7f,2.0f),yaw,DARK,{0,190,0,0}); lamp(O,o+r*2.4f+up*1.6f,8,glass,45); }
+        for(int k=0;k<7;k++) for(int side:{-1,1}) if((k*5+int(s)*3+side)%4){ const float3 q=o+f*((k-3)*.8f+.14f*side)+r*(side*1.19f); box(n,q+up*1.42f,v3(.44f,.42f,.03f),yaw,DARK,{0,200,0,0}); box(n,q+up*1.74f,v3(.2f,.24f,.03f),yaw,DARK,{0,200,0,0}); }          // who sits inside, against the light
+        box(n,o+f*3.2f+up*1.6f,v3(.45f,2.7f,2.0f),yaw,DARK,{0,190,0,0}); lamp(O,o+r*2.4f+up*1.6f,8,{255,232,200,255},30); }
     for(float s:{0.f,len}){ const float2 p=from+d*s; const float3 o=v3(p.x,G.elevation(p.x,p.y)+.2f,p.y); Geo&n=O.bPlain[size_t(nearBlock(p))];
         for(int side:{-1,1}) box(n,o+r*(side*.75f)+up*.85f,v3(.12f,.2f,.35f),yaw,s>0?u8x4{255,244,214,255}:u8x4{255,40,30,255},LAMP(140)); }
 }
