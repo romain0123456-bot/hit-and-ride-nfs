@@ -555,11 +555,7 @@ void Game::hear(const Race&race,const Event&e){
     }
     float g=1, pan=0; if(e.rider>=0&&e.rider<int(race.b.size())){ const Body&b=race.b[e.rider]; float3 d=v3(b.x,b.y+.8f,b.z)-shot.eye; float l=length(d); g=1/(1+std::max(0.f,l-3)*.10f); float3 r=normalize(cross(v3(0,1,0),normalize(shot.at-shot.eye))); pan=std::clamp(dot(d,r)/std::max(l,2.f)*std::min(1.f,l/6),-1.f,1.f)*.85f; if(page==HOME) g*=.6f; } if(g<.04f) return;
     switch(e.kind){
-        case HIT_RAIL: sound.play(Sound::HIT,e.power*g,pan); break;
-        case FELL: sound.play(Sound::THUD,1.2f*g,pan); sound.play(Sound::HIT,.55f*g,pan); break;
-        case HIT_CAR: sound.play(Sound::CRASH,g*(.5f+.6f*e.power),pan); break;
-        case CLIP: sound.play(Sound::HIT,.6f*e.power*g,pan); break;
-        case BUMP: sound.play(Sound::CLUNK,(.4f+.9f*e.power)*g,pan); break;
+        case HIT_RAIL: case FELL: case HIT_CAR: case CLIP: case BUMP: sound.impact(race,e,g,pan); break;
         case HORN: sound.play(Sound::HORN,.8f,0); break;
         case LAND: sound.play(Sound::THUD,.5f*e.power*g,pan); break;
         case BOOST: sound.play(Sound::BLAST,e.power*g,pan); break;

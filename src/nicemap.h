@@ -57,7 +57,7 @@ struct NiceMap {
     bool clear(float x,float z,float r) const;                          // no tarmac within r: room for a tree or a flower bed
     float walkway(float x,float z) const;                               // metres from the edge of a pedestrian street, negative on it; 50 = far from any
     float street(float x,float z,int*edge,float2*closest,bool riding=false) const;          // distance to the nearest centre line
-    bool collide(float&x,float&z,float r,float2&n,float&pen) const;     // houses, water, the end of the map, trees of the avenues
+    bool collide(float&x,float&z,float r,float2&n,float&pen,int*matter=nullptr) const;     // houses, water, the end of the map, trees of the avenues; matter = what pushed hardest
     bool inHouse(float x,float z) const;
     float wallAt(float x,float z,float2&n) const;
     bool inside(float x,float z) const;
@@ -207,30 +207,32 @@ float NiceMap::wallAt(float x,float z,float2&n) const {
     if(in) return s; n=-n; return -s;
 }
 bool NiceMap::inHouse(float x,float z) const { float2 n; for(int i=0;i<400;i++,x+=3.5f){ const float s=wallAt(x,z,n); if(s<1e8f) return s<0; if(sideAt.cellOf(x,z)<0) break; } return false; }      // no wall within a step means none was crossed
-bool NiceMap::collide(float&x,float&z,float r,float2&n,float&pen) const {
-    bool hit=false; auto push=[&](float2 d,float by){ x+=d.x*by; z+=d.y*by; if(!hit||by>pen){ n=d; pen=by; } hit=true; };
+bool NiceMap::collide(float&x,float&z,float r,float2&n,float&pen,int*matter) const {
+    bool hit=false; int now=MATTER_STONE; auto push=[&](float2 d,float by){ x+=d.x*by; z+=d.y*by; if(!hit||by>pen){ n=d; pen=by; if(matter) *matter=now; } hit=true; };
     for(int pass=0;pass<3;pass++){
         bool moved=false; float2 d;
-        const float s=wallAt(x,z,d); if(s<r){ push(d,r-s); moved=true; }
-        const int c=trunkAt.cellOf(x,z); if(c>=0) for(uint32_t i=trunkAt.start[c];i<trunkAt.start[c+1];i++){ const Tree&t=trees[trunkAt.item[i]]; const float a=x-t.x,b=z-t.z,l=hypotf(a,b),R=r+.24f; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
-        const int q=railAt.cellOf(x,z); if(q>=0) for(uint32_t i=railAt.start[q];i<railAt.start[q+1];i++){ const auto&s=rails[railAt.item[i]]; const float2 a=s.first,e=s.second-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.08f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(0,1),R-l); moved=true; } }
+        const float s=wallAt(x,z,d); now=MATTER_STONE; if(s<r){ push(d,r-s); moved=true; }
+        now=MATTER_WOOD; const int c=trunkAt.cellOf(x,z); if(c>=0) for(uint32_t i=trunkAt.start[c];i<trunkAt.start[c+1];i++){ const Tree&t=trees[trunkAt.item[i]]; const float a=x-t.x,b=z-t.z,l=hypotf(a,b),R=r+.24f; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
+        now=MATTER_METAL; const int q=railAt.cellOf(x,z); if(q>=0) for(uint32_t i=railAt.start[q];i<railAt.start[q+1];i++){ const auto&s=rails[railAt.item[i]]; const float2 a=s.first,e=s.second-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.08f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(0,1),R-l); moved=true; } }
         for(const auto&t:NICE_TRAMS){ const float2 a=simd_make_float2(t[0],t[1]),e=simd_make_float2(t[2],t[3])-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+1.25f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(1,0),R-l); moved=true; } }
-        for(const auto&c:niceFastPosts()){ const float a=x-c.x,b=z-c.z,R=r+c.r; if(fabsf(a)>=R||fabsf(b)>=R) continue; const float l=hypotf(a,b); if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
-        for(const auto&t:NICE_GATE){ const float2 a=simd_make_float2(t[0],t[1]),e=simd_make_float2(t[2],t[3])-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.4f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(1,0),R-l); moved=true; } }
+        for(const auto&c:niceFastPosts()){ now=c.kind==1?MATTER_WOOD:MATTER_METAL; const float a=x-c.x,b=z-c.z,R=r+c.r; if(fabsf(a)>=R||fabsf(b)>=R) continue; const float l=hypotf(a,b); if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
+        now=MATTER_METAL; for(const auto&t:NICE_GATE){ const float2 a=simd_make_float2(t[0],t[1]),e=simd_make_float2(t[2],t[3])-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.4f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(1,0),R-l); moved=true; } }
         // the Coulee verte: the wooden whale, turtle and dolphins, the feet of the steel arc; and the letters on the quay (see nicepaillon.h)
-        for(const auto&c:{simd_make_float3(755,-70,2.3f),simd_make_float3(806,-29,.5f),simd_make_float3(815,-35,.5f),simd_make_float3(277.6f,-278.6f,1.1f),simd_make_float3(322.4f,-261.4f,1.1f)}){ const float a=x-c.x,b=z-c.y,l=hypotf(a,b),R=r+c.z; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
-        for(const auto&w:{simd_make_float4(771,-57.5f,797,-43),simd_make_float4(1051.7f,-579.2f,1049.7f,-558.8f),simd_make_float4(1046.8f,-588,1045.8f,-548)}){ /* the third: behind the letters, where the ground falls away under the paving */ const float2 a=simd_make_float2(w.x,w.y),e=simd_make_float2(w.z,w.w)-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+(w.x<900?3.1f:.5f); if(l<R){ push(l>1e-3f?o/l:simd_make_float2(.7f,.7f),R-l); moved=true; } }
+        for(const auto&c:{simd_make_float3(755,-70,2.3f),simd_make_float3(806,-29,.5f),simd_make_float3(815,-35,.5f),simd_make_float3(277.6f,-278.6f,1.1f),simd_make_float3(322.4f,-261.4f,1.1f)}){ now=c.x>500?MATTER_WOOD:MATTER_METAL; const float a=x-c.x,b=z-c.y,l=hypotf(a,b),R=r+c.z; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
+        for(const auto&w:{simd_make_float4(771,-57.5f,797,-43),simd_make_float4(1051.7f,-579.2f,1049.7f,-558.8f),simd_make_float4(1046.8f,-588,1045.8f,-548)}){ now=w.x<900?MATTER_WOOD:MATTER_STONE; /* the third: behind the letters, where the ground falls away under the paving */ const float2 a=simd_make_float2(w.x,w.y),e=simd_make_float2(w.z,w.w)-a,p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+(w.x<900?3.1f:.5f); if(l<R){ push(l>1e-3f?o/l:simd_make_float2(.7f,.7f),R-l); moved=true; } }
         // the market stalls of the Cours Saleya (centre::market), the light towers of the stunt show and the statue of Place Garibaldi
-        { static const float S[][2]={{668,-366.9f},{700,-371.4f},{740,-377.5f},{790,-385.3f},{824,-389.f}}; const simd_float2 p=simd_make_float2(x,z);
+        now=MATTER_WOOD; { static const float S[][2]={{668,-366.9f},{700,-371.4f},{740,-377.5f},{790,-385.3f},{824,-389.f}}; const simd_float2 p=simd_make_float2(x,z);
             if(x>664&&x<828) for(int i=0;i<4;i++){ const float2 a=simd_make_float2(S[i][0],S[i][1]),e=simd_make_float2(S[i+1][0],S[i+1][1])-a; const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+2.2f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(0,1),R-l); moved=true; break; } }
-            for(const auto&c:{simd_make_float3(327.7f,-122.7f,.7f),simd_make_float3(344.1f,-159.2f,.7f),simd_make_float3(363.8f,-202.9f,.7f),simd_make_float3(284.9f,-141.9f,.7f),simd_make_float3(301.3f,-178.4f,.7f),simd_make_float3(321.f,-222.1f,.7f),simd_make_float3(1135.f,196.f,4.4f)}){ const float a=x-c.x,b=z-c.y,l=hypotf(a,b),R=r+c.z; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } } }
+            for(const auto&c:{simd_make_float3(327.7f,-122.7f,.7f),simd_make_float3(344.1f,-159.2f,.7f),simd_make_float3(363.8f,-202.9f,.7f),simd_make_float3(284.9f,-141.9f,.7f),simd_make_float3(301.3f,-178.4f,.7f),simd_make_float3(321.f,-222.1f,.7f),simd_make_float3(1135.f,196.f,4.4f)}){ now=c.z>1?MATTER_STONE:MATTER_METAL; const float a=x-c.x,b=z-c.y,l=hypotf(a,b),R=r+c.z; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } } }
+        now=MATTER_STONE;
         // the landmarks that stand on open ground: the Fountain of the Sun on Place Masséna and the war memorial of Rauba-Capeu
         { const float a=x-371.5f,b=z+278.f,l=hypotf(a,b),R=r+8.3f; if(l<R){ push(l>1e-3f?simd_make_float2(a/l,b/l):simd_make_float2(1,0),R-l); moved=true; } }
         { const float2 a=simd_make_float2(1210.6f,-600.8f),e=simd_make_float2(20.8f,15.6f),p=simd_make_float2(x,z); const float u=std::clamp(simd_dot(p-a,e)/simd_dot(e,e),0.f,1.f); const float2 o=p-a-e*u; const float l=simd_length(o),R=r+.4f; if(l<R){ push(l>1e-3f?o/l:simd_make_float2(.6f,-.8f),R-l); moved=true; } }
-        { const float a=x-832.2f,b=z+205.5f; if(fabsf(a)<6.5f+r+1&&fabsf(b)<8.9f+r+1){ const float ox=fabsf(a)-6.5f,oz=fabsf(b)-8.9f,R=r+.1f;          // the cafe terraces of Place Rossetti (square:: in nicerossetti.h)
+        now=MATTER_WOOD; { const float a=x-832.2f,b=z+205.5f; if(fabsf(a)<6.5f+r+1&&fabsf(b)<8.9f+r+1){ const float ox=fabsf(a)-6.5f,oz=fabsf(b)-8.9f,R=r+.1f;          // the cafe terraces of Place Rossetti (square:: in nicerossetti.h)
             if(ox<R&&oz<R){ if(ox>oz) push(simd_make_float2(a<0?-1.f:1.f,0),R-ox); else push(simd_make_float2(0,b<0?-1.f:1.f),R-oz); moved=true; } } }
         if(!moved) break;
     }
+    now=MATTER_STONE;
     { float2 d; const bool coast=onCoast(x,z); const float R=coast?r:0.f,s=outside(x,z,d);          // a parapet along the coast road: one rides up to it, not through it
         if(s>1e8f){ float best=1e18f; float2 q=simd_make_float2(0,0),p=simd_make_float2(x,z); for(const auto&w:brim){ const float2 a=w.first,e=w.second-a; const float u=std::clamp(simd_dot(p-a,e)/std::max(simd_dot(e,e),1e-9f),0.f,1.f); const float2 c=a+e*u; const float l=simd_distance_squared(p,c); if(l<best){ best=l; q=c; } } const float l=sqrtf(best); if(l>1e-4f) push((q-p)/l,l+R+.02f); }
         else if(s>-R) push(-d,s+R+.02f); }

@@ -77,6 +77,24 @@ We changed them: besides the cutting and evening out, the game plays them faster
 | Meaty Gunshot.wav | morganpurkis | https://freesound.org/s/396316/ |
 | 9mm pistol shot | michorvath | https://freesound.org/s/427592/ |
 
+## The knocks and crashes
+`tools/hit_voice.py` cut and layered these recordings into `assets/moto/hits.pcm`: the bike against walls, railings, trees and cars, its fall and its slide. All are CC0 (no credit required, but fair to mention); they come from the [Freesound Dataset 50k](https://zenodo.org/records/4060432).
+
+| Recording | Author | Link |
+|---|---|---|
+| VSH hits on concrete, metal pipes and plastic (369073, 369075, 369081, 369085, 369092, 369094, 369106, 369107, 369109, 369114, 369135) | newagesoup | https://freesound.org/people/newagesoup/ |
+| Car Crash_EXT.wav and Car Crash_INT.wav | PauliusI | https://freesound.org/s/346299/ and https://freesound.org/s/346300/ |
+| Crash.wav | Eponn | https://freesound.org/s/420356/ |
+| Glass smash under boot | peridactyloptrix | https://freesound.org/s/208696/ |
+| door metal big heavy close | kyles | https://freesound.org/s/406197/ |
+| metal bang.mp3 | Link-Boy | https://freesound.org/s/414848/ |
+| Steel_Disk_Bang_Multiple.wav, Steel_Disk_Scraping_Concrete (340510, 340512, 340608) | mickyman5000 | https://freesound.org/s/340583/ and https://freesound.org/s/340608/ |
+| Clatter wood_07 and _08, Body fall_01, _02 and _04 | Adam_N | https://freesound.org/people/Adam_N/ |
+| Wood - Chopping 1 | ldezem | https://freesound.org/s/386223/ |
+| wood breaking.aiff | SoundCollectah | https://freesound.org/s/109359/ |
+| Bike_Wreck.wav | 1sticky8 | https://freesound.org/s/78483/ |
+| BodyFall.wav | 000600 | https://freesound.org/s/187136/ |
+
 ## Poly Haven (CC0: no credit required, but fair to mention): https://polyhaven.com
 - Skies: kloppenheim_06_puresky, kloofendal_48d_partly_cloudy_puresky, table_mountain_1_puresky, qwantani_moon_noon_puresky
 - Ground, rock, walls: asphalt_02, withered_grass, rocky_trail, rock_face_03, red_sand, cracked_red_ground, cliff_side, forrest_ground_01, forest_ground_04, rock_08, concrete_pavement, concrete_floor_worn_001, brick_wall_006, painted_plaster_wall, concrete_wall_008, beige_wall_001
@@ -89,4 +107,4 @@ Barlow Condensed (menus and the race display), Bungee, Monoton and Pacifico (sho
 Touch over Bluetooth: Sdore, [SAxense](https://apps.sdore.me/SAxense), was the first to publish how it works. Trigger effects: John "Nielk1" Klein, [TriggerEffectGenerator](https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db) (MIT). Report layout: the Linux driver hid-playstation. We used what they found out, not their code.
 
 ## Code
-stb (public domain) and cgltf (MIT) read picture and model files; meshoptimizer (MIT) makes lighter copies of the models. Metal, MetalFX and the sound output are Apple's and part of macOS; MetalFX does the edge smoothing and the upscaling. Everything else in `src` was written for this project. All music and all sound effects are calculated by our own code, except the engines of the bikes (see above).
+stb (public domain) and cgltf (MIT) read picture and model files; meshoptimizer (MIT) makes lighter copies of the models. Metal, MetalFX and the sound output are Apple's and part of macOS; MetalFX does the edge smoothing and the upscaling. Everything else in `src` was written for this project. All music and all sound effects are calculated by our own code, except the engines of the bikes, the bangs of the exhausts and the knocks and crashes (see above).

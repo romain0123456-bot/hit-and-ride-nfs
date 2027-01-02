@@ -51,6 +51,18 @@ static void saveTest(){
     s.load(path); CHECK(!s.store());
     fs::remove_all(dir);
 }
+// What the bike has hit is found from where it stands: the ear hears stone, metal or wood
+static void matterTest(){
+    enterCity("nice"); const CityGrid&G=cityGrid(); const NiceMap*m=G.real; CHECK(m!=nullptr);
+    auto share=[&](int want,const std::vector<float2>&spots){ int n=0; for(const auto&p:spots) n+=G.matter(p.x,p.y,G.elevation(p.x,p.y))==want; return float(n)/std::max<size_t>(spots.size(),1); };
+    std::vector<float2> tree,rail,wall;
+    for(size_t i=0;i<m->trees.size()&&tree.size()<200;i+=7){ const float x=m->trees[i].x+.9f,z=m->trees[i].z; if(m->tarmac(x,z)>4.f) continue; float a=x,b=z,pen; float2 n; int what=MATTER_STONE; if(m->collide(a,b,.95f,n,pen,&what)&&pen<.35f&&what==MATTER_WOOD) tree.push_back(simd_make_float2(x,z)); }          // trees a wheel can reach: beside a street, nothing else against them
+    for(size_t i=0;i<m->rails.size()&&rail.size()<200;i+=7){ const auto&s=m->rails[i]; const float2 d=simd_normalize(s.second-s.first); rail.push_back((s.first+s.second)*.5f+simd_make_float2(-d.y,d.x)*.7f); }
+    for(size_t i=0;i<m->sides.size()&&wall.size()<300;i+=211){ const float2 a=m->sides[i].a,b=m->sides[i].b,d=b-a; if(simd_length(d)<4) continue; const float2 o=simd_normalize(simd_make_float2(-d.y,d.x))*.65f; for(float k:{1.f,-1.f}){ const float2 p=(a+b)*.5f+o*k; if(!m->inHouse(p.x,p.y)){ wall.push_back(p); break; } } }
+    const float wood=share(MATTER_WOOD,tree), metal=share(MATTER_METAL,rail), stone=share(MATTER_STONE,wall);
+    std::printf("matter: trees %.2f wood (%zu), railing %.2f metal (%zu), walls %.2f stone (%zu)\n",wood,tree.size(),metal,rail.size(),stone,wall.size());
+    CHECK(tree.size()>50&&wood>.85f); CHECK(rail.size()>20&&metal>.85f); CHECK(wall.size()>100&&stone>.85f);
+}
 static void weatherTest(){
     RideWeather state;
     for(int i=0;i<120;++i) state.advance(1.f/60,52,.88f,true,1,false);
@@ -2264,7 +2276,7 @@ static void preparationTest(){
 int main(){
     motorcycleAudio();
     preparationTest();
-    realNiceTest(); testFastRoads(); enterCity("city");
+    realNiceTest(); testFastRoads(); matterTest(); enterCity("city");
     circuitMissionsTest();
     promenadeTest();
     niceStreetsTest();
