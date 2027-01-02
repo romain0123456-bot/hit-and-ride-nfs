@@ -9,7 +9,7 @@
 #include <mutex>
 #include "../third_party/stb_image.h"
 #define MUL matrix_multiply
-static const int SHD=1536;               // size of the shadow pictures
+static const int SHD=2048;               // size of the shadow pictures
 static std::string slurp(const std::string&p){ std::ifstream f(p); std::stringstream s; s<<f.rdbuf(); return s.str(); }
 static void die(NSError*e){ fprintf(stderr,"%s\n",e.localizedDescription.UTF8String); exit(1); }
 static float4 f4(float x,float y,float z,float w){ return simd_make_float4(x,y,z,w); }
@@ -169,6 +169,7 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
     auto dark=[&](int i){ return vw.bare&&i!=vw.who; }; const Camera&c=vw.cam; if(drawn!=w.get()){ drawn=w.get(); hold=true; } const World&wo=*w; const Track*trk=&wo.trk; const TrackDef&D=trk->def;
     const bool liveCycle = vw.dayHour >= 0.f;
     DayLight dl = liveCycle ? evalDayCycle(vw.dayHour, D.biome) : DayLight{};
+    if(liveCycle&&!(trk->town&&trk->town->real)) openDay(dl,D.biome);
     if(liveCycle&&trk->town&&trk->town->real){ const float k=sstep(.45f,1.f,dl.night); dl.wet=std::max(dl.wet,.88f*k); dl.skyHorizon+=v3(.030f,.009f,.036f)*k; dl.skyZenith+=v3(.004f,0,.008f)*k; niceDay(dl); }          // after dark the streets of Nice shine and the town lights its own sky
     const float3 sunDir = liveCycle ? dl.sunDir : wo.sunDir;
     const float3 sunSkyDir = liveCycle ? dl.sunDir : wo.sunSky;

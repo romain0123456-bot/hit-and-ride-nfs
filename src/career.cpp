@@ -150,7 +150,7 @@ DayLight evalDayCycle(float hour, int biome){
     // Sun arcs East (+X) at 06:00 -> High South (-Z, illuminating Nice seafront!) at 13:00 -> West (-X) at 19:30
     // At night, smoothly switch to cool high moonlight from South-East
     float dayT = std::clamp((hour - 5.5f) / 14.5f, 0.f, 1.f);
-    float sunEl = sinf(dayT * 3.1415926f) * 0.92f + 0.08f; // ~5 deg at horizon -> ~57 deg at noon
+    float sunEl = sinf(dayT * 3.1415926f) * (city ? 0.74f : 0.92f) + 0.08f; // ~5 deg at horizon -> ~57 deg at noon
     float sunAz = lerpf(1.38f, -1.38f, dayT);              // +X (East) -> -Z (South) -> -X (West)
     float3 sunV = cold ? simd_normalize(winter::sun(clock)) : simd_normalize(v3(sinf(sunAz) * cosf(sunEl), sinf(sunEl), -cosf(sunAz) * cosf(sunEl)));
     float3 moonV = simd_normalize(v3(0.42f, 0.56f, -0.71f));
@@ -159,18 +159,24 @@ DayLight evalDayCycle(float hour, int biome){
     return dl;
 }
 
+void openDay(DayLight& dl, int biome){
+    const float k = 1.f - sstep(.05f, .30f, dl.night), noon = k * sstep(.42f, .78f, dl.sunDir.y);
+    dl.skyMix = lerpf(dl.skyMix, biome == DESERT ? .16f : .98f, k);          // the desert has a photo of a bright midday; the others were taken at sunset or under grey cloud
+    if(biome != DESERT){ dl.skyZenith += (v3(.055f, .430f, 1.08f) - dl.skyZenith) * noon; dl.skyHorizon += (v3(.80f, 1.16f, 1.50f) - dl.skyHorizon) * (noon * .7f); }
+}
+
 void niceDay(DayLight& dl){
-    const float k = sstep(0.42f, 0.78f, dl.sunDir.y) * (1.f - sstep(0.05f, 0.30f, dl.night));
+    const float k = sstep(0.34f, 0.62f, dl.sunDir.y) * (1.f - sstep(0.05f, 0.30f, dl.night));
     auto to = [&](auto& v, auto w, float how = 1.f) { v = v + (w - v) * (k * how); };
-    to(dl.sunCol, v3(12.6f, 10.7f, 8.2f));
-    to(dl.skyZenith, v3(0.055f, 0.430f, 1.08f));
-    to(dl.skyHorizon, v3(0.80f, 1.16f, 1.50f));
+    to(dl.sunCol, v3(15.2f, 13.5f, 11.5f));
+    to(dl.skyZenith, v3(0.020f, 0.400f, 1.32f));
+    to(dl.skyHorizon, v3(0.86f, 1.14f, 1.42f));
     to(dl.skyMix, 0.98f);
-    to(dl.fill, 1.75f);
-    to(dl.fillCol, 0.44f);
+    to(dl.fill, 1.42f);
+    to(dl.fillCol, 0.95f);
     to(dl.exposure, 1.05f);
-    to(dl.key, 0.45f);
-    to(dl.haze, 0.62f);
+    to(dl.key, 0.43f);
+    to(dl.haze, 0.36f);
 }
 
 TrackDef trackAtTime(const TrackDef& base, int tod){
@@ -233,8 +239,8 @@ int partCost(int part, int nextLevel){
     return int(roundf(BASE[std::clamp(part,0,UP_COUNT-1)] * MUL[nextLevel] / 50.f)) * 50;
 }
 int bikePrice(int bikeIdx){
-    static const int P[5]={6500,12000,8500,4500,0};          // nineteen 500 = smallest free Story starter; scrambler 4.5k, naked 6.5k, cruiser 8.5k, superbike 12k
-    return (bikeIdx>=0&&bikeIdx<5) ? P[bikeIdx] : 0;
+    static const int P[6]={6500,12000,8500,4500,0,7500};          // nineteen 500 = smallest free Story starter; scrambler 4.5k, naked 6.5k, cruiser 8.5k, superbike 12k, supermoto 7.5k
+    return (bikeIdx>=0&&bikeIdx<6) ? P[bikeIdx] : 0;
 }
 
 const std::vector<NeonSpec>& neonList(){
@@ -393,7 +399,7 @@ const char* storyObjectiveText(int stage){
         "Démarre sur ta Nineteen 500 et monte au sommet de la colline du Château avant le coucher du soleil.",
         "Mission 1 réussie ! File au bar d'un gang (GPS) pour l'intégrer et débloquer les Ateliers.",
         "Réservoir sur la réserve ! Suis le GPS vers une Station-Service pour faire le plein.",
-        "Rejoins la course du soir sur la Promenade des Anglais au coucher du soleil !",
+        "Course du soir : de la Promenade à la place Rossetti, au coucher du soleil !",
         "Passe au Rassemblement de Motards du Port Lympia puis gagne le départ Place Masséna.",
         "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses jusqu'à la Libération !",
         "Domine les drifts, les duels Outrun & la Finale Nuit Néon d'Azura Bay !"
@@ -407,7 +413,7 @@ const std::vector<MissionSpec>& missionList(){
         // Ch.1 — Premiers Tours de Roue
         {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
         // Ch.3/4 — Soirée sur la Promenade & premiers runs
-        {"m02","SOIRÉE SUR LA PROMENADE",       "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 3000.f,  500.f, 5, "Course au coucher du soleil sur la Promenade des Anglais face à la Baie !", "mer"},
+        {"m02","SOIRÉE PLACE ROSSETTI",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 1680.f,   80.f, 5, "Au coucher du soleil : la Promenade, le quai, puis les ruelles du Vieux-Azura jusqu'à la cathédrale.", "rossetti"},
         {"m03","BOUCLE DU CARRÉ D'OR",          "nice",   MODE_CIRCUIT, TOD_DAY,     CREW_REDLINE,  2300, 360,    2.f,  100.f, 6, "2 tours en plein jour entre la Promenade et le boulevard Victor Hugo.", "carre"},
         // Ch.5 — Rassemblement au Port & Départ Place Masséna
         {"m04","DÉPART PLACE MASSÉNA",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 3400.f, 6, "Grand départ nocturne Place Masséna, puis tour du Château et du port.", "chateau"},

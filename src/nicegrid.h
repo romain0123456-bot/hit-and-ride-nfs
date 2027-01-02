@@ -1,11 +1,12 @@
 // The true 1:1 Nice as a CityGrid: streets for traffic and GPS, traffic lights, road mesh. Only included by citygrid.cpp.
 #pragma once
 #include "nicechateau.h"
+#include "nicerossettiway.h"
 
 // ---------------------------------------------------------------- streets, lights and barriers
 CityGrid::CityGrid(const NiceMap& map) : real(&map) {
     nodes.resize(map.nodes.size());
-    for (size_t i = 0; i < nodes.size(); i++) { nodes[i].x = map.nodes[i].x; nodes[i].z = map.nodes[i].z; nodes[i].y = map.height(nodes[i].x, nodes[i].z); nodes[i].zone = 4; nodes[i].radius = 4.f; }
+    for (size_t i = 0; i < nodes.size(); i++) { nodes[i].x = map.nodes[i].x; nodes[i].z = map.nodes[i].z; nodes[i].y = map.height(nodes[i].x, nodes[i].z); nodes[i].zone = 4; nodes[i].radius = 4.f; nodes[i].gate = map.nodes[i].gate; }
     edges.resize(map.edges.size());
     constexpr float ZEBRA = 2.7f, LINE = 6.7f;                          // metres from the end of a street to its crossing and its stop line
     for (size_t i = 0; i < edges.size(); i++) {
@@ -19,13 +20,13 @@ CityGrid::CityGrid(const NiceMap& map) : real(&map) {
         nodes[size_t(e.a)].adj.push_back(int(i)); if (e.b != e.a) nodes[size_t(e.b)].adj.push_back(int(i));
         for (int n : {e.a, e.b}) nodes[size_t(n)].radius = std::max(nodes[size_t(n)].radius, e.halfW);
     }
-    // cars keep to streets they fit in, and never enter one they could not leave
+    // cars keep to streets they fit in, and never enter one they could not leave; where the map ends they drive out of the town
     for (auto& e : edges) e.traffic = !e.pedestrian && e.halfW >= (e.oneway ? 1.6f : 2.5f) && !(nodes[size_t(e.a)].adj.size() == 1 && nodes[size_t(e.b)].adj.size() == 1);
     for (bool again = true; again;) {
         again = false;
         for (size_t i = 0; i < edges.size(); i++) {
             auto& e = edges[i]; if (!e.traffic || !e.oneway) continue;
-            bool on = false; for (int j : nodes[size_t(e.b)].adj) if (size_t(j) != i && edges[size_t(j)].traffic && (!edges[size_t(j)].oneway || edges[size_t(j)].a == e.b)) on = true;
+            bool on = nodes[size_t(e.b)].gate; for (int j : nodes[size_t(e.b)].adj) if (size_t(j) != i && edges[size_t(j)].traffic && (!edges[size_t(j)].oneway || edges[size_t(j)].a == e.b)) on = true;
             if (!on) { e.traffic = false; again = true; }
         }
     }
@@ -103,6 +104,21 @@ void CityGrid::startPose(float& x, float& z, float& yaw) const {
     edgePose(best, std::clamp(s, 8.f, std::max(8.f, e.len - 20.f)), 1, 1.6f, x, z, yaw);
 }
 
+int CityGrid::streetAlong(float2 p, float2 dir, float out, float& centre) const {
+    int at = -1; float best = 1e9f; centre = 0.f;
+    for (size_t i = 0; i < edges.size(); i++) {
+        const auto& e = edges[i]; const float R = e.halfW + out;
+        if (e.pedestrian || p.x < e.minX - R || p.x > e.maxX + R || p.y < e.minZ - R || p.y > e.maxZ + R) continue;
+        for (size_t k = 1; k < e.pts.size(); k++) {
+            const float2 ab = e.pts[k] - e.pts[k-1]; const float l = simd_length(ab); if (l < 1e-3f) continue;
+            const float c = simd_dot(ab, dir) / l; if (e.oneway ? c < .8f : fabsf(c) < .8f) continue;
+            const float u = std::clamp(simd_dot(p - e.pts[k-1], ab) / (l * l), 0.f, 1.f); const float2 o = e.pts[k-1] + ab * u - p; const float d = simd_length(o);
+            if (d < R && d < best) { best = d; at = int(i); centre = o.x * dir.y - o.y * dir.x; }
+        }
+    }
+    return at;
+}
+
 // ---------------------------------------------------------------- loops through the real streets, for the races of the career
 // A race loop is a few real places (latitude, longitude); the way from one to the next follows the streets and their one-way signs.
 struct NiceRoute { const char* id; std::vector<std::pair<double,double>> via; };
@@ -133,6 +149,7 @@ static std::vector<float2> niceEased(const std::vector<float2>& line) {
 std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
     if (!real) return {};
     if (route == "sommet") return niceEased(chateau::climb());
+    if (route == "rossetti") return rossetti::way();                       // narrow lanes: eased lightly by Track, not here
     const NiceRoute* want = nullptr; for (const auto& r : niceRoutes()) if (route == r.id) want = &r;
     if (!want) return real->lap;
     // the states: a street and a direction (2*street, +1 against the drawing). Dead ends and what only leads into them are no place for a loop

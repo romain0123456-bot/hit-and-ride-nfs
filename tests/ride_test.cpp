@@ -6,6 +6,7 @@
 #include "niceways.h"
 #include "tram.h"
 #include "promenade.h"
+#include "person.h"
 #include "save.h"
 #include "gps_routes.h"
 #include "ride_weather.h"
@@ -264,7 +265,7 @@ static void pursuitTest(){
     }
     // S3.20: Heat-3 slot 2 deploys as a fast sportbike Interceptor distinct from standard patrols,
     // sustaining higher highway chase pace and flanking right while preserving the left escape lane.
-    CHECK(r.b[COP()].bike==5&&r.isInterceptor(COP()+2)&&r.b[COP()+2].bike==1);
+    CHECK(r.b[COP()].bike==BIKES()&&r.isInterceptor(COP()+2)&&r.b[COP()+2].bike==1);
     {
         auto placeMid=[&](int i,float s,float spd){
             float x,z,yaw; grid.edgePose(roadId,s,1,4.5f,x,z,yaw);
@@ -768,6 +769,70 @@ static void passTest(){
     CHECK(!r.nearMisses&&!r.passChain&&!r.passTime);
 }
 
+// On the keyboard the throttle is flat out or shut. Holding it through a bend
+// must not swing the tail out; the rear brake and the drift contests still do.
+static void gripTest(){
+    Track t=road();
+    t.def=trackList()[1]; t.def.half=200; t.def.wet=0;
+    for(int id=0;id<BIKES();++id){
+        auto slip=[&](int mode,float kmh,bool rearBrake){
+            Race r; r.mine=id;
+            r.startMode(t,mode,1,0,0,13,10000,1600);
+            r.place(r.b[0],1600,0,kmh/3.6f);
+            r.b[0].gear=kmh>150?5:kmh>90?4:3;
+            Input in; in.manual=true; in.steer=1;
+            if(rearBrake) in.rearBrake=1; else in.throttle=1;
+            float most=0;
+            for(int j=0;j<100;++j){ r.step(in); most=std::max(most,fabsf(r.driftAngle)*57.2958f); }
+            CHECK(r.b[0].state==RIDING&&r.b[0].off==0);
+            return most;
+        };
+        const float town=slip(MODE_ROAM,60,false), quick=slip(MODE_ROAM,120,false), fast=slip(MODE_ROAM,180,false);
+        const float brake=slip(MODE_ROAM,80,true), contest=slip(MODE_DRIFT,80,false);
+        printf("GRIP %s | gas in a bend: 60 km/h %.1f deg, 120 %.1f, 180 %.1f | rear brake %.1f | drift contest %.1f\n",
+               bikeList()[id].name.c_str(),town,quick,fast,brake,contest);
+        CHECK(town<6.5f&&quick<3.f&&fast<1.5f);
+        CHECK(brake>8.f&&contest>8.f);
+    }
+}
+
+// Full gas only makes the front of an ordinary bike light; the supermoto comes up when it is snapped open in the low gears, now and then, and stops at 200.
+static void wheelieTest(){
+    Track t=road();
+    t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
+    auto& slot=const_cast<BikeSpec&>(bikeList()[4]); const BikeSpec stock=slot;      // tried in the place of a bike of the list
+    auto launch=[&](int id,float kmh,float&most){
+        Race r; r.mine=id; r.startMode(t,MODE_ROAM,1,0,0,13);
+        r.place(r.b[0],500,0,kmh/3.6f); r.b[0].gear=kmh>40?2:1;
+        Input gas; gas.manual=true; float peak=0;
+        for(int j=0;j<30;++j) r.step(gas);
+        gas.throttle=1;
+        for(int j=0;j<120*30;++j){ r.step(gas); peak=std::max(peak,r.wheelie*57.2958f); most=std::max(most,r.b[0].speed*3.6f); CHECK(r.b[0].state==RIDING); }
+        return peak;
+    };
+    float v=0;
+    for(int id=0;id<BIKES();++id){
+        const float start=launch(id,0,v), roll=launch(id,50,v);
+        printf("WHEELIE %s | full gas from rest %.1f deg, from 50 km/h %.1f deg\n",bikeList()[id].name.c_str(),start,roll);
+        if(bikeList()[id].pop<=0) CHECK(start<20.f&&roll<9.f);
+    }
+    BikeSpec moto=supermotoRide(); moto.id=stock.id; moto.name=stock.name; moto.seat=stock.seat; slot=moto;
+    float top=0, tuned=0; const float start=launch(4,0,top), roll=launch(4,50,top), quick=launch(4,80,top);
+    { Race r; r.mine=4; for(int p=0;p<UP_COUNT;p++) r.playerTune.level[p]=3; r.playerTune.gearRatio=1; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,40);
+      Input gas; gas.manual=true; gas.throttle=1; for(int j=0;j<120*25;++j){ r.step(gas); tuned=std::max(tuned,r.b[0].speed*3.6f); } }
+    int lifts=0;
+    { // gas on and off for half a minute: not one long wheelie
+      Race r; r.mine=4; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,50/3.6f); r.b[0].gear=2;
+      Input in; in.manual=true; bool up=false; float time=0;
+      for(int j=0;j<120*30;++j){ in.throttle=j%240>=120; r.b[0].speed=std::min(r.b[0].speed,60/3.6f); r.step(in); const bool now=r.wheelie>.2f; lifts+=now&&!up; up=now; time+=now*DT; }
+      printf("SUPERMOTO gas on and off 15 times in town: %d wheelies, wheel up %.1f s of 30\n",lifts,time); CHECK(lifts>=2&&lifts<=5&&time<9); }
+    const BikeBench n=benchBike(4,Tuning{});
+    printf("SUPERMOTO | from rest %.1f deg, 50 km/h %.1f, 80 km/h %.1f | top %.0f km/h, card %.0f, fully tuned %.0f | 0-100 %.2f s\n",start,roll,quick,top,n.topKmh,tuned,n.sprint0100);
+    slot=stock;
+    CHECK(start>10&&start<20&&roll>20&&quick<9);
+    CHECK(top>165&&top<=200.5f&&tuned>190&&tuned<=200.5f&&fabsf(n.topKmh-top)<4);
+}
+
 static void countersteerTest(){
     Track t=road();
     t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
@@ -886,7 +951,7 @@ static void tireTest(){
     // all other parts constant across tire levels 0..3 on dry and wet surfaces.
     constexpr float temp=65.f, entryV=25.f, brakeV=100.f/3.6f;
     struct Sample { float lean, radius, stop, drift; };
-    Sample res[2][5][4]{};
+    Sample res[2][6][4]{};
     const float wets[2]={0.f, .90f};
     for(int w=0;w<2;++w){
         Track pad=road();
@@ -1132,7 +1197,8 @@ static void gearAndOutrunTest(){
         CHECK(t100[0]<t100[1]&&t100[1]<t100[2]);
         CHECK(roll[0]>roll[1]&&roll[1]>roll[2]);
         CHECK(drag970[0]<drag970[2]);
-        CHECK(vmax[0]<vmax[1]&&vmax[2]>vmax[1]+8.f);
+        const float roof=bikeList()[id].most>0?bikeList()[id].most*3.6f:999.f;      // a limited bike gains speed only up to its limit
+        CHECK(vmax[0]<vmax[1]&&vmax[2]>std::min(vmax[1]+8.f,roof-3.f));
 
         // S4.25: Verify benchBike() matches real simulation and reflects every upgrade axis cleanly.
         const BikeBench stock=benchBike(id,Tuning{});
@@ -1147,11 +1213,11 @@ static void gearAndOutrunTest(){
         Tuning longG;  longG.gearRatio=+1.f;
         const BikeBench bEng=benchBike(id,eng3), bBrk=benchBike(id,brk3), bTir=benchBike(id,tir3), bWgt=benchBike(id,wgt3);
         const BikeBench bShort=benchBike(id,shortG), bLong=benchBike(id,longG);
-        CHECK(bEng.topKmh>stock.topKmh+15.f);
+        CHECK(bEng.topKmh>std::min(stock.topKmh+15.f,roof-3.f));
         CHECK(bBrk.stop100<stock.stop100-4.f);
         CHECK(bTir.cornerR<stock.cornerR-4.f&&bTir.stop100<stock.stop100-1.5f);
         CHECK(bWgt.sprint0100<stock.sprint0100-.25f);
-        CHECK(bShort.sprint0100<stock.sprint0100&&bShort.roll80>stock.roll80&&bLong.topKmh>stock.topKmh+8.f);
+        CHECK(bShort.sprint0100<stock.sprint0100&&bShort.roll80>stock.roll80&&bLong.topKmh>std::min(stock.topKmh+8.f,roof-3.f));
         Tuning full; for(int p=0;p<UP_COUNT;++p) full.level[p]=3;
         const BikeBench bFull=benchBike(id,full);
         printf("BENCH %-12s | stock %5.1f km/h %4.2fs R80 +%4.1f stop %4.1fm R100 %4.1fm | full3 %5.1f km/h %4.2fs +%4.1f %4.1fm %4.1fm\n",
@@ -1801,6 +1867,49 @@ static void motorcycleAudio(){
 }
 
 // The measured town: real places where they belong, streets that can be ridden, traffic that obeys the signs.
+// how somebody gets about in the real town: on the tarmac, on the right, with the one-way signs, on two wheels
+struct Manners {
+    int n=0, off=0, against=0, left=0, still=0, down=0; float way=0;
+    void look(const CityGrid& G,float x,float z,float yaw,float v,bool up){
+        n++; if(!up){ down++; return; } way+=v; still+=v<1; off+=G.distFromAsphalt(x,z)>.3f;
+        for(const auto& j:G.nodes) if(hypotf(j.x-x,j.z-z)<12) return;          // turning at a junction
+        const float2 p=simd_make_float2(x,z), f=simd_make_float2(sinf(yaw),cosf(yaw)); bool on=false,ok=false,right=false;
+        for(const auto& e:G.edges) if(!e.pedestrian&&x>e.minX-12&&x<e.maxX+12&&z>e.minZ-12&&z<e.maxZ+12) for(size_t k=1;k<e.pts.size();k++){
+            const float2 a=e.pts[k-1], ab=e.pts[k]-a; const float l=simd_length(ab); if(l<1e-3f) continue; const float u=simd_dot(p-a,ab)/(l*l); if(u<-.02f||u>1.02f) continue;
+            const float2 d=ab/l, o=p-a-ab*u; const float c=simd_dot(f,d); if(simd_length(o)>e.halfW+.5f||fabsf(c)<.8f) continue;
+            on=true; if(e.oneway){ if(c>0) ok=right=true; } else { ok=true; right|=o.x*f.y-o.y*f.x>-.3f; } }
+        against+=on&&!ok; left+=on&&ok&&!right;
+    }
+    void say(const char* who) const { std::printf("%s: %d looks, %.1f m/s, %d off the tarmac, %d against the traffic, %d on the left half, %d standing, %d fallen\n",who,n,way/std::max(1,n),off,against,left,still,down); }
+};
+// the bikers and the cars of the real town, in free roam, in a duel and in the races of the career
+static void niceRidersTest(Track& c){
+    const CityGrid& G=cityGrid(); Input still{}; still.manual=true;
+    // IGN's signs hold to the edge of the map, where the Promenade leaves it as two roads
+    for(const auto& e:G.edges) if(std::string(e.name)=="PROMENADE DES ANGLAIS"&&e.traffic) CHECK(e.oneway);
+    {   // put back on the street: on the tarmac, on the right, with the signs, whatever way one looked
+        Manners m; for(size_t i=0;i<G.edges.size();i+=7) if(G.edges[i].traffic&&G.edges[i].len>30) for(float turn:{0.f,2.f,4.f}){ float x,z,yaw; G.edgePose(int(i),G.edges[i].len*.5f,1,G.edges[i].halfW+4,x,z,yaw); yaw+=turn; G.backOnStreet(x,z,yaw); m.look(G,x,z,yaw,9,true); }
+        m.say("back on the street"); CHECK(m.n>500&&m.off<m.n/50&&m.against==0&&m.left==0);
+    }
+    const double spots[][2]={{43.69425,7.2570},{43.69835,7.28448}}; Manners roam,duel;
+    for(int q=0;q<2;q++){
+        Race r; r.trafficHour=18; r.startMode(c,MODE_ROAM,7,0,38,11+q); const float2 p=G.placeAt(spots[q][0],spots[q][1]); r.placeAt(r.b[0],p.x,p.y,0,0);
+        for(int i=0;i<120*80;i++){ r.step(still); r.events.clear(); if(i<1200||i%30) continue; for(int k=1;k<r.fieldSize();k++) roam.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING); }
+        for(int i=0;i<120*40;i++){          // and one of them flees from us
+            const Body& o=r.b[1]; if(i%60==0){ if(r.outrunRival!=1) r.challengeOutrun(1,250); if(o.state==RIDING) r.placeAt(r.b[0],o.x-sinf(o.yaw)*30,o.z-cosf(o.yaw)*30,o.yaw,0); }
+            r.step(still); r.events.clear(); if(i>120&&i%15==0) duel.look(G,o.x,o.z,o.yaw,o.speed,o.state==RIDING); }
+    }
+    roam.say("bikers in town"); CHECK(roam.n>2500&&roam.way/roam.n>9&&roam.off*50<roam.n&&roam.against*200<roam.n&&roam.left*100<roam.n&&roam.down*30<roam.n);
+    duel.say("bikers in a duel"); CHECK(duel.way/duel.n>11&&duel.off*25<duel.n&&duel.against*50<duel.n&&duel.down*5<duel.n);
+    Manners race,cars; for(int i:{0,5,16}){
+        const auto& m=missionList()[size_t(i)]; c.reroute(m.route); Race r; Person person; r.trafficHour=18; r.startMode(c,m.mode,m.rivals+1,3,38,uint32_t(7+i),m.distOrLaps,m.startS); r.prepareRivals(i);
+        for(int q=0;q<120*100&&!r.b[0].done;q++){ r.step(person.press(r)); r.events.clear(); if(q%30||r.clock<2) continue;
+            for(int k=1;k<r.fieldSize();k++) if(!r.b[k].done) race.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING);
+            if(q%120==0) for(const auto& o:r.car) if(fabsf(o.x)<1e5f) cars.look(G,o.x,o.z,o.yaw,o.v,true); }
+    }
+    race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*20<race.n);
+    cars.say("cars in the races"); CHECK(cars.n>2000&&cars.off*100<cars.n&&cars.against*200<cars.n&&cars.left*100<cars.n&&cars.still*5<cars.n);
+}
 static void realNiceTest(){
     const CityGrid& G=cityGridOf("nice"); CHECK(G.real&&G.edges.size()>2000);
     {   // the middle of the tarmac is never taken for pavement: the ground would come up through the road there
@@ -1839,7 +1948,9 @@ static void realNiceTest(){
         }
     }
     std::printf("real Nice: %d of %d points of the streets blocked\n",blocked,asked); CHECK(blocked==0);
-    { const float2 p=G.placeAt(43.69708,7.27027); for(int i=0;i<200;i++){ float x=p.x+sinf(i*2.4f)*sqrtf(float(i))*1.6f,z=p.y+cosf(i*2.4f)*sqrtf(float(i))*1.6f; CHECK(!G.collide(x,z,.7f,n,pen)); } }
+    { const float2 p=G.placeAt(43.69708,7.27027); for(int i=0;i<200;i++){ float x=p.x+sinf(i*2.4f)*sqrtf(float(i))*1.6f,z=p.y+cosf(i*2.4f)*sqrtf(float(i))*1.6f; const float x0=x,z0=z; bool tree=false; for(const auto& t:M.trees) tree|=hypotf(t.x-x0,t.z-z0)<1.2f; CHECK(tree||!G.collide(x,z,.7f,n,pen)); } }
+    // Every tree stops a rider, those of the parks too.
+    { int stopped=0,seen=0; for(size_t i=0;i<M.trees.size();i+=7){ const auto& t=M.trees[i]; if(t.kind<0||G.edges.empty()) continue; float x=t.x+.2f,z=t.z; seen++; stopped+=G.collide(x,z,.5f,n,pen)&&hypotf(x-t.x,z-t.z)>.6f; } std::printf("real Nice: %d of %d trees stop a rider\n",stopped,seen); CHECK(seen>5000&&stopped*100>seen*97); }
     // The ground never jumps by more than a kerb, but for the retaining walls of a few hillside streets.
     { int crossings=0,steep=0,rough=0; for(size_t ei=0;ei<G.edges.size();ei+=3){ const auto& e=G.edges[ei]; if(!e.traffic) continue; for(float s=6;s<e.len-6;s+=23){ float last=0,worst=0,worstRoad=0; bool on=false; for(int k=0;k<=60;k++){ const float off=(k/60.f*2-1)*(e.halfW+1.5f); float x,z,yaw; G.edgePose(int(ei),s,1,off,x,z,yaw); const float y=G.elevation(x,z)+G.kerb(x,z),d=k?fabsf(y-last):0; worst=std::max(worst,d); const bool was=on; on=M.tarmac(x,z)<0; if(on&&was) worstRoad=std::max(worstRoad,d); last=y; }
         crossings++; steep+=worst>.30f; rough+=worstRoad>.10f; if(worstRoad>.25f) std::fprintf(stderr,"step of %.2f m in the middle of %s\n",worstRoad,e.name); CHECK(worstRoad<=.25f); } }
@@ -1870,8 +1981,12 @@ static void realNiceTest(){
         if(std::string(m.route)=="sommet"){                          // the finish of the first mission is where the road reaches the terrace
             const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
+        if(std::string(m.route)=="rossetti"){                        // the second one finishes on Place Rossetti, before the cathedral
+            const float at=c.project(814.8f,-205.5f,-1).s; std::printf("Place Rossetti at %.0f m of %.0f\n",at,c.len);
+            CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }
     }
-    c.reroute(""); CHECK(fabsf(c.len-lap)<1.f&&c.roomL.empty());
+    c.reroute(""); CHECK(fabsf(c.len-lap)<1.f);
+    niceRidersTest(c);
     enterCity("city");
 }
 
@@ -1915,6 +2030,8 @@ int main(){
     overtakeTest();
     tireTest();
     stuntTest();
+    gripTest();
+    wheelieTest();
     countersteerTest();
     slipstreamTest();
     passTest();

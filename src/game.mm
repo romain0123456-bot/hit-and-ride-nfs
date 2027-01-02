@@ -147,6 +147,7 @@ void Game::start(){
     const float volMusic=std::clamp(save.get("vol_music",4.f),0.f,4.f)*.25f;
     sound.fxOn=volFx;
     sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?volMusic:0.f;
+    loadVoice(root+"/assets/moto/supermoto.voice");
     if(!wait) sound.start();
     looks.clear();
     for(size_t i=0;i<riderList().size();i++){
@@ -187,7 +188,8 @@ void Game::start(){
 
 void Game::go(std::function<void()> f){ if(wipe<0){ wipe=0; then=f; sound.play(Sound::WHOOSH,.8f); } }
 static const float BEST[4]={580,2780,1780,320};          // Promenade des Anglais coastal showcase for Nice — Côte d'Azur
-bool Game::vista() const { return winter::on()&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
+bool Game::onSquare() const { return runningMission>=0&&R.w&&std::string(R.w->trk.def.route)=="rossetti"; }
+bool Game::vista() const { return (winter::on()||onSquare())&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
 void Game::attract(float from){
     winter::on()=false;
     page=HOME; pageT=0; homeRow=wait||demo!=ME?0:1; freeBike=false; runningMission=-1; activeMission=nextMission(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
@@ -230,6 +232,7 @@ void Game::ride(){
     page=RIDE; pageT=0; panel=NOTHING; nearPoi=-1; launchPending=false; job={}; dress();
     winter::on()=runningMission==0&&R.w->trk.town&&R.w->trk.town->real;          // the first mission: a winter evening, up to the top of the Château
     if(winter::on()){ dayTime=winter::START; tod=hourToTod(dayTime); }
+    else if(onSquare()&&cycleMode!=2){ dayTime=todToHour(TOD_SUNSET); tod=hourToTod(dayTime); }     // the second mission is an evening: the clock waits for the arrival
     lastCashGain=0; lastRepGain=lastStyleRep=0; lastMissionWon=false; lastRankUp.clear(); lastDistrict.clear();
     lastChronoMedal=0; lastChronoNewBest=false; lastChronoPrevBest=0.f;
     int useMode=gameMode; float distOrLaps=0, atS=0; int nRiders=int(riderList().size());
@@ -343,7 +346,7 @@ void Game::update(float dt,const Keys&k){
     if(page==LOADING||!R.w) return;
     // Live accelerated 24h Mediterranean cycle or Rainy Neon Night preset
     if(cycleMode==2&&!winter::on()){ dayTime=23.25f; tod=TOD_NIGHT; }
-    else if(autoCycle&&!winter::on()&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
+    else if(autoCycle&&!winter::on()&&!(onSquare()&&(page==RIDE||page==RESULT))&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
         const float speedH=(page==RIDE)?(24.f/144.f):(24.f/180.f);
         dayTime=fmodf(dayTime+dt*speedH,24.f);
         tod=hourToTod(dayTime);
@@ -458,7 +461,9 @@ void Game::update(float dt,const Keys&k){
         cityGrid().inTunnel(view.b[0].x,view.b[0].z):R.w->trk.roofed(view.b[0].s));
     const float visRain=weatherCycle.visibleRain(inTunNow);
     shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t);
-    if(vista()){                                           // from the terrace: the bay, the Promenade and the sun, as on a postcard
+    if(vista()&&onSquare()){                               // from the top of Place Rossetti: the terraces, the fountain, the cathedral and its bell tower
+        const float a=sinf(pageT*.10f); const float ground=cityGrid().elevation(812.f,-208.f); shot.eye=v3(841.5f-1.5f*a,ground+4.6f,-194.5f-1.2f*a); shot.at=v3(812.f,ground+8.5f,-208.5f+2.5f*a); shot.fov=66; shot.roll=0; if(!wasVista) cut=true; }
+    else if(vista()){                                      // from the terrace: the bay, the Promenade and the sun, as on a postcard
         const float a=(249.f+9.f*sinf(pageT*.12f))*float(M_PI)/180; shot.eye=v3(chateau::X-20.5f,chateau::H+4.2f,chateau::Z-3.f); shot.at=shot.eye+v3(sinf(a)*100,-17.f,cosf(a)*100); shot.fov=62; shot.roll=0; if(!wasVista) cut=true; }
     wasVista=vista();
     show.step(view,*R.w,dt*pace,shot,cut,visRain>.15f); show.rain=cut?visRain:show.rain+(visRain-show.rain)*(1.f-expf(-dt*5.f)); startLamps(race); poiBeacons(); glow.insert(glow.end(),show.spr.begin(),show.spr.end());

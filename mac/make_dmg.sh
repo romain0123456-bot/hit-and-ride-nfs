@@ -15,7 +15,7 @@ sed "s/VERSION/$VERSION/" mac/Info.plist > "$IN/Info.plist"; plutil -lint -s "$I
 iconutil -c icns mac/icon.iconset -o "$R/icon.icns"
 cp src/shared.h "$R/src/"; cp -R src/shaders "$R/src/"; cp CREDITS.md "$R/"; cp third_party/licences.txt "$R/Licences.txt"
 # everything except what was only needed to prepare the roads: the original skies, cars, bikes and plants
-SKIP=(--exclude='*.hdr' --exclude='*.part' --exclude='.DS_Store' --exclude='/assets/cache/cars' --exclude='/assets/cache/shaders' --exclude='/assets/models/bikes/*-[0-3].geo' --exclude='/assets/models/bikes/*.glb' --exclude='bike_naked.glb')
+SKIP=(--exclude='*.hdr' --exclude='*.part' --exclude='.DS_Store' --exclude='/assets/cache/cars' --exclude='/assets/cache/shaders' --exclude='/assets/models/bikes/*-[0-3].geo' --exclude='/assets/models/bikes/*.glb' --exclude='/assets/moto/*.geo' --exclude='bike_naked.glb')
 for p in searsia_burchellii searsia_lucida fir_sapling_medium quiver_tree_01 quiver_tree_02 wild_rooibos_bush; do SKIP+=(--exclude="$p.bin" --exclude="$p.gltf" --exclude="${p}_*arm_*.jpg" --exclude="${p}_*nor_gl_*.jpg"); done
 rsync -a "${SKIP[@]}" assets "$R/"; du -sh "$R"
 xattr -cr "$APP"; codesign --force --options runtime --timestamp=none --sign "${SIGN:--}" "$APP"; codesign --verify --strict "$APP"

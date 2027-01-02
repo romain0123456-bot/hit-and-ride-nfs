@@ -9,11 +9,11 @@
 constexpr float DT=1.f/120, G=9.81f, LANE=.56f, AHEAD=1200, BEHIND=420;          // LANE = where the cars drive: this share of the way from the middle to the edge; AHEAD, BEHIND = metres of road round the player on which there is traffic
 
 struct Input { float throttle=0, brake=0, frontBrake=0, rearBrake=0, clutch=0, steer=0; bool reset=false, hit=false, kick=false, manual=false, nitro=false, stick=false, shiftUp=false, shiftDown=false; };      // frontBrake/rearBrake = independent brakes; clutch = hold + rev + release for wheelie; shiftUp/shiftDown = manual gears
-struct Feel { float up=2.2f, back=8.0f, flip=9.0f, curve=.40f, roll0=13, roll1=8.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
+struct Feel { float up=2.5f, back=8.0f, flip=9.0f, curve=.40f, roll0=15, roll1=10.0f, tight=4.0f; }; extern Feel FEEL;                // how the bars answer to a key: how fast they turn, come back, change sides
 struct Pack { float base=.80f, near=.16f, far=.22f, ahead=.07f, first=75, every=110, chase=42, arrest=4.8f; }; extern Pack PACK;    // how fast the others ride, how much they wait for us, how often the police comes
 
 constexpr float SHARP=2.4f;        // our bikes turn this much harder than real ones at the same angle: 30 degrees are enough for the tightest bend
-struct Arcade { float turn=1.5f, scrub=5.4f, coast=3.6f, brake=1.35f, rail=18.5f; }; extern Arcade ARC;          // only for a person: crisp street handling without unfair barrier throws
+struct Arcade { float turn=1.5f, scrub=4.2f, coast=3.6f, brake=1.35f, rail=18.5f; }; extern Arcade ARC;          // only for a person: crisp street handling without unfair barrier throws
 inline float bite(float steer){ return 1+(ARC.turn-1)*sstep(.35f,1,fabsf(steer)); }                 // small corrections stay gentle
 
 struct Seat { float3 grip={32.5f,110.5f,21.5f}, hip={0,93.5f,-33}, peg={23.5f,40.5f,-33}; float fwd=.44f, toe=-.42f; };      // where hands, hips and feet go (centimetres), how far the back leans (radians), how far the toes point down
@@ -22,10 +22,12 @@ struct BikeSpec {                // what makes one bike ride differently from an
     float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), grip in bends (the angle a real bike would need, radians)
     float agile, tough, dirt; float3 head, tail; Seat seat; float4 plate={.70f,-.95f,.80f,-.80f};
     float finalDrive=1.f;
+    float pop=0, most=0;                       // how readily the front wheel comes up when the throttle is snapped open in the low gears (0 = it takes the clutch), and the speed it never rides above without nitro (m/s, 0 = only the air stops it)
     float speedScale() const { return cbrtf(power/drag)*finalDrive; }
     float top() const;
 };
 void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
+BikeSpec supermotoRide();                    // how a supermoto rides: nervous, eager front wheel, 200 km/h at most. The bike that uses it brings its own name, model, lamps and seat
 const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
 int bikeRedline(int idx);
 // Body::rpm is crank speed / redline, including at idle. Keep the replay layout.
@@ -98,6 +100,16 @@ struct GridNav {
     float2 curve[4]{}, waypoint{};
 };
 
+// The way a biker of the gangs is about to take through the real town: the lane, the bends and the red lights ahead. A ring of points two metres apart.
+struct Cruise {
+    static constexpr int N=64; static constexpr float STEP=2.f;
+    float2 p[N]{}; float lo[N]{}, hi[N]{};  // the point, and how far to step aside there, left (-) and right
+    int16_t light[N]{};                     // the signal whose stop line is here, or -1
+    int first=0, count=0, edge=0, dir=1;    // edge, dir, pos: where the last point lies
+    float pos=0, step=0, wait=0;            // step = how far aside we ride now, wait = how long we have stood in a queue or at a light
+    bool fast=false;                        // one of those who take the left lane
+};
+
 // Patrols follow the actual streets ridden by the player. A sample every
 // four metres avoids a shortest-path search for each bike at 120 Hz.
 struct Pursuit {
@@ -134,7 +146,7 @@ static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 must stay fixed-size PO
 
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
-    std::vector<GridNav> carNav, rivalNav;
+    std::vector<GridNav> carNav, rivalNav; std::vector<Cruise> cruise;
     bool help=false, busted=false, roam=false, manualGear=false; float copAt=0, copT=0, slow=0, caught=0;
     // Underground Moto NFSU2 mode & tuning state
     int mode=MODE_CIRCUIT; float targetDist=0, startS=0;
@@ -157,10 +169,14 @@ struct Race {
     float balanceTime=0;
     bool balanced() const { return balanceTime>=.2f; }
     bool highLift() const { return wheelie>frontLift.warning||stoppie>rearLift.warning; }
+    bool wheelieAsked=false;      // started on purpose with the clutch, not by the pull of first gear
+    float popRest=0;             // seconds before an eager bike may lift its wheel on the throttle again
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
     static constexpr float driftWindow=1.65f;
     float counterTime=0;
+    // A tyre moving a few degrees is grip at work, not a trick worth a badge.
+    bool sliding() const { return (powerSlide>.18f||rearSlide>.18f)&&fabsf(driftAngle)>.09f; }
     bool controlledDrift() const { return counterTime>=.15f; }
     float driftScore=0, driftChain=0, driftMul=1.f, driftHoldT=0, driftTarget=10000.f; bool driftWallBonus=false;
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false;
@@ -250,6 +266,7 @@ private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
     Input pursueCity(int i);
+    Input cruiseCity(int i);
     bool sendPatrol(int slot);
     void roadblock(bool contact);
     void resetStunts();

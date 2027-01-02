@@ -161,15 +161,14 @@ FN float4 cloudLayer(float3 n,float lee,float3 horizon,float3 zenith,float3 key,
     return float4(cloud*cover,1.f-cover*(.72f+.22f*rain));
 }
 
-// The last touch of colour, after the film curve. Midday: open blue shadows, hardly any extra contrast. Low sun: gold in
+// The last touch of colour, after the film curve. Midday: clear shadows, a little more contrast. Low sun: gold in
 // the lights, violet in the darks. Night: deep blue darks, neon left alone. l = brightness of c, sunY = height of the sun.
 FN float3 mood(float3 c,float l,float sunY,float night){
     float day=(1.f-sstep(.20f,.60f,night))*sstep(.28f,.62f,sunY), low=(1.f-sstep(.60f,.95f,night))*(1.f-sstep(.28f,.62f,sunY));
     float dark=1.f-sstep(.0f,.34f,l), high=sstep(.30f,.80f,l);
-    c*=mix(float3(1.f),float3(1.01f,1.01f,1.03f),day*dark)*mix(float3(1.f),float3(1.02f,1.005f,.975f),day*high);
+    c*=mix(float3(1.f),float3(1.01f,1.0f,1.0f),day*dark)*mix(float3(1.f),float3(1.02f,1.005f,.975f),day*high);
     c*=mix(float3(1.f),float3(.98f,.94f,1.10f),low*dark)*mix(float3(1.f),float3(1.06f,1.005f,.90f),low*high);
-    c+=float3(.010f,.014f,.021f)*(day*dark);
-    return mix(c,c*c*(3.f-2.f*c),mix(.26f,.19f,day));
+    return mix(c,c*c*(3.f-2.f*c),mix(.26f,.42f,day));
 }
 
 // Light that the air itself throws back from one lamp along a view ray, worked out in one go: no steps, so no grain.

@@ -996,6 +996,14 @@ std::string CityGrid::streetName(float x, float z) const {
     return edges[size_t(std::clamp(eIdx, 0, int(edges.size()) - 1))].name;
 }
 
+void CityGrid::backOnStreet(float& x, float& z, float& yaw) const {
+    int id = 0; float2 cl = f2(x, z); distToStreet(x, z, nullptr, &id, nullptr, &cl);
+    const auto& e = edges[size_t(std::clamp(id, 0, int(edges.size()) - 1))];
+    float s = e.len * .5f, best = 1e9f;
+    for (size_t k = 0; k + 1 < e.pts.size(); k++) { float u; float2 q; const float d = segDistT(cl, e.pts[k], e.pts[k + 1], q, u); if (d < best) { best = d; s = lerpf(e.cumLen[k], e.cumLen[k + 1], u); } }
+    const float lane = real && !e.pedestrian ? e.laneAt(false) : 0.f, was = yaw; edgePose(id, s, 1, lane, x, z, yaw);
+    if (!(real && e.oneway) && fabsf(remainderf(yaw - was, 6.2831853f)) > 1.5708f) edgePose(id, s, -1, lane, x, z, yaw);
+}
 int CityGrid::nearestNode(float x, float z) const {
 
     int best = 0; float bd = 1e18f;

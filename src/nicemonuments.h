@@ -176,10 +176,20 @@ static void notreDame(const CityGrid& G,CityGeo& O){
         lathe(F,oc+up*6.6f,{simd_make_float2(2.75f,0),simd_make_float2(1.4f,1.5f),simd_make_float2(.15f,2.1f)},8,[&](int){ return lead; },TILE); tube(F,{oc+up*8.6f,oc+up*10.4f},.1f,.04f,5,pale,STONE(30)); }
 }
 
+// capitals drawn with straight strokes, on a wall: each letter in a box 2 wide and 4 high, x0 y0 x1 y1. Centred on u, y = foot of the line
+static void letters(Geo&g,const Face&f,float u,float y,float high,float d,const char*text,u8x4 col,u8x4 mr){
+    auto of=[](char c)->const char*{ switch(c){ case 'A': return "0003 0314 1423 2320 0222"; case 'E': return "0400 0020 0212 0424"; case 'H': return "0004 2024 0222"; case 'I': return "1014"; case 'M': return "0004 0412 1224 2420"; case 'N': return "0004 0420 2024";
+        case 'O': return "1403 0301 0110 1021 2123 2314"; case 'P': return "0004 0414 1423 2312 1202"; case 'R': return "0004 0414 1423 2312 1202 1220"; case 'S': return "2314 1403 0312 1221 2110 1001"; case 'T': return "1014 0424"; case 'V': return "0410 1024";
+        case '1': return "1014 1403"; case '4': return "1410 0402 0222"; case '8': return "0020 2024 2404 0400 0222"; case '9': return "2420 2404 0402 0222 2000"; case '.': return "1011"; } return ""; };
+    const float wide=high*.52f,gap=high*.26f,t=high*.13f; float len=-gap; for(const char*p=text;*p;p++) len+=wide+gap; float x=u-len*.5f;
+    for(const char*p=text;*p;p++,x+=wide+gap) for(const char*q=of(*p);q[0];q+=q[4]?5:4){
+        const float2 a=simd_make_float2(x+(q[0]-'0')*wide*.5f,y+(q[1]-'0')*high*.25f),b=simd_make_float2(x+(q[2]-'0')*wide*.5f,y+(q[3]-'0')*high*.25f),e=simd_normalize(b-a)*(t*.5f),n=simd_make_float2(-e.y,e.x);
+        quad(g,f.P(a.x-e.x-n.x,a.y-e.y-n.y,d),f.P(b.x+e.x-n.x,b.y+e.y-n.y,d),f.P(a.x-e.x+n.x,a.y-e.y+n.y,d),f.P(b.x+e.x+n.x,b.y+e.y+n.y,d),col,mr); }
+}
 // ------------------------------------------------ 3. Sainte-Réparate, the cathedral of the old town: Baroque front, tiled dome, bell tower
 static void reparate(const CityGrid& G,CityGeo& O){
     const NiceMap& M=*G.real; const auto*h=houseAt(M,774.9f,-206.4f),*bt=houseAt(M,809.5f,-195.f); if(!h||!bt) return; const float base=G.elevation(810.f,-212.f); Pen p(O,h->c,base); Geo&F=p.F,&D=p.D;
-    const u8x4 ochre={232,188,124,255},cream={246,232,200,255},rose_={222,148,120,255},tile={180,88,58,255},glazeY={232,184,64,255},glazeG={56,128,88,255},marble={238,234,224,255},door={88,56,40,255};
+    const u8x4 ochre={214,196,134,255},cream={244,232,204,255},rose_={196,180,132,255},tile={180,88,58,255},glazeY={232,184,64,255},glazeG={56,128,88,255},marble={238,234,224,255},door={134,80,46,255},panel={112,64,36,255},black={34,36,46,255},gold={240,196,92,255},ashlar={224,216,196,255},joint={168,160,144,255},yellow={222,170,96,255};
     const float3 up=v3(0,1,0);
     shell(F,M,*h,base-1.5f,base+11.8f,base,ochre,STONE(5),tile); ring(F,M,*h,base,11.3f,.5f,.4f,cream,10);
     const Face f(simd_make_float2(807.45f,-222.75f),simd_make_float2(810.85f,-199.75f),base); /* just in front of the IGN walls */ const float W=f.len,mid=W*.5f;
@@ -187,9 +197,20 @@ static void reparate(const CityGrid& G,CityGeo& O){
     rect(F,f,0,W,-1,12.6f,.25f,ochre,STONE(12)); slab(F,f,-.3f,W+.3f,12.6f,13.6f,.9f,cream,STONE(16),.1f);
     slab(D,f,-.1f,W+.1f,0,1.1f,.6f,marble,STONE(14),.1f);
     for(float u:{.55f,4.0f,mid-3.2f,mid+3.2f,W-4.0f,W-.55f}){ slab(D,f,u-.42f,u+.42f,1.1f,11.4f,.5f,cream,STONE(18),.2f); slab(D,f,u-.6f,u+.6f,11.4f,12.4f,.75f,cream,STONE(22),.2f); }
-    for(float u:{mid,2.3f,W-2.3f}){ const bool big=u==mid; const float w=big?2.7f:1.7f,hh=big?5.4f:3.9f; arch(D,f,u,0,w,hh,.32f,door,STONE(5)); archRing(D,f,u,hh-w*.5f,w*.5f,.3f,.45f,cream,STONE(24)); rect(D,f,u-.04f,u+.04f,0,hh-w*.5f,.36f,IRON,MATT); pediment(D,f,u-w*.5f-.45f,u+w*.5f+.45f,hh+.55f,.9f,.35f,rose_,cream,20);
-        if(!big){ rect(D,f,u-1.15f,u+1.15f,6.6f,10.4f,.3f,rose_,STONE(14)); arch(D,f,u,6.9f,1.25f,2.9f,.34f,shade(ochre),STONE(8)); figure(D,f.P(u,6.95f,.5f),2.3f,atan2f(f.n.x,f.n.z),marble,STONE(40)); archRing(D,f,u,9.2f,.62f,.2f,.42f,cream,STONE(24)); } }
-    window(D,f,mid,7.6f,2.2f,3.2f,.34f,cream,WARM,26);
+    // the frieze with its dedication, in gold on dark stone
+    slab(D,f,-.05f,W+.05f,11.45f,12.55f,.86f,black,STONE(6),.1f); letters(D,f,mid,11.68f,.62f,.94f,"IN HONOREM S. REPARATAE V.M.",gold,STONE(55));
+    // the great door: two leaves of carved wood in a frame of black marble, a column on either side, a broken pediment and the saint in her medallion
+    rect(D,f,mid-2.05f,mid+2.05f,0,6.5f,.3f,black,STONE(8)); rect(D,f,mid-1.45f,mid+1.45f,0,5.7f,.34f,door,STONE(7));
+    for(float k:{-.72f,.72f}) for(float y=.35f;y<5.2f;y+=1.28f){ slab(D,f,mid+k-.5f,mid+k+.5f,y,y+1.0f,.08f,panel,STONE(6),.36f); slab(D,f,mid+k-.32f,mid+k+.32f,y+.18f,y+.82f,.06f,door,STONE(8),.43f); }
+    rect(D,f,mid-.04f,mid+.04f,0,5.7f,.47f,IRON,MATT);
+    for(float k:{-1.f,1.f}){ column(D,f.P(mid+k*2.3f,0,.62f),6.0f,.24f,marble,STONE(30),10); box(D,f.P(mid+k*2.3f,6.15f,.62f),v3(.8f,.32f,.8f),f.yaw(),gold,GILT); }
+    slab(D,f,mid-2.75f,mid+2.75f,6.3f,6.8f,.95f,cream,STONE(24),.1f);
+    for(float k:{-1.f,1.f}){ tube(D,{f.P(mid+k*2.6f,6.9f,.7f),f.P(mid+k*1.9f,7.55f,.7f),f.P(mid+k*1.25f,7.7f,.7f),f.P(mid+k*.95f,7.35f,.7f)},.2f,.14f,6,cream,STONE(26)); }
+    { std::vector<float3> o; const float cy=8.9f; for(int k=0;k<=20;k++){ const float a=TAU*k/20; o.push_back(f.P(mid+cosf(a)*1.15f,cy+sinf(a)*1.35f,.5f)); if(k) tri(D,f.P(mid,cy,.32f),f.P(mid+cosf(TAU*(k-1)/20)*1.15f,cy+sinf(TAU*(k-1)/20)*1.35f,.32f),f.P(mid+cosf(a)*1.15f,cy+sinf(a)*1.35f,.32f),shade(ochre),STONE(8)); }
+      tube(D,o,.18f,.18f,6,cream,STONE(28)); figure(D,f.P(mid,7.75f,.55f),2.1f,atan2f(f.n.x,f.n.z),marble,STONE(40)); }
+    for(float k:{-1.f,1.f}) tube(D,{f.P(mid+k*1.45f,10.2f,.45f),f.P(mid+k*2.0f,9.4f,.45f),f.P(mid+k*1.6f,8.4f,.45f),f.P(mid+k*2.3f,7.7f,.45f)},.14f,.08f,5,cream,STONE(22));          // garlands
+    for(float u:{2.3f,W-2.3f}){ const float w=1.7f,hh=3.9f; arch(D,f,u,0,w,hh,.32f,door,STONE(5)); archRing(D,f,u,hh-w*.5f,w*.5f,.3f,.45f,cream,STONE(24)); rect(D,f,u-.04f,u+.04f,0,hh-w*.5f,.36f,IRON,MATT); pediment(D,f,u-w*.5f-.45f,u+w*.5f+.45f,hh+.55f,.9f,.35f,rose_,cream,20);
+        { rect(D,f,u-1.15f,u+1.15f,6.6f,10.4f,.3f,rose_,STONE(14)); arch(D,f,u,6.9f,1.25f,2.9f,.34f,shade(ochre),STONE(8)); figure(D,f.P(u,6.95f,.5f),2.3f,atan2f(f.n.x,f.n.z),marble,STONE(40)); archRing(D,f,u,9.2f,.62f,.2f,.42f,cream,STONE(24)); } }
     for(float u:{mid-4.75f,mid+4.75f}){ rect(D,f,u-1.0f,u+1.0f,2.2f,10.2f,.3f,rose_,STONE(10)); arch(D,f,u,3.2f,1.1f,2.8f,.34f,shade(ochre),STONE(8)); figure(D,f.P(u,3.25f,.5f),2.2f,atan2f(f.n.x,f.n.z),marble,STONE(40)); }
     // upper storey, narrower, with its scrolls and pediment
     const float a=mid-6.4f,b=mid+6.4f; rect(F,f,a,b,13.6f,20.0f,.2f,ochre,STONE(14)); slab(F,f,a-.3f,b+.3f,20.0f,20.7f,.75f,cream,STONE(18),.05f); pediment(F,f,a+.6f,b-.6f,21.05f,3.3f,.25f,ochre,cream,15);
@@ -206,11 +227,19 @@ static void reparate(const CityGrid& G,CityGeo& O){
         for(int k=0;k<32;k++) for(size_t i=0;i+1<prof.size();i++){ const float u=TAU*k/32,v=TAU*(k+1)/32; auto at=[&](float q,size_t j){ return dc+v3(cosf(q)*prof[j].x,prof[j].y,sinf(q)*prof[j].x); }; quad(F,at(u,i),at(v,i),at(u,i+1),at(v,i+1),(i==2||i==5)?glazeG:((k+int(i))&1)?glazeY:u8x4{206,140,52,255},TILE); } }
     drum(F,dc+up*17.4f,1.2f,2.6f,8,.39f,cream,40,[&](const Face&g,int){ arch(D,g,g.len*.5f,.4f,g.len*.55f,1.7f,.05f,WARM,GLOW(90)); }); dome(F,dc+up*20.f,1.45f,1.5f,12,glazeG,glazeY,TILE); cross3(F,dc+up*21.8f,f.t,1.7f);
     // the bell tower, with its clock
-    const float3 tc=v3(bt->c.x,base,bt->c.y); shell(F,M,*bt,base-1.5f,base+24.f,base,ochre,STONE(12),tile);
+    const float3 tc=v3(bt->c.x,base,bt->c.y); shell(F,M,*bt,base-1.5f,base+24.f,base,ashlar,STONE(12),tile);
     for(int i=0;i<bt->sides;i++){ const auto&w=M.sides[size_t(bt->side0+i)]; const Face g(w.a,w.b,base); if(g.len<2.5f) continue; for(float y:{12.2f,18.2f,23.5f}) slab(D,g,-.2f,g.len+.2f,y,y+.55f,.5f,cream,STONE(22)); for(float u:{.35f,g.len-.35f}) slab(D,g,u-.3f,u+.3f,0,23.5f,.22f,cream,STONE(12));
-        arch(D,g,g.len*.5f,19.2f,1.7f,3.6f,.06f,{255,170,80,255},GLOW(50)); archRing(D,g,g.len*.5f,21.95f,.85f,.24f,.12f,cream,STONE(26));
+        for(float y=.55f;y<12.f;y+=.55f){ rect(D,g,0,g.len,y,y+.03f,.02f,joint,STONE(8)); for(float u=((int(y/.55f))&1)?.5f:1.0f;u<g.len;u+=1.0f) rect(D,g,u,u+.03f,y-.52f,y,.022f,joint,STONE(8)); }
+        rect(D,g,.7f,g.len-.7f,13.0f,14.1f,.04f,yellow,STONE(14)); rect(D,g,.7f,g.len-.7f,16.9f,18.0f,.04f,yellow,STONE(14));
+        for(float y:{13.55f,17.45f}){ std::vector<float3> o; for(int k=0;k<=18;k++){ const float a=TAU*k/18; o.push_back(g.P(g.len*.5f+cosf(a)*1.25f,y+sinf(a)*.48f,.08f)); } tube(D,o,.07f,.07f,4,cream,STONE(24)); }
+        arch(D,g,g.len*.5f,19.2f,1.7f,3.6f,.06f,{38,40,46,255},STONE(4)); for(float y=19.5f;y<22.f;y+=.34f) slab(D,g,g.len*.5f-.82f,g.len*.5f+.82f,y,y+.1f,.22f,{120,112,100,255},STONE(10),.08f); archRing(D,g,g.len*.5f,21.95f,.85f,.24f,.12f,cream,STONE(26));
         const float cu=g.len*.5f; for(int k=0;k<16;k++){ const float x=TAU*k/16,y=TAU*(k+1)/16; tri(D,g.P(cu,15.4f,.1f),g.P(cu+cosf(x)*1.15f,15.4f+sinf(x)*1.15f,.1f),g.P(cu+cosf(y)*1.15f,15.4f+sinf(y)*1.15f,.1f),{255,240,204,255},GLOW(38)); quad(D,g.P(cu+cosf(x)*1.15f,15.4f+sinf(x)*1.15f,.14f),g.P(cu+cosf(y)*1.15f,15.4f+sinf(y)*1.15f,.14f),g.P(cu+cosf(x)*1.4f,15.4f+sinf(x)*1.4f,.14f),g.P(cu+cosf(y)*1.4f,15.4f+sinf(y)*1.4f,.14f),cream,STONE(24)); }
-        rect(D,g,cu-.05f,cu+.05f,15.4f,16.3f,.16f,IRON,MATT); rect(D,g,cu,cu+.65f,15.35f,15.45f,.16f,IRON,MATT); }
+        rect(D,g,cu-.05f,cu+.05f,15.4f,16.3f,.16f,IRON,MATT); rect(D,g,cu,cu+.65f,15.35f,15.45f,.16f,IRON,MATT);
+        if(g.n.x>.8f){ const float h=std::min(1.75f,cu-.5f);                                              // A NOS MORTS: the marble tablet with its names
+            slab(D,g,cu-h,cu+h,2.0f,9.4f,.16f,marble,STONE(22),.04f); slab(D,g,cu-h-.2f,cu+h+.2f,9.4f,9.75f,.4f,cream,STONE(26),.04f); slab(D,g,cu-h-.15f,cu+h+.15f,1.65f,2.0f,.34f,cream,STONE(16),.04f);
+            letters(D,g,cu,8.72f,.38f,.18f,"A NOS MORTS",{70,58,44,255},MATT); letters(D,g,cu-h*.66f,8.0f,.34f,.18f,"1914",{70,58,44,255},MATT); letters(D,g,cu+h*.66f,8.0f,.34f,.18f,"1918",{70,58,44,255},MATT);
+            std::vector<float3> o; for(int k=0;k<=14;k++){ const float a=TAU*k/14; o.push_back(g.P(cu+cosf(a)*.34f,8.12f+sinf(a)*.38f,.22f)); } tube(D,o,.08f,.08f,5,{150,140,104,255},BRONZE);
+            for(int col=0;col<4;col++) for(int row=0;row<34;row++){ const float u=cu-h+.2f+col*(2*h-.3f)/4,y=7.4f-row*.155f; rect(D,g,u,u+(.42f+.22f*h01(col*7+row,3))*(2*h/3.5f),y,y+.065f,.17f,{112,102,90,255},MATT); } } }
     drum(F,tc+up*24.f,2.2f,3.2f,8,.39f,cream,30,[&](const Face&g,int){ arch(D,g,g.len*.5f,.4f,g.len*.6f,2.3f,.06f,shade(ochre),STONE(8)); }); dome(F,tc+up*27.2f,2.4f,2.4f,14,glazeG,glazeY,TILE); cross3(F,tc+up*29.9f,f.t,1.6f);
 }
 

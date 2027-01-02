@@ -46,6 +46,7 @@ struct DayLight {
     float4 grade;                             // colour grade RGB + contrast/lift W
 };
 DayLight evalDayCycle(float hour, int biome);
+void openDay(DayLight& dl, int biome);        // everywhere else: one sky by day, the photo's or ours, never both with their clouds on top of each other
 void niceDay(DayLight& dl);                   // the real Nice round midday: pale blue sky, soft blue shadows, cream walls
 
 // ---------------------------------------------------------------- Nice Côte d'Azur named districts (0..1 around the city loop)
