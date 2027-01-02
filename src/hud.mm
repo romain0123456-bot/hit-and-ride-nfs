@@ -563,7 +563,8 @@ void Game::drawResult(UI&u){
         if(halfway){ u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0); u.text("SAINT-JEAN-CAP-FERRAT  ·  VILLA EPHRUSSI",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
             u.text("ALLER : "+std::to_string(firstPlace)+(firstPlace==1?"ER":"E")+" EN "+clockText(firstTime)+"   ·   TOUT SE JOUE AU RETOUR",74,u.H-44,26,UG_CYAN(in),BOLD_I); u.text("ENTRÉE : REPARTIR VERS AZURA BAY",u.W-72,u.H-44,24,W(.8f*in),BOLD_I,2); return; }
         u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0);
-        u.text(onSquare()?"PLACE ROSSETTI · AZURA BAY":"AZURA BAY VUE DE LA COLLINE DU CHÂTEAU",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
+        static const char*const HIGH[5]={"","LE MONT ALBAN · LA RADE DE VILLEFRANCHE","PLACE MASSÉNA · AZURA BAY","LA PROMENADE · ROI D'AZURA BAY","LA PROMENADE DES ANGLAIS · AZURA BAY"};
+        u.text(onHeights()?HIGH[onHeights()+(onHeights()==3&&place>1)]:onSquare()?"PLACE ROSSETTI · AZURA BAY":"AZURA BAY VUE DE LA COLLINE DU CHÂTEAU",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
         u.text(dayClockText()+"   ·   "+std::to_string(place)+(place==1?"ER":"E")+(lastCashGain>0?"   ·   +$"+std::to_string(lastCashGain)+"   ·   +"+std::to_string(lastRepGain)+" REP":""),74,u.H-44,26,UG_CYAN(in),BOLD_I);
         u.text("ENTRÉE : REJOUER   ·   ÉCHAP : CONTINUER",u.W-72,u.H-44,24,W(.8f*in),BOLD_I,2);
         return;
