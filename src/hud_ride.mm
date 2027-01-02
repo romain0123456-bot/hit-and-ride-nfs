@@ -1,5 +1,6 @@
 // In-ride HUD: rider tags, GPS guidance, mode banners, helmet dash, analog tachometer & speedometer.
 #include "hud_common.h"
+#include "hud_dash.h"
 
 // ================================================================ WHILE RIDING (PURE NFSU2 HUD — ANALOG GAUGES, GPS, FUEL, SHOPS, GAS & BIKE MEET)
 static float4 ICE(float a=1){ return rgb(0x6FE6FF,a); } static float4 GLASS(float a=1){ return rgb(0x07121C,.76f*a); }
@@ -395,88 +396,6 @@ void Game::drawKeys(UI&u,float a){
 
 static void rideDial(UI& u,const Race& race,float cx,float cy,float R,float t,bool eyes);
 
-// The helmet instruments follow the bike being ridden, including loaners and replays.
-static void helmetDash(UI& u,const Race& race){
-    const Body& b=race.b[0];
-    const auto& spec=bikeList()[b.bike];
-    const bool sport=spec.id=="sport", cruiser=spec.id=="cruiser";
-    const bool rally=spec.id=="scrambler", single=spec.id=="nineteen";
-    const bool analog=cruiser||single;
-    const float x=0, y=0; // local coordinates on the handlebar display
-    const float rpm=bikeRpm(b.bike,b.rpm), limit=bikeRedline(b.bike);
-    const int scale=int(ceilf(limit/1000.f));
-    const float fill=std::min(1.f,rpm/(1000*scale));
-    const bool shift=race.mode==MODE_DRAG&&b.rpm>=.80f&&b.rpm<=.965f&&b.gear<6;
-    const float4 accent=rgb(sport?0xFF493A:cruiser?0xFEC784:rally?0xFFB63D:single?0x8DF3CA:0x35E4FF);
-    const float4 light=shift?GREEN():rpm>=limit*.94f?RED():accent;
-    const float4 ink=rgb(0x080D13), face=rally?rgb(0xFFCB66):rgb(0x101923);
-    const float4 digits=rally?ink:cruiser?rgb(0xFFEAC1):W();
-    const float corner=sport?12:rally?7:32;
-    const float half=analog?242:224;
-    // Raised rim, recessed glass and a pair of mounting screws.
-    u.box(x-half-7,y-88,2*half+14,186,ink,corner+7);
-    u.box(x-half,y-82,2*half,174,rgb(cruiser?0x938776:0x38434D),corner);
-    u.box(x-half+3,y-79,2*half-6,168,ink,corner);
-    u.box(x-half+11,y-71,2*half-22,152,face,corner*.7f);
-    for(int dir:{-1,1}){
-        const float sx=x+dir*(half-6);
-        u.box(sx-4,y,8,8,rgb(0x87909A),4);
-        u.box(sx-2,y+3,4,2,ink);
-    }
-    char text[32];
-    if(analog){
-        // Enamel V-twin dial or a dark, illuminated single-cylinder dial.
-        const float dx=x-145, dy=y+3;
-        const float4 marks=cruiser?ink:accent;
-        u.box(dx-94,dy-94,188,188,ink,94);
-        u.box(dx-88,dy-88,176,176,cruiser?rgb(0xF4E4C0):face,88);
-        u.arc(dx,dy,89,0,6.284f,4,cruiser?rgb(0xC5B59C):rgb(0x51616B));
-        auto angle=[](float f){ return -2.32f+4.64f*f; };
-        if(single) u.arc(dx,dy,81,angle(0),angle(fill),4,accent);
-        u.arc(dx,dy,79,angle(.94f*limit/(scale*1000)),angle(1),7,RED());
-        for(int i=0;i<=scale*2;i++){
-            const float a=angle(float(i)/(2*scale)),sn=sinf(a),cs=cosf(a);
-            const bool major=i%2==0;
-            const float dot=major?5.f:3.f;
-            u.box(dx+sn*73-dot/2,dy-cs*73-dot/2,dot,dot,marks,dot/2);
-            if(major&&(cruiser||i%4==0)){
-                snprintf(text,sizeof text,"%d",i/2);
-                u.text(text,dx+sn*60,dy-cs*60+7,20,marks,BOLD,1);
-            }
-        }
-        const float a=angle(fill);
-        u.line({simd_make_float2(dx-9*sinf(a),dy+9*cosf(a)),simd_make_float2(dx+49*sinf(a),dy-49*cosf(a))},4,RED());
-        u.box(dx-8,dy-8,16,16,marks,8);
-        u.text("×1000",dx,dy+33,16,marks,BOLD,1);
-    } else {
-        // Superbike shift LEDs, amber rally LCD or rising street-triple bars.
-        const int n=sport?40:rally?24:32;
-        const float step=388.f/n;
-        for(int i=0;i<n;++i){
-            const float f=float(i)/n, h=sport?13:rally?21:10+22*f;
-            const bool hot=f*scale*1000>=limit*.94f;
-            const auto off=rally?rgb(0xD59740):hot?rgb(0x852D30):W(.17f);
-            const auto on=rally?ink:hot?RED():sport?W():accent;
-            u.box(x-194+step*i,y-31-h,step-3,h,fill>f?on:off,sport?3:1,0,0,sport?.22f:0);
-        }
-        if(sport) for(int i=0;i<12;i++)
-            u.box(x-95+16*i,y-63,12,10,b.rpm>.55f+i*.038f?(i<6?GREEN():i<9?GOLD():RED()):W(.12f),4);
-    }
-    const float sx=x+(analog?42:8), gx=x+(analog?178:156), gy=y+(analog?4:25);
-    u.text(spec.name,analog?x-24:x-194,y+(analog?-36:-4),21,rally?ink:accent,BOLD_I);
-    snprintf(text,sizeof text,"%.0f",fabsf(b.speed)*3.6f);
-    u.text(text,sx,gy+35,analog?90:96,digits,sport?BLACK_I:BLACK,1,1);
-    u.text("KM/H",analog?sx:x-194,analog?gy+61:y+31,19,digits,BOLD,analog?1:0,1);
-    snprintf(text,sizeof text,"%d TR/MIN",int(roundf(rpm/50))*50);
-    u.text(text,analog?gx:x-194,analog?y+66:y+60,18,rally?ink:light,BOLD,analog?1:0);
-    const bool darkGear=rally&&!shift&&rpm<limit*.94f;
-    const float4 gearColor=darkGear?ink:light;
-    u.box(gx-36,gy-45,72,86,gearColor,8);
-    snprintf(text,sizeof text,"%d",b.gear);
-    u.text(b.speed<-.05f?"R":text,gx,gy+13,60,darkGear?face:ink,BLACK,1);
-    u.text(race.usesManualGears()?"MANUEL":"AUTO",gx,gy+34,15,darkGear?face:ink,BOLD,1);
-}
-
 void Game::drawHud(UI&u){
     const Body&me=race.b[0]; const float hud=smooth01((race.clock+3.0f)*2);
     drawKeys(u,smooth01((race.clock+5.2f)*2)*smooth01((4-(race.clock-(race.roam?3:0)))*2));          // gone after 4 s of riding
@@ -607,7 +526,7 @@ void Game::drawHud(UI&u){
     }
     if(helmet){
         u.dashBegin=u.mark();
-        helmetDash(u,race);          // the bike's own display, part of the 3D handlebar
+        dash::draw(u,race,dayTime);          // the bike's own instruments, part of the 3D handlebar (hud_dash.h)
         u.dashEnd=u.mark();
         rideDial(u,race,cx,cy,R,t,true);
         return;
