@@ -22,7 +22,7 @@
 #include "../third_party/stb_image_write.h"
 static std::string root, home;
 static id<MTLTexture> target(Renderer&R,int w,int h){ return R.dev->newTexture(MTLPixelFormatBGRA8Unorm_sRGB,w,h); }
-static const std::map<std::string,int> KEY={{"left",K_LEFT},{"right",K_RIGHT},{"up",K_UP},{"down",K_DOWN},{"enter",K_ENTER},{"esc",K_ESC},{"c",K_C},{"r",K_R},{"m",K_M},{"space",K_SPACE},{"x",K_X},{"v",K_V},{"n",K_N},{"q",K_Q},{"e",K_E},{"t",K_T},{"tab",K_TAB}};
+static const std::map<std::string,int> KEY={{"left",K_LEFT},{"right",K_RIGHT},{"up",K_UP},{"down",K_DOWN},{"enter",K_ENTER},{"esc",K_ESC},{"c",K_C},{"r",K_R},{"m",K_M},{"space",K_SPACE},{"x",K_X},{"v",K_V},{"n",K_N},{"q",K_Q},{"e",K_E},{"t",K_T},{"tab",K_TAB},{"shift",K_SHIFT}};
 
 // ---------------------------------------------------------------- the recorder
 struct Film { FILE*pipe=nullptr,*raw[2]={}; Sound*ear=nullptr; std::string file; int w,h; std::vector<uint8_t> px; id<MTLTexture> tex; double gpu=0; int n=0;

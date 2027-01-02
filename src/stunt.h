@@ -15,5 +15,8 @@ inline float outside(float x,float z){ const float ex=BX-AX,ez=BZ-AZ,u=std::clam
 
 enum Figure { NONE=0, WHEELIE, SLOW_WHEELIE, CIRCLE, STOPPIE, BURNOUT, SPIN, SLIDE, FIGURES };
 constexpr float PTS[FIGURES]={0,300,450,650,500,250,500,350};          // per second
+// A figure pays in full for FRESH seconds, then less and less, down to STALE of it. Doing other figures gives it back.
+constexpr float FRESH=4.f, STALE=.15f, RECOVER=.5f;          // RECOVER: seconds forgotten for each second of something else
+inline float pays(float tired){ return std::fmax(STALE,1.f-std::fmax(0.f,tired-FRESH)/FRESH); }
 inline const char* name(int f){ static const char* const N[FIGURES]={"","WHEELING","WHEELING LENT","WHEELING EN ROND","STOPPIE","BURNOUT","TOUR SUR PLACE","GLISSE"}; return N[f>0&&f<FIGURES?f:0]; }
 }
