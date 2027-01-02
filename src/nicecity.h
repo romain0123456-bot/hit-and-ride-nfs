@@ -7,6 +7,7 @@
 #include "nicesaleyaway.h"
 #include "stunt.h"
 #include "nicecape.h"
+#include "niceheights.h"
 #include "nicefastway.h"
 
 namespace nicetown {
@@ -39,6 +40,9 @@ static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     if(onSeaFront(h.c)&&h.nature==0){ static const float3 PALE[6]={v3(.96f,.93f,.86f),v3(.97f,.96f,.92f),v3(.94f,.89f,.77f),v3(.92f,.87f,.80f),v3(.93f,.81f,.74f),v3(.91f,.82f,.61f)}; s.tint=PALE[int(R(9)*(R(10)<.9f?4.99f:5.99f))]; s.mat=1; s.shutters=R(11)<.25f; }          // the front on the sea is pale
     if(h.nature==0&&H<32&&byThePort(h.c)){ static const float3 LIGURE[5]={v3(.78f,.30f,.18f),v3(.90f,.55f,.20f),v3(.94f,.72f,.30f),v3(.86f,.46f,.32f),v3(.95f,.82f,.52f)}; s.tint=LIGURE[int(R(12)*4.99f)]; s.mat=1; s.shutters=true; }   // the ochre and red fronts round the port
     if(h.nature==0&&G.real->onCoast(h.c.x,h.c.y)){ static const float3 VILLA[7]={v3(.95f,.90f,.78f),v3(.93f,.80f,.58f),v3(.90f,.66f,.44f),v3(.96f,.94f,.88f),v3(.90f,.58f,.42f),v3(.94f,.84f,.66f),v3(.86f,.72f,.52f)}; s.tint=VILLA[int(R(13)*6.99f)]; s.style=0; s.gk=0; s.mat=1; s.shutters=R(14)<.7f; }          // the villas of the corniche: ochre and cream
+    if(heights::above(h.c.x,h.c.y)){          // on the heights the nights are quiet: no neon, and the palaces of Cimiez, pale and lit from below
+        const bool palace=d==18&&H>17&&h.nature==0; if(palace){ static const float3 PALACE[4]={v3(.97f,.93f,.84f),v3(.96f,.89f,.75f),v3(.95f,.94f,.90f),v3(.95f,.84f,.70f)}; s.tint=PALACE[int(R(15)*3.99f)]; s.ww=.42f; s.wh=.66f; } if(d==25&&h.nature==0) s.tint=v3(.95f,.92f,.84f);
+        for(int k=0;k<256;k++){ const int q=(s.seed+k)&255; const float p=h01(q,301); if(h01(q,303)>=.46f&&(palace?p<.34f:p>.72f)){ s.seed=q; break; } } }          // see nightFront
     if(isNegresco(h)){ s.tint=v3(1.f,1.f,1.f); s.style=0; s.mat=1; s.shutters=false; s.bay=3.3f; s.ww=.42f; s.wh=.66f; }
     if(h.nature==0&&h.floors==0&&simd_distance(h.c,simd_make_float2(1008.f,272.f))<42.f){ s.tint=v3(1.f,.98f,.95f); s.style=1; s.gk=0; s.nf=0; s.shutters=false; s.mat=2; }          // the museum of modern art
     if(h.nature==0&&H<30&&simd_distance(h.c,centre::HEART)<82.f){ s.tint=v3(.92f,.64f,.22f); s.mat=1; s.shutters=true; s.style=0; }
@@ -183,6 +187,7 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "nicefront.h"
 #include "nicecentre.h"
 #include "nicecoast.h"
+#include "nicesummits.h"
 #include "nicefastdecor.h"
 static bool byThePort(float2 p){ return p.x>1300&&p.y>-520&&port::away(p)<95.f; }
 }
@@ -191,7 +196,7 @@ namespace nicetown {
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_W+NEAR_N*NEAR_W); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_W);i<n;i++) O.bReach[i]=300.f; for(int z=0;z<int((2048+4096)/FAR_M);z++) for(int x=int((2560+4096)/FAR_M);x<int((5376+4096)/FAR_M);x++) O.bReach[size_t(z*FAR_W+x)]=3600.f;          // the corniche lies behind Mont Boron, seen from the town
     cityPoisOf("nice"); garages(G,O);          // the four garages, on the walls their places stand in front of
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); hillStairs(G,O); harbour(G,O); rauba(G,O); beaches(G,O); centre::market(G,O); centre::show(G,O); centre::garibaldi(G,O); centre::mamac(G,O); centre::carousel(G,O); centre::theatre(G,O); fast::avenue(G,O); fast::garden(G,O); fast::gantries(G,O); fast::parvis(G,O); coast::roadside(G,O); coast::canopy(G,O); coast::beyond(G,O); coast::anchorages(G,O); coast::villa(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); summits::build(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); hillStairs(G,O); harbour(G,O); rauba(G,O); beaches(G,O); centre::market(G,O); centre::show(G,O); centre::garibaldi(G,O); centre::mamac(G,O); centre::carousel(G,O); centre::theatre(G,O); fast::avenue(G,O); fast::garden(G,O); fast::gantries(G,O); fast::parvis(G,O); coast::roadside(G,O); coast::canopy(G,O); coast::beyond(G,O); coast::anchorages(G,O); coast::villa(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_W)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }

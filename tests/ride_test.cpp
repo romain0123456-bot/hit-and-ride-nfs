@@ -3,6 +3,7 @@
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "nicemap.h"
+#include "niceheights.h"
 #include "nicestairs.h"
 #include "niceways.h"
 #include "tram.h"
@@ -388,7 +389,7 @@ static void rivalTest(){
     r.startMode(t,MODE_SPRINT,4,0,0,8,2400,220);
     r.prepareRivals(0);
     CHECK(!r.rivalSetup(1)&&r.b[1].tanks==1&&r.b[0].tanks==4);
-    r.startMode(t,MODE_CIRCUIT,8,0,0,8);
+    r.startMode(t,missionList()[19].mode,8,0,0,8);
     r.prepareRivals(19);
     r.enablePatrol();
     CHECK(!r.rivalSetup(0)&&!r.rivalSetup(COP()));
@@ -2112,7 +2113,7 @@ static void realNiceTest(){
         c.reroute(m.route);
         int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
         const std::string way=m.route; const float least=way=="gare"?250.f:way=="saleya"||way=="garibaldi"?400.f:1500.f;          // the station forecourt, the market and Place Garibaldi are short loops on purpose
-        const float most=way=="ephrussi"?18000.f:lap;          // as far as Cap Ferrat and back
+        const float most=way=="ephrussi"?18000.f:way=="observatoire"?19500.f:way=="alban"?9500.f:lap;          // as far as Cap Ferrat, the Observatory or the fort of Mont Alban, and back
         if(!(c.len>least&&c.len<most)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
         CHECK(c.len>least&&c.len<most&&tight==0&&m.startS<c.len);
         int wrong=0; if(m.mode!=MODE_CIRCUIT) for(float s=m.startS;s<std::min(m.startS+m.distOrLaps,c.len);s+=4){          // and no race is laid against the one-way signs, not even those of the lanes
@@ -2130,6 +2131,12 @@ static void realNiceTest(){
         if(std::string(m.route)=="ephrussi"){                        // the first leg of the seventeenth ends by the garden of the villa on Cap Ferrat, the second at the port
             const float end=c.turnBack+70+m.back; const float3 v=c.at(c.turnBack,0); std::printf("villa at %.0f m of %.0f, %.0f %.0f, %.1f m up\n",c.turnBack,c.len,v.x,v.z,G.elevation(v.x,v.z));
             CHECK(m.back>0&&m.startS+m.distOrLaps<c.turnBack-20.f&&m.startS+m.distOrLaps>c.turnBack-140.f&&end<c.len-40.f&&end>c.len-500.f&&hypotf(v.x-5046.f,v.z+307.f)<9.f&&G.elevation(v.x,v.z)>57.f&&G.streetName(5110,-389)=="VILLA EPHRUSSI"); }
+        if(const auto*W=heights::wayOf(m.route)){                    // the three heights: where each of those races starts and ends, and how far up it is there
+            const float from=m.startS,to=m.startS+m.distOrLaps; const float3 p=c.at(from,0),q=c.at(to,0); const float up=G.elevation(p.x,p.z),down=G.elevation(q.x,q.z); std::printf("%s: %s from %.0f m up at %.0f %.0f to %.0f m up at %.0f %.0f, %.0f m round\n",m.id,m.route,up,p.x,p.z,down,q.x,q.z,c.len);
+            CHECK(to<c.len-40.f&&(W->round>0)==(c.turnBack>0));
+            if(!strcmp(m.route,"alban")) CHECK(up<60&&fabsf(down-heights::FORT_H)<8&&to<c.turnBack-20&&to>c.turnBack-90&&hypotf(q.x-heights::FORT_X,q.z-heights::FORT_Z)<80);
+            else if(!strcmp(m.route,"cimiez")) CHECK(up>105&&down<15&&hypotf(p.x-heights::ABBEY_X,p.z-heights::ABBEY_Z)<60&&hypotf(q.x-290.f,q.z+190.f)<150);          // from the monastery to Place Masséna
+            else CHECK(up>360&&down<12&&from>c.turnBack&&hypotf(p.x-heights::DOME_X,p.z-heights::DOME_Z)<80&&G.streetName(q.x,q.z)=="PROMENADE DES ANGLAIS"); }
         if(std::string(m.route)=="rossetti"){                        // the second one finishes on Place Rossetti, before the cathedral
             const float at=c.project(814.8f,-205.5f,-1).s; std::printf("Place Rossetti at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }

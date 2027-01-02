@@ -197,7 +197,8 @@ const vue::Vue* Game::viewOf() const {
 bool Game::postcard() const { return (page==RIDE||page==PAUSED)&&viewOf()&&!race.b.empty()&&race.clock<vue::LOOK; }
 bool Game::onSquare() const { return runningMission>=0&&R.w&&std::string(R.w->trk.def.route)=="rossetti"; }
 bool Game::twoLegs() const { return runningMission>=0&&runningMission<int(missionList().size())&&missionList()[size_t(runningMission)].back>0&&R.w&&R.w->trk.turnBack>0&&R.w->trk.def.route==missionList()[size_t(runningMission)].route; }          // there, a halt, and back
-bool Game::vista() const { return (winter::on()||onSquare()||halfway)&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
+int Game::onHeights() const { const std::string way=runningMission>=0&&R.w?R.w->trk.def.route:""; return way=="alban"?1:way=="cimiez"?2:way=="observatoire"?3:0; }          // missions 18 to 20
+bool Game::vista() const { return (winter::on()||onSquare()||onHeights()||halfway)&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
 void Game::attract(float from){
     leg=0; halfway=false;
     winter::on()=false;
@@ -263,7 +264,7 @@ void Game::ride(){
     const vue::Vue*V=viewOf(); if(V){ dayTime=V->hour; tod=hourToTod(dayTime); }
     const float waitT=V?vue::WAIT:(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT||useMode==MODE_CHRONO||useMode==MODE_STUNT)?4.2f:5.4f);
     race.manualGear=manualGear;
-    race.fuelEnabled=(demo==ME&&!wait&&!freeBike&&!twoLegs());          // the long way to Cap Ferrat is ridden on one tank
+    race.fuelEnabled=(demo==ME&&!wait&&!freeBike&&!twoLegs()&&onHeights()!=3);          // the long ways to Cap Ferrat and down from the Observatory are ridden on one tank
     race.trafficHour=dayTime;
     // The tank stays untouched in exhibition modes. Race::move gates consumption.
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
@@ -358,7 +359,7 @@ void Game::update(float dt,const Keys&k){
     if(page==LOADING||!R.w) return;
     // Live accelerated 24h Mediterranean cycle or Rainy Neon Night preset
     const vue::Vue*held=page==RIDE||page==PAUSED||page==RESULT?viewOf():nullptr;      // a mission with a view keeps its hour
-    if(held){ dayTime=held->hour; tod=hourToTod(dayTime); }
+    if(held){ dayTime=held->hour; if(held->until>0&&!race.b.empty()&&race.targetDist>0) dayTime+=(held->until-held->hour)*std::clamp(race.b[0].prog/race.targetDist,0.f,1.f); tod=hourToTod(dayTime); }          // down from the Observatory it goes from dusk to night
     else if(cycleMode==2&&!winter::on()){ dayTime=23.25f; tod=TOD_NIGHT; }
     else if(autoCycle&&!winter::on()&&!(onSquare()&&(page==RIDE||page==RESULT))&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
         const float speedH=(page==RIDE)?(24.f/144.f):(24.f/180.f);
@@ -483,6 +484,9 @@ void Game::update(float dt,const Keys&k){
         const float a=sinf(pageT*.10f); const float ground=cityGrid().elevation(812.f,-208.f); shot.eye=v3(841.5f-1.5f*a,ground+4.6f,-194.5f-1.2f*a); shot.at=v3(812.f,ground+8.5f,-208.5f+2.5f*a); shot.fov=66; shot.roll=0; if(!wasVista) cut=true; }
     else if(vista()&&halfway){                             // from the garden of the villa: the bay of Beaulieu, its cliffs and the boats at anchor
         const float a=(39.f+9.f*sinf(pageT*.16f))*float(M_PI)/180; shot.eye=v3(cape::X+14.f,cape::H+4.4f,cape::Z-1.f); shot.at=shot.eye+v3(sinf(a)*100,-9.f,cosf(a)*100); shot.fov=60; shot.roll=0; if(!wasVista) cut=true; if(pageT>12&&wipe<0&&!busy) go([&]{ ride(); }); }
+    else if(vista()&&onHeights()){                         // the arrivals of the three heights: the rade at daybreak, the square by night, the lights of the Promenade
+        struct Spot { float x,z,h,tx,tz,th,fov; }; static const Spot AT[3]={{2788,206,4.2f,2990,160,-16,62},{292,-100,13.f,356,-240,3,62},{60,-470,14.f,-420,-500,6,62}}; const Spot&q=AT[onHeights()-1];
+        const float a=sinf(pageT*.12f),ground=cityGrid().elevation(q.x,q.z); const float2 d=simd_make_float2(q.tx-q.x,q.tz-q.z); shot.eye=v3(q.x,ground+q.h,q.z); shot.at=v3(q.tx-d.y*.12f*a,ground+q.th,q.tz+d.x*.12f*a); shot.fov=q.fov; shot.roll=0; if(!wasVista) cut=true; }
     else if(vista()){                                      // from the terrace: the bay, the Promenade and the sun, as on a postcard
         const float a=(249.f+9.f*sinf(pageT*.12f))*float(M_PI)/180; shot.eye=v3(chateau::X-20.5f,chateau::H+4.2f,chateau::Z-3.f); shot.at=shot.eye+v3(sinf(a)*100,-17.f,cosf(a)*100); shot.fov=62; shot.roll=0; if(!wasVista) cut=true; }
     wasVista=vista();

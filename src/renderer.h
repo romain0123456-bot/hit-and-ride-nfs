@@ -58,7 +58,7 @@ private:
     id<MTLTexture> studioRoom,studioT[5],studioZ;          // the workshop: its photograph and the drawing of the bike
     id<MTLBuffer> instB[3],boneB[3],sprB[3],meterB; Frame prev; std::vector<float4x4> prevRoot,prevStand,prevSuit,prevTool,prevCar; std::vector<float> prevWheel,prevRear,prevCarW; std::vector<float3> chain; Mesh bat,link,baton,copKit,stand,armExtension;
     // the cockpit of the first-person view (cockpit.h): its pieces for every bike, and what the road behind is drawn into, one small picture for each mirror
-    static constexpr int REAR_GLOWS=300; std::vector<Cockpit> pits; id<MTLRenderPipelineState> pGlass; id<MTLTexture> rearG[5],rearZ,rearAir,rearPic[2]; bool mirrorsOld=true;
+    static constexpr int GLOWS=14000, REAR_GLOWS=300; std::vector<Cockpit> pits; id<MTLRenderPipelineState> pGlass; id<MTLTexture> rearG[5],rearZ,rearAir,rearPic[2]; bool mirrorsOld=true;
     id<MTLCounterSampleBuffer> stamps; std::vector<std::string> stampName; std::map<std::string,double> stampSum; int stampN=0; void stamp(MTLRenderPassDescriptor*r,const char*n); id<MTLComputeCommandEncoder> compute(id<MTLCommandBuffer> cb,const char*n);
     void loadSky(World&w); void loadLand(World&w); void loadRoad(World&w);
 };

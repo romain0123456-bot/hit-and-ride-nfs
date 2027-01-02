@@ -62,7 +62,7 @@ struct NiceMap {
     float wallAt(float x,float z,float2&n) const;
     bool inside(float x,float z) const;
     float outside(float x,float z,float2&out) const;                    // metres beyond the edge of where one can ride, negative inside (only exact near it); out = which way is out
-    bool onCoast(float x,float z) const;                                // along the coast road, beyond the town
+    bool onCoast(float x,float z) const;                                // beyond the town: along the coast road and on the heights, where the map is nothing but the road and its edges
     std::vector<std::pair<float2,float2>> brim;                         // that edge: the world is on the left of every piece
 private:
     struct Grid {                                                       // what is near every square of the town
@@ -137,6 +137,7 @@ bool NiceMap::load(const std::string& file){
     brimAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<brim.size();i++){ pad(brim[i].first,brim[i].second,16,lo,hi); brimAt.add(lo,hi,uint32_t(i)); } brimAt.close();
     brimIn.assign(size_t(brimAt.nx)*brimAt.nz,0); for(int j=0;j<brimAt.nz;j++){ const float z=brimAt.z0+(j+.5f)*brimAt.cell; std::vector<float> cut; for(const auto&s:brim) if((s.first.y>z)!=(s.second.y>z)) cut.push_back((s.second.x-s.first.x)*(z-s.first.y)/(s.second.y-s.first.y)+s.first.x); std::sort(cut.begin(),cut.end()); size_t k=0; for(int i=0;i<brimAt.nx;i++){ const float x=brimAt.x0+(i+.5f)*brimAt.cell; while(k<cut.size()&&cut[k]<x) k++; brimIn[size_t(j)*brimAt.nx+i]=k&1; } }
     auto near=[](const float (*line)[2],int count,bool closed,float x,float z,float within){ for(int i=0;i+(closed?0:1)<count;i++){ const float* a=line[i]; const float* b=line[(i+1)%count]; const float ex=b[0]-a[0],ez=b[1]-a[1],u=std::clamp(((x-a[0])*ex+(z-a[1])*ez)/(ex*ex+ez*ez),0.f,1.f); if(hypotf(x-a[0]-ex*u,z-a[1]-ez*u)<within) return true; } return false; };
+    trees.erase(std::remove_if(trees.begin(),trees.end(),[](const Tree&t){ const float x=t.x,z=t.z; return hypotf((x-749)/30,(z-2330.5f)/36)<1||(x>1008&&x<1032&&z>2324&&z<2362)||(x>1038&&x<1120&&z>2212&&z<2284)||hypotf(x-2768,z-2853)<15||hypotf(x-2752,z-2839)<9; }),trees.end());          // nor in the arena of Cimiez, before the monastery, in its garden and the view from it, or round the small dome of the Observatory
     trees.erase(std::remove_if(trees.begin(),trees.end(),[&](const Tree&t){ const float a=t.x-1221,b=t.z+593,u=.8f*a+.6f*b,v=.6f*a-.8f*b; return !clear(t.x,t.z,t.kind==2?.55f:.35f)||near(NICE_AVENUE,11,false,t.x,t.z,9.5f)||near(NICE_PARVIS,4,true,t.x,t.z,7.f)||(t.x>806&&t.x<851&&t.z>-221&&t.z<-188)||(fabsf(u)<16&&v>-6&&v<42)||hypotf(t.x-371.5f,t.z+278)<10; const float ex=t.x+666.4f,ez=t.z+517.5f,k=std::clamp((ex*.96f+ez*.28f)/60.f,0.f,1.f); return hypotf(ex-57.6f*k,ez-16.8f*k)<17; }),trees.end());          // none grows out of the carriageway, in front of the war memorial, in the fountain or across the front of the Negresco
     trunkAt.open(gx,gz,X1,Z1,16); for(size_t i=0;i<trees.size();i++){ float2 p=simd_make_float2(trees[i].x,trees[i].z); trunkAt.add(p-1,p+1,uint32_t(i)); } trunkAt.close();
     std::vector<float2> edge; for(float x=-2096;x<=1000;x+=4){ const float k=promKerb(x); float z=k; while(z>k-34&&ground(x,z)==PAVED&&height(x,z)>1.2f) z-=.25f; edge.push_back(simd_make_float2(x,k-z>6&&k-z<33?z+.9f:1e9f)); }          // where the paving ends
@@ -196,7 +197,7 @@ float NiceMap::outside(float x,float z,float2&out) const {
     return brimIn[size_t(c)]?-16.f:1e9f;
 }
 bool NiceMap::inside(float x,float z) const { float2 n; return outside(x,z,n)<=0; }
-bool NiceMap::onCoast(float x,float z) const { return x>2175+.132f*(z+500)&&x<5300&&z<1200; }
+bool NiceMap::onCoast(float x,float z) const { return x<5300&&(z>1562||x>(z<555?2175+.132f*(z+500):2303-.121f*(z-555))); }
 // metres outside the nearest wall, negative in a house; only walls within 4 m are sure to be in the square, so anything further is "no wall here"
 float NiceMap::wallAt(float x,float z,float2&n) const {
     const int c=sideAt.cellOf(x,z); if(c<0||sideAt.start[c]==sideAt.start[c+1]) return 1e9f; uint32_t near=0; const float s=outline(simd_make_float2(x,z),sides.data(),&sideAt.item[sideAt.start[c]],&sideAt.item[0]+sideAt.start[c+1],[](const Side&q,float2&A,float2&B){ A=q.a; B=q.b; },n,&near);

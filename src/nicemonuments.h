@@ -4,7 +4,8 @@
 
 // IGN houses that one of the landmarks replaces, known by where they stand
 static bool isMonument(const NiceMap::House& h){
-    static const float AT[][2]={{-976.3f,539.1f},{-33.6f,465.1f},{-.5f,482.1f},{774.9f,-206.4f},{809.5f,-195.f},{531.8f,-383.9f},{-228.9f,-411.6f},{-242.1f,-439.7f},{-276.2f,640.3f},{1056.3f,418.5f},{89.9f,-397.2f},{142.9f,-380.f},{5024.4f,-268.4f}};
+    static const float AT[][2]={{-976.3f,539.1f},{-33.6f,465.1f},{-.5f,482.1f},{774.9f,-206.4f},{809.5f,-195.f},{531.8f,-383.9f},{-228.9f,-411.6f},{-242.1f,-439.7f},{-276.2f,640.3f},{1056.3f,418.5f},{89.9f,-397.2f},{142.9f,-380.f},{5024.4f,-268.4f},
+        {2752.69f,259.45f},{749.19f,2330.59f},{2664.99f,3158.43f},{2770.48f,2852.93f},{2732.6f,2975.21f}};
     for(const auto& a:AT) if(fabsf(h.c.x-a[0])<2.f&&fabsf(h.c.y-a[1])<2.f) return true;
     return false;
 }
@@ -185,7 +186,7 @@ static void notreDame(const CityGrid& G,CityGeo& O){
 
 // capitals drawn with straight strokes, on a wall: each letter in a box 2 wide and 4 high, x0 y0 x1 y1. Centred on u, y = foot of the line
 static void letters(Geo&g,const Face&f,float u,float y,float high,float d,const char*text,u8x4 col,u8x4 mr){
-    auto of=[](char c)->const char*{ switch(c){ case 'A': return "0003 0314 1423 2320 0222"; case 'E': return "0400 0020 0212 0424"; case 'H': return "0004 2024 0222"; case 'I': return "1014"; case 'M': return "0004 0412 1224 2420"; case 'N': return "0004 0420 2024";
+    auto of=[](char c)->const char*{ switch(c){ case 'A': return "0003 0314 1423 2320 0222"; case 'E': return "0400 0020 0212 0424"; case 'G': return "2314 1403 0301 0110 1021 2122 2212"; case 'H': return "0004 2024 0222"; case 'I': return "1014"; case 'M': return "0004 0412 1224 2420"; case 'N': return "0004 0420 2024";
         case 'O': return "1403 0301 0110 1021 2123 2314"; case 'P': return "0004 0414 1423 2312 1202"; case 'R': return "0004 0414 1423 2312 1202 1220"; case 'S': return "2314 1403 0312 1221 2110 1001"; case 'T': return "1014 0424"; case 'V': return "0410 1024";
         case '1': return "1014 1403"; case '4': return "1410 0402 0222"; case '8': return "0020 2024 2404 0400 0222"; case '9': return "2420 2404 0402 0222 2000"; case '.': return "1011"; } return ""; };
     const float wide=high*.52f,gap=high*.26f,t=high*.13f; float len=-gap; for(const char*p=text;*p;p++) len+=wide+gap; float x=u-len*.5f;

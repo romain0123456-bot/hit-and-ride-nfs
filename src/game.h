@@ -119,7 +119,7 @@ struct Game {
 private:
     friend struct CareerTest;
     Race was, view; std::shared_ptr<Tape> tape; int tail=0; float tvT=9;
-    bool vista() const; bool onSquare() const; bool wasVista=false; bool twoLegs() const; int leg=0, firstPlace=0; float firstTime=0; bool halfway=false;   // the first or second mission is over: the view of the place fills the screen
+    bool vista() const; bool onSquare() const; int onHeights() const; bool wasVista=false; bool twoLegs() const; int leg=0, firstPlace=0; float firstTime=0; bool halfway=false;   // the first or second mission is over: the view of the place fills the screen
     const vue::Vue* viewOf() const; bool postcard() const; bool wasCard=false;      // a mission with a view (nicevues.h); the countdown is showing it
     bool onTv() const { return page==RESULT&&tv.k>=0; } const Race& seen() const { return onTv()?tv.view:page==SHED?race:view; }
     CamRig rig; Camera shot; std::vector<Look> looks; bool cut=true; float acc=0, wipe=-1, dim=1, slowT=0; int pick=0, loaded=-1, asked=-1, item=0, lastShot=-1, steps=0;

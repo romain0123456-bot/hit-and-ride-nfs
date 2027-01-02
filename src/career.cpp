@@ -403,7 +403,7 @@ const char* storyObjectiveText(int stage){
         "Course du soir : de la Promenade à la place Rossetti, au coucher du soleil !",
         "Passe au Rassemblement de Motards du Port Lympia puis gagne la course de nuit devant le Negresco.",
         "Remporte le Drag 1000 m sur la Promenade, puis enchaîne les courses dans le centre et la vieille ville !",
-        "Domine les drifts, les duels Outrun & la Finale Nuit Néon d'Azura Bay !"
+        "Domine les drifts et les duels, puis les hauteurs : mont Alban, Cimiez et la finale de l'Observatoire !"
     };
     return O[std::clamp(stage,0,6)];
 }
@@ -434,9 +434,10 @@ const std::vector<MissionSpec>& missionList(){
         {"m16","DRIFT DEVANT LA GARE",          "nice",   MODE_DRIFT,   TOD_SUNSET,  CREW_REDLINE,  5600, 880, 11000.f,  20.f, 1, "Le parvis de la gare Thiers est à toi : enchaîne les glisses, objectif 11 000 pts.", "gare"},
         // the basse corniche along the sea, a halt in the garden of the villa, then the race home
         {"m17","CAP SUR SAINT-JEAN-CAP-FERRAT", "nice",   MODE_SPRINT,  TOD_DAY,     CREW_APEX,     5800, 900, 7840.f,  400.f, 5, "Du port Lympia à la villa Ephrussi par la route du bord de mer. Deux manches : l'aller, une pause sur la vue, puis le retour à gagner.", "ephrussi", 7650.f},
-        {"m18","GRAND PRIX DE LA GARE",         "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     6400, 980,    2.f, 2800.f, 7, "2 tours rapides de la Libération à l'avenue Jean Médecin.", "liberation"},
-        {"m19","BOSS OUTRUN · PROMENADE",       "nice",   MODE_OUTRUN,  TOD_SUNSET,  CREW_APEX,     7200,1150,  300.f,  600.f, 1, "Duel de boss au coucher du soleil sur la Promenade : prends 300 m !", "mer"},
-        {"m20","ROI D'AZURA BAY · FINALE",      "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,    12000,1800,    3.f, 3400.f, 7, "Grande finale en 3 tours, départ Place Masséna sous les néons d'Azura Bay !", "chateau"}
+        // the three heights above the town (niceheights.h): daybreak by the fort, the night of Cimiez, and down from the Observatory to the sea
+        {"m18","L'AUBE SUR LE MONT ALBAN",      "nice",   MODE_SPRINT,  TOD_MORNING, CREW_APEX,     6400, 980, 3730.f, 1150.f, 5, "Les lacets du mont Boron au lever du jour, jusqu'au fort du mont Alban et sa vue sur la rade de Villefranche.", "alban"},
+        {"m19","LA NUIT DE CIMIEZ",             "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_APEX,     7200,1150, 3880.f, 3860.f, 6, "Départ au monastère, puis les arènes, le Régina illuminé et la descente des palaces jusqu'à la place Masséna.", "cimiez"},
+        {"m20","ROI D'AZURA BAY · FINALE",      "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,    12000,1800, 9050.f, 9030.f, 1, "Le dernier duel : de la coupole de l'Observatoire à la Promenade, par la Grande Corniche, pendant que la ville s'allume.", "observatoire"}
     };
     return L;
 }
@@ -503,7 +504,7 @@ static const std::vector<CityPoi>& nicePois(const CityGrid& G){
             {43.697184,7.286374,{"pub_phantom","VIPER SYNDICATE · QUAI","","Rejoindre VIPER SYNDICATE (+20% REP & débloque shops)",POI_PUB,CREW_PHANTOMS,0,1,0,0,0x39FF5A,v3(.16f,1.f,.30f),false}},
             {43.705484,7.290140,{"pub_jackals","ASPHALT RATZ · RIQUIER","","Rejoindre ASPHALT RATZ (+12% Départ & débloque shops)",POI_PUB,CREW_JACKALS,0,1,0,0,0xFF7A14,v3(1.f,.42f,.04f),false}},
             {43.6951,7.2655,{"mis_spot","RENDEZ-VOUS PROMENADE","","Lancer la mission en cours / Course du soir Promenade",POI_MISSION,0,0,1,0,0,0xFFE030,v3(1.f,.88f,.18f),false}},
-            {43.6975,7.2712,{"mis_massena","DÉPART PLACE MASSÉNA","","Grand départ course de nuit depuis Place Masséna",POI_MISSION,1,0,1,0,0,0xFF8C24,v3(1.f,.56f,.14f),false}},
+            {43.6975,7.2712,{"mis_massena","DÉPART PLACE MASSÉNA","","Les courses de nuit, puis les dernières missions",POI_MISSION,1,0,1,0,0,0xFF8C24,v3(1.f,.56f,.14f),false}},
             {43.6906,7.2470,{"mis_drag","DRAG 1000M · PROMENADE","","Départ officiel 1000 m en ligne droite (boîte manuelle)",POI_MISSION,2,0,1,0,0,0xFF3850,v3(1.f,.22f,.30f),false}},
             {43.6935,7.2535,{"gas_prom","STATION PROMENADE · OUEST","","Station-service 24/7 — Faire le plein d'essence",POI_GAS,0,0,1,0,0,0xFFAA18,v3(1.f,.68f,.10f),false}},
             {43.7062,7.2885,{"gas_a8","STATION RIQUIER · EST","","Station-service 24/7 — Faire le plein d'essence",POI_GAS,1,0,1,0,0,0xFFAA18,v3(1.f,.68f,.10f),false}},
@@ -519,6 +520,9 @@ static const std::vector<CityPoi>& nicePois(const CityGrid& G){
             {43.70943,7.26168,{"see_sud","GARE DU SUD · LIBÉRATION","","La halle et le marché de la Libération",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.70826,7.28275,{"see_acropolis","ACROPOLIS · EXPOSITIONS","","Le long du Paillon, vers l'est",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
             {43.69624,7.32868,{"see_ephrussi","VILLA EPHRUSSI · CAP-FERRAT","","Au bout de la corniche, la vue sur la baie de Beaulieu",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.70097,7.30044,{"see_alban","FORT DU MONT ALBAN","","La vue sur la baie et la rade de Villefranche",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.72060,7.27850,{"see_cimiez","MONASTÈRE DE CIMIEZ","","Les jardins, les arènes et les palaces de la colline",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
+            {43.72688,7.29907,{"see_dome","OBSERVATOIRE · GRANDE CORNICHE","","La grande coupole au-dessus de toute la ville",POI_PLACE,0,0,1,0,0,0x70C8FF,SKY,false}},
         };
         std::vector<CityPoi> all;
         for(auto s:S){                       // the door is at the kerb of the street it stands on
