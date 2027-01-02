@@ -77,6 +77,16 @@ static float3 accentRgb(int idx){
     const float3 A[8]={float3(.92f,.94f,.98f),float3(.04f,.88f,1.f),float3(.98f,.74f,.10f),float3(.95f,.08f,.06f),float3(.98f,.12f,.64f),float3(.20f,.98f,.18f),float3(1.f,.46f,.04f),float3(.04f,.05f,.07f)};
     return A[idx&7];
 }
+constant int POLICE_FONT[42]={30,17,17,30,16,16,16,14,17,17,17,17,17,14,16,16,16,16,16,16,31,14,4,4,4,4,4,14,14,17,16,16,16,17,14,31,16,16,30,16,16,31};
+// the police of the French town, on a white car: a blue band with POLICE on its sides and back, a red line under it. p in metres: x across, y up, z forwards
+static bool policeWord(float u,float v){ if(u<0.f||u>=35.f||v<0.f||v>=7.f) return false; int cell=int(u), col=cell%6; return col<5&&((POLICE_FONT[(cell/6)*7+int(v)]>>(4-col))&1)!=0; }
+static void policeLivery(float3 p,thread float3& c,thread float& coat){
+    float3 white=float3(.74f,.75f,.76f), blue=float3(.010f,.045f,.36f), red=float3(.52f,.012f,.008f);
+    bool side=abs(p.x)>.55f&&p.z>-1.95f&&p.z<1.75f, back=p.z<-1.6f&&abs(p.x)<.80f;
+    coat=max(coat,.6f);
+    if(side){ if(p.y>.58f&&p.y<.625f) c=red; if(p.y>.65f&&p.y<.98f){ c=blue; if(policeWord(((p.x>0.f?p.z:-p.z)+.70f)*25.f,(.935f-p.y)*29.f)) c=white; } }
+    else if(back){ if(p.y>.84f&&p.y<1.08f){ c=blue; if(policeWord((p.x+.52f)*33.65f,(1.045f-p.y)*40.f)) c=white; } }
+}
 static void bikeCustom(float3 p,float3 N,float3 V,int pad,bool painted,thread float3&c,thread float&metal,thread float&rough,thread float&coat,thread float&type){
     const int fin=pad&7, vin=(pad>>3)&7, vcol=(pad>>6)&7, rcol=(pad>>9)&7;
     const bool isWheel=((pad>>12)&1)!=0, rimNeon=((pad>>13)&1)!=0;
@@ -193,6 +203,7 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
         }
     }
     if(ob.kind==0&&ob.pad!=0&&v.mr.w<.99f) bikeCustom(v.b,N,V,ob.pad,own,c,metal,rough,coat,type);
+    if((ob.tex&16)&&own) policeLivery(v.b,c,coat);
     if(lens){ const float red=smoothstep(1.6f,3.f,c.r/max(c.g,.01f)); const bool rear=v.mr.z<.17f; if(rear&&!(ob.tex&1)) c=float3(.45f,.012f,.010f); const float on=rear?((ob.tex&1)?red:1.f)*(.10f*ob.tint2.y+.55f*ob.tint2.x):.30f*ob.tint2.y; metal=0; rough=.05f; coat=1; ao=1; if(on>.02f){ type=1; coat=on; if(rear) c=max(c,float3(.30f,.010f,.008f))*float3(1,.25f,.25f); else c=max(c,.35f*float3(1)); } if((ob.tint2.z>1.5f&&abs(v.b.x)>.18f)||(ob.tint2.z<-.5f&&v.b.x<-.18f)||(ob.tint2.z>.5f&&ob.tint2.z<=1.5f&&v.b.x>.18f)){ type=1; coat=max(coat,.92f); c=float3(1.f,.52f,.04f); } }          // the lamp of a car: glass, which only glows when it is switched on
     else if(v.mr.w>.99f&&(ob.kind==0||(ob.kind==6&&f.sunCol.w>.05f))){ type=1; coat=v.mr.z*(ob.kind==0?1-.93f*ob.tint2.y:smoothstep(.05f,.85f,f.sunCol.w)); if(c.r>c.g*6){ float st=smoothstep(.25f,.5f,fabs(fract(v.b.y*70)-.5f)*2); coat*=(.35f+1.5f*ob.tint2.x)*(.45f+.55f*st); } }                          // a lamp: its brightness travels in the coat channel
     if(ob.kind==6&&v.mr.w>.8f&&v.mr.w<.93f){

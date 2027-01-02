@@ -83,7 +83,7 @@ bool Race::soles(int i,float3*toe) const { const Body&k=b[i]; if((k.state!=RUN&&
 
 // (armour takes one knock-off, and is gone)
 void Race::fall(int i,int by,float3 push,float keepBike,float keepRider){
-    Body&k=b[i]; if(k.state!=RIDING||k.done||clock<=0) return; if(k.shield>0){ k.shield=0; k.safe=1.6f; k.speed*=.60f; k.wob=std::min(1.f,k.wob+.5f); k.hp=std::max(k.hp,.35f); events.push_back({BUMP,i,1}); return; } float v=k.speed; float3 f=v3(sinf(k.yaw),0,cosf(k.yaw)), r=v3(cosf(k.yaw),0,-sinf(k.yaw));
+    Body&k=b[i]; if(k.state!=RIDING||k.done||clock<=0) return; if(copCar(i)){ k.speed*=.6f; return; } /* a car has nobody to throw off */ if(k.shield>0){ k.shield=0; k.safe=1.6f; k.speed*=.60f; k.wob=std::min(1.f,k.wob+.5f); k.hp=std::max(k.hp,.35f); events.push_back({BUMP,i,1}); return; } float v=k.speed; float3 f=v3(sinf(k.yaw),0,cosf(k.yaw)), r=v3(cosf(k.yaw),0,-sinf(k.yaw));
     Doll&D=doll[i]; seated(k,D.p); D.quiet=0; float3 vel=f*(v*keepRider)+push+v3(0,.9f+.9f*rnd(),0), spin=r*(1.2f+3.4f*rnd()+v*.03f)+f*((rnd()-.5f)*5)+v3(0,(rnd()-.5f)*4,0), c=D.p[PEL]; for(int j=0;j<15;j++){ float3 u=vel+cross(spin,D.p[j]-c)+v3(rnd()-.5f,rnd()-.5f,rnd()-.5f)*.8f; D.q[j]=D.p[j]-u*DT; }
     float sd=dot(push,r); k.tip=fabsf(k.lean)>.25f?(k.lean>0?1:-1):fabsf(sd)>.4f?(sd>0?1:-1):rnd()<.5f?-1:1; k.bvx=f.x*v*keepBike+push.x*.35f; k.bvz=f.z*v*keepBike+push.z*.35f; k.bspin=(rnd()-.5f)*5+k.tip*1.2f;
     k.state=FALL; k.stateT=0; k.act=0; k.weapon=k.weapon==BATON?BATON:FIST; k.hp=0; k.wob=k.shove=0; k.falls++; k.throttle=0; k.nitro=0; events.push_back({FELL,i,v/60,by}); if(i==0){ slow=1; resetStunts(); } }

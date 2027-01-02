@@ -126,31 +126,31 @@ static float alongRoad(const CityGrid::RoadEdge& local,float2 player){
 
 #include "cruise.h"
 
-static int pickCityCarModel(int zone, bool seafront, float hour, float r01){
+static int pickCityCarModel(bool french, int zone, bool seafront, float hour, float r01){
     hour -= floorf(hour / 24.f) * 24.f;
     const bool night = (hour < 6.0f || hour >= 22.0f);
     const bool warmDay = (hour >= 11.0f && hour <= 19.0f);
     const auto& CL = carList();
-    float w[32]{};
+    float w[64]{};
     float sum = 0.f;
-    const size_t n = std::min(CL.size(), size_t(32));
+    const size_t n = std::min(CL.size(), size_t(64));
     for(size_t i = 0; i < n; ++i){
         const auto& c = CL[i];
-        float wt = float((c.where >> CITY) & 1 ? c.share : 0);
+        float wt = float(french ? c.town : (c.where >> CITY) & 1 ? c.share : 0);
         // Village (zone 2) admits rural/coastal American vehicles as well.
-        if(zone == 2 && wt <= 0.f && ((c.where >> 0) & 1)) wt = float(c.share) * .85f;
+        if(!french && zone == 2 && wt <= 0.f && ((c.where >> 0) & 1)) wt = float(c.share) * .85f;
         if(wt <= 0.f) continue;
         if(c.id == "icecream")       wt = (!night && warmDay && (seafront || zone == 1)) ? 2.2f : 0.f;
         else if(c.id == "schoolbus") wt = (!night && zone == 2 && hour >= 7.f && hour <= 17.f) ? 1.5f : 0.f;
         else if(c.id == "townbus")   wt *= (zone == 3) ? 0.25f : (night ? 0.20f : 1.0f);
-        else if(c.id == "taxi")      wt *= (zone == 3) ? 0.55f : (night ? 2.2f : (seafront ? 1.3f : 1.0f));
-        else if(c.id == "sport" || c.id == "coupe" || c.id == "fastback")
+        else if(c.id == "taxi" || c.id == "taxifr") wt *= (zone == 3) ? 0.55f : (night ? 2.2f : (seafront ? 1.3f : 1.0f));
+        else if(c.id == "sport" || c.id == "coupe" || c.id == "fastback" || c.id == "r205")
                                      wt *= (night || seafront || zone == 3) ? 1.65f : 1.0f;
-        else if(c.id == "lorry" || c.id == "van")
+        else if(c.id == "lorry" || c.id == "van" || c.id == "camion" || c.id == "hvan")
                                      wt *= (zone == 3) ? 1.85f : (seafront ? 0.35f : 0.9f);
         else if(c.id == "offroad" || c.id == "ute" || c.id == "lifted" || c.id == "motorhome")
                                      wt *= (zone == 2) ? 2.6f : (zone == 3 ? 0.45f : 0.35f);
-        else if(c.id == "mini")      wt *= (zone == 3) ? 0.f : (seafront ? 1.4f : 1.0f);
+        else if(c.id == "mini" || c.id == "smart" || c.id == "deuche") wt *= (zone == 3) ? 0.f : (seafront ? 1.4f : 1.0f);
         else if(c.id == "limo")      wt *= night ? 1.8f : 0.7f;
         w[i] = wt;
         sum += wt;
@@ -210,7 +210,7 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
         if(overlap) continue;
         carNav[idx]=g;
         Car& c=car[idx];
-        c.model=pickCityCarModel(e.zone,e.seafront,trafficHour,rnd());
+        c.model=pickCityCarModel(G.real, e.zone,e.seafront,trafficHour,rnd());
         const bool night=(trafficHour<6.f||trafficHour>=22.f);
         c.x=pos.x; c.z=pos.y; c.yaw=yaw; c.y=G.elevation(c.x,c.z)+.036f;
         const float baseV=divided(e)?(passing?29.f:22.f):e.zone==1?19.f:11.f;
@@ -1224,6 +1224,25 @@ bool Race::sendPatrol(int slot){
     return false;
 }
 
+// A police car is a long, wide box: a bike that reaches it is put back outside and loses what it drove into it with.
+bool Race::carBump(int car,int other){
+    Body &c=b[car], &k=b[other];
+    const CarSpec* S=nullptr; for(const auto& x:carList()) if(x.id=="police") S=&x;
+    const float sn=sinf(c.yaw), cs=cosf(c.yaw), dx=k.x-c.x, dz=k.z-c.z, along=dx*sn+dz*cs, across=dx*cs-dz*sn;
+    const float L=S->len*.5f+.55f, W=S->wid*.5f+.40f;
+    if(fabsf(along)>=L||fabsf(across)>=W||fabsf(k.y-c.y)>2.f) return false;
+    const bool end=L-fabsf(along)<W-fabsf(across);                  // out through the nearer face
+    const float nx=end?(along<0?-sn:sn):(across<0?-cs:cs), nz=end?(along<0?-cs:cs):(across<0?sn:-sn), depth=end?L-fabsf(along):W-fabsf(across);
+    const float into=-(sinf(k.yaw)*nx+cosf(k.yaw)*nz);              // how squarely the bike heads into that face
+    k.x+=nx*depth; k.z+=nz*depth;
+    if(!openCity()){ const Track&T=*trk; const float side=nx*T.t[k.hint].y-nz*T.t[k.hint].x; k.d+=side*depth; }
+    if(into>0&&k.speed>4.f){
+        const float was=k.speed; k.speed=std::max(4.f,k.speed*(1.f-.55f*into)); k.wob=std::min(.8f,k.wob+.04f*(was-k.speed)+.05f);
+        if(was-k.speed>1.5f) events.push_back({BUMP,other,std::min(1.f,(was-k.speed)/10)});
+    }
+    return true;
+}
+
 // Do not count stationary units for pursuit proximity or arrest. The
 // passing lane stays available and the three pursuing riders keep moving.
 void Race::roadblock(bool contact){
@@ -1272,8 +1291,9 @@ void Race::roadblock(bool contact){
     p.blockUntil=clock+12.f; p.blockGap=lead; p.struck=false;
     for(int j=0;j<Pursuit::blockers;++j){
         Body& bike=b[first+j];
-        const float side=j?1.12f:-1.12f;
-        placeAt(bike,x+side*cosf(yaw),z-side*sinf(yaw),yaw+1.5707963f,0);
+        float side=j?1.12f:-1.12f, past=0;
+        if(trk->nice()){ side=j?.7f:0.f; past=j?3.f:0.f; }          // the car alone fills the lane, the bike stands behind it
+        placeAt(bike,x+side*cosf(yaw)+past*sinf(yaw),z-side*sinf(yaw)+past*cosf(yaw),yaw+1.5707963f,0);
         bike.brake=1;
     }
     events.push_back({SIREN,first,3.f});

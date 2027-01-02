@@ -5,10 +5,13 @@
 #include <memory>
 #include <mutex>
 #include <tuple>
-struct CarFile { const char*id,*file,*node; float len; int turn; };      // node = which car of a file with many; turn = 1: the front is not where it seems to be
+struct CarFile { const char*id,*file,*node; float len; int turn, kit=0; };      // kit: 1 = police (blue lamps, livery), 2 = taxi sign      // node = which car of a file with many; turn = 1: the front is not where it seems to be
 static const CarFile FILES[]={ {"saloon","saloon","",4.55f,0},{"hatch","hatch","",4.05f,0},{"sport","sport","",4.35f,1},{"suv","suv","",4.35f,0},{"coupe","coupe","",4.40f,0},{"fastback","fastback","",4.50f,1},{"rally","rally","",3.95f,0},{"mini","mini","",3.10f,0},{"muscle","muscle","",4.95f,0},{"limo","limo","",5.25f,0},
     {"offroad","offroad","",4.10f,0},{"ute","ute","",4.80f,0},{"lifted","lifted","",4.85f,1},{"van","van","",5.10f,0},{"ambulance","ambulance","",5.50f,0},{"lorry","lorry","",6.70f,0},{"armored","armored","",6.60f,0},{"icecream","icecream","",5.80f,0},{"motorhome","motorhome","",7.60f,1},{"townbus","townbus","",10.2f,1},
-    {"taxi","taxi","",5.05f,0},{"schoolbus","civil","school_bus",9.30f,0} };
+    {"taxi","taxi","",5.05f,0},{"schoolbus","civil","school_bus",9.30f,0},
+    // the French town's own
+    {"r208","r208","",4.05f,1},{"r205","r205","",3.70f,0},{"compact","compact","",3.80f,0},{"punto","punto","",3.85f,0},{"smart","smart","",2.70f,0},{"r4","r4","",3.70f,1},{"p504","p504","",4.80f,1},{"deuche","deuche","",3.85f,0},{"hvan","hvan","",4.60f,0},{"camion","camion","",5.80f,0},
+    {"taxifr","saloon","",4.55f,0,2},{"police","suv","",4.35f,0,1} };
 static bool has(const std::string&s,std::initializer_list<const char*> w){ for(auto*x:w) if(s.find(x)!=std::string::npos) return true; return false; }
 static float3 P(const Vtx&v){ return v3(v.p.x,v.p.y,v.p.z); }
 static void spin(Geo&g,float a){ float c=cosf(a),s=sinf(a); for(auto&v:g.v){ v.p={v.p.x*c+v.p.z*s,v.p.y,-v.p.x*s+v.p.z*c}; v.n={v.n.x*c+v.n.z*s,v.n.y,-v.n.x*s+v.n.z*c}; } }
@@ -19,6 +22,16 @@ static float narrow(const std::vector<const Geo*>&gs,float from,float to){ float
 static std::vector<std::vector<uint32_t>> bits(const Geo&g){ size_t n=g.v.size(); std::vector<uint32_t> p(n); for(size_t i=0;i<n;i++) p[i]=uint32_t(i); auto f=[&](uint32_t x){ while(p[x]!=x) x=p[x]=p[p[x]]; return x; }; std::map<std::tuple<int,int,int>,uint32_t> at; for(size_t i=0;i<n;i++){ auto&v=g.v[i].p; std::tuple<int,int,int> k{int(roundf(v.x*2000)),int(roundf(v.y*2000)),int(roundf(v.z*2000))}; auto it=at.find(k); if(it==at.end()) at[k]=uint32_t(i); else p[f(uint32_t(i))]=f(it->second); } for(size_t i=0;i<g.i.size();i+=3){ p[f(g.i[i+1])]=f(g.i[i]); p[f(g.i[i+2])]=f(g.i[i]); } std::map<uint32_t,std::vector<uint32_t>> m; for(size_t i=0;i<g.i.size();i+=3) m[f(g.i[i])].push_back(uint32_t(i)); std::vector<std::vector<uint32_t>> o; for(auto&x:m) o.push_back(x.second); return o; }
 struct Raw { Geo g; int base,arm; int kind; bool wheel; std::string node; bool rim=false; };      // kind: 0 as painted by its picture, 1 paint of any colour, 2 glass, 3 lamp
 static void soften(Geo&g,int kind,bool front){ for(auto&v:g.v){ if(kind==1){ v.col={255,255,255,255}; v.mr={0,72,255,200}; } if(kind==2){ v.col={20,23,26,255}; v.mr={0,10,220,0}; } if(kind==3) v.mr={0,40,uint8_t(front?60:30),255}; v.jn={0,0,0,0}; v.wt={255,0,0,0}; } }
+
+// what sits on the roof of a police car and of a taxi
+static void kit(id<MTLDevice> dev,CarModel&C,const std::vector<Raw>&R,int what){
+    float roof=0; for(auto&r:R) for(auto&v:r.g.v) if(fabsf(v.p.x)<.45f&&v.p.z>-.65f&&v.p.z<.15f) roof=std::max(roof,v.p.y);
+    auto add=[&](Geo&g){ CarPiece cp; cp.m[0]=cp.m[1]=cp.m[2]=upload(dev,g); C.body.push_back(cp); g={}; };
+    Geo g; const float z=-.25f;
+    if(what==1){ softBox(g,v3(0,roof+.015f,z),v3(1.06f,.05f,.26f),.25f,{24,25,28,255},{0,120,0,0},16,8); for(float x:{-.34f,.34f}) softBox(g,v3(x,roof+.075f,z),v3(.34f,.09f,.22f),.35f,{24,60,225,255},{0,24,0,0},16,8); softBox(g,v3(0,roof+.065f,z),v3(.30f,.07f,.18f),.25f,{200,204,210,255},{60,60,0,0},12,8); C.beacon=v3(.34f,roof+.09f,z); }
+    else { softBox(g,v3(0,roof+.015f,z),v3(.40f,.04f,.16f),.25f,{24,25,28,255},{0,120,0,0},12,6); add(g); softBox(g,v3(0,roof+.10f,z),v3(.52f,.15f,.17f),.30f,{250,250,244,255},{0,40,60,255},16,8); }          // lit like the lamp of a car
+    add(g); C.high=std::max(C.high,roof+(what==1?.13f:.18f));
+}
 
 void CarModels::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root){
     const auto&L=carList(); all.resize(L.size()); std::map<std::string,std::shared_ptr<Model>> file; for(auto&f:FILES) file[f.file]=nullptr; std::vector<std::pair<const std::string,std::shared_ptr<Model>>*> fl; for(auto&f:file) fl.push_back(&f);
@@ -51,9 +64,11 @@ void CarModels::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&r
         for(auto&r:R){ float3 l,h; if(r.g.i.empty()) continue; bounds(r.g,l,h); float3 c0=(l+h)/2; if(r.wheel){ for(auto&v:r.g.v){ v.jn={0,0,0,0}; v.wt={255,0,0,0}; v.mr.z=0; if(r.rim){ v.col={uint8_t(v.col.x*.62f),uint8_t(v.col.y*.62f),uint8_t(v.col.z*.62f),255}; v.mr.x=150; v.mr.y=80; } } int k=-1; for(size_t i=0;i<wh.size();i++) if(length(wh[i].first-c0)<.45f) k=int(i); if(k<0){ k=int(wh.size()); wh.push_back({c0,{}}); } append(wh[k].second[{r.base,r.arm}],r.g); continue; }
             bool front=c0.z>0; if(r.kind==0) for(auto&v:r.g.v){ v.mr.z=cf->node[0]?150:has(r.node,{"Body","Door_","Hood","Trunk_door"})&&cf->id==std::string("taxi")?255:0; v.jn={0,0,0,0}; v.wt={255,0,0,0}; } else soften(r.g,r.kind,front); Pile&p=pile[{r.kind,r.base,r.arm,r.kind==3&&front}]; p.base=r.base; p.arm=r.arm; p.kind=r.kind; p.front=front; append(p.g,r.g); }
         auto ask=[&](CarPiece&cp,int base,int arm){ std::lock_guard<std::mutex> l(*M); if(base>=0) W->push_back({cp.pic[0]=KEY(m,base,true),&m,base,true}); if(arm>=0) W->push_back({cp.pic[1]=KEY(m,arm,false),&m,arm,false}); };
-        for(auto&x:pile){ Pile&p=x.second; CarPiece cp; cp.lamp=p.kind==3; bool small=p.g.i.size()<1200; cp.m[0]=upload(dev,p.g); cp.m[1]=upload(dev,small?p.g:simplify(p.g,.40f)); cp.m[2]=upload(dev,simplify(p.g,small?.5f:.07f,!small)); ask(cp,p.base,p.arm); C.body.push_back(cp); }
-        Geo far; for(auto&w:wh){ CarWheel cw; cw.at=w.first; std::vector<const Geo*> g2; for(auto&x:w.second){ for(auto&v:x.second.v){ v.p.x-=w.first.x; v.p.y-=w.first.y; v.p.z-=w.first.z; } g2.push_back(&x.second); } float t=narrow(g2,-.75f,.75f); float r=0; for(auto&x:w.second){ spin(x.second,t); for(auto&v:x.second.v) r=std::max(r,fabsf(v.p.y)); } cw.r=r; for(auto&x:w.second){ CarPiece cp; cp.m[0]=upload(dev,x.second); cp.m[1]=upload(dev,simplify(x.second,.35f)); cp.m[2]=upload(dev,simplify(x.second,.12f,true)); ask(cp,x.first.first,x.first.second); cw.p.push_back(cp); }
-            C.wheel.push_back(cw); float sd=w.first.x>0?1:-1; tube(far,{w.first-v3(sd*.02f,0,0),w.first+v3(sd*.10f,0,0)},r,r,10,{26,26,27,255},{0,220,0,0}); } C.far=upload(dev,far); });
+        size_t whole=0; for(auto&r:R) whole+=r.g.i.size()/3; const float thin=std::min(1.f,30000.f/std::max<size_t>(1,whole));        // a model made to be looked at from close by is far too heavy for a street full of cars
+        for(auto&x:pile){ Pile&p=x.second; CarPiece cp; cp.lamp=p.kind==3; cp.livery=cf->kit==1&&p.kind==1; bool small=p.g.i.size()<1200; cp.m[0]=upload(dev,small||thin>=1?p.g:simplify(p.g,thin)); cp.m[1]=upload(dev,small?p.g:simplify(p.g,.40f*thin)); cp.m[2]=upload(dev,simplify(p.g,small?.5f:.07f*thin,!small)); ask(cp,p.base,p.arm); C.body.push_back(cp); }
+        Geo far; for(auto&w:wh){ CarWheel cw; cw.at=w.first; std::vector<const Geo*> g2; for(auto&x:w.second){ for(auto&v:x.second.v){ v.p.x-=w.first.x; v.p.y-=w.first.y; v.p.z-=w.first.z; } g2.push_back(&x.second); } float t=narrow(g2,-.75f,.75f); float r=0; for(auto&x:w.second){ spin(x.second,t); for(auto&v:x.second.v) r=std::max(r,fabsf(v.p.y)); } cw.r=r; for(auto&x:w.second){ CarPiece cp; cp.m[0]=upload(dev,thin<1?simplify(x.second,thin):x.second); cp.m[1]=upload(dev,simplify(x.second,.35f*thin)); cp.m[2]=upload(dev,simplify(x.second,.12f*thin,true)); ask(cp,x.first.first,x.first.second); cw.p.push_back(cp); }
+            C.wheel.push_back(cw); float sd=w.first.x>0?1:-1; tube(far,{w.first-v3(sd*.02f,0,0),w.first+v3(sd*.10f,0,0)},r,r,10,{26,26,27,255},{0,220,0,0}); } C.far=upload(dev,far);
+        if(cf->kit) kit(dev,C,R,cf->kit); });
     // decode the pictures, several at a time
     std::map<uint64_t,Want> uniq; for(auto&w:want) uniq.insert({w.k,w}); std::vector<Want> list; for(auto&u:uniq) list.push_back(u.second); std::vector<id<MTLTexture>> made(list.size()); auto*MA=&made; auto*LI=&list; dispatch_apply(list.size(),dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t i){ POOL{ (*MA)[i]=modelTex(dev,q,*(*LI)[i].m,(*LI)[i].i,(*LI)[i].srgb); } }); for(size_t i=0;i<list.size();i++) tex[list[i].k]=made[i];
     auto dress=[&](CarPiece&c){ for(auto&m:c.m){ m.base=c.pic[0]?tex[c.pic[0]]:nil; m.arm=c.pic[1]?tex[c.pic[1]]:nil; } }; for(auto&c:all){ for(auto&p:c.body) dress(p); for(auto&w:c.wheel) for(auto&p:w.p) dress(p); }
@@ -62,4 +77,5 @@ void CarModels::load(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&r
 // colours real cars come in, most of them dull
 float3 carPaint(int model,int tint){
     static const float3 C[]={{.62f,.61f,.58f},{.30f,.31f,.33f},{.020f,.021f,.024f},{.10f,.105f,.11f},{.17f,.012f,.012f},{.014f,.035f,.10f},{.018f,.055f,.035f},{.36f,.30f,.21f},{.030f,.10f,.17f},{.46f,.44f,.40f},{.11f,.055f,.030f},{.33f,.045f,.020f},{.42f,.13f,.012f},{.050f,.16f,.30f},{.21f,.22f,.23f},{.055f,.012f,.018f}}; static const float3 V[]={{.62f,.61f,.58f},{.55f,.52f,.45f},{.62f,.61f,.58f},{.07f,.13f,.23f},{.42f,.30f,.05f}};
-    const auto&id=carList()[model].id; return id=="lorry"||id=="armored"?V[tint%5]:C[tint%16]; }
+    const auto&id=carList()[model].id; if(id=="police") return v3(.66f,.67f,.68f); static const float3 T[]={{.020f,.021f,.024f},{.10f,.105f,.11f},{.30f,.31f,.33f}}; if(id=="taxifr") return T[tint%3];
+    return id=="lorry"||id=="armored"||id=="hvan"?V[tint%5]:C[tint%16]; }
