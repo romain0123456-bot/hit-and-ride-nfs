@@ -9,7 +9,7 @@
 #include <mutex>
 #include "../third_party/stb_image.h"
 #define MUL matrix_multiply
-static const int SHD=1536;               // size of the shadow pictures
+static const int SHD=2048;               // size of the shadow pictures
 static std::string slurp(const std::string&p){ std::ifstream f(p); std::stringstream s; s<<f.rdbuf(); return s.str(); }
 static void die(NSError*e){ fprintf(stderr,"%s\n",e.localizedDescription.UTF8String); exit(1); }
 static float4 f4(float x,float y,float z,float w){ return simd_make_float4(x,y,z,w); }

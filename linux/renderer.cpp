@@ -13,7 +13,7 @@
 #include "contact.h"
 Contact contact; Pointing pointing;
 #define MUL matrix_multiply
-static const int SHD=1536;               // size of the shadow pictures
+static const int SHD=2048;               // size of the shadow pictures
 static const int BONES=80*32;            // room for so many bones: 80 for each of 32 riders
 static std::string slurp(const std::string&p){ std::ifstream f(p); std::stringstream s; s<<f.rdbuf(); return s.str(); }
 static float4 f4(float x,float y,float z,float w){ return simd_make_float4(x,y,z,w); }

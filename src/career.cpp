@@ -150,7 +150,7 @@ DayLight evalDayCycle(float hour, int biome){
     // Sun arcs East (+X) at 06:00 -> High South (-Z, illuminating Nice seafront!) at 13:00 -> West (-X) at 19:30
     // At night, smoothly switch to cool high moonlight from South-East
     float dayT = std::clamp((hour - 5.5f) / 14.5f, 0.f, 1.f);
-    float sunEl = sinf(dayT * 3.1415926f) * 0.92f + 0.08f; // ~5 deg at horizon -> ~57 deg at noon
+    float sunEl = sinf(dayT * 3.1415926f) * (city ? 0.74f : 0.92f) + 0.08f; // ~5 deg at horizon -> ~57 deg at noon
     float sunAz = lerpf(1.38f, -1.38f, dayT);              // +X (East) -> -Z (South) -> -X (West)
     float3 sunV = cold ? simd_normalize(winter::sun(clock)) : simd_normalize(v3(sinf(sunAz) * cosf(sunEl), sinf(sunEl), -cosf(sunAz) * cosf(sunEl)));
     float3 moonV = simd_normalize(v3(0.42f, 0.56f, -0.71f));
@@ -166,17 +166,17 @@ void openDay(DayLight& dl, int biome){
 }
 
 void niceDay(DayLight& dl){
-    const float k = sstep(0.42f, 0.78f, dl.sunDir.y) * (1.f - sstep(0.05f, 0.30f, dl.night));
+    const float k = sstep(0.34f, 0.62f, dl.sunDir.y) * (1.f - sstep(0.05f, 0.30f, dl.night));
     auto to = [&](auto& v, auto w, float how = 1.f) { v = v + (w - v) * (k * how); };
-    to(dl.sunCol, v3(12.6f, 10.7f, 8.2f));
-    to(dl.skyZenith, v3(0.055f, 0.430f, 1.08f));
-    to(dl.skyHorizon, v3(0.80f, 1.16f, 1.50f));
+    to(dl.sunCol, v3(15.2f, 13.5f, 11.5f));
+    to(dl.skyZenith, v3(0.030f, 0.400f, 1.20f));
+    to(dl.skyHorizon, v3(0.86f, 1.14f, 1.42f));
     to(dl.skyMix, 0.98f);
-    to(dl.fill, 1.75f);
-    to(dl.fillCol, 0.44f);
+    to(dl.fill, 1.62f);
+    to(dl.fillCol, 0.30f);
     to(dl.exposure, 1.05f);
-    to(dl.key, 0.45f);
-    to(dl.haze, 0.62f);
+    to(dl.key, 0.43f);
+    to(dl.haze, 0.50f);
 }
 
 TrackDef trackAtTime(const TrackDef& base, int tod){
