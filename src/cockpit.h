@@ -1,4 +1,4 @@
-// What the rider sees round his clocks in the first-person view: two mirrors on stalks, a windscreen with a small fairing edge, fork caps, the brake fluid pot,
+// What the rider sees round his clocks in the first-person view, only what his bike really has (see build below): two mirrors on stalks, on some a windscreen with a small fairing edge, fork caps, the brake fluid pot,
 // and the handlebar: ribbed grips with their weights, switch blocks, levers, cables, and the rider's gloved hands on them.
 // Made once for every bike. Everything is placed as seen from that bike's own eyes, on a page 2000 x 1125 dots (the size of the owner's reference picture),
 // and then pushed out to its real distance: so each bike gets the same picture, in true metres, and it leans, pitches and shakes with the bike.
@@ -31,7 +31,7 @@ inline void arm(Geo&g,const std::vector<float3>&p,const std::vector<float>&h,flo
     for(size_t i=0;i<p.size();i++){ const float3 d=normalize(p[std::min(i+1,p.size()-1)]-p[i?i-1:0]), w=normalize(cross(d,up)), q=cross(w,d); for(int k=0;k<S;k++){ const float a=k*6.2831853f/S; vert(g,p[i]+(q*cosf(a)+w*(sinf(a)*thin))*h[i],O2,col,mr); } if(i) for(int k=0;k<S;k++){ const uint32_t A=uint32_t(v0+(i-1)*S); quad(g,A+k,A+(k+1)%S,A+S+k,A+S+(k+1)%S); } }
     for(size_t i=v0;i<g.v.size();i++){ const size_t ring=(i-v0)/S; mid=p[ring]; const float3 q=v3(g.v[i].p.x,g.v[i].p.y,g.v[i].p.z); const float3 n=normalize(q-mid); g.v[i].n={n.x,n.y,n.z}; } (void)i0; }
 
-inline void mirror(const Page&P,int side,Geo&shell,Geo&glass){          // side 0 = left, 1 = right
+inline void mirror(const Page&P,int side,Geo&shell,Geo&glass,const float3*foot){          // side 0 = left, 1 = right; foot = where its stalk is clamped on the handlebar (none: it stands on the fairing)
     const float s=side?1.f:-1.f, D=.70f; const float3 c=P.at(1000+s*443,737,D), out=normalize(c-P.eye), X=normalize(cross(P.u*simd_dot(out,P.f)-P.f*simd_dot(out,P.u),out)), Y=cross(out,X);          // it faces the eye, and its long side is level on the screen
     const float k=P.t*D*1.03f;
     auto pt=[](float x,float y){ return simd_make_float2(x,y); }; std::vector<float2> o=rounded({pt(-97,-17),pt(-62,-52),pt(64,-55),pt(99,-24),pt(67,42),pt(-8,56),pt(-52,45)},13); for(auto&q:o) q.x*=-s;          // drawn as the left one
@@ -43,7 +43,8 @@ inline void mirror(const Page&P,int side,Geo&shell,Geo&glass){          // side 
     // the plate under the glass: it gives the glass its depth and its movement
     const float3 n=-out; { const uint32_t m=vert(shell,put(O2,0,.0008f),O2,BLACK,{0,200,0,0}); for(int j=0;j<N;j++) vert(shell,put(o[j],.945f,.0008f),O2,BLACK,{0,200,0,0}); for(int j=0;j<N;j++) shell.i.insert(shell.i.end(),{m,m+1+j,m+1+(j+1)%N}); for(uint32_t i=m;i<shell.v.size();i++) shell.v[i].n={n.x,n.y,n.z}; }
     { const u8x4 kind={uint8_t(side),0,0,uint8_t(side)}; auto uv=[&](float2 q){ return pt(.5f+q.x*.94f/200,.5f+(q.y-.5f)*.94f/112); }; const uint32_t m=vert(glass,put(O2,0,-.0012f),uv(O2),{255,0,0,0},kind); for(int j=0;j<N;j++) vert(glass,put(o[j],.94f,-.0012f),uv(o[j]),{0,0,0,0},kind); for(int j=0;j<N;j++) glass.i.insert(glass.i.end(),{m,m+1+j,m+1+(j+1)%N}); for(uint32_t i=m;i<glass.v.size();i++) glass.v[i].n={n.x,n.y,n.z}; }
-    // its stalk: broad where it holds the mirror, then a bend down to the fairing
+    // its stalk: a thin rod down to a clamp on the handlebar, or broad where it holds the mirror, then a bend down to the fairing
+    if(foot){ const float3 root=*foot, neck=put(pt(-s*34,16),1,.043f), mid=(root+neck)*.5f+v3(s*.022f,0,.012f); tube(shell,{root,root+v3(s*.004f,.028f,.006f),mid,neck},.0062f,.0070f,10,BLACK,{210,80,0,0}); softBox(shell,root,v3(.022f,.022f,.024f),.6f,BLACK,{200,80,0,0},10,6); return; }
     auto A=[&](float x,float y,float d){ return P.at(1000+s*x,y,d); }; const float mm=P.t*.74f;
     arm(shell,{put(pt(-s*56,-4),1,.040f),put(pt(-s*84,-9),1,.032f),put(pt(-s*112,-3),1,.026f),A(306,752,.785f),A(282,760,.796f),A(252,768,.808f),A(214,775,.825f),A(176,780,.845f)},{12*mm,20*mm,21*mm,16*mm,13*mm,11.5f*mm,11*mm,13*mm},.62f,P.u,BLACK,{0,96,60,0});
     softBox(shell,A(214,778,.835f),v3(.050f,.022f,.034f),.45f,RUBBER,{0,140,0,0},12,8);
@@ -209,7 +210,7 @@ inline Mesh withoutOwn(id<MTLDevice> dev,const std::string&root,const Mesh&whole
 inline float3 gripOf(const Page&P,int bike){ const Seat&seat=bikeList()[bike].seat; const float3 g=v3(-seat.grip.x,seat.grip.y,seat.grip.z)*.01f-P.eye; const float d=std::max(dot(g,P.f),.43f), k=1/(dot(g,P.f)*P.t);
     return P.at(1000-std::clamp(-dot(g,P.r)*k,385.f,445.f),std::min(562.5f-dot(g,P.u)*k,975.f),d); }
 // His hands are solved once on the grips: the made gloves are bound to his hand bones there, so wherever the bones go the gloves go
-inline void gloves(Cockpit&c,id<MTLDevice> dev,const BikeModel&B,const Geo&sleeve,int bike,const Page&P,Geo&bar){
+inline void gloves(Cockpit&c,id<MTLDevice> dev,const BikeModel&B,const Geo&sleeve,int bike,const Page&P,Geo&bar,float3*perch){          // perch: gets the place of a mirror's clamp beside each grip
     const float3 left=gripOf(P,bike); c.grip[0]=v3(-left.x,left.y,left.z)*100; c.grip[1]=v3(-c.grip[0].x,c.grip[0].y,c.grip[0].z); c.pivot=v3(-B.pivot.x,B.pivot.y,B.pivot.z)*100; c.axis=v3(B.axis.x,-B.axis.y,-B.axis.z);
     std::vector<float4x4> M(RIG->s.name.size()); RiderPose p; Body b; b.bike=bike; b.speed=34; b.throttle=.8f; p.tuck=tuckOf(b); p.onBar=true; p.bar[0]=c.grip[0]; p.bar[1]=c.grip[1]; RIG->solve(p,bikeList()[bike].seat,M.data());
     Geo hands;
@@ -218,7 +219,7 @@ inline void gloves(Cockpit&c,id<MTLDevice> dev,const BikeModel&B,const Geo&sleev
         const float4x4 back=simd_inverse(M[H]); for(size_t k=v0;k<hands.v.size();k++){ Vtx&v=hands.v[k]; const float4 q=simd_mul(back,simd_make_float4(-v.p.x*100,v.p.y*100,v.p.z*100,1)), n=simd_mul(back,simd_make_float4(-v.n.x,v.n.y,v.n.z,0)); v.p={q.x,q.y,q.z}; v.n={n.x,n.y,n.z}; v.jn={uint8_t(H),0,0,0}; v.wt={255,0,0,0}; }
         for(size_t k=i0;k+2<hands.i.size();k+=3) std::swap(hands.i[k+1],hands.i[k+2]);          // the rider's space is a mirror of the bike's
         gauntlet(hands,sleeve,RIG->fore[i],H,-s);          // the model's left arm lies on the left of its own space
-        handlebar(bar,h,B.pivot); }
+        handlebar(bar,h,B.pivot); perch[i]=h.at(v3(-.118f,.022f,.002f)); }
     c.hands=upload(dev,hands); }
 // (the names are those of bikes.mm, in the order of models.bike)
 // The steering's own bars, grips, switches and mirrors go too: ours are drawn instead
@@ -233,5 +234,11 @@ inline Mesh withoutBars(id<MTLDevice> dev,const std::string&root,const BikeModel
         for(size_t i=0;i<in.size();i+=3){ const Poly t={in[i],in[i+1],in[i+2]}; if(dark[in[i]]){ add(side(t,high,false)); continue; } add(side(side(t,ahead,false),top,false)); add(side(side(t,ahead,true),high,false)); } }
     g.i.swap(keep); m=upload(dev,g); m.base=B.part[0][1].base; m.nor=B.part[0][1].nor; m.arm=B.part[0][1].arm; return m; }
 inline std::vector<Cockpit> build(id<MTLDevice> dev,const Models&M,const std::string&root){          // needs RIG
-    std::vector<Cockpit> o; for(size_t i=0;i<M.bike.size();i++){ const Page P{int(i)}; Geo shell,bars,glass; if(i!=5){ for(int side=0;side<2;side++) mirror(P,side,shell,glass); if(i!=6){ windscreen(P,shell,glass); fairing(P,shell); } }          /* the supermoto has neither mirrors nor a fairing */ controls(P,M.bike[i],bars,i!=6); Cockpit c; gloves(c,dev,M.bike[i],M.sleeve,int(i),P,bars); c.fork=withoutBars(dev,root,M.bike[i],int(i)); c.shell=upload(dev,shell); c.bars=upload(dev,bars); c.glass=upload(dev,glass); if(i==1) c.own=withoutOwn(dev,root,M.bike[i].part[0][0]); o.push_back(c); } return o; }
+    std::vector<Cockpit> o; for(size_t i=0;i<M.bike.size();i++){ const Page P{int(i)}; Geo shell,bars,glass; Cockpit c; float3 perch[2];
+        controls(P,M.bike[i],bars,i!=6); gloves(c,dev,M.bike[i],M.sleeve,int(i),P,bars,perch);
+        // only what the bike really has: mirrors on the handlebar, turning with it (barMirrors), or on the fairing (sports bike, tourer); the supermoto has none.
+        // A windscreen and a fairing's edge only for the sports bike: the tourer's own fairing stays in sight (withoutBars), the others have neither.
+        c.glassOnBar=barMirrors(int(i)); if(i!=5) for(int side=0;side<2;side++) mirror(P,side,c.glassOnBar?bars:shell,glass,c.glassOnBar?&perch[side]:nullptr);
+        if(i==1){ windscreen(P,shell,glass); fairing(P,shell); }
+        c.fork=withoutBars(dev,root,M.bike[i],int(i)); c.shell=upload(dev,shell); c.bars=upload(dev,bars); c.glass=upload(dev,glass); if(i==1) c.own=withoutOwn(dev,root,M.bike[i].part[0][0]); o.push_back(c); } return o; }
 }
