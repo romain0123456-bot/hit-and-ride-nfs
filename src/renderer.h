@@ -14,7 +14,7 @@
 #include <map>
 #include <memory>
 struct Camera { float3 eye, at; float fov=62, roll=0; };
-struct Look { float3 paint=v3(.50f,.016f,.012f), suit=v3(.42f,.012f,.010f), trim=v3(.62f,.60f,.57f), neon=v3(0,0,0); int flame=0, finish=0, vinyl=0, vinylCol=0, rimCol=0, swingarm=0, neonMode=0, rimNeon=0; float bpm=120.f; };   // colours + custom paint finish, vinyl, rims, drag swingarm, neon sync & NOS flame of one rider
+struct Look { float3 paint=v3(.50f,.016f,.012f), suit=v3(.42f,.012f,.010f), trim=v3(.62f,.60f,.57f), neon=v3(0,0,0); int flame=0, finish=0, vinyl=0, vinylCol=0, rimCol=0, swingarm=0, neonMode=0, rimNeon=0; float bpm=120.f; int exhaust=0; };   // colours + custom paint finish, vinyl, rims, drag swingarm, neon sync & NOS flame of one rider
 // In the workshop of a shop: the bike is drawn into a photograph of the room (src/shaders/studio.h, src/garage.h)
 struct Studio { float zoom=1; float2 focus={0,-.38f}; int mood=0; float flame=0, floorFx=1; };
 // eyes = we look out of the helmet of "who", so it is not drawn; bare = parked bikes without riders; only the one called who has its lamps on

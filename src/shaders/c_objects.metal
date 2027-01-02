@@ -245,6 +245,10 @@ fragment float4 sprite_fs(SO v [[stage_in]], constant Frame&f [[buffer(0)]], dep
     float zz=Z.read(uint2(v.pos.xy)), dz=.1f/max(zz,1e-6f)-v.depth;
     if(v.misc.y>2.5f){ if(r>1) discard_fragment(); float k=1-r*r; return float4(0,0,0,k*sqrt(k)*v.col.a*smoothstep(-.050f,-.012f,dz)*smoothstep(.30f,.10f,dz)); }          // where a tyre presses on the road hardly any light gets in
     if(v.misc.y>1.5f){
+        if(v.misc.w>19.5f){          // burning gas: a soft ball whose edge is torn by two layers of noise running through it
+            float n=Nz.sample(smpR,v.q*.17f+float2(v.misc.w*.37f-f.eye.w*1.9f,v.misc.w*.71f)).r*.62f+Nz.sample(smpR,v.q.yx*.43f+float2(v.misc.w*.53f,v.misc.w*.29f-f.eye.w*3.1f)).g*.38f, g=smoothstep(1.f,.15f,r+(n-.42f)*1.55f*(.35f+r))*smoothstep(1.f,.82f,r);
+            return float4(v.col.rgb*(g*(.35f+.9f*g))*smoothstep(-.05f,.07f,dz),0);
+        }
         if(v.misc.w>1.5f){
             // Realistic tapered supersonic exhaust jet cone (q.x = -1 nozzle -> +1 pointed tip)
             float u=saturate(v.q.x*.5f+.5f);

@@ -1,5 +1,6 @@
 // Underground Moto race simulation: Circuit, Sprint, Drag (manual shift), Outrun (1v1 duel) & Free Roam. Pure C++, 120 Hz, zero Road Rash combat.
 #include "race.h"
+#include "exhaust.h"
 #include "stunt.h"
 #include <optional>
 #include "citygrid.h"
@@ -32,7 +33,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     nosCharge=0; styleScore=0; slipT=0; nearMisses=0; perfectShifts=0;
     resetStunts(); clutchSlip=0; clutchRev=0;
     frontBrakeNow=0; rearBrakeNow=0; prevThrottle=0; popTimer=0; popFlash=0; wallScrapeT=0; prevGear=1; wasClutch=false;
-    burnout=0; burnArm=0; burnSpin=0; tireTemp=32.f; alsBoost=0;
+    burnout=0; burnArm=0; burnSpin=0; tireTemp=32.f; alsBoost=0; spool=0; shotsLeft=0; shotWait=0;
     fuel=std::clamp(fuel,0.f,1.f); lowFuel=fuelEnabled&&(fuel<.18f); outOfFuel=fuelEnabled&&(fuel<=.0001f);
     driftScore=0; driftTarget=10000.f;
     shiftLock=clutchLock=0; highestGear=1;
@@ -131,7 +132,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     } else { roadwork={}; incident={}; for(auto&c:car) enter(c,c.way>0?230:250,AHEAD); }
     copAt=(cop>0&&(mode==MODE_CIRCUIT||mode==MODE_SPRINT))?PACK.first+45*rnd():0;
     item.clear();
-    // Give the player full starting NOS bottles according to garage Turbo/NOS level
+    // Give the player full starting NOS bottles according to the NOS stage of the garage
     b[0].tanks=playerTune.maxTanks();
 }
 
@@ -383,7 +384,7 @@ void Race::move(int i,Input in){
         clutchSlip=mix(clutchSlip,cl,ease(20));
         frontBrakeNow=mix(frontBrakeNow,fb,ease(22));
         rearBrakeNow=mix(rearBrakeNow,rb,ease(22));
-        popFlash=std::max(0.f,popFlash-DT*11.5f);
+        popFlash=std::max(0.f,popFlash-DT*6.5f);
         alsBoost=std::max(0.f,alsBoost-DT);
         burnStage=(in.manual&&fb>.45f&&clutchHeld&&in.throttle>.25f&&av<3.5f&&!k.air&&k.off<.35f);
         if(clutchHeld){
@@ -467,9 +468,9 @@ void Race::move(int i,Input in){
         spin=mix(spin,turn,ease(fabsf(turn)>fabsf(spin)?3.5f:8.f)); if(!burningNow&&fabsf(spin)<.03f) spin=0;
     }
 
-    const int turbo=i==0?playerTune.level[UP_TURBO]:setup?setup->turbo:0;
-    const float nosDur=NITRO_T+turbo*.35f;
-    const float nosPush=(i==0?8.8f:8.5f)+turbo*1.35f;
+    const int nosStage=i==0?playerTune.level[UP_NOS]:setup?setup->nos:0;
+    const float nosDur=NITRO_T+nosStage*.35f;
+    const float nosPush=(i==0?8.8f:8.5f)+nosStage*1.35f;
     if(i==0&&in.manual&&fuelEnabled&&!k.done&&clock>=0){
         const float bmFuel=(playerTune.boostMap==0)?.82f:(playerTune.boostMap==2?1.24f:1.f);
         const float burnRate=.00038f+.0033f*in.throttle*(.45f+.55f*k.rpm)*bmFuel+(k.nitro>.1f?.0042f:0.f)+burnout*.0028f;
@@ -507,7 +508,14 @@ void Race::move(int i,Input in){
     // Warm rear tire (+8% traction around 85-105 C) & Anti-Lag instant turbo reprise (+10% brief surge!)
     const float warmGrip=(i==0)?(1.f+.08f*sstep(45.f,88.f,tireTemp)-.04f*sstep(114.f,130.f,tireTemp)):1.f;
     const float alsPunch=(i==0&&alsBoost>0.f&&in.throttle>.4f)?1.10f:1.f;
-    float push=(k.throttle*revCut*warmGrip*alsPunch*std::min(B.pull*torque,boost*B.power/std::max(av,8.f))+(nosPush*kick)+dragBonus)*driveEngage*(1-.45f*soft);
+    // The turbo pushes once it has pressure: a short wait, then all at once. Anti-lag keeps it turning with the throttle shut.
+    if(i==0){
+        const int stage=outOfFuel?0:playerTune.level[UP_TURBO];
+        spool=spoolStep(spool,stage,coupled,clutchHeld?0.f:k.throttle,DT);
+        if(stage&&alsBoost>0.f) spool=std::max(spool,.72f);
+    }
+    const float forced=i==0?B.blown*spool:0.f;
+    float push=(k.throttle*revCut*warmGrip*alsPunch*std::min(B.pull*torque*(1+forced),boost*B.power*(1+.75f*forced)/std::max(av,8.f))+(nosPush*kick)+dragBonus)*driveEngage*(1-.45f*soft);
     // At the limiter the engine only holds the speed: the push fades into the drag.
     if(i==0&&B.most>0&&k.nitro<=0) push=std::min(push,lerpf(push,B.drag*v*v+.25f,sstep(B.most-1.5f,B.most,av)))*(av>B.most?0.f:1.f);
     if(i==0&&outOfFuel){
@@ -541,23 +549,24 @@ void Race::move(int i,Input in){
     if(i==0&&in.manual){
         wallScrapeT=std::max(0.f,wallScrapeT-DT);
         popTimer=std::max(0.f,popTimer-DT);
-        // Exhaust Mode: 0 = Stock (subtle), 1 = Pops & Bangs, 2 = Anti-Lag (aggressive bursts + sustained turbo pressure!)
-        const int exMode=std::clamp(playerTune.exhaustMode,0,EXHAUST_MODE_COUNT-1);
-        const bool gearPop=(k.gear!=prevGear&&av>10.f&&k.rpm>(exMode==0?.86f:.40f));
-        const bool decelPop=(exMode>=1&&prevThrottle>.52f&&in.throttle<.20f&&k.rpm>(exMode==2?.42f:.52f)&&av>9.f);
-        if((gearPop||decelPop)&&popTimer<=0.f){
-            const float pwr=std::clamp(.55f+k.rpm*.45f+playerTune.level[UP_ENGINE]*.08f+(exMode==2?.22f:0.f),.55f,1.40f);
-            events.push_back({BACKFIRE,0,pwr});
-            popFlash=std::max(popFlash,exMode==2?1.35f:1.0f);
-            if(exMode==2) alsBoost=.55f;
-            popTimer=(exMode==2)?(gearPop?.09f:.11f):(gearPop?.16f:.24f);
-        } else if(exMode>=1&&in.throttle<.18f&&k.rpm>(exMode==2?.44f:.58f)&&av>13.f&&popTimer<=0.f&&rnd()<DT*(exMode==2?5.8f:1.65f)){
-            const float pwr=(exMode==2?.85f:.65f)+.35f*k.rpm;
-            events.push_back({BACKFIRE,0,pwr});
-            popFlash=std::max(popFlash,exMode==2?1.25f:.90f);
-            if(exMode==2) alsBoost=.48f;
-            popTimer=(exMode==2)?(.09f+.10f*rnd()):(.28f+.22f*rnd());
-        }
+        // Only another exhaust spits fire: every kit bangs in its own rhythm (exhaust.h). 0 = quiet, 1 = Pops & Bangs, 2 = Anti-Lag, which needs a turbo
+        const int pipe=std::clamp(playerTune.level[UP_EXHAUST],0,3);
+        const int exMode=playerTune.exhaustMode==2&&playerTune.level[UP_TURBO]<=0?1:std::clamp(playerTune.exhaustMode,0,EXHAUST_MODE_COUNT-1);
+        if(pipe>0){
+            const ExhaustKit& kit=exhaustKit(bikeList()[k.bike].model);
+            const float size=.50f+.20f*pipe+.10f*(exMode==2);          // .7, .9 and 1.1 by stage
+            auto bang=[&](float p){ events.push_back({BACKFIRE,0,p}); popFlash=std::max(popFlash,std::min(1.35f,1.25f*p)); if(exMode==2) alsBoost=.55f; };
+            auto burst=[&](int shots,float p){ bang(p); shotsLeft=shots-1; shotWait=kit.gap; shotPower=p; popTimer=.16f+kit.gap*shots; };
+            const bool up=k.gear>prevGear, gearPop=k.gear!=prevGear&&av>10.f&&k.rpm>(exMode==0?.74f:.40f);
+            const bool decelPop=exMode>=1&&prevThrottle>.52f&&in.throttle<.20f&&k.rpm>(exMode==2?.38f:.46f)&&av>9.f;
+            if(shotsLeft>0&&(shotWait-=DT)<=0.f){
+                --shotsLeft; shotWait=kit.gap*(.85f+.3f*rnd()); bang(shotPower*(.62f+.38f*rnd()));
+            }
+            if((gearPop||decelPop)&&popTimer<=0.f) burst(up?1+(pipe==3&&kit.shots>1):decelPop?kit.shots+(exMode==2):1,size*(.70f+.30f*k.rpm));
+            else if(exMode>=1&&in.throttle<.18f&&k.rpm>(exMode==2?.40f:.50f)&&av>12.f&&popTimer<=0.f&&shotsLeft<=0&&rnd()<DT*kit.chatter*(.45f+.25f*pipe)*(exMode==2?1.9f:1.f)){
+                bang(size*(.45f+.40f*rnd())*(.70f+.30f*k.rpm)); popTimer=(.06f+.16f*rnd())/(.6f+.13f*kit.chatter);
+            } else if(pipe>=2&&k.rpm>=1.f&&in.throttle>.8f&&popTimer<=0.f){ bang(size*(.55f+.25f*rnd())); popTimer=.11f+.05f*rnd(); }          // against the limiter
+        } else shotsLeft=0;
         const float snap=in.throttle-prevThrottle; popRest=std::max(0.f,popRest-DT);
         prevThrottle=mix(prevThrottle,in.throttle,ease(10.f));
         prevGear=k.gear;
@@ -878,7 +887,7 @@ void Race::move(int i,Input in){
 
     // NFSU2 Style NOS recharge for player: clean cornering + slipstream + speed + wheelies + stoppies
     if(i==0&&!k.done&&clock>0&&av>20.f&&k.off<.15f){
-        const float crewMul=(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_TURBO]*.12f);
+        const float crewMul=(playerCrew==CREW_APEX?1.15f:1.f)*(1.f+playerTune.level[UP_NOS]*.12f);
         float gain=0;
         if(fabsf(k.lean)>.24f&&av>25.f) gain+=6.5f*DT;
         if(av>48.f) gain+=3.2f*DT;

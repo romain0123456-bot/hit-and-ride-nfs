@@ -2,6 +2,13 @@
 #include "game.h"
 #include <cmath>
 
+// Until 2027 the turbo and the bottles were one part. Whoever had bought it owns both now, stage for stage.
+void Game::splitParts(){
+    if(save.get("parts")>=2) return;
+    bool any=false;
+    for(int b=0;b<BIKES();b++){ const std::string id="up_"+bikeList()[size_t(b)].id+"_"; const float had=save.get(id+std::to_string(UP_TURBO)); if(had>0&&save.get(id+std::to_string(UP_NOS))<had){ save.n[id+std::to_string(UP_NOS)]=had; any=true; } }
+    save.n["parts"]=2; if(any) save.store();
+}
 // ================================================================ career helpers (Garage tuning, ownership, missions, FM Radio)
 int Game::paintNow(int b) const { return std::clamp(int(save.get("paint_"+bikeList()[std::clamp(b,0,BIKES()-1)].id,float(paintOf(b)))),0,int(paintList().size())-1); }
 Tuning Game::tuningOf(int b) const {
@@ -27,7 +34,7 @@ Look Game::lookFor(int b, const Tuning& tu, int paintIdx) const {
     (void)b;
     // a member who has made RUNNER rides in the gang's jacket
     const bool jacket=crew>=0&&crew<CREW_COUNT&&crewRankLevel(crewRep(crew))>=GIFT_JACKET;
-    return {p.paint,jacket?gangStyle(crew).suit:p.suit,jacket?gangStyle(crew).trim:p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load()};
+    return {p.paint,jacket?gangStyle(crew).suit:p.suit,jacket?gangStyle(crew).trim:p.trim,neonList()[size_t(tu.neon)].col,tu.flame,tu.finish,tu.vinyl,tu.vinylCol,tu.rimCol,tu.swingarm,tu.neonMode,tu.rimNeon,sound.songBpm.load(),tu.level[UP_EXHAUST]};
 }
 Look Game::lookOf(int b) const {
     return lookFor(b, tuningOf(b), paintNow(b));

@@ -2,6 +2,7 @@
 #include "sound.h"
 #include <cstdio>
 #include <cstring>
+#include "exhaust.h"
 using namespace snd;
 const EngineSpec& engineSpec(int b){ static const EngineSpec L[]={
     {3,{0,1/3.f,2/3.f,0},1350,11400,.62f,.46f,.60f,.80f,.50f,.55f},        // triple: evenly spaced, but in threes, hence the growl
@@ -39,7 +40,7 @@ bool loadVoice(const std::string&file,int bike){
         std::vector<float> w(size_t(c)*P); for(int i=0;i<c;i++){ const auto&q=v->cycle[i]; float e=1e-9f; for(int p=0;p<P;p++){ const float y=low[size_t(q.at-p*q.len/P)]; w[size_t(i)*P+p]=y; e+=y*y; } e=1/sqrtf(e); for(int p=0;p<P;p++) w[size_t(i)*P+p]*=e; }
         for(int i=0;i<c;i++) for(int j=i;j<c;j++){ const float a=v->cycle[i].len, b=v->cycle[j].len; if(b>a*1.45f||b<a*.69f) continue; float s=0; for(int p=0;p<P;p++) s+=w[size_t(i)*P+p]*w[size_t(j)*P+p]; v->like[size_t(i)*c+j]=v->like[size_t(j)*c+i]=int8_t(lrintf(127*std::clamp(s,-1.f,1.f))); } }
     const Played&how=PLAYED[slot]; v->base=how.base>0?how.base:engineSpec(bike).idle; v->pace=how.pace; v->colour=how.colour; v->hold=how.hold; VOICE[slot]=v.release(); return true; }
-void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); voice=voiceOf(bike)>=0?VOICE[voiceOf(bike)].load():nullptr; cut=1; period=0; blend=1; here=there=run=0; std::fill(std::begin(used),std::end(used),0.f); shut.set(2200,.8f); closedTime=cutPhase=0; r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760);
+void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); kit=&exhaustKit(bike); chest.set(kit->chest,1.1f); bark.set(kit->bark,1.0f); fire=Dice(seed+91); grain=openGas=shutFor=0; voice=voiceOf(bike)>=0?VOICE[voiceOf(bike)].load():nullptr; cut=1; period=0; blend=1; here=there=run=0; std::fill(std::begin(used),std::end(used),0.f); shut.set(2200,.8f); closedTime=cutPhase=0; r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760);
     if(voice){ smooth.set(voice->colour>0?14000:20000); soft.set(voice->colour>0?9000:18000); } }          // a recording needs no rounding off
 // Two turns of the crank lie between one mark and the next. The recording runs on past the first mark and fades into its run-up to the
 // second, at its own pitch, so that the exhaust keeps its real resonance; only the distance between the marks follows the engine.
@@ -69,7 +70,19 @@ float Engine::recorded(float revs,float gas,float tune,bool limiter){
     y=shut.lp+(y-shut.lp)*(1+colour*open*(.7f+2.6f*hi*hi))+edge.bp*(colour*open*(.35f+.65f*hi)+tune*(.20f+.55f*open));
     const float drive=.8f+colour*(.9f+.9f*load); y=tanhf(y*drive)/(drive*.86f);
     return soft(smooth(rumble(y)*(.33f+1.15f*load+.50f*hi))); }
-float Engine::tick(float revs,float gas,float tune,bool limiter){
+// Another exhaust: the same engine, and in front of it a pipe of its own with a chest, a bark and an edge, louder with every stage.
+// With the throttle shut the fuel that is left crackles in it. Nothing of this is heard with the exhaust the bike came with.
+float Engine::through(float x,float revs,float gas,float line){
+    const float hi=std::clamp((revs-e.idle)/(e.redline-e.idle),0.f,1.f), k=std::min(line/3,1.f);
+    openGas+=(gas-openGas)*.0018f; shutFor=gas<.14f?std::min(1.f,shutFor+1/SR):0;
+    if(shutFor>.10f&&hi>.16f&&fire.u()<kit->chatter*(2.5f+7.f*k)*(.3f+hi)/SR) grain=.5f+fire.u(); grain*=.9935f;
+    const float crackle=fire.n()*grain*(.10f+.16f*k);
+    chest(x+crackle); bark(x+1.6f*crackle);
+    const float y=x+chest.bp*k*1.25f+bark.bp*k*(.45f+1.15f*openGas)*(.55f+.75f*hi)+snap(crackle)*.8f, drive=1+kit->rasp*k*(.5f+2.2f*openGas);
+    return lerpf(x,tanhf(y*drive)/powf(drive,.52f),std::min(1.f,line))*(1+.10f*line); }
+float Engine::tick(float revs,float gas,float tune,bool limiter,float line){
+    const float x=bare(revs,gas,tune,limiter); return line>.002f?through(x,revs,gas,line):x; }
+float Engine::bare(float revs,float gas,float tune,bool limiter){
     if(voice) return recorded(revs,gas,tune,limiter);
     // Cut whole combustion events in groups. The pipe still rings out
     // between firings, so there is no hard gate on the speaker signal.

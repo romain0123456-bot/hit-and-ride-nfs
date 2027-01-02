@@ -4,24 +4,28 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include "career.h"
 
 // one line of a menu
 enum GarageItem { G_PAINT, G_FINISH, G_VINYL, G_VINYLCOL, G_NEON, G_NEONSYNC, G_RIMNEON, G_FLAME, G_RIMCOL, G_SWING,
-                  G_ENGINE, G_WEIGHT, G_MAP, G_GEAR, G_EXHAUST, G_SUSP, G_BRAKES, G_TIRES, G_TURBO, G_MAG };
+                  G_ENGINE, G_WEIGHT, G_MAP, G_GEAR, G_EXHAUST, G_SUSP, G_BRAKES, G_TIRES, G_TURBO, G_MAG, G_NOS, G_POPS };
 struct GarageCat { const char* name; int n; int item[5]; };
 inline constexpr int GARAGE_CATS=7;
 inline const GarageCat& garageCat(int i){
     static const GarageCat C[GARAGE_CATS]={
-        {"PERFORMANCE MOTEUR",     4,{G_ENGINE,G_WEIGHT,G_MAP,G_GEAR}},
-        {"ÉCHAPPEMENTS",           2,{G_EXHAUST,G_FLAME}},
+        {"PERFORMANCE MOTEUR",     5,{G_ENGINE,G_TURBO,G_WEIGHT,G_MAP,G_GEAR}},
+        {"ÉCHAPPEMENTS",           3,{G_EXHAUST,G_POPS,G_FLAME}},
         {"SUSPENSIONS & CHÂSSIS",  3,{G_SUSP,G_BRAKES,G_SWING}},
         {"JANTES & PNEUS",         3,{G_RIMCOL,G_RIMNEON,G_TIRES}},
         {"PEINTURE & VINYLES",     4,{G_PAINT,G_FINISH,G_VINYL,G_VINYLCOL}},
         {"NÉONS & VISUELS",        3,{G_NEON,G_NEONSYNC,G_MAG}},
-        {"NITRO / NOS",            2,{G_TURBO,G_FLAME}},
+        {"NITRO / NOS",            2,{G_NOS,G_FLAME}},
     };
     return C[std::clamp(i,0,GARAGE_CATS-1)];
 }
+
+// the line of a part that is bought in stages: which one (TunePart), or -1
+inline int garagePart(int item){ return item==G_ENGINE?UP_ENGINE:item==G_TURBO?UP_TURBO:item==G_WEIGHT?UP_WEIGHT:item==G_BRAKES?UP_BRAKES:item==G_TIRES?UP_TIRES:item==G_NOS?UP_NOS:item==G_EXHAUST?UP_EXHAUST:-1; }
 
 struct GaragePose { float x,y,z,yaw,grade,lean,steer,speed,travelled; bool riding; };
 inline constexpr float GARAGE_ARRIVAL=3.0f, GARAGE_SHORT=.9f;          // seconds to ride in from the street, and to roll up the ramp

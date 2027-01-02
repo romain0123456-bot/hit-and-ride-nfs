@@ -22,7 +22,7 @@ struct BikeSpec {                // what makes one bike ride differently from an
     float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), grip in bends (the angle a real bike would need, radians)
     float agile, tough, dirt; float3 head, tail; Seat seat; float4 plate={.70f,-.95f,.80f,-.80f};
     float finalDrive=1.f;
-    float pop=0, most=0;                       // how readily the front wheel comes up when the throttle is snapped open in the low gears (0 = it takes the clutch), and the speed it never rides above without nitro (m/s, 0 = only the air stops it)
+    float pop=0, most=0, blown=0;                       // how readily the front wheel comes up when the throttle is snapped open in the low gears (0 = it takes the clutch), the speed it never rides above without nitro (m/s, 0 = only the air stops it), and the extra push of the turbo at full pressure
     float speedScale() const { return cbrtf(power/drag)*finalDrive; }
     float top() const;
 };
@@ -208,6 +208,8 @@ struct Race {
     float prevThrottle=0, popTimer=0, popFlash=0, wallScrapeT=0; int prevGear=1; bool wasClutch=false, clutchBlip=false;
     // Realistic clutch-drop Burnout (front brake + clutch + throttle -> release clutch -> gradual spin-up) & Tire Temp (°C)
     float burnout=0, burnArm=0, burnSpin=0, tireTemp=32.f, alsBoost=0;
+    float spool=0;                // pressure of the turbo, 0..1
+    int shotsLeft=0; float shotWait=0, shotPower=0;          // the bangs of one burst still to come
     float rainWet=0.f; // live rain surface wetness outside sheltered tunnels (0..1)
     float trafficHour=13.f; // current 0..24h time for contextual traffic density & vehicle mix
     // Realistic fuel tank (0..1) — active in Career & Free Roam; refuel at any of the 3 Gas Stations!
@@ -252,7 +254,7 @@ struct Race {
     float incidentAhead() const;
     void enablePatrol();
     // Immutable for a race, shared by the interpolated and previous frames.
-    struct RivalSetup { BikeSpec bike; int turbo; };
+    struct RivalSetup { BikeSpec bike; int nos; };
     std::shared_ptr<const std::vector<RivalSetup>> preparation;
     void prepareRivals(int mission);
     const RivalSetup* rivalSetup(int i) const {

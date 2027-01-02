@@ -1,5 +1,6 @@
 // City Shops: the workshop menu over the photograph of the room, and the Underground magazine cover.
 #include "hud_common.h"
+#include "exhaust.h"
 
 // riding in, seen from the street: nothing but two black bars and the name of the place
 void Game::drawFront(UI&u){
@@ -64,12 +65,12 @@ void Game::drawShed(UI&u){
                 case G_NEON: name="NÉON CHÂSSIS"; val=neonList()[size_t(tu.neon)].name; hex=neonList()[size_t(tu.neon)].hex; price=styleCost(2,0); break;
                 case G_NEONSYNC: name="SYNCHRO NÉON"; val=neonModeName(tu.neonMode); price=styleCost(2,1); break;
                 case G_RIMNEON: name="NÉONS DE JANTES"; val=tu.rimNeon?"ACTIF":"ÉTEINT"; price=styleCost(2,2); break;
-                case G_FLAME: name=garageTab==6?"FLAMME NOS":"COULEUR FLAMME"; val=flameList()[size_t(tu.flame)].name; hex=flameList()[size_t(tu.flame)].hex; price=styleCost(2,3); break;
-                case G_MAP: name="CARTOGRAPHIE"; val=boostMapName(tu.boostMap); break;
+                case G_FLAME: name=garageTab==6?"FLAMME NOS":"COULEUR FLAMME"; val=flameOf(tu.flame,bikeList()[size_t(bike)].model).name; hex=flameOf(tu.flame,bikeList()[size_t(bike)].model).hex; price=styleCost(2,3); break;
+                case G_MAP: name="MODE MOTEUR"; val=boostMapName(tu.boostMap); break;
                 case G_GEAR: name="RAPPORTS"; break;
                 case G_SUSP: name="SUSPENSIONS"; break;
-                case G_EXHAUST: name="ÉCHAPPEMENT"; val=exhaustModeName(tu.exhaustMode); break;
-                case G_ENGINE: part=UP_ENGINE; break; case G_WEIGHT: part=UP_WEIGHT; break; case G_BRAKES: part=UP_BRAKES; break; case G_TIRES: part=UP_TIRES; break; case G_TURBO: part=UP_TURBO; break;
+                case G_POPS: name="PÉTARADES"; val=exhaustModeName(tu.exhaustMode); break;
+                case G_ENGINE: case G_WEIGHT: case G_BRAKES: case G_TIRES: case G_TURBO: case G_NOS: case G_EXHAUST: part=garagePart(item); break;
                 default: name="COUVERTURE MAGAZINE"; val="VOIR"; arrows=false; break;
             }
             if(part>=0){
@@ -91,11 +92,13 @@ void Game::drawShed(UI&u){
                     if(price&&on) u.text(moneyText(price),lx+w+16,y+35,21,GOLD(in),BLACK_I);
                 }
             }
-            if(on) hintRow=part==UP_ENGINE?0:part==UP_TURBO?1:part==UP_BRAKES?2:part==UP_TIRES?3:part==UP_WEIGHT?4:item==G_GEAR?5:item==G_SUSP?6:item==G_MAP?7:item==G_EXHAUST?8:-1;
+            if(on) hintRow=part>=0?part:item==G_GEAR?UP_COUNT:item==G_SUSP?UP_COUNT+1:item==G_MAP?UP_COUNT+2:item==G_POPS?UP_COUNT+3:-1;
             if(ov&&click&&wipe<0){ garageRow=r; if((item==G_GEAR||item==G_SUSP)&&mouse.x<lx+393){ garageChange(item,-1,false); } else press(K_ENTER); return; }
         }
         if(hintRow>=0){          // what the part does to the ride, on two lines at most
-            const float y=first+(C.n+1)*pitch+6; const std::string hint=dynoRowHint(hintRow,tu);
+            const float y=first+(C.n+1)*pitch+6; std::string hint=dynoRowHint(hintRow,tu);
+            if(hintRow==UP_EXHAUST){ const ExhaustKit& kit=exhaustKit(bikeList()[size_t(bike)].model); const int lv=tu.level[UP_EXHAUST]; hint=(lv>0?std::string("MONTÉ : ")+kit.stage[lv-1]:std::string("D'ORIGINE, SANS FLAMME"))+(lv<3?std::string(" · SUIVANT : ")+kit.stage[lv]:std::string())+". "+kit.voice+"."; }
+            else if(hintRow==UP_COUNT+3&&tu.level[UP_EXHAUST]<=0) hint="PÉTARADES : il faut d'abord changer l'échappement. Celui d'origine ne crache ni flamme ni détonation.";
             const size_t cutAt=hint.size()>58?hint.rfind(' ',58):std::string::npos;
             const std::string l1=cutAt==std::string::npos?hint:hint.substr(0,cutAt), l2=cutAt==std::string::npos?"":hint.substr(cutAt+1);
             const float size=std::min(18.f,18.f*(w-32)/std::max(1.f,std::max(u.width(l1,18,MEDIUM),u.width(l2,18,MEDIUM))));
@@ -108,7 +111,7 @@ void Game::drawShed(UI&u){
     {
         const float x=80+sl, y=792, w=412, h=172;
         u.box(x,y,w,h,UG_BG(in),10); u.box(x,y,w,h,UG_STEEL(in),10,0,2.f);
-        Tuning next=tu; if(garageOpen){ const int item=C.item[std::clamp(garageRow,0,C.n-1)]; const int part=item==G_ENGINE?UP_ENGINE:item==G_WEIGHT?UP_WEIGHT:item==G_BRAKES?UP_BRAKES:item==G_TIRES?UP_TIRES:item==G_TURBO?UP_TURBO:-1; if(part>=0&&next.level[part]<3) next.level[part]++; }
+        Tuning next=tu; if(garageOpen){ const int item=C.item[std::clamp(garageRow,0,C.n-1)]; const int part=garagePart(item); if(part>=0&&next.level[part]<3) next.level[part]++; }
         const BikeBench F=benchBike(bike,tu,crew), N=benchBike(bike,next,crew);
         const char*const label[4]={"ACCÉLÉRATION","VITESSE MAX","MANIABILITÉ","NITRO"};
         auto level=[](const BikeBench&b,int i){ return std::clamp(i==0?(4.6f-b.sprint0100)/2.4f:i==1?(b.topKmh-160)/180:i==2?(44.f-b.cornerR)/26.f:b.nosBottles/4.f,.06f,1.f); };
