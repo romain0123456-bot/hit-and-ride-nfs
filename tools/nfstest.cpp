@@ -1350,7 +1350,8 @@ int main() {
 
             // The bike against things: the recorded knocks are heard, and rubbing along does not repeat them
             {
-                CHECK(hitBank.load("assets/moto/hits.pcm"), "assets/moto/hits.pcm is missing");
+                const std::string bank = (std::filesystem::path(__FILE__).parent_path().parent_path() / "assets/moto/hits.pcm").string();
+                CHECK(hitBank.load(bank), "The knocks cannot be read: %s", bank.c_str());
                 Race hit; hit.trk = &cityNight; hit.b.resize(1); hit.t = 5.f;
                 auto heard = [&](Sound& s) { std::vector<float> L(9600), R(9600); s.render(L.data(), R.data(), nullptr, nullptr, 9600); double e = 0; for (float v : L) e += double(v) * v; return float(10 * log10(e / 9600 + 1e-12)); };
                 // the engine idles all along: a knock must stand well above it
