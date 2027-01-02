@@ -76,7 +76,8 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
             : (T.ground(c.eye.x,c.eye.z,T.project(c.eye.x,c.eye.z,-1))+.40f);
         if(c.eye.y<gh) c.eye.y=gh;
     }
-    if(T.def.biome==CITY&&!cityGrid().onFastRoad(b.x,b.z,b.y)){ float cx=c.eye.x, cz=c.eye.z; cityGrid().clampCamera(cx,cz); c.eye.x=cx; c.eye.z=cz; }      // never inside any of the 30 city building blocks
+    // not for the rider's own eyes: they are where the bike is, and pushed off it they would leave his hands and handlebar half a metre to one side
+    if(mode!=EYES&&T.def.biome==CITY&&!cityGrid().onFastRoad(b.x,b.z,b.y)){ float cx=c.eye.x, cz=c.eye.z; cityGrid().clampCamera(cx,cz); c.eye.x=cx; c.eye.z=cz; }      // never inside any of the 30 city building blocks
     m.fresh=false; if(mode!=CRASH) m.eye=c.eye; m.look=c.at; return c;
 }
 // the bike page: from the front left of the first bike in the queue, slowly swinging or controlled via orbit/zoom, with room for the writing on the left

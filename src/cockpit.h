@@ -10,6 +10,7 @@
 #include <array>
 namespace cockpit {
 static constexpr int MIRROR_W=288, MIRROR_H=168;      // dots of one mirror's picture
+static const float3 SHOULDER=simd_make_float3(.40f,-.35f,-.03f);          // where the rider's shoulders are held, seen from the camera: to the side, up, ahead (metres)
 static constexpr float SIDE=.12f, RISE=.045f, WIDE=.33f;          // where a mirror looks: that much outwards and up for each metre back, and half the width of what it shows at one metre
 static constexpr u8x4 BLACK={17,18,20,255}, RUBBER={30,31,34,255}, ALLOY={178,181,186,255};
 struct Page { float3 eye, f, r, u; float t;          // the eye of this bike, half tucked in, as the camera in camera.h has it at about 120 km/h
@@ -128,20 +129,32 @@ inline void hand(Geo&g){
     for(float x:{-.020f,.001f,.021f}) tube(g,{v3(x*.45f+.007f,.0545f,-.056f),v3(x*.8f+.003f,.0548f,-.041f),v3(x,.0530f,-.027f)},.0009f,.0009f,5,col,thread);
     limb(g,{v3(.010f,.0565f,-.045f),v3(.022f,.0555f,-.037f),v3(.031f,.0520f,-.031f)},{.0055f,.008f,.0055f},{.0016f,.002f,.0016f},v3(.7f,0,-.7f),.45f,12,3,col,accent);
 }
-// The glove's gauntlet, over the end of the sleeve: rings round the arm as it lies in the model (arms out sideways, centimetres), so it bends with the sleeve and never leaves a gap
-inline void gauntlet(Geo&g,int fore,int hand_,float sx){          // sx = which arm: 1 the model's left one, -1 its right one
-    const float cy=141.2f, cz=-4.1f;          // the middle of the thinned sleeve
-    auto bound=[&](size_t from){ for(size_t i=from;i<g.v.size();i++){ Vtx&v=g.v[i]; const float w=sstep(65,71,fabsf(v.p.x)); v.jn={uint8_t(fore),uint8_t(hand_),0,0}; v.wt={uint8_t(255-uint8_t(w*255)),uint8_t(w*255),0,0}; } };
-    auto ring=[&](const std::vector<std::array<float,3>>&X,int kind){ const int n=24; const size_t v0=g.v.size(), i0=g.i.size(); const u8x4 mr={0,124,20,uint8_t(kind)};
-        for(auto&q:X) for(int k=0;k<n;k++){ const float a=k*6.2831853f/n; vert(g,v3(sx*q[0],cy+sinf(a)*q[2],cz+cosf(a)*q[1]),O2,{20,21,23,255},mr); }
-        for(size_t i=0;i+1<X.size();i++){ const uint32_t A=uint32_t(v0+i*n); for(int k=0;k<n;k++) quad(g,A+k,A+(k+1)%n,A+n+k,A+n+(k+1)%n); }
-        smooth(g,v0,i0,v3(sx*(X.front()[0]+X.back()[0])*.5f,cy,cz)); bound(v0); };
-    // {how far along the arm, half width, half height}
-    ring({{60,4.3f,4.0f},{55.6f,4.8f,4.6f},{54.6f,5.2f,5.0f},{55.4f,5.6f,5.4f},{58,5.2f,5.0f},{62,4.8f,4.5f},{65.5f,4.4f,4.0f},{68.5f,4.0f,3.4f},{70.0f,3.8f,3.0f},{71.2f,3.2f,2.4f}},LEATHER);
-    ring({{54.7f,5.45f,5.25f},{55.2f,5.8f,5.6f},{56.1f,5.7f,5.5f}},ACCENT);          // the bound edge
-    ring({{64.6f,4.55f,4.15f},{65.0f,4.95f,4.55f},{67.8f,4.55f,4.0f},{68.2f,4.05f,3.45f}},LEATHER);          // the wrist strap
-    ring({{66.0f,4.90f,4.45f},{66.6f,4.83f,4.38f}},ACCENT); ring({{58.0f,5.28f,5.08f},{59.0f,5.17f,4.94f}},THREAD); ring({{59.6f,5.10f,4.85f},{60.1f,5.04f,4.78f}},THREAD);
-    const size_t b=g.v.size(); softBox(g,v3(sx*66.4f,cy+4.35f,cz),v3(2.8f,.8f,2.8f),.5f,{20,21,23,255},{40,60,190,uint8_t(SHELL)},12,8); bound(b);          // the strap's tab
+// The glove's gauntlet, over the end of the sleeve, as the arm lies in the model (arms out sideways, centimetres). Each ring is measured on the sleeve itself:
+// its back edge tucks inside it, so no gap can show, and each point bends with the sleeve point under it.
+inline void gauntlet(Geo&g,const Geo&sleeve,int fore,int hand_,float sx){          // sx = which arm: 1 the model's left one, -1 its right one
+    const float cy=141.2f, cz=-4.1f; const int N=28;          // the middle of the thinned sleeve, and points round a ring
+    std::vector<std::array<uint32_t,3>> near; for(size_t i=0;i+2<sleeve.i.size();i+=3){ const std::array<uint32_t,3> t={sleeve.i[i],sleeve.i[i+1],sleeve.i[i+2]}; float lo=1e9f, hi=-1e9f; for(uint32_t k:t){ const auto&p=sleeve.v[k].p; if(p.y>120){ lo=std::min(lo,p.x*sx); hi=std::max(hi,p.x*sx); } } if(hi>50&&lo<66) near.push_back(t); }
+    auto P=[&](uint32_t i){ return v3(sleeve.v[i].p.x,sleeve.v[i].p.y,sleeve.v[i].p.z); };
+    auto skin=[&](float x,float a){ const float3 o=v3(sx*x,cy,cz), d=v3(0,sinf(a),cosf(a)); float far=0;          // how far out the sleeve reaches that way
+        for(auto&t:near){ const float3 A=P(t[0]), e=P(t[1])-A, f=P(t[2])-A, h=cross(d,f); const float det=dot(e,h); if(fabsf(det)<1e-7f) continue; const float3 q=o-A, k=cross(q,e); const float u=dot(q,h)/det, v=dot(d,k)/det, l=dot(f,k)/det; if(u>=-.01f&&v>=-.01f&&u+v<=1.02f&&l>far&&l<9) far=l; } return far; };
+    float under[2][N]; for(int k=0;k<N;k++){ const float a=k*6.2831853f/N; under[0][k]=under[1][k]=0; for(float x=54;x<=57;x+=.5f) under[0][k]=std::max(under[0][k],skin(x,a)); for(float x=57;x<=63.5f;x+=.5f) under[1][k]=std::max(under[1][k],skin(x,a)); }          // the fattest of each stretch
+    // the outer face of the leather: just off the sleeve at first, then round the wrist in its own shape
+    auto face=[&](float x,int k){ const float a=k*6.2831853f/N; auto oval=[&](float w,float h){ return 1/sqrtf(powf(cosf(a)/w,2)+powf(sinf(a)/h,2)); };
+        const float back=lerpf(under[0][k],under[1][k],sstep(55,60,x))+.34f, wrist=x<68.5f?oval(4.3f,3.8f):x<70?lerpf(oval(4.3f,3.8f),oval(3.8f,3.0f),(x-68.5f)/1.5f):lerpf(oval(3.8f,3.0f),oval(3.2f,2.4f),(x-70)/1.2f);
+        return x<64?std::max(back,skin(x,a)+.22f):lerpf(std::max(under[1][k]+.34f,oval(4.3f,3.8f)),wrist,sstep(64,68.5f,x)); };
+    auto tie=[&](Vtx&v){ const float x=fabsf(v.p.x), w=sstep(65,71,x); if(x>=63.5f){ v.jn={uint8_t(fore),uint8_t(hand_),0,0}; v.wt={uint8_t(255-uint8_t(w*255)),uint8_t(w*255),0,0}; return; }
+        float best=1e9f; const float3 at=v3(v.p.x,v.p.y,v.p.z); for(auto&t:near) for(uint32_t i:t){ const float3 d=P(i)-at; const float l=dot(d,d); if(l<best){ best=l; v.jn=sleeve.v[i].jn; v.wt=sleeve.v[i].wt; } } };
+    // one band: {how far along the arm, how far off the face of the leather}
+    auto ring=[&](const std::vector<float2>&X,int kind){ const size_t v0=g.v.size(), i0=g.i.size(); const u8x4 mr={0,124,20,uint8_t(kind)};
+        for(auto&q:X) for(int k=0;k<N;k++){ const float a=k*6.2831853f/N, r=face(q.x,k)+q.y; vert(g,v3(sx*q.x,cy+sinf(a)*r,cz+cosf(a)*r),O2,{20,21,23,255},mr); }
+        for(size_t i=0;i+1<X.size();i++){ const uint32_t A=uint32_t(v0+i*N); for(int k=0;k<N;k++) quad(g,A+k,A+(k+1)%N,A+N+k,A+N+(k+1)%N); }
+        smooth(g,v0,i0,v3(sx*(X.front().x+X.back().x)*.5f,cy,cz)); for(size_t i=v0;i<g.v.size();i++) tie(g.v[i]); };
+    auto at=[](float x,float off){ return simd_make_float2(x,off); };
+    ring({at(55.6f,-.62f),at(54.8f,0),at(56,0),at(58,0),at(60,0),at(62,0),at(64,0),at(65.5f,0),at(68.5f,0),at(70,0),at(71.2f,0)},LEATHER);
+    ring({at(54.9f,-.05f),at(55.1f,.22f),at(56.1f,.2f),at(56.4f,-.02f)},ACCENT);          // the bound edge
+    ring({at(64.6f,-.05f),at(65,.42f),at(67.8f,.4f),at(68.2f,-.05f)},LEATHER);          // the wrist strap
+    ring({at(66,.48f),at(66.6f,.48f)},ACCENT); ring({at(58,.07f),at(59,.07f)},THREAD); ring({at(59.6f,.07f),at(60.1f,.07f)},THREAD);
+    const size_t b=g.v.size(); softBox(g,v3(sx*66.4f,cy+face(66.4f,N/4)+.4f,cz),v3(2.8f,.8f,2.8f),.5f,{20,21,23,255},{40,60,190,uint8_t(SHELL)},8,6); for(size_t i=b;i<g.v.size();i++) tie(g.v[i]);          // the strap's tab
 }
 // a switch block, a lever on its perch, a ribbed rubber grip with its weight, the bar back to the yoke and the cables to the middle. Everything turns with the fork
 inline void handlebar(Geo&g,const Hold&h,float3 stem){
@@ -173,8 +186,11 @@ inline void handlebar(Geo&g,const Hold&h,float3 stem){
     place(g,v0,i0,h);
     // the bar: from the clamp on the yoke out to the grip
     const float3 in=h.at(v3(-.135f,0,0)), end=h.at(v3(-.062f,0,0)), root=stem+v3(s*.062f,.040f,-.012f), over=stem+v3(s*.120f,.058f,-.030f), bend=over+(in-over)*.55f+v3(0,.004f,0);
-    limb(g,{root,over,bend,in,end},{.0140f,.0135f,.0132f,.0132f,.0132f},{.0140f,.0135f,.0132f,.0132f,.0132f},v3(0,0,1),1,12,4,satin,anod);
-    limb(g,{root+(over-root)*.2f,root+(over-root)*.75f},{.0175f,.0175f},{.0175f,.0175f},v3(0,0,1),1,14,2,dark,metal);
+    if(end.y-stem.y<.06f){ const float3 fork=stem+v3(s*.118f,.018f,-.030f), out=normalize(end-fork);          // bars this low are clip-ons: straight from a collar round each fork tube
+        limb(g,{fork+out*.018f,fork+(end-fork)*.5f,end},{.0150f,.0145f,.0140f},{.0150f,.0145f,.0140f},v3(0,0,1),1,12,4,satin,anod);
+        tube(g,{fork-v3(0,.016f,0),fork+v3(0,.014f,0)},.0340f,.0340f,18,dark,metal); limb(g,{fork+out*.022f,fork+out*.056f},{.0200f,.0185f},{.0200f,.0185f},v3(0,0,1),1,14,2,dark,metal); }
+    else { limb(g,{root,over,bend,in,end},{.0140f,.0135f,.0132f,.0132f,.0132f},{.0140f,.0135f,.0132f,.0132f,.0132f},v3(0,0,1),1,12,4,satin,anod);
+        limb(g,{root+(over-root)*.2f,root+(over-root)*.75f},{.0175f,.0175f},{.0175f,.0175f},v3(0,0,1),1,14,2,dark,metal); }
     // cables and hose: forward from the controls, then down to the middle, under the mirrors and behind the clocks
     auto cable=[&](float3 a,float3 b,float3 c,float3 d,float w,u8x4 col){ std::vector<float3> p; for(int i=0;i<=14;i++){ const float t=i/14.f, q=1-t; p.push_back(a*(q*q*q)+b*(3*q*q*t)+c*(3*q*t*t)+d*(t*t*t)); } tube(g,p,w,w,6,col,{10,95,90,0}); };
     cable(h.at(v3(-.090f,-.012f,.020f)),h.at(v3(-.125f,-.015f,.095f)),stem+v3(s*.150f,.050f,.130f),stem+v3(s*.045f,-.060f,.060f),.0036f,plastic);
@@ -192,7 +208,7 @@ inline Mesh withoutOwn(id<MTLDevice> dev,const std::string&root,const Mesh&whole
 inline float3 gripOf(const Page&P,int bike){ const Seat&seat=bikeList()[bike].seat; const float3 g=v3(-seat.grip.x,seat.grip.y,seat.grip.z)*.01f-P.eye; const float d=std::max(dot(g,P.f),.43f), k=1/(dot(g,P.f)*P.t);
     return P.at(1000-std::clamp(-dot(g,P.r)*k,385.f,445.f),std::min(562.5f-dot(g,P.u)*k,975.f),d); }
 // His hands are solved once on the grips: the made gloves are bound to his hand bones there, so wherever the bones go the gloves go
-inline void gloves(Cockpit&c,id<MTLDevice> dev,const BikeModel&B,int bike,const Page&P,Geo&bar){
+inline void gloves(Cockpit&c,id<MTLDevice> dev,const BikeModel&B,const Geo&sleeve,int bike,const Page&P,Geo&bar){
     const float3 left=gripOf(P,bike); c.grip[0]=v3(-left.x,left.y,left.z)*100; c.grip[1]=v3(-c.grip[0].x,c.grip[0].y,c.grip[0].z); c.pivot=v3(-B.pivot.x,B.pivot.y,B.pivot.z)*100; c.axis=v3(B.axis.x,-B.axis.y,-B.axis.z);
     std::vector<float4x4> M(RIG->s.name.size()); RiderPose p; Body b; b.bike=bike; b.speed=34; b.throttle=.8f; p.tuck=tuckOf(b); p.onBar=true; p.bar[0]=c.grip[0]; p.bar[1]=c.grip[1]; RIG->solve(p,bikeList()[bike].seat,M.data());
     Geo hands;
@@ -200,7 +216,7 @@ inline void gloves(Cockpit&c,id<MTLDevice> dev,const BikeModel&B,int bike,const 
         const float3 o=v3(-w.x,w.y,w.z)*.01f-v3(s*.010f,.034f,-.060f); const Hold h=holdOf(o,s); const size_t v0=hands.v.size(), i0=hands.i.size(); hand(hands); place(hands,v0,i0,h);
         const float4x4 back=simd_inverse(M[H]); for(size_t k=v0;k<hands.v.size();k++){ Vtx&v=hands.v[k]; const float4 q=simd_mul(back,simd_make_float4(-v.p.x*100,v.p.y*100,v.p.z*100,1)), n=simd_mul(back,simd_make_float4(-v.n.x,v.n.y,v.n.z,0)); v.p={q.x,q.y,q.z}; v.n={n.x,n.y,n.z}; v.jn={uint8_t(H),0,0,0}; v.wt={255,0,0,0}; }
         for(size_t k=i0;k+2<hands.i.size();k+=3) std::swap(hands.i[k+1],hands.i[k+2]);          // the rider's space is a mirror of the bike's
-        gauntlet(hands,RIG->fore[i],H,-s);          // the model's left arm lies on the left of its own space
+        gauntlet(hands,sleeve,RIG->fore[i],H,-s);          // the model's left arm lies on the left of its own space
         handlebar(bar,h,B.pivot); }
     c.hands=upload(dev,hands); }
 // (the names are those of bikes.mm, in the order of models.bike)
@@ -210,5 +226,5 @@ inline Mesh withoutBars(id<MTLDevice> dev,const std::string&root,const BikeModel
     for(size_t i=0;i<g.i.size();i+=3){ float3 c=v3(0,0,0); for(int k=0;k<3;k++){ const auto&p=g.v[g.i[i+k]].p; c+=v3(p.x,p.y,p.z)/3; } if(!(fabsf(c.x)>.145f&&c.y>B.pivot.y-.10f)) keep.insert(keep.end(),{g.i[i],g.i[i+1],g.i[i+2]}); }
     g.i.swap(keep); m=upload(dev,g); m.base=B.part[0][1].base; m.nor=B.part[0][1].nor; m.arm=B.part[0][1].arm; return m; }
 inline std::vector<Cockpit> build(id<MTLDevice> dev,const Models&M,const std::string&root){          // needs RIG
-    std::vector<Cockpit> o; for(size_t i=0;i<M.bike.size();i++){ const Page P{int(i)}; Geo shell,bars,glass; for(int side=0;side<2;side++) mirror(P,side,shell,glass); windscreen(P,shell,glass); fairing(P,shell); controls(P,M.bike[i],bars); Cockpit c; gloves(c,dev,M.bike[i],int(i),P,bars); c.fork=withoutBars(dev,root,M.bike[i],int(i)); c.shell=upload(dev,shell); c.bars=upload(dev,bars); c.glass=upload(dev,glass); if(i==1) c.own=withoutOwn(dev,root,M.bike[i].part[0][0]); o.push_back(c); } return o; }
+    std::vector<Cockpit> o; for(size_t i=0;i<M.bike.size();i++){ const Page P{int(i)}; Geo shell,bars,glass; for(int side=0;side<2;side++) mirror(P,side,shell,glass); windscreen(P,shell,glass); fairing(P,shell); controls(P,M.bike[i],bars); Cockpit c; gloves(c,dev,M.bike[i],M.sleeve,int(i),P,bars); c.fork=withoutBars(dev,root,M.bike[i],int(i)); c.shell=upload(dev,shell); c.bars=upload(dev,bars); c.glass=upload(dev,glass); if(i==1) c.own=withoutOwn(dev,root,M.bike[i].part[0][0]); o.push_back(c); } return o; }
 }
