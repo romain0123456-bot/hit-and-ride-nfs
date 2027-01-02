@@ -413,7 +413,7 @@ const std::vector<MissionSpec>& missionList(){
         // Ch.1 — Premiers Tours de Roue
         {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
         // Ch.3/4 — Soirée sur la Promenade & premiers runs
-        {"m02","SOIRÉE PLACE ROSSETTI",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 1680.f,   80.f, 5, "Au coucher du soleil : la Promenade, le quai, puis les ruelles du Vieux-Azura jusqu'à la cathédrale.", "rossetti"},
+        {"m02","SOIRÉE PLACE ROSSETTI",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  2000, 320, 1764.f,   80.f, 5, "Au coucher du soleil : la Promenade, l'Opéra, le cours Saleya, puis les ruelles du Vieux-Azura jusqu'à la cathédrale.", "rossetti"},
         {"m03","BOUCLE DU CARRÉ D'OR",          "nice",   MODE_CIRCUIT, TOD_DAY,     CREW_REDLINE,  2300, 360,    2.f,  100.f, 6, "2 tours en plein jour entre la Promenade et le boulevard Victor Hugo.", "carre"},
         // Ch.5 — Rassemblement au Port & Départ Place Masséna
         {"m04","DÉPART PLACE MASSÉNA",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     2800, 440,    2.f, 3400.f, 6, "Grand départ nocturne Place Masséna, puis tour du Château et du port.", "chateau"},
