@@ -2,6 +2,7 @@
 #include "dsp.h"
 #include "race.h"
 #include "exhaust.h"
+#include "bangs.h"
 
 // Contact channels are independent: disc pressure alone is not tyre slip.
 struct TyreMix {
@@ -34,15 +35,17 @@ struct Transient {
     float pitch=1, decay=1, drive=1;
     Cue cue=Cue::Pop;
     const ExhaustKit* kit=nullptr; int stage=0; float phase=0, spark=0;
-    // mode: the stage of the exhaust for a bang, of the turbo for its valve. line = the exhaust that bangs, none for anything else
-    void set(Cue which,float depth,float rpm,int mode,uint32_t seed,const ExhaustKit* line=nullptr){
-        kit=which==Cue::Pop?line:nullptr; stage=std::clamp(mode,0,3); phase=spark=0;
+    const BangBank::Clip* clip=nullptr; float speed=1;          // a recorded bang, and how fast it is played
+    // mode: the stage of the exhaust for a bang, of the turbo for its valve. line = the exhaust that bangs, none for anything else. small = a crackle, not a bang
+    void set(Cue which,float depth,float rpm,int mode,uint32_t seed,const ExhaustKit* line=nullptr,bool small=false){
+        kit=which==Cue::Pop?line:nullptr; stage=std::clamp(mode,0,3); phase=spark=0; clip=nullptr;
         cue=which;
         noise=snd::Dice(seed);
         pitch=(1.12f-.31f*depth+.10f*rpm)*noise.in(.95f,1.05f);
         decay=(.78f+.45f*depth)*noise.in(.9f,1.08f);
         drive=(mode==0?.50f:mode==1?.88f:1.04f)*(.66f+.34f*rpm);
         if(kit){
+            clip=small?bangBank.pop(int(noise.u()*97)):bangBank.bang(int(kit-&exhaustKit(0)),int(noise.u()*4)); speed=noise.in(.93f,1.07f)*(small?.9f+.0002f*kit->bark:1.04f-.02f*stage);
             pitch=noise.in(.90f,1.12f)*(1.06f-.05f*stage); decay=kit->ring*noise.in(.85f,1.15f); drive=(.85f+.45f*stage)*(.75f+.25f*rpm);
             body.set(kit->bang*2.1f*pitch,1.6f); pipe.set(kit->bark*pitch,1.3f); grit.set(3000,.7f);
         }else if(cue==Cue::Pop){
@@ -56,6 +59,7 @@ struct Transient {
         }
     }
     float duration() const {
+        if(clip) return clip->n/(speed*snd::SR);
         if(kit) return .10f+.30f*decay;
         if(cue==Cue::Valve&&stage>0) return .24f+.13f*stage;
         return cue==Cue::Pop?.17f:cue==Cue::Valve?.24f:cue==Cue::Injection?.14f:.084f;
@@ -64,6 +68,7 @@ struct Transient {
         if(t>=duration()) return 0;
         const float u=t/decay, n=noise.n();
         const float edge=std::min(1.f,(duration()-t)*160.f);
+        if(clip) return edge*bangBank.at(*clip,t*snd::SR*speed)*(stage<3?expf(-t/(stage<2?.055f:.11f)):1.f)*(.70f+.10f*stage);          // the first stage is short and dry, the last one rolls away
         if(kit){
             // The charge goes off in the pipe: a blow whose pitch falls, a crack, then burning gas that sputters while the pipe rings.
             const float f=kit->bang*pitch*(1+1.9f*expf(-t/.011f)); phase+=f/snd::SR; phase-=floorf(phase);
