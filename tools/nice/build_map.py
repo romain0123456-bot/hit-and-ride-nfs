@@ -30,10 +30,14 @@ def from_l93(c): c = np.asarray(c, float); lon, lat = _to.transform(c[:, 0], c[:
 def to_l93(x, z): return _from.transform(np.asarray(x) / KX + LON0, np.asarray(z) / KZ + LAT0)
 
 # the part one can ride in: from Magnan to the port, up to Libération and Acropolis; the sea closes it in the south
-AREA = Polygon(world([7.2392, 7.2392, 7.2475, 7.2560, 7.2600, 7.2930, 7.2945, 7.2925, 7.2860, 7.2392],
+TOWN = Polygon(world([7.2392, 7.2392, 7.2475, 7.2560, 7.2600, 7.2930, 7.2945, 7.2925, 7.2860, 7.2392],
                      [43.6700, 43.6945, 43.7030, 43.7105, 43.7130, 43.7130, 43.7040, 43.6930, 43.6700, 43.6700]))
-shapely.prepare(AREA)
-BACK = AREA.buffer(1500)                       # buildings further than this are not worth a polygon
+shapely.prepare(TOWN)
+# and the coast road beyond it, nothing but that road: boulevard Carnot, the cape of Nice, Villefranche, and the Villa Ephrussi on Cap Ferrat.
+# The places it goes by, out and back: on the cape, up the avenue Denis Semeria and down the avenue de Grasseuil
+COAST_OUT = [(7.2918, 43.6935), (7.2958, 43.6876), (7.3046, 43.6868), (7.3062, 43.6966), (7.3103, 43.7057), (7.3190, 43.7068), (7.32667, 43.7016), (7.3277, 43.6965), (7.32880, 43.69405), (7.3293, 43.6955), (7.3283, 43.69685)]
+COAST_BACK = [(7.32880, 43.69405), (7.32545, 43.70045), (7.32667, 43.7016), (7.3190, 43.7068), (7.3103, 43.7057), (7.3062, 43.6966), (7.3046, 43.6868), (7.2958, 43.6876), (7.2918, 43.6935)]
+VERGE = 3.1                                    # metres from its kerb to the parapet, which nobody rides through
 
 load = lambda n: json.load(open(os.path.join(DATA, n + '.json')))
 def polys(f):
@@ -77,7 +81,7 @@ def inland(x, z):
 
 # ---------------------------------------------------------------- streets
 class Edge: pass
-raw = []
+raw = []; EAST = box(1900, -1700, 5700, 1200)
 # The Colline du Château is ours to arrange (the player's wish): two roads lead up, Montée Montfort from the port and Montée Eberlé
 # from Garibaldi; no dead end where the traffic gets lost; the other ways are for walkers; and the stairs down to the old town are
 # real stairs, with a flat strip beside them that a bike can take (drawn by src/nicestairs.h, which knows them by their name).
@@ -90,7 +94,8 @@ for f in load('troncon_de_route'):
     c = np.array(f['geometry']['coordinates'], float); q = from_l93(c)
     stairs = nat == 'Escalier' and name in STAIRS and within(q, 940, 1130, -300, 10)
     if (nat in ('Escalier', 'Chemin', 'Bac ou liaison maritime') and not stairs) or p['etat_de_l_objet'] != 'En service' or p['fictif']: continue
-    if not AREA.intersects(LineString(q)): continue
+    line = LineString(q); town = TOWN.intersects(line)
+    if not town and not EAST.intersects(line): continue
     lvl = int(p['position_par_rapport_au_sol'] or 0); acc = p['acces_vehicule_leger']
     # Montée Eberlé down to Garibaldi is shut to cars in real life; here it is the road up from the north, with the few metres that join it
     north = (name == 'MONTÉE EBERLÉ' and acc != 'Libre') or (not name and acc != 'Libre' and within(q, 1200, 1210, 60, 86))
@@ -103,8 +108,8 @@ for f in load('troncon_de_route'):
     if stairs: name, nat, acc = STAIRS[name], 'Sentier', 'Libre'
     if nat == 'Sentier' and (not name or lvl != 0): continue
     if acc == 'Physiquement impossible' and not name: continue
-    if acc == 'Restreint aux ayants droit' and not name: continue
-    e = Edge(); e.p = q; e.h = c[:, 2]; e.lvl = lvl; e.name = name; e.imp = int(p['importance'] or 6)
+    if acc == 'Restreint aux ayants droit' and not name and not (q[:, 0].min() > 5000 and q[:, 0].max() < 5120 and q[:, 1].min() > -470 and q[:, 1].max() < -230): continue          # but the drive of the Villa Ephrussi
+    e = Edge(); e.town = town; e.coast = False; e.main = str(p['cpx_numero'] or '') in ('M6098', 'M25', 'M125'); e.p = q; e.h = c[:, 2]; e.lvl = lvl; e.name = name; e.imp = int(p['importance'] or 6)
     e.fast = 'MATHIS' in name or nat in ('Bretelle', 'Type autoroutier')
     e.w = float(p['largeur_de_chaussee'] or 4); e.lanes = int(p['nombre_de_voies'] or 1) or 1
     e.ped = nat == 'Sentier' or acc != 'Libre' or alley
@@ -113,6 +118,31 @@ for f in load('troncon_de_route'):
     s = None if north else p['sens_de_circulation']; e.one = s in ('Sens direct', 'Sens inverse')
     if s == 'Sens inverse': e.p = e.p[::-1]; e.h = e.h[::-1]
     raw.append(e)
+key = lambda q: (round(q[0] * 4), round(q[1] * 4))
+def coast():
+    """marks the pieces of the coast road: the shortest way along its places, out and back, obeying the signs and keeping to the numbered roads"""
+    out = collections.defaultdict(list)
+    for i, e in enumerate(raw):
+        if e.fast or e.ped and not e.name == '' : continue
+        l = float(np.hypot(*np.diff(e.p, axis=0).T).sum()) * (1 if e.main else 3)
+        out[key(e.p[0])].append((key(e.p[-1]), i, l))
+        if not e.one: out[key(e.p[-1])].append((key(e.p[0]), i, l))
+    ks = sorted({key(q) for e in raw if (e.main or not e.name and EAST.contains(LineString(e.p))) and not e.fast for q in (e.p[0], e.p[-1])} & set(out)); spot = np.array(ks) / 4          # the places are on a numbered road, or on the drive of the villa
+    for via in (COAST_OUT, COAST_BACK):
+        at_ = [ks[int(np.argmin(np.hypot(*(spot - world(*v)).T)))] for v in via]
+        for a, b in zip(at_, at_[1:]):
+            h, back = [(0., a, None, -1)], {}
+            while h:
+                d, k, pr, i = heapq.heappop(h)
+                if k in back: continue
+                back[k] = (pr, i)
+                if k == b: break
+                for k2, j, l in out[k]:
+                    if k2 not in back: heapq.heappush(h, (d + l, k2, k, j))
+            assert b in back, ('no way', a, b)
+            while back[b][0] is not None: e = raw[back[b][1]]; e.coast = not TOWN.contains(LineString(e.p)); e.ped &= not e.coast; b = back[b][0]
+    l = [e for e in raw if e.coast]; log('coast road:', round(sum(float(np.hypot(*np.diff(e.p, axis=0).T).sum()) for e in l)), 'm;', ', '.join(dict.fromkeys(f'{e.name or "?"} ({e.lvl})' for e in l)))
+coast(); raw = [e for e in raw if e.town or e.coast]
 log(len(raw), 'street segments in the area')
 # ---------------------------------------------------------------- the road to the top of the Colline du Château. Ours, not IGN's: the real ride stops half way up
 TERRACE = np.array([1104., -390.]); TERRACE_R, TERRACE_H = 13., 82.          # also in src/nicechateau.h
@@ -132,7 +162,17 @@ def climb():
     p = curve([at] + CLIMB[1:]); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
     low = float(np.mean(lidar(at[0] + np.array([-4, 0, 4, 0, 0]), at[1] + np.array([0, 0, 0, -4, 4]))))
     e = Edge(); e.p = p; e.h = low + (TERRACE_H - low) * np.clip(s / (s[-1] - 22), 0, 1); e.lvl = 1; e.name = 'MONTÉE DU CHÂTEAU'; e.imp = 5; e.fast = False; e.w = 4.; e.lanes = 2
-    e.ped = e.dual = e.round = e.one = False; raw.append(e); log('the climb: %.0f m, %.0f to %.0f m, %.1f %%' % (s[-1], low, TERRACE_H, 100 * (TERRACE_H - low) / (s[-1] - 22)))
+    e.ped = e.dual = e.round = e.one = False; e.town = True; e.coast = False; raw.append(e); log('the climb: %.0f m, %.0f to %.0f m, %.1f %%' % (s[-1], low, TERRACE_H, 100 * (TERRACE_H - low) / (s[-1] - 22)))
+# The garden of the Villa Ephrussi: the drive goes on round the palace to the terrace in front of it. Ours too; also in src/nicecape.h
+GARDEN = np.array([5046., -307.]); GARDEN_R, GARDEN_H = 12., 58.6
+def drive_up():
+    end = max((e for e in raw if e.coast and e.name == ''), key=lambda e: e.h.max()); at = end.p[-1] if end.h[-1] > end.h[0] else end.p[0]
+    p = curve([at, (5004, -242.5), (4996.5, -254), (4998, -268), (5005, -281), (5015, -291), (5030, -299), tuple(GARDEN)]); s = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    e = Edge(); e.p = p; e.h = np.interp(s, [0, 40, s[-1]], [float(end.h.max()), GARDEN_H, GARDEN_H]); e.lvl = 1; e.name = 'VILLA EPHRUSSI'; e.imp = 5; e.fast = False; e.w = 4.; e.lanes = 2
+    e.ped = e.dual = e.round = e.one = False; e.town = False; e.coast = True; raw.append(e)
+    for q in raw:
+        if q.coast and q.name == '': q.name = 'VILLA EPHRUSSI'
+    log('drive of the villa: %.0f m from' % s[-1], at.round(1))
 # Step 1 is the ground-level city: the Mathis viaduct, its ramps and the tunnels come later. Short bridges over a railway stay.
 ground = [LineString(e.p) for e in raw if e.lvl == 0 and not e.fast]; gt = STRtree(ground)
 def keep(e):
@@ -140,13 +180,13 @@ def keep(e):
     if e.lvl == 0: return True
     l = LineString(e.p); inner = shapely.ops.substring(l, .04, .96, normalized=True)
     return not any(ground[i].crosses(l) and not ground[i].touches(l) for i in gt.query(inner))
-raw = [e for e in raw if keep(e)]
-climb()
+raw = [e for e in raw if e.coast or keep(e)]
+climb(); drive_up()
 # clip at the edge of the area
 E = []
 for e in raw:
-    if AREA.contains(LineString(e.p)): E.append(e); continue
-    hit = AREA.intersection(LineString(e.p))
+    if e.coast or TOWN.contains(LineString(e.p)): E.append(e); continue
+    hit = TOWN.intersection(LineString(e.p))
     for l in ([hit] if hit.geom_type == 'LineString' else list(hit.geoms)):
         if l.length < 6: continue
         n = Edge(); n.__dict__.update(e.__dict__); n.p = np.array(l.coords)
@@ -154,7 +194,6 @@ for e in raw:
         cs = np.r_[0, np.cumsum(np.hypot(*np.diff(e.p, axis=0).T))]
         if s[0] > s[-1]: n.p = n.p[::-1]; s = s[::-1]
         n.h = np.interp(s, cs, e.h); E.append(n)
-key = lambda q: (round(q[0] * 4), round(q[1] * 4))
 def graph(E):
     at = collections.defaultdict(list)
     for i, e in enumerate(E): at[key(e.p[0])].append(i); at[key(e.p[-1])].append(i)
@@ -174,7 +213,7 @@ def biggest(E):
     return [e for e, s in zip(E, seen) if s == best[1]]
 E = biggest(E)
 while True:                                    # stubs with no name, and ends of roads that only led to the viaduct
-    at = graph(E); n = len(E); inside = AREA.buffer(-4)
+    at = graph(E); n = len(E); inside = TOWN.buffer(-4)
     E = [e for e in E if not (length(e.p) < 26 and not e.round and any(len(at[key(q)]) == 1 and inside.contains(Point(q)) for q in (e.p[0], e.p[-1])))]
     if len(E) == n: break
 # one way in and no way out is a trap, mostly where a street goes on beyond the map. The sign stays: the game keeps its traffic out of it, or lets it leave the town there
@@ -198,7 +237,7 @@ def traps(E):
 core = traps(E); bad = [e for e in E if e.one and not (key(e.p[0]) in core and key(e.p[-1]) in core)]
 log('core', len(core), 'nodes;', len(bad), 'one-way pieces lead out of it or into it,', round(sum(length(e.p) for e in bad) / 1000, 1), 'km')
 # join pieces of the same street end to end
-def same(a, b): return (a.name, a.one, a.ped, a.dual, a.lanes, a.round) == (b.name, b.one, b.ped, b.dual, b.lanes, b.round) and abs(a.w - b.w) < 1.1 and not a.round
+def same(a, b): return a.coast == b.coast and (a.name, a.one, a.ped, a.dual, a.lanes, a.round) == (b.name, b.one, b.ped, b.dual, b.lanes, b.round) and abs(a.w - b.w) < 1.1 and not a.round
 while True:
     at = graph(E); done = False; dead = set()
     for k, l in at.items():
@@ -244,7 +283,10 @@ log(len(nodes), 'junctions')
 
 # ---------------------------------------------------------------- buildings
 class House: pass
+COAST = unary_union([e.line for e in E if e.coast]); AREA = unary_union([TOWN, COAST.buffer(30)]); shapely.prepare(AREA)
+BACK = TOWN.buffer(1500).union(COAST.buffer(1100))          # buildings further than this are not worth a polygon
 H = []
+NEAR = TOWN.buffer(60).union(COAST.buffer(45)); shapely.prepare(NEAR); shapely.prepare(BACK)
 for f in load('batiment'):
     p = f['properties']; h = p['hauteur'] or 0
     if p['etat_de_l_objet'] == 'En construction': h = h or 9
@@ -253,7 +295,7 @@ for f in load('batiment'):
         if p['construction_legere'] and (g.area < 40 or h < 3): continue
         if g.area < 14 or h < 2.2: continue
         b = House(); b.g = g; b.h = float(h); b.nat = p['nature']; b.use = p['usage_1'] or ''; b.fl = int(p['nombre_d_etages'] or 0)
-        b.near = AREA.buffer(60).intersects(g); b.roof = p['altitude_maximale_toit']; b.cs = p['cleabs']; H.append(b)
+        b.near = NEAR.intersects(g); b.roof = p['altitude_maximale_toit']; b.cs = p['cleabs']; H.append(b)
 log(len(H), 'buildings,', sum(b.near for b in H), 'of them in the area')
 
 # ---------------------------------------------------------------- how wide the tarmac is: what IGN measured, plus parked cars where the houses leave room
@@ -276,11 +318,13 @@ for i, e in enumerate(E):
     if side < 2 * half + .4 and not e.ped: half = max(e.w / 2 * .92, min(half, side / 2 - .15), 1.6)          # two carriageways side by side
     e.hw = round(float(half), 2); e.clear = clear
     e.lanes = max(1, min(e.lanes, int((2 * e.hw + .3) // 2.6)))
+AREA = unary_union([TOWN] + [e.line.buffer(e.hw + VERGE, quad_segs=4) for e in E if e.coast] + [Point(GARDEN).buffer(GARDEN_R + 9)]); shapely.prepare(AREA)      # where one can ride
+WALL = TOWN.buffer(3).union(AREA); WALL = Polygon(WALL.exterior, [q for q in WALL.interiors if Polygon(q).area > 60]).simplify(.04)
 log('tarmac width: mean', round(2 * np.mean([e.hw for e in E]), 1), 'm')
 
 # ---------------------------------------------------------------- the height of everything: smoothed ground, with the streets laid flat across and gentle along
 S = 4.                                        # metres per height sample
-GX0, GZ0, GNX, GNZ = -2400., -1500., 1280, 850
+GX0, GZ0, GNX, GNZ = -2400., -2900., 2008, 1200
 gx, gz = GX0 + np.arange(GNX) * S, GZ0 + np.arange(GNZ) * S; X, Z = np.meshgrid(gx, gz)
 base = ndimage.gaussian_filter(lidar(X, Z), 1.1); shore = inland(X, Z)
 def at(G, x, z): return ndimage.map_coordinates(G, [(np.asarray(z) - GZ0) / S, (np.asarray(x) - GX0) / S], order=1, mode='nearest')
@@ -306,10 +350,11 @@ for e in E:
 land = np.where(W > 0, base * (1 - K) + K * Y / np.maximum(W, 1e-9), base)
 # the terrace on top of the hill is flat as a table, out to its parapet; the rock falls away below it
 _k = np.clip((13. - np.maximum(0, np.hypot(X - TERRACE[0], Z - TERRACE[1]) - TERRACE_R - 8)) / 13., 0, 1); land = land + (TERRACE_H - land) * _k * _k * (3 - 2 * _k)
+_k = np.clip((9. - np.maximum(0, np.hypot(X - GARDEN[0], Z - GARDEN[1]) - GARDEN_R - 8)) / 9., 0, 1); land = land + (GARDEN_H - land) * _k * _k * (3 - 2 * _k)
 # the sea bed falls away from the waterline; quays stay above it
 land = np.where(shore < 0, np.where(K > .6, np.maximum(land, .9), -np.minimum(.7 - shore * .09, 14)), np.maximum(land, np.minimum(.35 + shore * .05, 1.0)))
 log('steepest street', round(100 * max(steep)), '%, mean', round(100 * float(np.mean(steep)), 1), '%')
-FN, FS = 513, 16.                             # everything around, coarser
+FN, FS = 769, 16.                             # everything around, coarser
 fx = -4096 + np.arange(FN) * FS; FX, FZ = np.meshgrid(fx, fx); far = ndimage.gaussian_filter(lidar(FX, FZ), .7); fs = inland(FX, FZ)
 far = np.where(fs < 0, -np.minimum(.7 - fs * .09, 14), np.maximum(far, .6))
 
@@ -327,7 +372,7 @@ for n in range(len(NP)):                      # round the kerbs at the corners
     if len(l) < 3: continue
     r = max(E[i].hw for i in l) + 7; disc = Point(NP[n]).buffer(r); loc = unary_union([carbuf[i] for i in tt.query(disc)]).intersection(disc.buffer(6))
     fill.append(loc.buffer(4.5, quad_segs=5).buffer(-4.5, quad_segs=5).intersection(disc))
-extra = unary_union(fill + [Point(TERRACE).buffer(TERRACE_R, quad_segs=16)]).difference(house.buffer(1.0)); tar = unary_union([tar, extra]).buffer(.02).buffer(-.02)
+extra = unary_union(fill + [Point(TERRACE).buffer(TERRACE_R, quad_segs=16), Point(GARDEN).buffer(GARDEN_R, quad_segs=16)]).difference(house.buffer(1.0)); tar = unary_union([tar, extra]).buffer(.02).buffer(-.02)
 tar = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 7]) for p in parts(tar)])          # no kerb round a puddle
 shapely.prepare(tar); log('tarmac', round(tar.area / 1e4, 1), 'ha')
 
@@ -425,7 +470,7 @@ def put_ped(v, t, f):
     i = int(near_edge(v)); put(v, t, i, v[:, 0] * 0 + shapely.line_locate_point(E[i].line, shapely.points(v)), shapely.distance(shapely.points(v), E[i].line), K_PED, f)
 for p in chunks(ped, 60): tessellate(p, 6., put_ped, False)
 # pavements
-walk = unary_union([c.buffer(4.9, quad_segs=3) for c in chunks(tar, 200)]).difference(tar).difference(house).difference(ped)
+walk = unary_union([c.buffer(4.9, quad_segs=3) for c in chunks(tar, 200)]).difference(tar).difference(house).difference(ped).intersection(TOWN.buffer(8).union(AREA))
 tp = chunks(tar, 200); tpt = STRtree(tp); here = None
 def put_walk(v, t, f): put(v, t, 65535, v[:, 0] * 0, shapely.distance(shapely.points(v), here), K_WALK, f)
 for p in chunks(walk, 60):
@@ -472,7 +517,8 @@ for reach, code in ((16., 2), (7.5, 1)):           # 1 = on the pavement (shops)
 log('walls', len(M_), 'hidden', int((low > roofs[own] - .4).sum()), 'on a street', int((street > 0).sum()))
 
 # ---------------------------------------------------------------- woods, beaches, rocks: what the ground is made of (0 paved, 1 green, 2 pebbles, 3 rock)
-kind = np.zeros_like(land, np.uint8); trees = []; rng = np.random.default_rng(7)
+kind = np.zeros_like(land, np.uint8); trees = []; rng, rng2 = np.random.default_rng(7), np.random.default_rng(11); T250, C150, C900 = TOWN.buffer(250), COAST.buffer(150), COAST.buffer(900); shapely.prepare(T250)
+kind[(X > 2175) & ~shapely.contains_xy(T250, X, Z)] = 1                # gardens between the villas of the corniche
 solid = STRtree([h.g for h in houses if h.near] + tp)
 for f in load('zone_de_vegetation'):
     nat = f['properties']['nature']
@@ -481,22 +527,26 @@ for f in load('zone_de_vegetation'):
         if c < GX0 or a > gx[-1] or d < GZ0 or b > gz[-1]: continue
         i0, i1 = max(0, int((a - GX0) / S)), min(GNX, int((c - GX0) / S) + 2); j0, j1 = max(0, int((b - GZ0) / S)), min(GNZ, int((d - GZ0) / S) + 2)
         shapely.prepare(p); m = shapely.contains_xy(p, X[j0:j1, i0:i1], Z[j0:j1, i0:i1]); kind[j0:j1, i0:i1][m] = 1
-        if not AREA.buffer(250).intersects(p): continue
-        n = rng.poisson(p.area / (26 if nat == 'Haie' else 60)); r = rng.uniform((a, b), (c, d), (int(n * (c-a) * (d-b) / max(p.area, 1)) + 1, 2)); r = r[shapely.contains_xy(p, r[:, 0], r[:, 1])]
+        town = T250.intersects(p); dice = rng if town else rng2
         code = 1 if 'conif' in nat or 'mixte' in nat else 0
-        trees += [(x, z, code if rng.random() < .8 else 1 - code) for x, z in r]
+        # along the coast road the trees near it, and further off only enough of them for the hills to look wooded
+        for q, per in [(p, 26 if nat == 'Haie' else 60)] if town else [(shapely.intersection(p, C150), 75), (shapely.intersection(p, C900.difference(C150)), 260)]:
+            if q.is_empty: continue
+            a, b, c, d = q.bounds; shapely.prepare(q)
+            n = dice.poisson(q.area / (26 if nat == 'Haie' else per)); r = dice.uniform((a, b), (c, d), (int(n * (c-a) * (d-b) / max(q.area, 1)) + 1, 2)); r = r[shapely.contains_xy(q, r[:, 0], r[:, 1])]
+            trees += [(x, z, code if dice.random() < .8 else 1 - code) for x, z in r]
 # public gardens, and the green strip over the covered river between its two avenues (newer than its entry in the list of places)
 parks = [(p, 150) for f in load('zone_d_activite_ou_d_interet') if f['properties']['nature'] == 'Espace public' and str(f['properties']['toponyme']).startswith(('Jardin', 'Parc', 'Square')) for p in polys(f)]
 banks = [e.line for e in E if e.name.lower() in ('avenue félix faure', 'boulevard jean jaurès')]
 if banks: parks += [(p, 110) for p in parts(unary_union(banks).convex_hull.difference(tar.buffer(5)).difference(house.buffer(3))) if p.area > 300]
 for p, per in parks:
     a, b, c, d = p.bounds
-    if c < GX0 or a > gx[-1] or d < GZ0 or b > gz[-1] or not AREA.buffer(100).intersects(p): continue
+    if c < GX0 or a > gx[-1] or d < GZ0 or b > gz[-1] or not TOWN.buffer(100).intersects(p): continue
     i0, i1 = max(0, int((a - GX0) / S)), min(GNX, int((c - GX0) / S) + 2); j0, j1 = max(0, int((b - GZ0) / S)), min(GNZ, int((d - GZ0) / S) + 2)
     shapely.prepare(p); m = shapely.contains_xy(p, X[j0:j1, i0:i1], Z[j0:j1, i0:i1]); kind[j0:j1, i0:i1][m] = 1
     r = rng.uniform((a, b), (c, d), (int((c-a) * (d-b) / per) + 1, 2)); trees += [(x, z, int(rng.choice([0, 0, 1, 2]))) for x, z in r[shapely.contains_xy(p, r[:, 0], r[:, 1])]]
-port = (X > 1330) & (Z > -690); sand = (shore > -25) & (shore < 46) & (land < 4.3) & (K < .25) & ~port
-kind[sand & (X < 1050)] = 2; kind[sand & (X >= 1050)] = 3
+port = (X > 1330) & (X < 1900) & (Z > -690); beach = (X > 3750) & (X < 4500) & (Z > 560); sand = (shore > -25) & (shore < 46) & (land < 4.3) & (K < .25) & ~port
+kind[sand & ((X < 1050) | beach)] = 2; kind[sand & (X >= 1050) & ~beach] = 3
 steepness = np.hypot(*np.gradient(ndimage.gaussian_filter(land, 1), S)); kind[(steepness > .75) & (kind != 2)] = 3
 trees = np.array(trees); g = ground_at(trees[:, :2]); d = np.full(len(trees), 9.); q = solid.query(shapely.points(trees[:, :2]), predicate='dwithin', distance=1.6); d[q[0]] = 0
 trees = trees[(d > 1) & (g > 1)]
@@ -505,6 +555,9 @@ _d = trees[:, :2] - TERRACE; _r = np.hypot(*_d.T); _brg = np.degrees(np.arctan2(
 trees = trees[~((_r < TERRACE_R + 9) | ((_r < 120) & (_brg > 215) & (_brg < 310)))]
 for e in E:                                    # none on the stairs of the hill
     if e.name.startswith('ESCALIERS'): trees = trees[shapely.distance(shapely.points(trees[:, :2]), e.line) > e.hw + 1.2]
+# the garden of the villa is open, and so is its view: the bay of Beaulieu and its cliffs to the north-east, the one of Villefranche to the west
+_d = trees[:, :2] - GARDEN; _r = np.hypot(*_d.T); _brg = np.degrees(np.arctan2(_d[:, 0], _d[:, 1])) % 360
+trees = trees[~((_r < GARDEN_R + 12) | ((abs(trees[:, 0] - 5052) < 26) & (trees[:, 1] < -290) & (trees[:, 1] > -372)) | ((_r < 75) & (_brg > 35) & (_brg < 115)))]
 # trees and palms along the avenues that have them
 ROWS = [('Promenade des Anglais', 2, 13, 1.6), ('Quai des États-Unis', 2, 13, 1.6), ('Boulevard Victor Hugo', 3, 11, 1.3), ('Boulevard Gambetta', 3, 14, 1.3), ('Boulevard Dubouchage', 3, 12, 1.3), ('Boulevard Carabacel', 3, 12, 1.3),
         ('Boulevard Jean Jaurès', 3, 12, 1.4), ('Avenue Félix Faure', 2, 13, 1.5), ('Avenue Jean Médecin', 3, 13, 3.4), ('Boulevard François Grosso', 3, 13, 1.3), ('Boulevard de Cimiez', 3, 13, 1.4), ('Avenue de Verdun', 2, 13, 1.5),
@@ -560,7 +613,7 @@ def block(tag, *parts_): b = b''.join(p if isinstance(p, bytes) else p.tobytes()
 def delta(a): a = np.round(a * 100).astype(np.int32); d = a.copy(); d[:, 1:] -= a[:, :-1]; d[1:, 0] -= a[:-1, 0]; return np.clip(d, -32768, 32767).astype('<i2')
 os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True); f = open(OUT, 'wb'); f.write(b'NICE' + struct.pack('<I', 1))
 def i32(v): return np.round(np.asarray(v) * 100).astype('<i4')
-gate = [n for n in range(len(NP)) if deg[n] == 1 and AREA.exterior.distance(Point(NP[n])) < 2.5]
+gate = [n for n in range(len(NP)) if deg[n] == 1 and TOWN.exterior.distance(Point(NP[n])) < 2.5]
 block('NODE', np.c_[i32(NP), [1 if n in set(gate) else 0 for n in range(len(NP))]].astype('<i4'))
 names = sorted({e.name for e in E}); ni = {n: k for k, n in enumerate(names)}
 block('NAME', b''.join(n.encode() + b'\0' for n in names))
@@ -597,5 +650,5 @@ for h, w in zip(houses, W):
     out.append(struct.pack('<iihhHBBBBBBHH', *i32(c), round(h.lo * 20), round(h.top * 20), round(rise * 100), min(b.fl, 60), h.near | (rise > 0) << 1, nat, use, len(rings), 0, len(vu), len(tri)) + np.array(rings, '<u2').tobytes()
                + np.round((v - c) * 100).astype('<i2').tobytes() + np.round(np.clip(lo_, -50, 1500) * 20).astype('<i2').tobytes() + fl.astype('u1').tobytes() + vu.astype('<i2').tobytes() + tri.astype('<u2').tobytes())
 block('HOUS', struct.pack('<I', len(out)), *out)
-block('TREE', np.c_[i32(trees[:, :2]), trees[:, 2].astype(int)].astype('<i4')); block('LOOP', i32(loop)); block('AREA', i32(np.array(AREA.buffer(3).exterior.coords)[:-1]))
+block('TREE', np.c_[i32(trees[:, :2]), trees[:, 2].astype(int)].astype('<i4')); block('LOOP', i32(loop)); block('AREA', i32(np.array(WALL.exterior.coords)[:-1])); block('ISLE', *[struct.pack('<I', len(q.coords) - 1) + i32(np.array(q.coords)[:-1]).tobytes() for q in WALL.interiors])
 f.close(); log('wrote', OUT, os.path.getsize(OUT) // 1024, 'kB')
