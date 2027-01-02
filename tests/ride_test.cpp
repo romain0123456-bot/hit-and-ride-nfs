@@ -768,6 +768,33 @@ static void passTest(){
     CHECK(!r.nearMisses&&!r.passChain&&!r.passTime);
 }
 
+// On the keyboard the throttle is flat out or shut. Holding it through a bend
+// must not swing the tail out; the rear brake and the drift contests still do.
+static void gripTest(){
+    Track t=road();
+    t.def=trackList()[1]; t.def.half=200; t.def.wet=0;
+    for(int id=0;id<BIKES();++id){
+        auto slip=[&](int mode,float kmh,bool rearBrake){
+            Race r; r.mine=id;
+            r.startMode(t,mode,1,0,0,13,10000,1600);
+            r.place(r.b[0],1600,0,kmh/3.6f);
+            r.b[0].gear=kmh>150?5:kmh>90?4:3;
+            Input in; in.manual=true; in.steer=1;
+            if(rearBrake) in.rearBrake=1; else in.throttle=1;
+            float most=0;
+            for(int j=0;j<100;++j){ r.step(in); most=std::max(most,fabsf(r.driftAngle)*57.2958f); }
+            CHECK(r.b[0].state==RIDING&&r.b[0].off==0);
+            return most;
+        };
+        const float town=slip(MODE_ROAM,60,false), quick=slip(MODE_ROAM,120,false), fast=slip(MODE_ROAM,180,false);
+        const float brake=slip(MODE_ROAM,80,true), contest=slip(MODE_DRIFT,80,false);
+        printf("GRIP %s | gas in a bend: 60 km/h %.1f deg, 120 %.1f, 180 %.1f | rear brake %.1f | drift contest %.1f\n",
+               bikeList()[id].name.c_str(),town,quick,fast,brake,contest);
+        CHECK(town<6.5f&&quick<3.f&&fast<1.5f);
+        CHECK(brake>8.f&&contest>8.f);
+    }
+}
+
 static void countersteerTest(){
     Track t=road();
     t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
@@ -1915,6 +1942,7 @@ int main(){
     overtakeTest();
     tireTest();
     stuntTest();
+    gripTest();
     countersteerTest();
     slipstreamTest();
     passTest();

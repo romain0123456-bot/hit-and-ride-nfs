@@ -619,7 +619,13 @@ void Race::move(int i,Input in){
             const float gasLoad=std::max(sstep(.58f,.95f,gas),correction*.82f*sstep(.25f,.68f,gas));
             const float speedWin=sstep(6.5f,14.5f,av)*(1.f-.32f*sstep(56.f,82.f,av));
             const float nosKick=(k.nitro>.1f)?1.35f:1.f;
-            const float wantPower=std::clamp(std::max(leanLoad,.82f*correction)*gasLoad*speedWin*gearTrq*tireGrip*surfaceSlip*nosKick*(1.f-rearBrakeNow),0.f,1.f);
+            // Outside the drift contests the rear tyre hooks up: a key is either
+            // flat out or shut, so gas in a bend cannot by itself mean "slide".
+            // Only a deep lean in the low gears lets it move a few degrees; the
+            // rear brake still starts a real slide and opposite lock carries it.
+            const float hooked=mode==MODE_DRIFT?1.f:
+                lerpf(.12f,.42f,sstep(.28f,.44f,fabsf(k.lean))*(1.f-sstep(18.f,34.f,av)))*(1.f+.5f*wetLoss);
+            const float wantPower=std::clamp(std::max(leanLoad*hooked,.82f*correction)*gasLoad*speedWin*gearTrq*tireGrip*surfaceSlip*nosKick*(1.f-rearBrakeNow),0.f,1.f);
             powerSlide=mix(powerSlide,wantPower,ease(wantPower>powerSlide?8.5f:11.5f));
             if(powerSlide>.08f) k.rpm=std::min(1.03f,k.rpm+.055f*powerSlide);
         }
