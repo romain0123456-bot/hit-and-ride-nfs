@@ -561,7 +561,7 @@ void Game::drawHud(UI&u){
             comboBadge(u,right,y,join,big,std::string(frontUp?"WHEELIE":"STOPPIE")+cue,race.highLift()?RED():race.balanced()?GREEN():GOLD(),angle/zone.limit,race.balanced()?GREEN():race.highLift()?RED():UG_CYAN(1));
         }
         else if(race.driftChain>40.f){ snprintf(s,sizeof s,"DRIFT ×%.1f%s",race.driftMul,race.controlledDrift()?" · MAÎTRISE":race.driftWallBonus?" · BORD":""); comboBadge(u,right,y,join,points(race.driftChain),s,GOLD(),race.driftHoldT/Race::driftWindow); }
-        else if(race.powerSlide>.18f||race.rearSlide>.18f){ snprintf(big,sizeof big,"%.0f°",fabsf(race.driftAngle)*57.2958f); comboBadge(u,right,y,join,big,race.powerSlide>=race.rearSlide?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",GOLD()); }
+        else if(race.sliding()){ snprintf(big,sizeof big,"%.0f°",fabsf(race.driftAngle)*57.2958f); comboBadge(u,right,y,join,big,race.powerSlide>=race.rearSlide?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",GOLD()); }
         else if(race.passChain>0){ snprintf(big,sizeof big,"SÉRIE %d",race.passChain); snprintf(s,sizeof s,"SPEED COMBO · NOS ×%.2f",race.nosMultiplier()); comboBadge(u,right,y,join,big,s,GOLD(),race.passTime/Race::passWindow); }
     } else {
     if(race.burnout>.04f){
@@ -588,7 +588,7 @@ void Game::drawHud(UI&u){
         u.box(x+12,y+33,272,5,W(.25f),2);
         u.box(x+12+lo*272,y+33,(hi-lo)*272,5,GREEN(.95f),2);
         u.box(x+10+272*std::clamp(angle/zone.limit,0.f,1.f),y+28,4,15,accent,2);
-    } else if(race.powerSlide>.18f||race.rearSlide>.18f){
+    } else if(race.sliding()){
         const bool pwr=(race.powerSlide>=race.rearSlide);
         snprintf(s,sizeof s,"%s  %.0f°",pwr?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",fabsf(race.driftAngle)*57.2958f);
         const float ww=u.width(s,24,BLACK_I)+32;

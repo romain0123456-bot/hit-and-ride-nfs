@@ -52,7 +52,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     else { laps=0; targetDist=0; }
 
     riders=std::clamp(riders,1,int(riderList().size()));
-    b.assign(riders,{}); mind.assign(riders,{}); doll.assign(riders,{}); rivalNav.assign(riders,{});
+    b.assign(riders,{}); mind.assign(riders,{}); doll.assign(riders,{}); rivalNav.assign(riders,{}); cruise.assign(riders,{});
     const int cop=(riders>COP()&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT&&mode!=MODE_CHRONO)?COP():-1;
     const int grid=cop>0?cop:riders;
     for(int i=0;i<riders;i++){
@@ -94,7 +94,8 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         } else {
             // CIRCUIT, SPRINT & STREET X / DRIFT: staggered street grid behind startS
             const int slot=i==0?grid-1:i-1; const float back=8+4.6f*slot;
-            place(b[i],startS-back,slot%2?-1.9f:1.9f,0); b[i].prog=-back; m.lane=b[i].d;
+            float side=slot%2?-1.9f:1.9f; if(!tr.own.empty()) side=lerpf(tr.val(tr.own,startS-back),std::min(tr.val(tr.kerbR,startS-back),tr.def.half-1.f),slot%2?.15f:.85f);          // in town, both rows on our side of the street
+            place(b[i],startS-back,side,0); b[i].prog=-back; m.lane=b[i].d;
         }
     }
     if(mode==MODE_OUTRUN&&outrunRival>0) outrunBase=0;          // rival starts 10 m ahead; player must reach +250 m
@@ -165,6 +166,7 @@ bool Race::challengeOutrun(int rivalIdx, float targetGap){
 float3 Race::focus(int i) const { const Body&k=b[i]; if(k.state==RIDING||k.state==MOUNT||k.state==AWAY||doll.empty()) return v3(k.x,k.y,k.z); return doll[i].p[0]-v3(0,.45f,0); }
 
 void Race::resetStunts(){
+    wheelieAsked=false; popRest=0;
     wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=forkLoad=balanceTime=0;
     driftAngle=rearSlide=powerSlide=0;
     clearDrift();
@@ -383,7 +385,7 @@ void Race::move(int i,Input in){
                     const float response=std::clamp(.65f*B.pull/9.5f+.35f*B.agile,.8f,1.2f);
                     const float arm=1.f-.16f*std::clamp(playerTune.swingarm,0,2);
                     const float kickW=(.70f+1.65f*clutchRev)*gearMul*response*arm*motor.lift;
-                    wheelieVel=std::max(wheelieVel,kickW);
+                    wheelieVel=std::max(wheelieVel,kickW); wheelieAsked=true;
                     clutchLock=.85f; clutchRev=0.f; // lift only, never inject road speed
                 }
             }
@@ -440,6 +442,8 @@ void Race::move(int i,Input in){
     const float warmGrip=(i==0)?(1.f+.08f*sstep(45.f,88.f,tireTemp)-.04f*sstep(114.f,130.f,tireTemp)):1.f;
     const float alsPunch=(i==0&&alsBoost>0.f&&in.throttle>.4f)?1.10f:1.f;
     float push=(k.throttle*revCut*warmGrip*alsPunch*std::min(B.pull*torque,boost*B.power/std::max(av,8.f))+(nosPush*kick)+dragBonus)*driveEngage*(1-.45f*soft);
+    // At the limiter the engine only holds the speed: the push fades into the drag.
+    if(i==0&&B.most>0&&k.nitro<=0) push=std::min(push,lerpf(push,B.drag*v*v+.25f,sstep(B.most-1.5f,B.most,av)))*(av>B.most?0.f:1.f);
     if(i==0&&outOfFuel){
         // Tank dry: bike sputters in limp mode (~47 km/h) until you reach a gas station or press R for roadside tow!
         if(av>13.0f) push=0.f;
@@ -480,15 +484,22 @@ void Race::move(int i,Input in){
             if(exMode==2) alsBoost=.48f;
             popTimer=(exMode==2)?(.09f+.10f*rnd()):(.28f+.22f*rnd());
         }
+        const float snap=in.throttle-prevThrottle; popRest=std::max(0.f,popRest-DT);
         prevThrottle=mix(prevThrottle,in.throttle,ease(10.f));
         prevGear=k.gear;
 
-        if(k.air||v<1.5f){ wheelie=mix(wheelie,0.f,ease(10)); wheelieVel=0; wheelieHoldT=0; }
+        if(k.air||v<1.5f){ wheelieAsked=false; wheelie=mix(wheelie,0.f,ease(10)); wheelieVel=0; wheelieHoldT=0; }
         else {
             // Natural power-wheelie lift in 1st gear / NOS + clutch-kick sustain via throttle
             if(wheelie<=0&&wheelieVel<=0&&!outOfFuel&&fb<.1f&&rb<.1f&&in.throttle>.88f&&!clutchHeld&&v>4.f&&v<24.f&&(k.gear==1||k.nitro>.2f)){
                 wheelieVel=(k.nitro>.2f?.48f:.19f)*(1.f-.16f*playerTune.swingarm);
             }
+            // A light bike with a short wheelbase: snapping the throttle open is enough, upright and in first or second,
+            // now and then. Otherwise it pulls like the others, so that riding hard is not one long wheelie.
+            if(B.pop>0&&popRest<=0&&wheelie<=.02f&&wheelieVel<.3f&&!outOfFuel&&fb<.1f&&rb<.1f&&!clutchHeld&&snap>.45f&&v>5.f&&v<20.f&&k.gear<=2&&fabsf(k.lean)<.12f){
+                wheelieVel=B.pop*1.15f*(1.f-.16f*playerTune.swingarm); popRest=8.f;
+            }
+            if(wheelie<=0&&wheelieVel<=0) wheelieAsked=false;
             if(wheelie>0||wheelieVel>.05f){
                 float wAcc=-2.15f*cosf(wheelie);                                                                     // gravity pulls front wheel down
                 const float gF=k.gear<=2?1.08f:k.gear==3?.90f:k.gear==4?.72f:.45f;
@@ -496,9 +507,11 @@ void Race::move(int i,Input in){
                 const float stuntPop=1.f-.12f*std::clamp(playerTune.suspStiff,-1.f,1.f);                             // softer stunt suspension lifts easier
                 const float thrLift=k.throttle*motor.lift*driveEngage*gF*(2.55f+1.1f*(k.nitro>.1f))*swDamp*stuntPop*std::clamp(1.12f-av/72.f,.28f,1.f);
                 const float softCap=1.f-.72f*sstep(.40f,.62f,wheelie);                                               // progressive balance point around 24-34 deg
-                wAcc+=thrLift*softCap;
+                // Power alone only makes the front light. A real wheelie is asked for.
+                wAcc+=thrLift*softCap*(wheelieAsked?1.f:.86f);
                 wAcc-=rearBrakeNow*5.2f;                                                                             // rear brake smoothly catches & lowers wheelie!
                 wAcc-=frontBrakeNow*7.2f;                                                                            // front brake drops nose immediately
+                wAcc-=.15f*sstep(.30f,.80f,fabsf(k.steer));                                                         // turning the bars helps it down again
                 // Progressively catch excessive lift instead of riding the hard stop.
                 const float high=sstep(.40f,.61f,wheelie);
                 wAcc-=high*(2.5f+6.f*std::max(0.f,wheelieVel));
@@ -619,7 +632,13 @@ void Race::move(int i,Input in){
             const float gasLoad=std::max(sstep(.58f,.95f,gas),correction*.82f*sstep(.25f,.68f,gas));
             const float speedWin=sstep(6.5f,14.5f,av)*(1.f-.32f*sstep(56.f,82.f,av));
             const float nosKick=(k.nitro>.1f)?1.35f:1.f;
-            const float wantPower=std::clamp(std::max(leanLoad,.82f*correction)*gasLoad*speedWin*gearTrq*tireGrip*surfaceSlip*nosKick*(1.f-rearBrakeNow),0.f,1.f);
+            // Outside the drift contests the rear tyre hooks up: a key is either
+            // flat out or shut, so gas in a bend cannot by itself mean "slide".
+            // Only a deep lean in the low gears lets it move a few degrees; the
+            // rear brake still starts a real slide and opposite lock carries it.
+            const float hooked=mode==MODE_DRIFT?1.f:
+                lerpf(.12f,.42f,sstep(.28f,.44f,fabsf(k.lean))*(1.f-sstep(18.f,34.f,av)))*(1.f+.5f*wetLoss);
+            const float wantPower=std::clamp(std::max(leanLoad*hooked,.82f*correction)*gasLoad*speedWin*gearTrq*tireGrip*surfaceSlip*nosKick*(1.f-rearBrakeNow),0.f,1.f);
             powerSlide=mix(powerSlide,wantPower,ease(wantPower>powerSlide?8.5f:11.5f));
             if(powerSlide>.08f) k.rpm=std::min(1.03f,k.rpm+.055f*powerSlide);
         }
@@ -809,23 +828,12 @@ void Race::move(int i,Input in){
     k.wheel=fmodf(k.wheel+k.speed*DT/.31f,6.2831853f);
     // off-course recovery: in open-world CITY Free Roam NEVER snap back to a circuit; R snaps cleanly to nearest street!
     if(open){
-        if(!in.manual){ bool stuck=(k.speed<3.f&&clock>3.f); k.stuck=stuck?k.stuck+DT:0; }
+        if(!in.manual){ bool stuck=(k.speed<3.f&&clock>3.f)&&!(size_t(i)<cruise.size()&&cruise[size_t(i)].wait>0.f&&cruise[size_t(i)].wait<40.f); k.stuck=stuck?k.stuck+DT:0; }
         if((!in.manual&&k.stuck>3.5f)||k.y<.4f||in.reset){
             if(openDrag()){ resetDrag(i,in.manual?0.f:12.f); return; }
             const CityGrid& G=cityGrid();
             { float wx=k.x,wz=k.z,wy=0; if(G.fastRoadPose(wx,wz,k.y,wy)){ if(fabsf(remainderf(wy-k.yaw,6.2831853f))>1.5708f) wy+=float(M_PI); placeAt(k,wx,wz,wy,in.manual?0.f:12.f,k.y); if(i==0) resetStunts(); events.push_back({RESET,i,1}); return; } }
-            int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
-            G.distToStreet(k.x,k.z,nullptr,&eIdx,nullptr,&cl);
-            const auto& e=G.edges[size_t(std::clamp(eIdx,0,int(G.edges.size())-1))];
-            float bestS=e.len*.5f, bestD=1e9f;
-            for(size_t m=0;m+1<e.pts.size();m++){
-                float2 ab=e.pts[m+1]-e.pts[m]; float l2=simd_dot(ab,ab);
-                float u=l2>1e-6f?std::clamp(simd_dot(cl-e.pts[m],ab)/l2,0.f,1.f):0.f;
-                float2 p=e.pts[m]+ab*u; float d=simd_distance(cl,p);
-                if(d<bestD){ bestD=d; bestS=e.cumLen[m]+u*(e.cumLen[m+1]-e.cumLen[m]); }
-            }
-            float rx, rz, ryaw; G.edgePose(eIdx, bestS, 1, 0.f, rx, rz, ryaw);
-            if(fabsf(remainderf(ryaw-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx, bestS, -1, 0.f, rx, rz, ryaw);
+            float rx=k.x,rz=k.z,ryaw=k.yaw; G.backOnStreet(rx,rz,ryaw);
             placeAt(k,rx,rz,ryaw,in.manual?0.f:12.f);
             if(i==0) resetStunts();
             events.push_back({RESET,i,1});
@@ -938,7 +946,7 @@ void Race::step(const Input&p){
             k.wheel+=k.speed*DT/.31f;
             continue;
         }
-        const float runoff=std::string(trk->def.route)=="sommet"?0.f:24.f;          // on top of the hill one stops and looks
+        const float runoff=std::string(trk->def.route)=="sommet"||std::string(trk->def.route)=="rossetti"?0.f:24.f;          // on top of the hill, and on Place Rossetti, one stops and looks
         move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:runoff) : k.done ? autopilot(i,99,runoff) : rival(i));
     }
     resolveCarCollisions();
@@ -976,5 +984,5 @@ Input Race::autopilot(int i,float lane,float cap,float keen) const {
     if(!T.roomL.empty()) tgt=std::clamp(tgt,-T.val(T.roomL,k.s+look),T.val(T.roomR,k.s+look));
     float cv=T.val(T.curv,k.s+v*.10f), want=atanf((tgt-k.d)/look)+cv*v*.30f/4.2f;
     Input in; in.steer=std::clamp(want/eMax,-1.f,1.f);
-    float lim=std::min(cap,T.val(T.vmax,k.s+v*.06f)*keen); in.throttle=k.speed<lim?1:.15f; in.brake=std::clamp((k.speed-lim-.6f)*.35f,0.f,1.f); if(in.brake>.05f) in.throttle=0; return in;
+    float lim=std::min(cap,T.val(T.vmax,k.s+v*.06f)*keen); in.throttle=k.speed<lim?1:.15f; in.brake=std::clamp((k.speed-lim-.6f)*.35f,0.f,1.f); if(in.brake>.05f) in.throttle=0; if(cap<=0){ in.throttle=0; in.brake=.7f; } return in;          // told to stop: stay stopped, no creeping on
 }

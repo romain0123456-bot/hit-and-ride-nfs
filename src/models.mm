@@ -38,6 +38,7 @@ static void buildCluster(id<MTLDevice> dev,BikeModel& bike,int model){
         {1.005f,.327f,.62f,.353f}, // Hearse
         {1.103f,.365f,.70f,.312f}, // Scapegoat
         {1.065f,.377f,.67f,.332f}, // Nineteen
+        {1.205f,.318f,.67f,.312f}, // Midnight SM
     };
     const auto& m=mounts[model<int(std::size(mounts))?model:0];
     const bool round=model==2||model==4;

@@ -47,6 +47,7 @@ struct CityGrid {
         float x = 0.f, z = 0.f, y = 5.8f; // explicit IGN-calibrated smooth road elevation (m)
         int zone = 0;       // 0 = Azuria Bay, 2 = Bayview Village, 3 = Autoroute Nord A8
         float radius = 8.5f;
+        bool gate = false;  // real town: the street goes on, the map does not
         std::vector<int> adj; // indices into edges
     };
 
@@ -65,6 +66,9 @@ struct CityGrid {
         int lanes = 2;              // on the whole carriageway
         float stopA = 20.f, stopB = 20.f; // metres from the node to the stop line
         float stopFor(int dir) const { return dir>0?stopB:stopA; }
+        // The real town: how many lanes run one way, and where the middle of the outer or the next one is, metres right of the centre line
+        int lanesPerWay() const { return oneway?std::max(1,lanes):std::max(1,lanes/2); }
+        float laneAt(bool passing) const { const int n=lanesPerWay(), all=oneway?n:2*n; return ((all-1)*.5f-(passing&&n>1?1:0))*std::min(3.25f,2.f*halfW/all); }
         const char* name = "";
         std::vector<float2> pts;    // polyline from node a -> node b (2+ points; curved streets have 5..14 points)
         std::vector<float> cumLen;  // cumulative arc-length along pts
@@ -155,6 +159,10 @@ struct CityGrid {
     bool fastRoadPose(float& x, float& z, float y, float& yaw) const;    // the middle of the fast road one is on
     // Where free roam begins
     void startPose(float& x, float& z, float& yaw) const;
+    // The nearest place on a street to go on from, heading as before. In the real town in the right lane, and never against a one-way sign
+    void backOnStreet(float& x, float& z, float& yaw) const;
+    // The street that runs along dir at p, at most out metres beyond its kerbs: its index, or -1. centre = metres from p to its centre line, to the right of dir
+    int streetAlong(float2 p, float2 dir, float out, float& centre) const;
     // Real town only: a closed loop through the real streets, for races. Empty or unknown = the long lap of the map
     std::vector<float2> raceLoop(const std::string& route) const;
     // A place on Earth, for the real town

@@ -9,7 +9,7 @@ A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built
 - **`NICE`, the real town at 1:1 (new, in Free Ride):**
   - 188 km of real streets from Magnan to the port, Libération and Acropolis, with their true widths, slopes, one-way signs and names, and 24,900 real buildings at their real heights, built from IGN's open data (see `CREDITS.md`).
   - Landmarks modelled by hand, floodlit at night (`src/nicemonuments.h`): the Russian cathedral, Notre-Dame, Sainte-Réparate, the Opera, the Palais de la Méditerranée, the station, la Tête Carrée, the war memorial, and Place Masséna with its arcades, checkered paving and Fountain of the Sun.
-  - Traffic keeps to its lanes and one-way streets, the GPS knows the town, and the world map lists real places (Negresco, Garibaldi, station, MAMAC…).
+  - Traffic and the bikers of the gangs keep to their side of the road, to the tarmac and to the one-way signs, the GPS knows the town, and the world map lists real places (Negresco, Garibaldi, station, MAMAC…).
   - The voie Mathis is there with its ramps and tunnel; the A8 is not yet. The twenty career missions all take place in this town, shown in the game as Azura Bay, and the first one climbs the Colline du Château at sunset. The original circuits stay in the race mode.
   - To rebuild the map: `python3 tools/nice/download.py <folder>` then `python3 tools/nice/build_map.py <folder> assets/nice/nice.map`, then `python3 tools/nice/build_ways.py <folder> assets/nice/voies.map` for the fast roads (numpy, scipy, shapely, pyproj and mapbox_earcut, about two minutes).
 - **Clean Nice Street Junctions, Road-Carved Relief & 100% Accessible Gas Stations (NEW in v4.4.0):**

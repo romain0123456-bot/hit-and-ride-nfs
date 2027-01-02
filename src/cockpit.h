@@ -222,7 +222,7 @@ inline void gloves(Cockpit&c,id<MTLDevice> dev,const BikeModel&B,const Geo&sleev
 // (the names are those of bikes.mm, in the order of models.bike)
 // The steering's own bars, grips, switches and mirrors go too: ours are drawn instead
 inline Mesh withoutBars(id<MTLDevice> dev,const std::string&root,const BikeModel&B,int bike){
-    Mesh m; Geo g; static const char*const ID[5]={"naked","sport","cruiser","scrambler","nineteen"}; if(bike>4||!readGeo(cacheOf(root)+"/bike-"+ID[bike]+"-1-0-b.geo",g)) return m; std::vector<uint32_t> keep;
+    Mesh m; Geo g; static const char*const ID[6]={"naked","sport","cruiser","scrambler","nineteen","supermoto"}; if(bike>5||!readGeo(cacheOf(root)+"/bike-"+ID[bike]+"-1-0-b.geo",g)) return m; std::vector<uint32_t> keep;
     for(size_t i=0;i<g.i.size();i+=3){ float3 c=v3(0,0,0); for(int k=0;k<3;k++){ const auto&p=g.v[g.i[i+k]].p; c+=v3(p.x,p.y,p.z)/3; } if(!(fabsf(c.x)>.145f&&c.y>B.pivot.y-.10f)) keep.insert(keep.end(),{g.i[i],g.i[i+1],g.i[i+2]}); }
     g.i.swap(keep); m=upload(dev,g); m.base=B.part[0][1].base; m.nor=B.part[0][1].nor; m.arm=B.part[0][1].arm; return m; }
 inline std::vector<Cockpit> build(id<MTLDevice> dev,const Models&M,const std::string&root){          // needs RIG
