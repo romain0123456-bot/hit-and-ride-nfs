@@ -358,7 +358,10 @@ void Game::update(float dt,const Keys&k){
     if(page==LOADING||!R.w) return;
     // Live accelerated 24h Mediterranean cycle or Rainy Neon Night preset
     const vue::Vue*held=page==RIDE||page==PAUSED||page==RESULT?viewOf():nullptr;      // a mission with a view keeps its hour
+    const MissionSpec*away=!held&&(page==RIDE||page==PAUSED||page==RESULT)&&runningMission>=0&&runningMission<int(missionList().size())&&R.w?&missionList()[size_t(runningMission)]:nullptr;
+    if(away&&(away->id[0]!='c'||R.w->trk.def.id!=away->trackId)) away=nullptr;          // a mission on an original circuit keeps its hour, too
     if(held){ dayTime=held->hour; tod=hourToTod(dayTime); }
+    else if(away){ dayTime=todToHour(away->tod); tod=away->tod; }
     else if(cycleMode==2&&!winter::on()){ dayTime=23.25f; tod=TOD_NIGHT; }
     else if(autoCycle&&!winter::on()&&!(onSquare()&&(page==RIDE||page==RESULT))&&!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)){
         const float speedH=(page==RIDE)?(24.f/144.f):(24.f/180.f);

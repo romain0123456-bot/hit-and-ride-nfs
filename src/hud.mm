@@ -120,7 +120,7 @@ void Game::drawHome(UI&u){
     const auto&L=trackList();
     struct MRow { const char* label; std::string val; };
     const MRow rows[9]={
-        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURA BAY · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
+        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURA BAY · "+std::to_string(doneM)+"/"+std::to_string(doneM)+" · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
         {"BALADE LIBRE",             "AZURA BAY, RUE PAR RUE"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
@@ -489,7 +489,8 @@ void Game::drawMissions(UI&u){
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    ugFooter(u,{{"ENTER","LANCER LA MISSION"},{"UP DOWN","DÉFILER (20)"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
+    const std::string scroll="DÉFILER ("+std::to_string(ML.size())+")";
+    ugFooter(u,{{"ENTER","LANCER LA MISSION"},{"UP DOWN",scroll.c_str()},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
 }
 
 void Game::drawSettings(UI&u){

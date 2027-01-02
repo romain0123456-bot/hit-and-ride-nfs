@@ -301,12 +301,12 @@ int main() {
         CHECK(allFinite && rms > 0.05 && rms < 0.95, "underground PCM abnormal (finite=%d rms=%.4f)", allFinite, rms);
     }
 
-    // ---------------------------------------------------------------- 8. Crews & 20 Missions Integrity (incl. Drag 1000m, Place Masséna, Port & Street X / Drift)
+    // ---------------------------------------------------------------- 8. Crews & 24 Missions Integrity (incl. Drag 1000m, Place Masséna, Port & Street X / Drift)
     {
         const auto& crews = crewList();
         const auto& missions = missionList();
         CHECK(crews.size() == 4, "expected 4 biker crews, got %zu", crews.size());
-        CHECK(missions.size() == 20, "expected 20 missions, got %zu", missions.size());
+        CHECK(missions.size() == 24, "expected 24 missions, got %zu", missions.size());
         int todSeen[TOD_COUNT] = {}, crewSeen[CREW_COUNT] = {}, modeSeen[MODE_COUNT] = {};
         for (const auto& m : missions) {
             CHECK(ids.count(m.trackId) == 1, "mission %s invalid trackId %s", m.id, m.trackId);

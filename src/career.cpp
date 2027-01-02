@@ -409,7 +409,8 @@ const char* storyObjectiveText(int stage){
 }
 
 const std::vector<MissionSpec>& missionList(){
-    // every mission is driven in the town: its route (see niceRoutes in nicegrid.h) and how far along it the start line is
+    // the m.. missions are driven in the town: their route (see niceRoutes in nicegrid.h) and how far along it the start line is.
+    // The c.. missions leave town, one on each of the four original circuits. A save keeps them by id, never by rank.
     static const std::vector<MissionSpec> L={
         // Ch.1 — Premiers Tours de Roue
         {"m01","PREMIER TOUR · LA COLLINE",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_APEX,     1500, 250, 2300.f,  100.f, 3, "1er janvier, 16 h 24 : grimpe au sommet de la colline du Château et regarde le soleil tomber dans la baie.", "sommet"},
@@ -422,25 +423,33 @@ const std::vector<MissionSpec>& missionList(){
         {"m06","L'HEURE BLEUE DU PORT",         "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_PHANTOMS, 2900, 460, 4100.f, 1100.f, 6, "Un grand tour qui part et finit au port Lympia, entre les bateaux et les façades ocre.", "chateau"},
         // Ch.6 — Drag sur la Promenade, puis le centre et la vieille ville : un lieu avec sa vue par course (voir nicevues.h)
         {"m07","DRAG À L'AUBE · ALBERT-IER",    "nice",   MODE_DRAG,    TOD_MORNING, CREW_JACKALS,  3200, 520,  970.f, 1900.f, 1, "1000 m à fond le long du jardin Albert-Ier, entre les palmiers et la mer, au lever du jour. Boîte manuelle.", "mer"},
+        {"c01","SPRINT DE LA CORNICHE · BAYVIEW",  "coast",  MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3300, 530, 3800.f,  200.f, 6, "Hors d'Azura Bay : la route côtière de Bayview Village au soleil couchant, du motel à la station Route 99."},
         {"m08","STUNT DE NUIT · MASSÉNA",       "nice",   MODE_STUNT,   TOD_NIGHT,   CREW_JACKALS,  3400, 540,15000.f,    0.f, 0, "La place est à toi 90 secondes : wheelings, stoppies, burnouts, tours sur place. Varie les figures : les répéter paie de moins en moins.", "chateau"},
         {"m09","COUCHER SUR LE PAILLON",        "nice",   MODE_SPRINT,  TOD_SUNSET,  CREW_REDLINE,  3600, 580, 3500.f, 2750.f, 6, "Départ le long du miroir d'eau au soleil couchant, puis le port et la vieille ville.", "chateau"},
         {"m10","NUIT PLACE GARIBALDI",          "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_REDLINE,  4000, 640,    3.f, 1350.f, 7, "3 tours sous les arcades : la place Garibaldi, la rue Ségurane et le haut du port.", "garibaldi"},
         {"m11","DUEL SOUS LA PLUIE · MAMAC",    "nice",   MODE_OUTRUN,  TOD_NIGHT,   CREW_PHANTOMS, 4200, 660,  240.f, 2050.f, 1, "Duel 1v1 au pied des tours de marbre du musée, sur chaussée mouillée. Prends 240 m !", "chateau"},
+        {"c02","PLEIN GAZ À MIDI · RED MESA",      "desert", MODE_SPRINT,  TOD_DAY,     CREW_JACKALS,  4300, 680, 4200.f,  600.f, 6, "Longues lignes droites et virages aveugles dans le canyon, sous le soleil de midi."},
         {"m12","GLISSES AU MARCHÉ · SALEYA",    "nice",   MODE_DRIFT,   TOD_MORNING, CREW_PHANTOMS, 4400, 700, 6000.f,   20.f, 0, "Le marché du cours Saleya est à toi : tourne autour des étals et enchaîne les glisses.", "saleya"},
         // Ch.7 — Roi d'Azura Bay
         {"m13","DRAG DE NUIT · JEAN-MÉDECIN",   "nice",   MODE_DRAG,    TOD_NIGHT,   CREW_JACKALS,  5000, 780,  750.f,  110.f, 1, "750 m tout droit de la place Masséna vers la gare, entre les rails du tramway et sous les néons.", "medecin"},
         {"m14","OUTRUN DE LA CATHÉDRALE RUSSE", "nice",   MODE_OUTRUN,  TOD_DAY,     CREW_JACKALS,  4800, 740,  220.f,   20.f, 1, "Duel 1v1 autour des bulbes verts de la cathédrale russe : prends 220 m !", "russe"},
         {"m15","SPRINT SOUS LA PLUIE · MATHIS", "nice",   MODE_SPRINT,  TOD_NIGHT,   CREW_PHANTOMS, 5200, 800, 2400.f,  150.f, 6, "Pleine vitesse sur la voie Mathis, au-dessus des toits et sous la pluie. Aucune voiture : que toi et eux.", "mathis"},
+        {"c03","DUEL DES ÉPINGLES · GLACIER",      "alpine", MODE_OUTRUN,  TOD_MORNING, CREW_PHANTOMS, 5400, 840,  200.f,  300.f, 1, "Duel 1v1 au petit matin sur le col de Glacier Touge : prends 200 m dans les épingles !"},
         {"m16","DRIFT DEVANT LA GARE",          "nice",   MODE_DRIFT,   TOD_SUNSET,  CREW_REDLINE,  5600, 880, 11000.f,  20.f, 1, "Le parvis de la gare Thiers est à toi : enchaîne les glisses, objectif 11 000 pts.", "gare"},
         // the basse corniche along the sea, a halt in the garden of the villa, then the race home
         {"m17","CAP SUR SAINT-JEAN-CAP-FERRAT", "nice",   MODE_SPRINT,  TOD_DAY,     CREW_APEX,     5800, 900, 7840.f,  400.f, 5, "Du port Lympia à la villa Ephrussi par la route du bord de mer. Deux manches : l'aller, une pause sur la vue, puis le retour à gagner.", "ephrussi", 7650.f},
         {"m18","GRAND PRIX DE LA GARE",         "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,     6400, 980,    2.f, 2800.f, 7, "2 tours rapides de la Libération à l'avenue Jean Médecin.", "liberation"},
         {"m19","BOSS OUTRUN · PROMENADE",       "nice",   MODE_OUTRUN,  TOD_SUNSET,  CREW_APEX,     7200,1150,  300.f,  600.f, 1, "Duel de boss au coucher du soleil sur la Promenade : prends 300 m !", "mer"},
+        {"c04","DRAG DE NUIT · RIVIERA CLASSIC",   "city",   MODE_DRAG,    TOD_NIGHT,   CREW_APEX,     7800,1250,  970.f,  100.f, 1, "Retour aux origines : 1000 m tout droit de nuit sur Riviera Classic, juste avant la finale. Boîte manuelle."},
         {"m20","ROI D'AZURA BAY · FINALE",      "nice",   MODE_CIRCUIT, TOD_NIGHT,   CREW_APEX,    12000,1800,    3.f, 3400.f, 7, "Grande finale en 3 tours, départ Place Masséna sous les néons d'Azura Bay !", "chateau"}
     };
     return L;
 }
 
+int missionIndex(const char* id){
+    const auto&L=missionList(); for(int i=0;i<int(L.size());i++) if(!strcmp(L[size_t(i)].id,id)) return i;
+    return -1;
+}
 int missionRematchCash(const MissionSpec& m){
     return std::min(1800, std::max(450, int(roundf(m.cash * .35f / 50.f)) * 50));
 }
