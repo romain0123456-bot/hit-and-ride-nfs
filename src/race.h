@@ -136,6 +136,9 @@ struct Pursuit {
     }
 };
 
+// What the player is doing with the bike, for whoever counts tricks.
+enum Trick { TRICK_NONE, TRICK_WHEELIE, TRICK_SLOW_WHEELIE, TRICK_STOPPIE, TRICK_BURNOUT, TRICK_SPIN, TRICK_CIRCLE };
+
 struct RideFrameExtV2 {
     float rainWet=0.f, trafficHour=13.f, pursuitEscape=0.f;
     float wheelie=0.f, stoppie=0.f, driftAngle=0.f, burnout=0.f, popFlash=0.f;
@@ -166,9 +169,29 @@ struct Race {
     };
     static constexpr BalanceZone frontLift{.30f,.50f,.55f,.66f,.30f};
     static constexpr BalanceZone rearLift{.15f,.265f,.29f,.38f,.22f};
+    // Held on purpose at low speed, the bike stands close to its balance point.
+    static constexpr BalanceZone slowZone{.52f,.92f,.95f,1.02f,.45f};
+    static constexpr BalanceZone noseZone{.42f,.80f,.84f,.90f,.45f};
+    const BalanceZone& frontZone() const { return slowLift>.5f?slowZone:frontLift; }
+    const BalanceZone& rearZone() const { return noseLift>.5f?noseZone:rearLift; }
     float balanceTime=0;
     bool balanced() const { return balanceTime>=.2f; }
-    bool highLift() const { return wheelie>frontLift.warning||stoppie>rearLift.warning; }
+    bool highLift() const { return wheelie>frontZone().warning||stoppie>rearZone().warning; }
+    // Slow riding. Every one of these has its own controls and grows from 0 to 1, so ordinary riding never meets them.
+    float slowLift=0;            // on the rear wheel at walking pace: the gas lifts, the rear brake holds
+    float noseLift=0;            // rolling on the front wheel: front brake with the clutch in
+    float circle=0;              // the rear wheel slides round in a circle, -1 left .. 1 right
+    int circleWay=0; float circleT=0;
+    float spin=0;                // turning on the spot round the front wheel (rad/s, + to the right)
+    float dip=0;                 // part of the lean that a tight bend at low speed adds, without changing the line
+    Trick trick() const {
+        if(b.empty()||b[0].state!=RIDING||b[0].air) return TRICK_NONE;
+        if(fabsf(spin)>.6f) return TRICK_SPIN;
+        if(fabsf(circle)>.45f) return TRICK_CIRCLE;
+        if(wheelie>.14f) return slowLift>.5f?TRICK_SLOW_WHEELIE:TRICK_WHEELIE;
+        if(stoppie>.08f) return TRICK_STOPPIE;
+        return burnout>.16f?TRICK_BURNOUT:TRICK_NONE;
+    }
     bool wheelieAsked=false;      // started on purpose with the clutch, not by the pull of first gear
     float popRest=0;             // seconds before an eager bike may lift its wheel on the throttle again
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;

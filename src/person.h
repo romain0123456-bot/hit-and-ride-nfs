@@ -7,7 +7,7 @@ struct Person {
     int late=28, every=8; float sloppy=.12f, dare=.90f; bool fights=false;      // steps of 1/120 s before he sees it; between two decisions; how badly he judges; how much of the sensible speed he dares
     int keys=0;                                                                 // how often he pressed a steering key
     Input press(const Race&g){
-        const Track&T=*g.trk; const Body&b=g.b[0]; const float H=T.def.half; in.manual=true; in.hit=in.kick=in.reset=in.nitro=in.shiftUp=in.shiftDown=false; seen.push_back({b.s,b.d,remainderf(b.yaw-T.dir(T.wrap(int(b.s/T.ds))),6.2831853f),b.speed,b.lean}); while(int(seen.size())>late) seen.pop_front(); const Seen q=seen.front(); rest-=DT; if(b.state!=RIDING){ key=0; in={}; in.manual=true; lost=0; return in; }
+        const Track&T=*g.trk; const Body&b=g.b[0]; const float H=T.def.half; in.manual=true; in.hit=in.kick=in.reset=in.nitro=in.shiftUp=in.shiftDown=false; seen.push_back({b.s,b.d,remainderf(b.yaw-T.dir(T.wrap(int(b.s/T.ds))),6.2831853f),b.speed,b.lean-g.dip}); while(int(seen.size())>late) seen.pop_front(); const Seen q=seen.front(); rest-=DT; if(b.state!=RIDING){ key=0; in={}; in.manual=true; lost=0; return in; }
         if(g.mode==MODE_DRAG&&g.clock>=0&&b.gear<6&&b.rpm>=.86f) in.shiftUp=true;
         if(n++%every==0){ float v=std::max(q.v,4.f), look=7+v*.85f, line=T.val(T.line,q.s+look)*.8f, tgt=line; float left=0, right=0;
             // cars and riders in the way: which side has more room?

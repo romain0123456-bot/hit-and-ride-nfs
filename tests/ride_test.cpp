@@ -945,6 +945,68 @@ static void stuntTest(){
     CHECK(peaks[1]>peaks[2]+.04f);
 }
 
+// Slow riding: each figure comes only when its controls are held, can be steered, and lets go by itself.
+static void slowStuntTest(){
+    Track t=road(); t.def=trackList()[1]; t.def.wet=0; t.def.half=45;
+    for(int id=0;id<BIKES();++id){
+        Race r; r.mine=id; float turned=0;
+        auto reset=[&](float v,int gear){ r.startMode(t,MODE_ROAM,1,0,0,13,2200,1600); r.place(r.b[0],1600,0,v); r.b[0].gear=gear; r.clock=5; turned=0; };
+        auto ride=[&](float secs,Input in,bool smooth=true){
+            in.manual=true;
+            for(int j=0;j<int(secs*120);++j){
+                const float yaw=r.b[0].yaw, pitch=r.b[0].pitch;
+                r.events.clear(); r.step(in); turned+=remainderf(r.b[0].yaw-yaw,6.2831853f);
+                CHECK(r.b[0].state==RIDING&&std::isfinite(r.b[0].speed));
+                if(smooth) CHECK(fabsf(r.b[0].pitch-pitch)<.04f);
+            }
+        };
+        Input gas; gas.throttle=1; Input none;
+        Input kick=gas; kick.clutch=1;
+
+        // The rear brake holds a wheelie at walking pace: higher than it ever goes by itself, slow, and turning.
+        reset(8,1); ride(.35f,kick); ride(.55f,gas);
+        CHECK(r.trick()==TRICK_WHEELIE&&r.slowLift==0);
+        Input hold=gas; hold.rearBrake=1; ride(4,hold);
+        CHECK(r.trick()==TRICK_SLOW_WHEELIE&&r.balanced()&&r.wheelie>.72f&&r.wheelie<Race::slowZone.warning);
+        CHECK(r.b[0].speed>4.5f&&r.b[0].speed<7.5f);
+        const float high=r.wheelie;
+        Input half=hold; half.throttle=.45f; ride(1.5f,half);
+        CHECK(r.wheelie<high-.08f&&r.trick()==TRICK_SLOW_WHEELIE);          // less gas, a lower wheel
+        turned=0; Input bend=hold; bend.steer=1; ride(4,bend);
+        CHECK(turned>3.1f&&r.trick()==TRICK_SLOW_WHEELIE);
+        ride(1.6f,none); CHECK(r.wheelie==0&&r.trick()==TRICK_NONE);
+        reset(8,1); ride(2,hold); CHECK(r.wheelie<.05f&&r.slowLift==0);          // without the clutch kick it stays a rear brake
+
+        // Front brake with the clutch in: the rear rises and stays up while the bike rolls, and the bars swing it round.
+        reset(13,2); Input nose; nose.frontBrake=1; nose.clutch=1; ride(1.6f,nose);
+        CHECK(r.trick()==TRICK_STOPPIE&&r.balanced()&&r.stoppie>.62f&&r.stoppie<Race::noseZone.warning&&r.b[0].speed>6);
+        const float x=r.b[0].x, z=r.b[0].z; ride(1,nose);
+        CHECK(hypotf(r.b[0].x-x,r.b[0].z-z)>4.5f&&r.stoppie>.60f);
+        turned=0; Input swing=nose; swing.steer=-1; ride(3,swing);
+        CHECK(turned<-1.5f&&r.b[0].speed>=0); ride(1.5f,nose);
+        CHECK(r.stoppie==0&&fabsf(r.b[0].speed)<.1f);
+        reset(13,2); Input brake; brake.frontBrake=1; ride(1.5f,brake); CHECK(r.noseLift==0&&r.stoppie<=Race::rearLift.limit);
+
+        // A burnout with the bars turned goes round its front wheel without leaving the spot.
+        reset(0,1); Input burn=gas; burn.frontBrake=1; burn.clutch=1; ride(.6f,burn); burn.clutch=0; ride(1,burn);
+        CHECK(r.trick()==TRICK_BURNOUT&&fabsf(turned)<.01f);
+        burn.steer=1; const float bx=r.b[0].x, bz=r.b[0].z; ride(4,burn);
+        CHECK(r.trick()==TRICK_SPIN&&r.spin>2&&turned>7&&hypotf(r.b[0].x-bx,r.b[0].z-bz)<1.6f);
+        Input away=gas; away.steer=1; ride(1.5f,away); CHECK(r.trick()==TRICK_CIRCLE);
+
+        // A clutch kick while leaned into a slow bend: the rear slides round for as long as gas and bars ask for it, both ways.
+        reset(8,1); Input lean=gas; lean.steer=-1; ride(.3f,lean); CHECK(r.circle==0);
+        Input loose=lean; loose.clutch=1; ride(.3f,loose); ride(1,lean); turned=0; ride(4,lean);
+        CHECK(r.trick()==TRICK_CIRCLE&&turned<-5.5f&&r.driftAngle<-.45f&&r.b[0].speed<9&&r.wheelie<.1f&&r.driftChain==0);
+        Input other=gas; other.steer=1; ride(1.2f,other); CHECK(r.trick()==TRICK_CIRCLE&&r.driftAngle>.4f);
+        ride(1,none); CHECK(r.trick()==TRICK_NONE&&fabsf(r.driftAngle)<.05f);
+
+        // An ordinary bend under power starts none of it.
+        reset(20,3); Input hard=gas; hard.steer=1; ride(1.5f,hard); CHECK(r.circle==0&&r.spin==0&&r.slowLift==0&&r.noseLift==0);
+        printf("SLOW %s wheelie %.0f deg\n",bikeList()[id].name.c_str(),high*57.3f);
+    }
+}
+
 static void tireTest(){
     // Deterministic flat pad derived from road() so cornering stays strictly on
     // asphalt (off == 0) while keeping rider, gear, speed, steer, tire temp and
@@ -2038,6 +2100,7 @@ int main(){
     overtakeTest();
     tireTest();
     stuntTest();
+    slowStuntTest();
     gripTest();
     wheelieTest();
     countersteerTest();
