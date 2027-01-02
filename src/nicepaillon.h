@@ -71,8 +71,8 @@ static void walks(const CityGrid&G,CityGeo&O){
     for(const auto&s:smoothPaths()){ const int n=int(s.size());
         auto side=[&](int i){ const float2 d=simd_normalize(s[size_t(std::min(n-1,i+1))]-s[size_t(std::max(0,i-1))]); return simd_make_float2(-d.y,d.x); };
         for(int i=0;i+1<n;i++){ const float2 a=s[size_t(i)],b=s[size_t(i+1)],na=side(i),nb=side(i+1); if(!open_(G,a.x,a.y,W+.4f)||!open_(G,b.x,b.y,W+.4f)) continue; Geo&g=O.bPlain[size_t(nearBlock(a))];
-            for(int k=0;k<2;k++){ const float u=-W+k*W,v=u+W; laid(G,g,a+na*u,a+na*v,b+nb*u,b+nb*v,.04f,((i/2+k)&1)?PALE:u8x4{204,194,174,255},M0); }
-            for(float k:{-1.f,1.f}) laid(G,g,a+na*(k*W),a+na*(k*(W+.28f)),b+nb*(k*W),b+nb*(k*(W+.28f)),.06f,EDGE,M0);
+            for(int k=0;k<2;k++){ const float u=-W+k*W,v=u+W; laid(G,g,a+na*u,a+na*v,b+nb*u,b+nb*v,.065f,((i/2+k)&1)?PALE:u8x4{204,194,174,255},M0); }          // above the pavements of the road mesh (.20)
+            for(float k:{-1.f,1.f}) laid(G,g,a+na*(k*W),a+na*(k*(W+.28f)),b+nb*(k*W),b+nb*(k*(W+.28f)),.085f,EDGE,M0);
             metres++;
         }
         for(int i=6;i<n-4;i+=9){ const float2 a=s[size_t(i)],m=side(i); const float k=(i/9)&1?1.f:-1.f; Geo&g=O.bPlain[size_t(nearBlock(a))];
