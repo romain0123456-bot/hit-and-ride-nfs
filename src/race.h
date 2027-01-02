@@ -22,10 +22,12 @@ struct BikeSpec {                // what makes one bike ride differently from an
     float pull, power, drag, brake, lean;      // hardest push off the line (m/s2), power per kilo, air drag, brakes (m/s2), grip in bends (the angle a real bike would need, radians)
     float agile, tough, dirt; float3 head, tail; Seat seat; float4 plate={.70f,-.95f,.80f,-.80f};
     float finalDrive=1.f;
+    float pop=0, most=0;                       // how readily the front wheel comes up when the throttle is snapped open (0 = it takes the clutch), and the speed it never rides above without nitro (m/s, 0 = only the air stops it)
     float speedScale() const { return cbrtf(power/drag)*finalDrive; }
     float top() const;
 };
 void seatJoints(const Seat&s,float3*o);      // the fifteen joints of a rider sitting there (metres, in the bike's space)
+BikeSpec supermotoRide();                    // how a supermoto rides: nervous, eager front wheel, 200 km/h at most. The bike that uses it brings its own name, model, lamps and seat
 const std::vector<BikeSpec>& bikeList(); inline int BIKES(){ return int(bikeList().size())-1; }              // how many you can choose; the last one belongs to the police
 int bikeRedline(int idx);
 // Body::rpm is crank speed / redline, including at idle. Keep the replay layout.
@@ -157,6 +159,7 @@ struct Race {
     float balanceTime=0;
     bool balanced() const { return balanceTime>=.2f; }
     bool highLift() const { return wheelie>frontLift.warning||stoppie>rearLift.warning; }
+    bool wheelieAsked=false;      // started on purpose (clutch, or an eager bike), not by the pull of first gear
     float wheelie=0, wheelieVel=0, wheelieHoldT=0, stoppie=0, stoppieVel=0, forkLoad=0, clutchSlip=0, clutchRev=0;
     float frontBrakeNow=0, rearBrakeNow=0, rearSlide=0, powerSlide=0, driftAngle=0;
     static constexpr float driftWindow=1.65f;

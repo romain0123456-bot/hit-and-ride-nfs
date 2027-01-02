@@ -59,8 +59,14 @@ const std::vector<BikeSpec>& bikeList(){
     };
     return L;
 }
+BikeSpec supermotoRide(){
+    BikeSpec B{}; B.kind="Supermoto"; B.line="Front wheel up at every chance, and never above 200."; B.model=B.engine=4;
+    B.pull=10.0f; B.power=365; B.drag=.00200f; B.brake=10.2f; B.lean=.98f; B.agile=1.26f; B.tough=.90f; B.dirt=.75f; B.pop=1.f; B.most=200/3.6f;
+    return B;
+}
 float BikeSpec::top() const {
-    return std::min(cbrtf(power/drag),speedScale()*transmission(engine).gear[6]);
+    const float free=std::min(cbrtf(power/drag),speedScale()*transmission(engine).gear[6]);
+    return most>0?std::min(free,most):free;
 }
 BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     const auto& L=bikeList();
@@ -145,6 +151,7 @@ BikeBench benchBike(int idx, const Tuning& t, int crew){
         const float hold=B.drag*mid*mid+.25f;
         if(push>hold) lo=mid; else hi=mid;
     }
+    if(B.most>0) lo=std::min(lo,B.most);
     const float cornerR=(v100*v100)/(G*tanf(std::clamp(B.lean,.35f,1.35f))*SHARP);
     return {lo*3.6f, sprintT, (vr-80.f/3.6f)*3.6f, stopM, cornerR, B.agile, float(t.maxTanks())};
 }

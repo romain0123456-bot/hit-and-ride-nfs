@@ -165,6 +165,7 @@ bool Race::challengeOutrun(int rivalIdx, float targetGap){
 float3 Race::focus(int i) const { const Body&k=b[i]; if(k.state==RIDING||k.state==MOUNT||k.state==AWAY||doll.empty()) return v3(k.x,k.y,k.z); return doll[i].p[0]-v3(0,.45f,0); }
 
 void Race::resetStunts(){
+    wheelieAsked=false;
     wheelie=wheelieVel=wheelieHoldT=stoppie=stoppieVel=forkLoad=balanceTime=0;
     driftAngle=rearSlide=powerSlide=0;
     clearDrift();
@@ -383,7 +384,7 @@ void Race::move(int i,Input in){
                     const float response=std::clamp(.65f*B.pull/9.5f+.35f*B.agile,.8f,1.2f);
                     const float arm=1.f-.16f*std::clamp(playerTune.swingarm,0,2);
                     const float kickW=(.70f+1.65f*clutchRev)*gearMul*response*arm*motor.lift;
-                    wheelieVel=std::max(wheelieVel,kickW);
+                    wheelieVel=std::max(wheelieVel,kickW); wheelieAsked=true;
                     clutchLock=.85f; clutchRev=0.f; // lift only, never inject road speed
                 }
             }
@@ -440,6 +441,8 @@ void Race::move(int i,Input in){
     const float warmGrip=(i==0)?(1.f+.08f*sstep(45.f,88.f,tireTemp)-.04f*sstep(114.f,130.f,tireTemp)):1.f;
     const float alsPunch=(i==0&&alsBoost>0.f&&in.throttle>.4f)?1.10f:1.f;
     float push=(k.throttle*revCut*warmGrip*alsPunch*std::min(B.pull*torque,boost*B.power/std::max(av,8.f))+(nosPush*kick)+dragBonus)*driveEngage*(1-.45f*soft);
+    // At the limiter the engine only holds the speed: the push fades into the drag.
+    if(i==0&&B.most>0&&k.nitro<=0) push=std::min(push,lerpf(push,B.drag*v*v+.25f,sstep(B.most-1.5f,B.most,av)))*(av>B.most?0.f:1.f);
     if(i==0&&outOfFuel){
         // Tank dry: bike sputters in limp mode (~47 km/h) until you reach a gas station or press R for roadside tow!
         if(av>13.0f) push=0.f;
@@ -480,15 +483,22 @@ void Race::move(int i,Input in){
             if(exMode==2) alsBoost=.48f;
             popTimer=(exMode==2)?(.09f+.10f*rnd()):(.28f+.22f*rnd());
         }
+        const float snap=in.throttle-prevThrottle;
         prevThrottle=mix(prevThrottle,in.throttle,ease(10.f));
         prevGear=k.gear;
 
-        if(k.air||v<1.5f){ wheelie=mix(wheelie,0.f,ease(10)); wheelieVel=0; wheelieHoldT=0; }
+        if(k.air||v<1.5f){ wheelieAsked=false; wheelie=mix(wheelie,0.f,ease(10)); wheelieVel=0; wheelieHoldT=0; }
         else {
             // Natural power-wheelie lift in 1st gear / NOS + clutch-kick sustain via throttle
             if(wheelie<=0&&wheelieVel<=0&&!outOfFuel&&fb<.1f&&rb<.1f&&in.throttle>.88f&&!clutchHeld&&v>4.f&&v<24.f&&(k.gear==1||k.nitro>.2f)){
-                wheelieVel=(k.nitro>.2f?.48f:.19f)*(1.f-.16f*playerTune.swingarm);
+                wheelieVel=(k.nitro>.2f?.48f:B.pop>0?.55f*B.pop:.19f)*(1.f-.16f*playerTune.swingarm);
+                wheelieAsked=B.pop>0;
             }
+            // A light bike with a short wheelbase: snapping the throttle open is enough, upright and in the low gears.
+            if(B.pop>0&&wheelie<=.02f&&wheelieVel<.3f&&!outOfFuel&&fb<.1f&&rb<.1f&&!clutchHeld&&snap>.45f&&v>5.f&&v<34.f&&k.gear<=3&&fabsf(k.lean)<.12f){
+                wheelieVel=B.pop*(k.gear==1?1.35f:k.gear==2?1.25f:1.10f)*(1.f-.16f*playerTune.swingarm); wheelieAsked=true;
+            }
+            if(wheelie<=0&&wheelieVel<=0) wheelieAsked=false;
             if(wheelie>0||wheelieVel>.05f){
                 float wAcc=-2.15f*cosf(wheelie);                                                                     // gravity pulls front wheel down
                 const float gF=k.gear<=2?1.08f:k.gear==3?.90f:k.gear==4?.72f:.45f;
@@ -496,9 +506,11 @@ void Race::move(int i,Input in){
                 const float stuntPop=1.f-.12f*std::clamp(playerTune.suspStiff,-1.f,1.f);                             // softer stunt suspension lifts easier
                 const float thrLift=k.throttle*motor.lift*driveEngage*gF*(2.55f+1.1f*(k.nitro>.1f))*swDamp*stuntPop*std::clamp(1.12f-av/72.f,.28f,1.f);
                 const float softCap=1.f-.72f*sstep(.40f,.62f,wheelie);                                               // progressive balance point around 24-34 deg
-                wAcc+=thrLift*softCap;
+                // Power alone only makes the front light. A real wheelie is asked for.
+                wAcc+=thrLift*softCap*(wheelieAsked?1.f:.86f);
                 wAcc-=rearBrakeNow*5.2f;                                                                             // rear brake smoothly catches & lowers wheelie!
                 wAcc-=frontBrakeNow*7.2f;                                                                            // front brake drops nose immediately
+                if(B.pop>0) wAcc-=3.2f*sstep(.30f,.80f,fabsf(k.steer));                                              // turning the bars sets it down again, so a bend is never missed
                 // Progressively catch excessive lift instead of riding the hard stop.
                 const float high=sstep(.40f,.61f,wheelie);
                 wAcc-=high*(2.5f+6.f*std::max(0.f,wheelieVel));

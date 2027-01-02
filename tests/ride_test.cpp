@@ -795,6 +795,41 @@ static void gripTest(){
     }
 }
 
+// Full gas only makes the front of an ordinary bike light; the supermoto comes up at every snap of the throttle and stops at 200.
+static void wheelieTest(){
+    Track t=road();
+    t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
+    auto& slot=const_cast<BikeSpec&>(bikeList()[4]); const BikeSpec stock=slot;      // tried in the place of a bike of the list
+    auto launch=[&](int id,float kmh,float&most){
+        Race r; r.mine=id; r.startMode(t,MODE_ROAM,1,0,0,13);
+        r.place(r.b[0],500,0,kmh/3.6f); r.b[0].gear=kmh>40?2:1;
+        Input gas; gas.manual=true; float peak=0;
+        for(int j=0;j<30;++j) r.step(gas);
+        gas.throttle=1;
+        for(int j=0;j<120*30;++j){ r.step(gas); peak=std::max(peak,r.wheelie*57.2958f); most=std::max(most,r.b[0].speed*3.6f); CHECK(r.b[0].state==RIDING); }
+        return peak;
+    };
+    float v=0;
+    for(int id=0;id<BIKES();++id){
+        const float start=launch(id,0,v), roll=launch(id,50,v);
+        printf("WHEELIE %s | full gas from rest %.1f deg, from 50 km/h %.1f deg\n",bikeList()[id].name.c_str(),start,roll);
+        if(bikeList()[id].pop<=0) CHECK(start<20.f&&roll<9.f);
+    }
+    BikeSpec moto=supermotoRide(); moto.id=stock.id; moto.name=stock.name; moto.seat=stock.seat; slot=moto;
+    float top=0, tuned=0; const float start=launch(4,0,top), roll=launch(4,50,top), quick=launch(4,80,top);
+    { Race r; r.mine=4; for(int p=0;p<UP_COUNT;p++) r.playerTune.level[p]=3; r.playerTune.gearRatio=1; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,40);
+      Input gas; gas.manual=true; gas.throttle=1; for(int j=0;j<120*25;++j){ r.step(gas); tuned=std::max(tuned,r.b[0].speed*3.6f); } }
+    { // turning the bars sets the wheel down again
+      Race r; r.mine=4; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,-40,50/3.6f); r.b[0].gear=2;
+      Input in; in.manual=true; for(int j=0;j<30;++j) r.step(in); in.throttle=1; for(int j=0;j<90;++j) r.step(in); CHECK(r.wheelie>.3f);
+      in.steer=1; for(int j=0;j<90;++j) r.step(in); printf("SUPERMOTO one second into a bend %.1f deg\n",r.wheelie*57.2958f); CHECK(r.wheelie<.2f); }
+    const BikeBench n=benchBike(4,Tuning{});
+    printf("SUPERMOTO | from rest %.1f deg, 50 km/h %.1f, 80 km/h %.1f | top %.0f km/h, card %.0f, fully tuned %.0f | 0-100 %.2f s\n",start,roll,quick,top,n.topKmh,tuned,n.sprint0100);
+    slot=stock;
+    CHECK(start>20&&roll>20&&quick>15);
+    CHECK(top>165&&top<=200.5f&&tuned>190&&tuned<=200.5f&&fabsf(n.topKmh-top)<4);
+}
+
 static void countersteerTest(){
     Track t=road();
     t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
@@ -1159,7 +1194,8 @@ static void gearAndOutrunTest(){
         CHECK(t100[0]<t100[1]&&t100[1]<t100[2]);
         CHECK(roll[0]>roll[1]&&roll[1]>roll[2]);
         CHECK(drag970[0]<drag970[2]);
-        CHECK(vmax[0]<vmax[1]&&vmax[2]>vmax[1]+8.f);
+        const float roof=bikeList()[id].most>0?bikeList()[id].most*3.6f:999.f;      // a limited bike gains speed only up to its limit
+        CHECK(vmax[0]<vmax[1]&&vmax[2]>std::min(vmax[1]+8.f,roof-3.f));
 
         // S4.25: Verify benchBike() matches real simulation and reflects every upgrade axis cleanly.
         const BikeBench stock=benchBike(id,Tuning{});
@@ -1174,11 +1210,11 @@ static void gearAndOutrunTest(){
         Tuning longG;  longG.gearRatio=+1.f;
         const BikeBench bEng=benchBike(id,eng3), bBrk=benchBike(id,brk3), bTir=benchBike(id,tir3), bWgt=benchBike(id,wgt3);
         const BikeBench bShort=benchBike(id,shortG), bLong=benchBike(id,longG);
-        CHECK(bEng.topKmh>stock.topKmh+15.f);
+        CHECK(bEng.topKmh>std::min(stock.topKmh+15.f,roof-3.f));
         CHECK(bBrk.stop100<stock.stop100-4.f);
         CHECK(bTir.cornerR<stock.cornerR-4.f&&bTir.stop100<stock.stop100-1.5f);
         CHECK(bWgt.sprint0100<stock.sprint0100-.25f);
-        CHECK(bShort.sprint0100<stock.sprint0100&&bShort.roll80>stock.roll80&&bLong.topKmh>stock.topKmh+8.f);
+        CHECK(bShort.sprint0100<stock.sprint0100&&bShort.roll80>stock.roll80&&bLong.topKmh>std::min(stock.topKmh+8.f,roof-3.f));
         Tuning full; for(int p=0;p<UP_COUNT;++p) full.level[p]=3;
         const BikeBench bFull=benchBike(id,full);
         printf("BENCH %-12s | stock %5.1f km/h %4.2fs R80 +%4.1f stop %4.1fm R100 %4.1fm | full3 %5.1f km/h %4.2fs +%4.1f %4.1fm %4.1fm\n",
@@ -1943,6 +1979,7 @@ int main(){
     tireTest();
     stuntTest();
     gripTest();
+    wheelieTest();
     countersteerTest();
     slipstreamTest();
     passTest();
