@@ -117,9 +117,9 @@ void OpenAir::wind(float breeze,float&outL,float&outR){
         tL=std::min(1.f,fabsf(flL(d.n()))*9); tR=std::min(1.f,fabsf(flR(d.n()))*9); }
     aL+=(toL-aL)*.004f; aR+=(toR-aR)*.004f; thump+=(thumpTo-thump)*.004f; wh+=(whTo-wh)*.002f;
     const float c=d.n()*.55f, x=c+d.n()*.8f, y=c+d.n()*.8f; l(x); r(y); lowL(x); lowR(y);          // mostly different in each ear, so it is wide
-    const float whistle=wh>.001f?(pipe(d.n()),pipe.bp*wh*.0015f):0;
-    outL=(hl(l.lp*aL*.085f+lowL.bp*thump*(.25f+1.5f*tL)*.11f)+whistle)*breeze;
-    outR=(hr(r.lp*aR*.085f+lowR.bp*thump*(.25f+1.5f*tR)*.11f)+whistle*.6f)*breeze; }
+    const float whistle=wh>.001f?(pipe(d.n()),pipe.bp*wh*.0034f):0;
+    outL=(hl(l.lp*aL*.190f+lowL.bp*thump*(.25f+1.5f*tL)*.21f)+whistle)*breeze;
+    outR=(hr(r.lp*aR*.190f+lowR.bp*thump*(.25f+1.5f*tR)*.21f)+whistle*.6f)*breeze; }
 // A wave every 6 to 9 seconds: it swells, breaks, and drags the pebbles back down. Far below, only its low voice is left.
 void OpenAir::sea(float surf,float swell,float&outL,float&outR){
     if((w++&31)==0){ constexpr float dt=32/SR;
@@ -132,9 +132,9 @@ void OpenAir::sea(float surf,float swell,float&outL,float&outR){
     if(surf>.01f){ waveL(d.n()); waveR(d.n());
         if(d.u()<.007f*back) grL=d.in(.3f,1); if(d.u()<.007f*back) grR=d.in(.3f,1); grL*=.975f; grR*=.975f; hitL+=(grL-hitL)*.15f; hitR+=(grR-hitR)*.15f;          // stone against stone, one grain at a time, without a hard edge
         stoneL(d.n()*hitL); stoneR(d.n()*hitR);
-        outL=(waveL.lp*env*.064f*(1-side)+(stoneL.bp*.085f+stoneL.hp*.0012f*back)*back)*surf;
-        outR=(waveR.lp*env*.064f*(1+side)+(stoneR.bp*.085f+stoneR.hp*.0012f*back)*back)*surf; }
-    if(swell>.01f){ farL(d.n()); farR(d.n()); outL+=farL.lp*far*.105f*swell; outR+=farR.lp*far*.105f*swell; } }
+        outL=(waveL.lp*env*.105f*(1-side)+(stoneL.bp*.135f+stoneL.hp*.0012f*back)*back)*surf;
+        outR=(waveR.lp*env*.105f*(1+side)+(stoneR.bp*.135f+stoneR.hp*.0012f*back)*back)*surf; }
+    if(swell>.01f){ farL(d.n()); farR(d.n()); outL+=farL.lp*far*.190f*swell; outR+=farR.lp*far*.190f*swell; } }
 
 // ================================================================ single sounds
 float Sound::oneShot(Shot&h){
