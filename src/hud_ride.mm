@@ -181,7 +181,7 @@ void Game::drawGpsHud(UI&u,float a){
         }
         const float pw=keyWidth(u,"H",action,27);
         const float bw=std::max(pw+48,locked?540.f:0.f), bh=locked?88.f:64.f;
-        const float bx=u.W/2-bw/2, by=u.H-(shown==EYES?460:168);
+        const float bx=u.W/2-bw/2, by=shown==EYES?142.f:u.H-168;
         u.box(bx,by,bw,bh,K(.86f*a),9,0,0,-.12f);
         u.box(bx,by,bw,bh,locked?RED(.90f*a):rgb(p.hex,.95f*a),9,0,2.5f,-.12f);
         keyCap(u,"H",action,u.W/2-pw/2,by+43,a,27);
@@ -272,7 +272,7 @@ void Game::drawModeHud(UI&u,float a){
             const bool inv=(race.rivalInvite==cand&&race.rivalInviteT>0.f);
             const std::string prompt=(inv?"DÉFI SPONTANÉ · ":"DÉFIER ")+rw.name+" ("+gang+")  ·  $1,200";
             const float pw=keyWidth(u,"H",prompt,24);
-            const float by=u.H-(shown==EYES?440:152);
+            const float by=shown==EYES?142.f:u.H-152;
             u.box(u.W/2-pw/2-22,by,pw+44,62,K(.82f*a),8,0,0,-.12f);
             u.box(u.W/2-pw/2-22,by,pw+44,62,inv?GOLD(.90f*a):CYAN(.80f*a),8,0,2,-.12f);
             keyCap(u,"H",prompt,u.W/2-pw/2,by+43,a,24);

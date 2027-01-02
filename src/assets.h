@@ -19,6 +19,7 @@ struct Model { std::vector<Part> parts; std::vector<std::string> imgFile; std::v
 Model loadModel(const std::string&path);
 id<MTLTexture> loadTex(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&file,bool srgb);
 id<MTLTexture> loadPacked(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&nor,const std::string&arm);      // normal xy, roughness, occlusion in one picture
+id<MTLTexture> leafTex(id<MTLDevice> d,id<MTLCommandQueue> q);          // a spray of leaves with holes between them, for the crowns of trees
 id<MTLTexture> modelTex(id<MTLDevice> d,id<MTLCommandQueue> q,const Model&m,int i,bool srgb);
 Mesh upload(id<MTLDevice> d,const Geo&g);
 void append(Geo&a,const Geo&b);

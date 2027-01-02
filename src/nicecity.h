@@ -119,25 +119,23 @@ static void blob(Geo&g,float3 c,float rx,float ry,int seg,int rows,u8x4 col,int 
     const uint32_t k=uint32_t(g.v.size()); for(int j=0;j<=rows;j++) for(int i=0;i<=seg;i++){ const float a=6.2831853f*(i%seg)/seg,b=3.14159265f*j/rows,w=.84f+.32f*h01(seed+(i%seg)*7,j*13+seed); const float3 n=v3(cosf(a)*sinf(b),cosf(b),sinf(a)*sinf(b)); Vtx v={}; v.p={c.x+n.x*rx*w,c.y+n.y*ry*w,c.z+n.z*rx*w}; v.n={n.x,n.y,n.z}; const float q=.62f+.42f*(n.y*.5f+.5f)+.16f*(h01(i%seg+seed,j)-.5f); v.col={uint8_t(col.x*q),uint8_t(col.y*q),uint8_t(col.z*q),255}; v.mr={0,226,0,0}; g.v.push_back(v); }
     for(int j=0;j<rows;j++) for(int i=0;i<seg;i++){ const uint32_t a=k+uint32_t(j*(seg+1)+i),b=a+uint32_t(seg)+1; for(uint32_t q:{a,a+1,b,a+1,b+1,b}) g.i.push_back(q); }
 }
-static void leaves(Geo&g,float3 c,float rx,float ry,int n,float size,u8x4 col,int seed){
-    for(int i=0;i<n;i++){ const float y=1-2*(i+.5f)/n,a=i*2.39996f+seed,r=sqrtf(std::max(0.f,1-y*y)),k=.86f+.30f*h01(seed+i,3); const float3 d=v3(cosf(a)*r,y,sinf(a)*r),p=c+v3(d.x*rx*k,d.y*ry*k,d.z*rx*k);
-        const float3 t=normalize(v3(h01(i,seed+5)-.5f,h01(i,seed+6)-.5f,h01(i,seed+7)-.5f)+d*.25f),b=normalize(cross(t,d)),u=normalize(cross(d,b)+d*(h01(i,seed+8)-.5f)); const float s=size*(.7f+.6f*h01(i,seed+9)),q=(.72f+.46f*(d.y*.5f+.5f))*(.76f+.48f*h01(i,seed+10)); const u8x4 cc={uint8_t(std::min(255.f,col.x*q)),uint8_t(std::min(255.f,col.y*q)),uint8_t(std::min(255.f,col.z*q)),255};
-        const uint32_t o=uint32_t(g.v.size()); const float3 e[4]={p-b*s*.5f,p+u*s*.7f,p-u*s*.7f,p+b*s*.5f}; for(auto&x:e){ Vtx v={}; v.p={x.x,x.y,x.z}; const float3 nn=normalize(d+v3(0,.35f,0)); v.n={nn.x,nn.y,nn.z}; v.col=cc; v.mr={0,216,0,0}; g.v.push_back(v); } for(uint32_t j:{0u,1u,2u,1u,3u,2u}) g.i.push_back(o+j); }
+// one clump of foliage: cards with a spray of leaves on each, all through the clump, darker towards its inside. mid = middle of the whole crown, for light that goes round it softly
+static void sprays(Geo&g,float3 c,float rx,float ry,int n,float size,u8x4 col,int seed,float3 mid){
+    for(int i=0;i<n;i++){ const float y=1-2*(i+.5f)/n,a=i*2.39996f+seed,r=sqrtf(std::max(0.f,1-y*y)),k=.50f+.52f*sqrtf(h01(seed+i,3)); const float3 d=v3(cosf(a)*r,y,sinf(a)*r),p=c+v3(d.x*rx*k,d.y*ry*k,d.z*rx*k);
+        const float3 face=normalize(d+v3(h01(i,seed+5)-.5f,h01(i,seed+6)-.3f,h01(i,seed+7)-.5f)*1.5f), t=fabsf(face.y)<.9f?v3(0,1,0):v3(1,0,0), e1=normalize(cross(t,face)), e2=cross(face,e1); const float w=6.2831853f*h01(i,seed+8), s=size*(.75f+.5f*h01(i,seed+9))*.5f; const float3 b=(e1*cosf(w)+e2*sinf(w))*s, u=(e2*cosf(w)-e1*sinf(w))*s;
+        const float q=(.46f+.58f*sstep(.50f,1.0f,k))*(.80f+.24f*(d.y*.5f+.5f))*(.84f+.32f*h01(i,seed+10)); const float3 nn=normalize(normalize(p-mid)*.7f+d*.45f+v3(0,.30f,0)); const u8x4 cc={uint8_t(std::min(255.f,col.x*q)),uint8_t(std::min(255.f,col.y*q)),uint8_t(std::min(255.f,col.z*q)),255};
+        const uint32_t o=uint32_t(g.v.size()); const float3 e[4]={p-b-u,p+b-u,p-b+u,p+b+u}; for(int j=0;j<4;j++){ Vtx v={}; v.p={e[j].x,e[j].y,e[j].z}; v.uv={float(j&1),float(j>>1)}; v.n={nn.x,nn.y,nn.z}; v.col=cc; v.mr={0,186,0,0}; g.v.push_back(v); } for(uint32_t j:{0u,1u,2u,1u,3u,2u}) g.i.push_back(o+j); }
 }
-static void crown(Geo&g,int l,float3 c,float rx,float ry,u8x4 col,int seed){                       // one clump of foliage
-    const u8x4 dark={uint8_t(col.x*.62f),uint8_t(col.y*.62f),uint8_t(col.z*.62f),255};
-    blob(g,c,rx*(l==0?.76f:.86f),ry*(l==0?.76f:.86f),l==0?8:6,l==0?5:4,dark,seed); leaves(g,c,rx,ry,l==0?720:130,l==0?.12f:.34f,col,seed);
-}
-// a whole tree from far off: a few dark clumps under a loose coat of leaves, so that it never looks like a ball
-static void farCrown(Geo&g,float3 c,float rx,float ry,int clumps,u8x4 col,int seed){
-    const u8x4 dark={uint8_t(col.x*.55f),uint8_t(col.y*.55f),uint8_t(col.z*.55f),255};
-    for(int i=0;i<clumps;i++){ const float a=i*2.4f+seed; const float3 o=c+v3(cosf(a)*rx*.45f,ry*(.30f*(i%3)-.28f),sinf(a)*rx*.45f); blob(g,o,rx*.50f,ry*.56f,5,3,dark,seed+i*7); leaves(g,o,rx*.64f,ry*.70f,26,.62f,col,seed+i*13); }
+// trunk, boughs and crown of a tree: n clumps in a spiral, out = how far from the middle, lift = how much higher every third one sits
+static void leafyTree(Grown&T,int l,float foot,float3 bend,float3 top,float thick,u8x4 bark,u8x4 green,int n,float out,float3 clump,float lift,int seed){
+    static const int CARDS[3]={120,46,13}; static const float SIZE[3]={.74f,1.15f,1.95f}; const u8x4 rough={0,230,0,0}; Geo&wood=T.lod[l]; tube(wood,{v3(0,-.4f,0),bend,top},thick,thick*.6f,l==0?9:l==1?5:4,bark,rough); const float3 mid=v3(0,clump.y+lift*.6f,0);
+    for(int i=0;i<n;i++){ const float a=i*2.4f; const float3 c=v3(cosf(a)*out,clump.y+lift*(i%3),sinf(a)*out); if(l<2) tube(wood,{v3(bend.x*.8f,foot+.15f*(i%3),bend.z*.8f),(c+v3(0,foot,0))*.5f+v3(c.x*.12f,-.1f,c.z*.12f),c},thick*.42f,thick*.14f,l?3:5,bark,rough); sprays(T.leaf[l],c,clump.x,clump.z,CARDS[l],SIZE[l]*clump.x/2,green,seed+i*31,mid); }
 }
 static void plants(const CityGrid& G,CityGeo& O){
-    const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0]; const u8x4 bark={104,82,62,255},rough={0,230,0,0};
-    for(int l=0;l<3;l++){         auto&broad=tree[0].lod[l]; tube(broad,{v3(0,-.4f,0),v3(.1f,2.2f,0),v3(0,4,.1f)},.20f,.13f,l?4:7,bark,rough); { const u8x4 c={74,92,46,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(broad,l,v3(cosf(a)*1.25f,4.5f+.75f*(i%3),sinf(a)*1.25f),1.9f,1.6f,c,i*31); } else farCrown(broad,v3(0,5.2f,0),3.0f,2.4f,3,c,3); }
-        auto&pine=tree[1].lod[l]; tube(pine,{v3(0,-.4f,0),v3(.25f,4,0),v3(0,7.4f,.1f)},.24f,.14f,l?4:7,{118,82,56,255},rough); { const u8x4 c={50,70,38,255}; if(l<2) for(int i=0;i<(l?3:5);i++){ const float a=i*2.4f; crown(pine,l,v3(cosf(a)*1.9f,7.6f+.35f*(i%3),sinf(a)*1.9f),2.3f,1.15f,c,i*17+5); } else farCrown(pine,v3(0,7.9f,0),4.0f,1.5f,4,c,5); }
-        auto&plane=tree[3].lod[l]; tube(plane,{v3(0,-.4f,0),v3(.05f,3.2f,0),v3(0,5.6f,.1f)},.23f,.15f,l?5:8,{156,146,122,255},rough); { const u8x4 c={92,108,52,255}; if(l<2) for(int i=0;i<(l?4:7);i++){ const float a=i*2.4f; crown(plane,l,v3(cosf(a)*1.5f,6.1f+.9f*(i%3),sinf(a)*1.5f),2.1f,1.8f,c,i*23+9); } else farCrown(plane,v3(0,7,0),3.5f,2.9f,4,c,9); }
+    const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0];
+    for(int l=0;l<3;l++){ leafyTree(tree[0],l,2.5f,v3(.1f,2.2f,0),v3(0,4,.1f),.20f,{92,78,64,255},{86,106,54,255},5,1.25f,v3(1.9f,4.5f,1.6f),.75f,1);
+        leafyTree(tree[1],l,4.6f,v3(.25f,4,0),v3(0,7.4f,.1f),.24f,{100,78,60,255},{58,82,42,255},6,2.0f,v3(2.2f,7.5f,1.0f),.38f,5);
+        leafyTree(tree[3],l,3.3f,v3(.05f,3.2f,0),v3(0,5.6f,.1f),.23f,{156,146,122,255},{98,118,58,255},7,1.5f,v3(2.1f,6.1f,1.8f),.9f,9);
         palmTree(tree[2].lod[l],l); }
     const float U[4][3]={{28,84,420},{32,96,520},{28,100,700},{34,104,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
     for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3||underRoad(G,t.x,t.z,11)) continue;
