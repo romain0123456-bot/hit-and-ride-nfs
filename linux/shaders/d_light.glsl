@@ -143,7 +143,9 @@ float4 light_fs(FS v){ const int nMoving=C4_(SB(4)).nMoving_;
     if(FRAME.skyZ.w>.001f){ float3 dynD = mix(FRAME.skyH.rgb*.70f, FRAME.skyZ.rgb*1.25f + FRAME.skyH.rgb*.45f, saturate(N.y*.5f+.5f)) * mix(1.45f, .38f, night); envD = mix(envD, dynD, FRAME.skyZ.w*.88f); }
     // Cool indirect skylight contrasts with warm sunlit surfaces at low sun.
     float shade=(1.f-sh)*(1.f-night)*sstep(.04f,.58f,N.y+.32f);
-    envD*=mix(float3(1.f),mix(float3(.78f,.87f,1.04f),float3(1.06f,.96f,.86f),sstep(.40f,.66f,L.y)),shade);
+    const float noon=sstep(.40f,.66f,L.y)*(1.f-night);
+    envD*=mix(float3(1.f),mix(float3(.78f,.87f,1.04f),float3(1.f),noon),shade);
+    envD=mix(envD,lum(envD)*float3(1.05f,1.f,.93f),noon*.78f);          // at noon the shade is lit by pale walls and pale ground as much as by the blue: things keep their own colour in it
     float3 c=diff*envD*ao*FRAME.fill.x; { float l=lum(c); c=mix((float3(l)),c,FRAME.fill.z); } if(nl>0&&sh>0) c+=litBy(L,sun,N,V,diff,F0,a,nv,coat);
     if(sea){ const float fr=.02f+.98f*pow(1.f-saturate(dot(V,normalize(L+V))),5.f); c+=FRAME.sunCol.rgb*(night<.99f?sh:1.f)*min(seaGlitter(N,V,L,dist,w.xz,FRAME.eye.w)*fr/(4.f*max(nv,.10f)),2.2f)*(1.f-.85f*FRAME.weather.w)*(1.f-.55f*sstep(.35f,.70f,L.y)*(1.f-night)); }
     // the sunlit ground throws light back up: it brightens whatever looks down or sideways

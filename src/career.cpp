@@ -169,14 +169,14 @@ void niceDay(DayLight& dl){
     const float k = sstep(0.34f, 0.62f, dl.sunDir.y) * (1.f - sstep(0.05f, 0.30f, dl.night));
     auto to = [&](auto& v, auto w, float how = 1.f) { v = v + (w - v) * (k * how); };
     to(dl.sunCol, v3(15.2f, 13.5f, 11.5f));
-    to(dl.skyZenith, v3(0.030f, 0.400f, 1.20f));
+    to(dl.skyZenith, v3(0.020f, 0.400f, 1.32f));
     to(dl.skyHorizon, v3(0.86f, 1.14f, 1.42f));
     to(dl.skyMix, 0.98f);
-    to(dl.fill, 1.62f);
-    to(dl.fillCol, 0.30f);
+    to(dl.fill, 1.42f);
+    to(dl.fillCol, 0.95f);
     to(dl.exposure, 1.05f);
     to(dl.key, 0.43f);
-    to(dl.haze, 0.50f);
+    to(dl.haze, 0.36f);
 }
 
 TrackDef trackAtTime(const TrackDef& base, int tod){
