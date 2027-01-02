@@ -3,6 +3,7 @@
 #include "bike_pose.h"
 #include "citygrid.h"
 #include "nicemap.h"
+#include "nicestairs.h"
 #include "niceways.h"
 #include "tram.h"
 #include "promenade.h"
@@ -2037,6 +2038,11 @@ static void realNiceTest(){
         }
     }
     std::printf("real Nice: %d of %d points of the streets blocked\n",blocked,asked); CHECK(blocked==0);
+    // The stairs of the Colline du Château: a bike gets up the strip beside them, from end to end, and they are all there.
+    { int ways=0,stuck=0,steps=0; for(size_t ei=0;ei<G.edges.size();ei++){ const auto& e=G.edges[ei]; if(!stairs::are(e.name)) continue; ways++; CHECK(e.pedestrian&&!e.traffic);
+          for(float s=.5f;s<e.len-.5f;s+=1.f){ float x,z,yaw; G.edgePose(int(ei),s,1,0,x,z,yaw); float3 f={sinf(yaw),0,cosf(yaw)}; const float east=e.pts.back().x>=e.pts.front().x?1.f:-1.f;          // steps lie on the left of the climb, the strip on its right
+              x+=f.z*east*.5f; z-=f.x*east*.5f; const float x0=x,z0=z; steps++; if(G.collide(x,z,.45f,n,pen)&&hypotf(x-x0,z-z0)>.05f){ if(!stuck++) std::fprintf(stderr,"stairs: a bike is stopped on %s at %.0f %.0f\n",e.name,x0,z0); } } }
+      std::printf("real Nice: %d stair ways, %d of %d points of their strips blocked\n",ways,stuck,steps); CHECK(ways>=5&&stuck==0); }
     { const float2 p=G.placeAt(43.69708,7.27027); for(int i=0;i<200;i++){ float x=p.x+sinf(i*2.4f)*sqrtf(float(i))*1.6f,z=p.y+cosf(i*2.4f)*sqrtf(float(i))*1.6f; const float x0=x,z0=z; bool tree=false; for(const auto& t:M.trees) tree|=hypotf(t.x-x0,t.z-z0)<1.2f; CHECK(tree||!G.collide(x,z,.7f,n,pen)); } }
     // Every tree stops a rider, those of the parks too.
     { int stopped=0,seen=0; for(size_t i=0;i<M.trees.size();i+=7){ const auto& t=M.trees[i]; if(t.kind<0||G.edges.empty()) continue; float x=t.x+.2f,z=t.z; seen++; stopped+=G.collide(x,z,.5f,n,pen)&&hypotf(x-t.x,z-t.z)>.6f; } std::printf("real Nice: %d of %d trees stop a rider\n",stopped,seen); CHECK(seen>5000&&stopped*100>seen*97); }
@@ -2078,7 +2084,8 @@ static void realNiceTest(){
         CHECK(wrong==0);
         if(std::string(m.route)=="sommet"){                          // the finish of the first mission is where the road reaches the terrace
             const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
-            CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
+            CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f);
+            CHECK(c.carsTo>1500.f&&c.carsTo<at-150.f); }
         if(std::string(m.route)=="rossetti"){                        // the second one finishes on Place Rossetti, before the cathedral
             const float at=c.project(814.8f,-205.5f,-1).s; std::printf("Place Rossetti at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }
