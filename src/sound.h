@@ -11,7 +11,7 @@
 struct EngineSpec { int cyl; float fire[4]; float idle,redline; float pipe,muffler,bark,howl,whine,depth; };      // firing moments (0..1 of two turns), revs a minute, metres of pipe, tone
 const EngineSpec& engineSpec(int bike);
 // Two bikes, the supermoto and the bagger, are not calculated but recorded: a real V-twin each, revved up and down, with a mark at the same moment of every working cycle (tools/engine_voice.py)
-struct Voice { struct Cycle { float at=0, len=0; int next=-1; }; std::vector<float> d; std::vector<Cycle> cycle; std::vector<float> like; static constexpr int RATE=32000, MOST=512; };          // like[a*n+b]: how well b can stand in for a
+struct Voice { struct Cycle { float at=0, len=0; int next=-1; }; std::vector<float> d; std::vector<Cycle> cycle; std::vector<float> like; float pace=1, colour=1; static constexpr int RATE=32000, MOST=512; };          // like[a*n+b]: how well b can stand in for a
 constexpr int RECORDED[]={5,6}; bool loadVoice(const std::string&file,int bike); void loadVoices(const std::string&root);          // without its file an engine is calculated like the others
 
 struct Engine {
