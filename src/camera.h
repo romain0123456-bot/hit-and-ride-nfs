@@ -6,6 +6,7 @@ enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH, GRI
 struct CamRig { float yaw=0, fov=60, roll=0, h=0; float3 off=v3(0,0,0); bool fresh=true; float3 post=v3(0,0,0), eye=v3(0,0,0), look=v3(0,0,0), aim=v3(0,0,0); float postS=-1e9f, back=0; bool crash=false; };
 inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t){
     const Track&T=*r.trk; const Body&b=r.b[who]; float3 pos=v3(b.x,b.y,b.z), f=v3(sinf(b.yaw),0,cosf(b.yaw)), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)); Camera c; float v=b.speed; auto k=[&](float rate){ return m.fresh||dt<=0?1.f:1-expf(-dt*rate); };
+    if(mode==EYES&&m.crash){ m.crash=false; m.back=0; m.fresh=true; }          // back on the bike and into his own eyes: a clean cut, a glide would sweep down over his own arms
     if(mode!=CRASH&&m.crash){ m.crash=false; m.back=1; m.off=m.eye-pos; m.yaw=atan2f(m.look.x-m.eye.x,m.look.z-m.eye.z); }
     if(mode==CHASE){
         float ahead=(r.openCity()||r.openDrag())?0.f:remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
@@ -70,12 +71,14 @@ inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t)
         float3 g=m.aim+to/d*want; g.y=m.aim.y+1.05f; float q=k(d>6.4f?14:3.5f); e.x+=(g.x-e.x)*q; e.z+=(g.z-e.z)*q; e.y+=(g.y-e.y)*k(3); m.eye=e; c.eye=e; c.at=m.aim; m.fov+=(54-m.fov)*k(3); c.fov=m.fov; c.roll=0; }
     else if(m.back>0){ m.back=std::max(0.f,m.back-dt/.8f); float u=m.back*m.back*(3-2*m.back); c.at+=(m.look-c.at)*u; }
     if(mode!=ROADSIDE){
-        const float gh=(!T.h.empty()&&!T.dist.empty())
+        const bool high=T.def.biome==CITY&&cityGrid().onFastRoad(b.x,b.z,b.y);           // on a bridge or in a tunnel the land does not count
+        const float gh=high?cityGrid().surface(c.eye.x,c.eye.z,b.y+.3f)+.40f:(!T.h.empty()&&!T.dist.empty())
             ? (std::max(T.map(c.eye.x,c.eye.z),T.roadDist(c.eye.x,c.eye.z)<T.def.half+3?T.ground(c.eye.x,c.eye.z):-99.f)+.40f)
             : (T.ground(c.eye.x,c.eye.z,T.project(c.eye.x,c.eye.z,-1))+.40f);
         if(c.eye.y<gh) c.eye.y=gh;
     }
-    if(T.def.biome==CITY){ float cx=c.eye.x, cz=c.eye.z; cityGrid().clampCamera(cx,cz); c.eye.x=cx; c.eye.z=cz; }      // never inside any of the 30 city building blocks
+    // not for the rider's own eyes: they are where the bike is, and pushed off it they would leave his hands and handlebar half a metre to one side
+    if(mode!=EYES&&T.def.biome==CITY&&!cityGrid().onFastRoad(b.x,b.z,b.y)){ float cx=c.eye.x, cz=c.eye.z; cityGrid().clampCamera(cx,cz); c.eye.x=cx; c.eye.z=cz; }      // never inside any of the 30 city building blocks
     m.fresh=false; if(mode!=CRASH) m.eye=c.eye; m.look=c.at; return c;
 }
 // the bike page: from the front left of the first bike in the queue, slowly swinging or controlled via orbit/zoom, with room for the writing on the left

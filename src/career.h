@@ -46,6 +46,7 @@ struct DayLight {
     float4 grade;                             // colour grade RGB + contrast/lift W
 };
 DayLight evalDayCycle(float hour, int biome);
+void niceDay(DayLight& dl);                   // the real Nice round midday: pale blue sky, soft blue shadows, cream walls
 
 // ---------------------------------------------------------------- Nice Côte d'Azur named districts (0..1 around the city loop)
 const char* cityDistrictName(float frac);
@@ -124,7 +125,7 @@ const char* crewRankName(float crewRep);
 int crewRankLevel(float crewRep);
 
 // ---------------------------------------------------------------- Azuria Bay Story Mode 7-chapter guided progression
-int storyStageOf(int missionsDone, int crewId, bool fueledOnce=true, bool visitedMeet=true, bool dragWon=true, bool visitedVillage=true);
+int storyStageOf(int missionsDone, int crewId, bool fueledOnce=true, bool visitedMeet=true, bool dragWon=true);
 const char* storyChapterTitle(int stage);
 const char* storyObjectiveText(int stage);
 
@@ -142,6 +143,7 @@ struct MissionSpec {
     float startS;                             // starting position along road (metres)
     int rivals;                               // number of opponents (1..7)
     const char* brief;
+    const char* route="";                     // the loop through the town it is driven on (niceRoutes)
 };
 const std::vector<MissionSpec>& missionList();
 int missionRematchCash(const MissionSpec& m); // reduced rematch purse when replaying an already-cleared mission
@@ -158,7 +160,7 @@ const std::vector<RadioStation>& radioList();
 inline int RADIO_OFF_IDX(){ return int(radioList().size())-1; }
 
 // ---------------------------------------------------------------- Azuria Bay & Bayview Village Points of Interest (Shops, Pubs, Missions, Gas Stations, Port Bike Meet)
-enum PoiKind { POI_SHOP_PAINT=0, POI_SHOP_TUNE=1, POI_SHOP_NEON=2, POI_PUB=3, POI_MISSION=4, POI_GAS=5, POI_MEET=6 };
+enum PoiKind { POI_SHOP_PAINT=0, POI_SHOP_TUNE=1, POI_SHOP_NEON=2, POI_PUB=3, POI_MISSION=4, POI_GAS=5, POI_MEET=6, POI_PLACE=7 };
 struct CityPoi {
     const char* id;
     const char* name;
@@ -173,7 +175,8 @@ struct CityPoi {
     float3 colour;
     bool hidden = false;                      // Career discovery: hidden shops show as '?' until player rides near them!
 };
-const std::vector<CityPoi>& cityPoiList();
+const std::vector<CityPoi>& cityPoiList();                                 // of the town being ridden in
+const std::vector<CityPoi>& cityPoisOf(const std::string& track);
 const char* cycleModeName(int mode);          // 0=FIXE, 1=ACCÉLÉRÉ (24H), 2=NUIT NÉON PLUVIEUSE
 
 inline int coverRequirement(int index){ constexpr int count[]={2,5,10,16}; return count[std::clamp(index,0,3)]; }

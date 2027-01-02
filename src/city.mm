@@ -15,8 +15,8 @@ static const u8x4 STEEL={92,96,98,255}, DARK={26,27,29,255}, SM={200,90,0,0}, DM
 struct Tint { uint32_t h; float3 l; }; static const Tint NEON[9]={{0xFF2E88,{1,.10f,.34f}},{0x19E3FF,{.06f,.72f,1}},{0xFFB000,{1,.50f,.03f}},{0xFF2A1F,{1,.07f,.03f}},{0x35FF6B,{.08f,1,.22f}},{0x9B5CFF,{.38f,.14f,1}},{0xFFF1DC,{1,.86f,.64f}},{0x2F6BFF,{.06f,.20f,1}},{0xFF6A13,{1,.22f,.02f}}};
 static const char*SHOP[20]={"CAFÉ MASSÉNA","La Promenade","ATELIER RIVIERA","BOULANGERIE AZUR","SOCCA DU COURS","Le Bar du Port","GLACIER NIÇOIS","Bistrot Saleya","GARAGE CÔTE D'AZUR","MOTO RIVIERA","Chez Marco","PALACE GARIBALDI","ESPRESSO BAR","CASQUES & CUIR","Disques du Soleil","HÔTEL DES ANGES","BARBIER DU PORT","PIZZA BELLANDA","FLEURS SALEYA","ROUTE 99 DINER"};
 static const char*BLADE[16]={"HOTEL","CAFE","BAR","GLACES","BISTRO","MOTO","PIZZA","DINER","GARAGE","OUVERT","CLUB","TAPAS","PLAGE","CINEMA","ROOMS","PORT"}; static const int BLADEC[16]={3,2,0,1,5,3,4,8,2,6,0,1,3,2,7,4};
-static const char*BIG[8][2]={{GAME_NAME,"AZURIA BAY · CÔTE D'AZUR"},{"APEX TUNING","STAGE 3 ECU & NOS"},{"ATELIER MASSÉNA","PEINTURE & NÉONS"},{"REDLINE SYNDICATE","SPRINT PROMENADE"},{"IRON JACKALS","PORT D'AZURIA · DRAG"},{"NEON PHANTOMS","AUTOROUTE A8 · CIMIEZ"},{"NITRO RIVIERA","DRAG 1000M · NUIT"},{"BAYVIEW SOUND","98.5 FM UNDERGROUND"}};
-static const char*WAY[4][2]={{"PROMENADE","PLACE MASSÉNA"},{"VIEILLE VILLE","JARDIN ALBERT 1ER"},{"AUTOROUTE A8","DRAG 1000M NORD"},{"BAYVIEW VILLAGE","PORT D'AZURIA"}};
+static const char*BIG[8][2]={{GAME_NAME,"RIVIERA CLASSIC · CÔTE D'AZUR"},{"APEX TUNING","STAGE 3 ECU & NOS"},{"ATELIER MASSÉNA","PEINTURE & NÉONS"},{"RIVIERA KINGS","ROYAL MOTORCYCLE SYNDICATE"},{"ASPHALT RATZ","SCRAPERS · DIRT & ASPHALT"},{"VIPER SYNDICATE","NIGHT VIPERS · STREET CLAN"},{"NITRO RIVIERA","DRAG 1000M · NUIT"},{"BAYVIEW SOUND","98.5 FM UNDERGROUND"}};
+static const char*WAY[4][2]={{"PROMENADE","PLACE MASSÉNA"},{"VIEILLE VILLE","JARDIN ALBERT 1ER"},{"AUTOROUTE A8","DRAG 1000M NORD"},{"BAYVIEW VILLAGE","PORT RIVIERA"}};
 // Street furniture uses the last two rows of the existing sign atlas.
 static const char* const niceNames[]={"LE NEGRESCO","PALAIS DE LA MÉDITERRANÉE","COURS SALEYA","JEAN MÉDECIN","OPÉRA · VIEILLE VILLE","GARIBALDI","PROMENADE DES ANGLAIS","MASSÉNA"};
 template<class Fill,class Type>
@@ -162,7 +162,7 @@ static void house(Geo&F,Geo&P,float3 c,float3 n,float w,float dep,Spec s,bool cl
     }
 }
 // Mediterranean street-level cafés, striped Riviera awnings, café umbrellas & warm signage
-static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w,const Spec&s,bool busy,float&lastLight,float here){
+static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w,const Spec&s,bool busy,float&lastLight,float here,bool vivid=false){
     float3 t=along(n); float yw=yawOf(t); int un=std::clamp(int(roundf(6.4f/s.bay)),1,15), nb=baysOf(w,s), units=std::max(1,nb/un); float W=w/units, top=std::min(s.gh-1.05f,3.15f); auto R=[&](int u,int k){ return h01(s.seed*53+u*7+k*101,k*13+u); };
     for(int u=0;u<units;u++){ bool open=h01(u+s.seed*17,3)<.78f; float x=(u+.5f)*W-w/2; float3 q=c+t*x; if(open){ int id=int(R(u,1)*20); float bw=std::min(W-.5f,4.5f), bh=bw/5.33f; box(P,q+n*.10f+v3(0,top+.14f+bh/2,0),v3(bw+.10f,bh+.10f,.16f),yw,DARK,DM); board(E,q+n*.19f+v3(0,top+.14f+bh/2,0),bw,bh,t,v3(0,1,0),shopR(id),{uint8_t(busy&&R(u,8)<.42f?3:0),uint8_t(R(u,3)*255),uint8_t(s.seed%3?36:48),0});
             if(R(u,4)<.60f){ float d=1.55f, y=top+.06f; u8x4 c0=pack(R(u,5)<.45f?v3(.68f,.12f,.08f):R(u,5)<.78f?v3(.06f,.28f,.54f):v3(.84f,.46f,.08f),255), c1={244,238,224,255}; int m=std::max(2,int((W-.6f)/.55f)); for(int k=0;k<m;k++){ float a=-(m*.55f)/2+k*.55f; float3 A=q+t*a+v3(0,y,0),B=A+t*.55f,o=n*d-v3(0,.52f,0); quad(P,A,B,A+o,B+o,k&1?c1:c0,{0,200,0,0}); quad(P,A+o,B+o,A+o-v3(0,.24f,0),B+o-v3(0,.24f,0),k&1?c1:c0,{0,200,0,0}); } }
@@ -173,8 +173,8 @@ static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w
                 tube(P,{up,up+v3(0,2.45f,0)},.05f,.04f,6,DARK,DM);
                 lathe(P,up+v3(0,2.15f,0),{simd_make_float2(1.25f,0),simd_make_float2(.95f,.28f),simd_make_float2(.08f,.55f)},8,[&](int){return uc;},{0,200,0,0});
             }
-            if(here-lastLight>16){ lastLight=here; float3 k=v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),10),make_float4(k*28,0),make_float4(0,-1,0,-1)}); } } }
-    if(busy && R(90,6)<.38f){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); } }
+            if(here-lastLight>16){ lastLight=here; const bool tube=vivid&&!(id%3==0&&SHOP[id][1]<'a'); float3 k=tube?NEON[int(h01(id,77)*9)].l:v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),vivid?12:10),make_float4(k*(tube?52:28),0),make_float4(0,-1,0,-1)}); } } }
+    if(busy && R(90,6)<(vivid?.80f:.38f)){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); if(vivid) L.push_back({make_float4(q+n*1.1f-v3(0,.8f,0),13),make_float4(NEON[BLADEC[id]].l*70,0),make_float4(0,-1,0,-1)}); } }
 }
 // Shared walk cycle. The support foot moves backwards at walking speed,
 // the other foot swings forward. The same proportions are used at rest.
@@ -592,10 +592,22 @@ static void tramStreet(Geo& g,Geo& signs,int line){
     }
 }
 
+#include "nicecity.h"
+
+// the steps every walker shares, drawn once per gait
+static void walkingSteps(CityGeo&O){
+    if(O.walkers.empty()) return;
+    O.steps.resize(Stroll::styles*Stroll::frames);
+    for(int style=0;style<Stroll::styles;style++) for(int i=0;i<Stroll::frames;i++)
+        pedestrian(O.steps[style*Stroll::frames+i],v3(0,0,0),v3(0,0,1),
+                   Posture::Walk,DARK,float(i)/Stroll::frames,style);
+}
+
 void buildCity(const Track&T,CityGeo&O){
-    const CityGrid& G=cityGrid();
+    const CityGrid& G=*T.town;
     const int C=(T.n+99)/100, BC=20, BN=BC*BC;
     for(auto*v:{&O.plain,&O.signs,&O.front,&O.neon}) v->assign(C,{});
+    if(G.real){ nicetown::build(G,O); walkingSteps(O); return; }
     for(auto*v:{&O.bPlain,&O.bFront,&O.bNeon}) v->assign(BN,{});
     const int sd0=T.def.seed;
     const float3 SOD=v3(1,.66f,.36f), COOL=v3(1,.82f,.58f);
@@ -1381,12 +1393,7 @@ void buildCity(const Track&T,CityGeo&O){
         addBuildingSolid(p,n,20.05f,14);
         ++bldCount;
     }
-    if(!O.walkers.empty()){
-        O.steps.resize(Stroll::styles*Stroll::frames);
-        for(int style=0;style<Stroll::styles;style++) for(int i=0;i<Stroll::frames;i++)
-            pedestrian(O.steps[style*Stroll::frames+i],v3(0,0,0),v3(0,0,1),
-                       Posture::Walk,DARK,float(i)/Stroll::frames,style);
-    }
+    walkingSteps(O);
     tramBody(O.tram);
     for(int line=0;line<2;line++){
         auto run=niceTram(line);

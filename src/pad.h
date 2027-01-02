@@ -31,7 +31,7 @@ template<class Game,class Keys> void padApplyState(Game&G,Keys&k,const PadState&
     if(G.panel==Game::WORLDMAP){ key(PAD_BACK,TAB); key(PAD_X,VIEW); }
     else if(G.panel==Game::FREERIDE){ key(PAD_START,SPACE); }
     else if(G.page==Game::HOME&&G.panel==Game::NOTHING){ key(PAD_BACK,TAB); key(PAD_X,BUY); key(PAD_START,ENTER); }
-    if(G.page==Game::SHED){ key(PAD_X,TAB); key(PAD_Y,BACK); key(PAD_BACK,LIGHT); key(PAD_START,BUY); }
+    if(G.page==Game::SHED){ key(PAD_X,BACK); key(PAD_Y,VIEW); key(PAD_BACK,LIGHT); key(PAD_START,BUY); }
     if(G.page==Game::PAUSED){ key(PAD_START,ESC); key(PAD_BACK,TAB); }
     else if(G.page==Game::RESULT){ key(PAD_START,ENTER); }
     if(G.typing&&hit&PAD_X) k.typed+=char(8);

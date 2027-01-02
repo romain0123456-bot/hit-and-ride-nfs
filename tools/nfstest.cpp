@@ -31,11 +31,11 @@ static int failures = 0;
 int main() {
     // ---------------------------------------------------------------- 1. Tracks, Neon Bay City & Day/Sunset/Night
     const auto& tracks = trackList();
-    CHECK(tracks.size() == 4, "expected 4 tracks, got %zu", tracks.size());
+    CHECK(tracks.size() == 5, "expected 5 tracks, got %zu", tracks.size());
     CHECK(tracks[0].id == "city", "expected city first, got %s", tracks[0].id.c_str());
     std::set<std::string> ids;
     for (const auto& td : tracks) ids.insert(td.id);
-    for (const char* req : {"city", "coast", "desert", "alpine"}) {
+    for (const char* req : {"city", "coast", "desert", "alpine", "nice"}) {
         CHECK(ids.count(req) == 1, "missing required track id: %s", req);
     }
 
@@ -331,13 +331,13 @@ int main() {
         CHECK(fabsf(cityNight.def.half - 8.4f) < 0.01f, "Azuria Bay half-width expected 8.4 m, got %.2f", cityNight.def.half);
         CHECK(STARTER_BIKE == 4 && bikePrice(STARTER_BIKE) == 0, "Starter bike must be index 4 (NINETEEN 500) at $0");
         CHECK(bikePrice(0) > 0 && bikePrice(1) > 0 && bikePrice(2) > 0 && bikePrice(3) > 0, "Non-starter bikes must be purchasable");
-        CHECK(storyStageOf(0, -1, false, false, false, false) == 0 &&
-              storyStageOf(1, -1, false, false, false, false) == 1 &&
-              storyStageOf(1, CREW_REDLINE, false, false, false, false) == 2 &&
-              storyStageOf(1, CREW_REDLINE, true,  false, false, false) == 3 &&
-              storyStageOf(3, CREW_REDLINE, true,  false, false, false) == 4 &&
-              storyStageOf(6, CREW_REDLINE, true,  true,  false, false) == 5 &&
-              storyStageOf(12, CREW_REDLINE, true, true,  true,  true)  == 6,
+        CHECK(storyStageOf(0, -1, false, false, false) == 0 &&
+              storyStageOf(1, -1, false, false, false) == 1 &&
+              storyStageOf(1, CREW_REDLINE, false, false, false) == 2 &&
+              storyStageOf(1, CREW_REDLINE, true,  false, false) == 3 &&
+              storyStageOf(3, CREW_REDLINE, true,  false, false) == 4 &&
+              storyStageOf(6, CREW_REDLINE, true,  true,  false) == 5 &&
+              storyStageOf(12, CREW_REDLINE, true, true,  true)  == 6,
               "7-chapter Story stage progression broken");
         const auto& pois = cityPoiList();
         int nShop = 0, nPub = 0, nMis = 0, nGas = 0, nMeet = 0, nHidden = 0, pubMask = 0, shopMask = 0;
@@ -463,7 +463,7 @@ int main() {
 
         // 10b. Unified curved polyline road mesh + Place Masséna checkerboard + A8 + Drag 1000m + Basse Corniche + Bayview Village
         std::vector<Vtx> gv; std::vector<uint32_t> gix; std::vector<GridRoadChunk> chunks;
-        buildCityRoadMesh(cityNight.def.half, gv, gix, chunks);
+        buildCityRoadMesh(cityGrid(), cityNight.def.half, gv, gix, chunks);
         CHECK(chunks.size() >= 70 && !gv.empty() && !gix.empty(), "Expected >=70 open-world road chunks, got %zu", chunks.size());
         bool meshFinite = true;
         for (size_t i = 0; i < gv.size(); i += 17)
@@ -819,7 +819,7 @@ int main() {
     // ---------------------------------------------------------------- 14. v4.0.0 AZURIA BAY: Autoroute Nord A8, 1000m Straight Drag Strip, Fuel System & Port Bike Meet
     {
         const CityGrid& G = cityGrid();
-        CHECK(tracks[0].name == "AZURIA BAY", "Expected track 0 named AZURIA BAY, got '%s'", tracks[0].name.c_str());
+        CHECK(tracks[0].name == "RIVIERA CLASSIC", "Expected track 0 named RIVIERA CLASSIC, got '%s'", tracks[0].name.c_str());
 
         // 14a. Autoroute Nord A8 (5 edges, Tunnel A8, smooth roadbed, district 10, direct link into Bayview Village)
         float a8TotalLen = 0.f, a8MaxSlope = 0.f;

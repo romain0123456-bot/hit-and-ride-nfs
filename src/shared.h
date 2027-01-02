@@ -82,6 +82,16 @@ struct Frame {
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
 struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinned, pad; };
 struct Sprite { float4 pos; float4 col; float4 misc; };         // position + size, colour + opacity, turn, kind (0 smoke, 1 glow, 2 spark, 3 dark patch on the ground: colour = the ground's normal), stretch, seed
+// The workshop: a photograph of the room with the bike drawn into it (light: studio_fs).
+struct StudioU {
+    float4x4 viewProj, invViewProj;
+    float4 eye;                 // xyz; w = which light: 0 neon, 1 white, 2 neon only
+    float4 image;               // from the screen (-1..1) to the photograph: uv = ndc*xy + zw
+    float4 size;                // xy = pixels of the drawing of the bike
+    float4 rear, front;         // where the tyres stand; front.w = how much of the floor effects is there
+    float4 neon;                // under-glow colour, w = its pulse
+    float4 glow[6], glowCol[6]; // small lights on the bike: position + radius, colour
+};
 struct UIV { float2 pos, uv; float4 col; float4 box; float4 kind; };   // box = half size, radius, softness; kind.x = 0 shape, 1 letters, 2 picture
 struct Inst { float4 posScale; float4 rot; };                 // yaw in rot.x, tilt in y,z, random in w
 struct ImpInfo { float halfW, y0, height; int32_t layer; float4 tint; };                 // a plant's size, its first picture, its colour
@@ -119,6 +129,15 @@ FN bool cityShelter(float x,float z) {
     return cornicheTun || mathisRoof(x,z) || a8Tun;
 }
 
+// The Promenade des Anglais in the 1:1 town: where its seaward kerb runs, one number every 100 m from Magnan to the Quai des Etats-Unis.
+#if defined(__METAL_VERSION__)
+constant float PROM_KERB[32]={-1244.6f,-1168.8f,-1094.5f,-1021.7f,-968.0f,-919.0f,-870.9f,-824.7f,-777.5f,-728.9f,-687.9f,-657.0f,-625.8f,-595.5f,-564.9f,-534.2f,-513.3f,-492.8f,-481.4f,-471.1f,-465.3f,-459.4f,-454.9f,-446.9f,-437.9f,-430.3f,-431.6f,-429.7f,-432.5f,-444.0f,-460.1f,-488.2f};
+#else
+const float PROM_KERB[32]={-1244.6f,-1168.8f,-1094.5f,-1021.7f,-968.0f,-919.0f,-870.9f,-824.7f,-777.5f,-728.9f,-687.9f,-657.0f,-625.8f,-595.5f,-564.9f,-534.2f,-513.3f,-492.8f,-481.4f,-471.1f,-465.3f,-459.4f,-454.9f,-446.9f,-437.9f,-430.3f,-431.6f,-429.7f,-432.5f,-444.0f,-460.1f,-488.2f};
+#endif
+FN float promKerb(float x){ float u=(x+2100.f)*.01f; u=u<0.f?0.f:u>30.999f?30.999f:u; int i=int(u); return lerpf(PROM_KERB[i],PROM_KERB[i+1],u-float(i)); }
+FN bool onPromenade(float x,float z){ float d=z-promKerb(x); return x>-2100.f&&x<1000.f&&d>-26.f&&d<40.f; }          // red ground
+FN bool onMassena(float x,float z){ return fabs(x-346.f)<62.f&&fabs(z+172.f)<92.f; }          // black and white squares
 // Same rain, rock and lighting functions in Metal and Vulkan. These use the
 // existing G-buffer and noise channels, without allocating a wetness texture.
 #if defined(__METAL_VERSION__) || defined(GAME_GLSL)
@@ -140,6 +159,39 @@ FN float4 cloudLayer(float3 n,float lee,float3 horizon,float3 zenith,float3 key,
     float3 edge=key*(.055f+.095f*light)*(.22f+.78f*rim)*(1.f-.82f*night);
     float3 cloud=base+edge*(1.f-.50f*sstep(.65f,.88f,density));
     return float4(cloud*cover,1.f-cover*(.72f+.22f*rain));
+}
+
+// The last touch of colour, after the film curve. Midday: open blue shadows, hardly any extra contrast. Low sun: gold in
+// the lights, violet in the darks. Night: deep blue darks, neon left alone. l = brightness of c, sunY = height of the sun.
+FN float3 mood(float3 c,float l,float sunY,float night){
+    float day=(1.f-sstep(.20f,.60f,night))*sstep(.28f,.62f,sunY), low=(1.f-sstep(.60f,.95f,night))*(1.f-sstep(.28f,.62f,sunY));
+    float dark=1.f-sstep(.0f,.34f,l), high=sstep(.30f,.80f,l);
+    c*=mix(float3(1.f),float3(1.01f,1.01f,1.03f),day*dark)*mix(float3(1.f),float3(1.02f,1.005f,.975f),day*high);
+    c*=mix(float3(1.f),float3(.98f,.94f,1.10f),low*dark)*mix(float3(1.f),float3(1.06f,1.005f,.90f),low*high);
+    c+=float3(.010f,.014f,.021f)*(day*dark);
+    return mix(c,c*c*(3.f-2.f*c),mix(.26f,.19f,day));
+}
+
+// Light that the air itself throws back from one lamp along a view ray, worked out in one go: no steps, so no grain.
+// The piece of the ray inside the reach (and inside the cone) is found first, then 1/r2 is summed over it with two arc tangents.
+FN float3 lampAir(Light l,float3 eye,float3 vd,float dist){
+    float3 o=l.posR.xyz-eye; float b=dot(o,vd), h2=max(dot(o,o)-b*b,0.f), R2=l.posR.w*l.posR.w; if(h2>=R2) return float3(0.f);
+    float reach=sqrt(R2-h2), t0=max(0.f,b-reach), t1=min(dist,b+reach), k=1.f-h2/R2, soft=.35f; if(t1<=t0) return float3(0.f);
+    if(l.dir.w>-.9f){
+        float cs=l.dir.w>.6f?.955f:.60f, dv=dot(l.dir.xyz,vd), dm=-dot(l.dir.xyz,o), A=dv*dv-cs*cs, B=dm*dv+cs*cs*b, C=dm*dm-cs*cs*dot(o,o), q=B*B-A*C; if(q<=0.f) return float3(0.f);
+        if(fabs(A)<1e-4f) A=1e-4f; float s=sqrt(q), r0=(-B-s)/A, r1=(-B+s)/A, lo=min(r0,r1), hi=max(r0,r1);
+        if(A<0.f){ t0=max(t0,lo); t1=min(t1,hi); } else if(dv>0.f) t0=max(t0,hi); else t1=min(t1,lo);
+        if(t1<=t0) return float3(0.f);
+        float tm=clamp(b,t0,t1); tm=mix(tm,(t0+t1)*.5f,.35f); float3 m=vd*tm-o; float r=max(length(m),.05f); k*=sstep(cs,mix(cs,1.f,l.dir.w>.6f?1.f:.42f),dot(m,l.dir.xyz)/r)*max(0.f,1.f-r*r/R2);       // the edge of the cone is soft
+        soft=l.dir.w>.6f?1.1f:.5f; if(l.dir.w>.6f) k*=.60f+1.3f*pow(clamp(.5f-.5f*dv,0.f,1.f),3.f);          // a headlight that comes towards us glares in the damp air
+    }
+    float h=sqrt(h2+soft); if(l.dir.w<=-.9f) k*=.72f; return l.col.rgb*(k*k*((atan((t1-b)/h)-atan((t0-b)/h))/h+(l.dir.w>.6f?.011f*min(t1-t0,26.f):0.f)));          // a headlight is a focused beam: it carries further than 1/r2
+}
+// The path of light under a low sun or moon. Near waves make their own sparkles; further out the slopes are smaller than a dot and only their spread is left.
+FN float seaGlitter(float3 N,float3 V,float3 L,float dist,float2 w,float t){
+    float far=sstep(20.f,420.f,dist), a=mix(.055f,.20f,far); float3 n=normalize(mix(N,float3(0.f,1.f,0.f),.55f*far)), H=normalize(L+V); float nh=clamp(dot(n,H),0.f,1.f), a2=a*a, d=nh*nh*(a2-1.f)+1.f;
+    float s=exp2(-floor(log2(max(dist,8.f)*.016f))), g=vnoise(w.x*s+t*.9f,w.y*s*.6f-t*.5f);          // flecks a few dots wide at every distance
+    return min(a2/(3.1416f*d*d),30.f)*mix(1.f,sstep(.40f,.86f,g)*2.6f,.75f)*clamp(dot(float3(0.f,1.f,0.f),L)*4.f,0.f,1.f);
 }
 
 // Rounded beads have a bright rim, a refracted core and a thinning wake.
@@ -179,14 +231,90 @@ FN float4 glassDrops(float2 uv,float aspect,float travel,float wind,float rain,f
     return result;
 }
 
+// Night colours of the town: 0..1 picks a tube of neon, from hot pink to amber.
+FN float3 neonHue(float h){
+    return h<.22f?float3(1.f,.05f,.40f):h<.42f?float3(.03f,.58f,1.f):h<.60f?float3(.40f,.09f,1.f):
+           h<.74f?float3(1.f,.27f,.02f):h<.86f?float3(.05f,.16f,1.f):h<.93f?float3(.04f,1.f,.42f):float3(1.f,.70f,.36f);
+}
+// Ground of two famous places: the worn pink-brown asphalt of the Promenade, and the chequered slabs of Place Massena.
+FN float3 promFloor(float2 w,float3 fine,float3 large){ float grain=.18f*(vnoise(w.x*41.f,w.y*41.f)-.5f)+.10f*(vnoise(w.x*9.f,w.y*9.f)-.5f); return float3(.262f,.150f,.115f)*(.93f+.12f*fine.y+.14f*large.x+grain); }
+FN float3 massenaFloor(float2 w,float dist){
+    float2 g=float2(w.x*.9455f+w.y*.3256f,w.y*.9455f-w.x*.3256f)/2.1f, c=floor(g), e=fabs(fract(g)-.5f); float odd=fract((c.x+c.y)*.5f)*2.f, far=sstep(90.f,260.f,dist), joint=sstep(.480f,.492f,max(e.x,e.y))*(1.f-sstep(12.f,36.f,dist));
+    return mix(mix(float3(.315f,.300f,.275f),float3(.088f,.086f,.086f),odd),float3(.215f,.208f,.196f),far)*(1.f-.45f*joint)*(.93f+.14f*h01(int(c.x),int(c.y)));
+}
+FN float cover(float d,float dotSize){ return clamp(.5f-d/max(dotSize,.004f),0.f,1.f); }        // d = metres outside the edge
+// The mouldings of a Nice house front: window surrounds, hoods and pediments, string courses, pilasters, drafted stone.
+// q = metres from the middle of the bay and from the floor; hw,y0,y1 = the window. x = cream stone over the paint, y = shade, z = leans to the sky (+) or the street (-)
+FN float3 niceMoulding(float2 q,float hw,float y0,float y1,int level,int levels,float bay,float tall,int bayId,int seed,float dotSize){
+    float cx=fabs(q.x), kind=h01(seed,311), wide=hw+.25f, lo=y1+.19f, hi=min(y1+.33f,tall-.04f), stone=0.f, shade=1.f, lean=0.f;
+    stone=cover(max(cx-hw,max(y0-q.y,q.y-y1))-.13f,dotSize);
+    if(level<2||kind<.5f){
+        float hood=cover(max(cx-wide,max(lo-q.y,q.y-hi)),dotSize); stone=max(stone,hood); lean+=.35f*hood*(q.y>(lo+hi)*.5f?1.f:-.6f);
+        shade*=1.f-.38f*cover(max(cx-wide,max(lo-.13f-q.y,q.y-lo)),dotSize);
+    }
+    if(level==1&&kind>.42f&&hi+.30f<tall){
+        float u=min(cx/wide,1.f), top=hi+(kind>.75f||(bayId&1)==0?.34f*(1.f-u):.30f*sqrt(1.f-u*u)), in_=cover(max(hi-q.y,q.y-top),dotSize);
+        stone=max(stone,in_); shade*=1.f-.30f*in_*cover(q.y-top+.09f,dotSize);
+    }
+    if(level==0||level==levels-1||kind<.35f){ float s=cover(q.y-.16f,dotSize); stone=max(stone,s); lean+=.30f*s*(q.y>.09f?1.f:-.6f); }
+    shade*=1.f-.28f*cover(tall-.10f-q.y,dotSize);
+    if(kind>.66f){ float s=cover(bay*.5f-cx-.15f,dotSize); stone=max(stone,s); }
+    if(level==0&&kind>.25f&&kind<.66f){ float j=fabs(fract(q.y/.42f)-.5f)*.42f; shade*=1.f-.35f*cover(j-.016f,dotSize)*(1.f-stone); }
+    return float3(stone,shade,lean);
+}
+// The ground floor of a house without a shop. q = metres from the middle of the bay and from the pavement.
+// x = what it is (0 paint, 1 cream stone, 2 grey plinth, 3 door, 4 dark glass, 5 iron, 6 glass with the hall lit behind it), y = shade
+FN float2 niceGround(float2 q,float bay,float gh,int bayId,int seed,float dotSize){
+    float h=h01(bayId+seed*19,321), cx=fabs(q.x), shade=1.f; bool door=h<.20f, garage=h>.90f&&bay>2.4f;
+    float hw=door?min(.72f,bay*.34f):garage?min(1.25f,bay*.44f):min(.50f,bay*.25f), lo=door||garage?0.f:1.15f, hi=min(door?2.95f:garage?2.35f:2.55f,gh-.55f);
+    float out_=max(cx-hw,max(lo-q.y,q.y-hi));
+    if(out_<0.f){
+        float top=min(.5f,max(0.f,(hi-q.y)*2.5f)); shade=.62f+.38f*clamp(min(hw-cx,top)/.12f,0.f,1.f);
+        if(door){ if(q.y>2.2f) return float2(fabs(q.y-2.24f)<.04f||cx<.025f?5.f:6.f,shade); float p=fabs(fract(q.y/.73f)-.5f); return float2(3.f,shade*(cx<.015f?.35f:p>.42f||cx>hw-.12f||cx<.12f?1.f:.74f)); }
+        if(garage) return float2(3.f,shade*mix(.70f+.30f*clamp(fabs(fract(q.y/.11f)-.5f)*6.f,0.f,1.f),.9f,clamp(dotSize/.08f,0.f,1.f)));
+        if(h>.55f) return float2(3.f,shade*mix(.62f+.38f*clamp(fract(q.y/.075f)*2.f,0.f,1.f),.85f,clamp(dotSize/.06f,0.f,1.f))*(cx<.015f?.4f:1.f));
+        if(fabs(fract(q.x/.13f)-.5f)*.13f<.011f||fabs(fract(q.y/.60f)-.5f)*.60f<.012f) return float2(5.f,1.f);
+        return float2(4.f,shade);
+    }
+    if(out_<.14f||q.y>gh-.20f) return float2(1.f,1.f);
+    float j=min(fabs(fract(q.y/.46f)-.5f),.5f); j=(.5f-j)*.46f; shade=1.f-.34f*cover(j-.014f,dotSize)*(h01(seed,323)<.6f?1.f:0.f);
+    return float2(q.y<.62f?2.f:0.f,shade);
+}
+// A church wall: one tall pointed window to a bay in tiers of 11 m, between buttresses. x = what it is (0 wall, 1 pale stone, 2 stained glass), y = shade
+FN float2 niceChurch(float2 q,float bay,int tiers){
+    float cx=fabs(q.x), tier=floor(q.y/11.f), y=q.y-tier*11.f, hw=min(.85f,bay*.24f), lo=3.1f, spring=7.2f;
+    if(bay*.5f-cx<.30f) return float2(1.f,1.f); if(bay*.5f-cx<.42f) return float2(0.f,.62f);
+    if(y<.34f||q.y<.9f) return float2(1.f,.92f); if(tier<0.f||tier>=float(tiers)||y<lo-.25f) return float2(0.f,1.f);
+    float u=max(0.f,(y-spring)/1.9f), in_=hw*(1.f-u*u); if(u>1.12f) return float2(0.f,1.f);
+    if(cx>in_+.20f||y<lo) return float2(y<lo&&cx<hw+.25f?1.f:0.f,1.f); if(cx>in_||u>1.f) return float2(1.f,1.f);
+    return float2(cx<.04f||fabs(fract(y/1.02f)-.5f)>.47f?1.f:2.f,cx>in_-.10f?.5f:.8f);
+}
+// A house front after dark: projectors at the foot of the wall throw columns of light up between the windows,
+// and tubes of light run along the cornice and over the shops. p = metres along and up the wall, dot = metres covered by one dot of the picture.
+FN float3 nightFront(float2 p,float bay,float shopTop,float roof,int seed,float dotSize,float3 paint){
+    float y=p.y-shopTop, tall=roof-shopTop; float3 sum=float3(0.f); if(y<-.1f||tall<2.f) return sum;
+    float pick=h01(seed,301), hue=h01(seed,302); float3 col=pick<.34f?float3(1.f,.60f,.26f):neonHue(hue);
+    if(pick<.72f&&y>0.f){
+        float step2=max(bay*2.f,4.6f), d=(fract(p.x/step2)-.5f)*step2, wide=.20f+.20f*y;
+        float soft=clamp(dotSize/step2*2.f,0.f,1.f), cone=exp(-d*d/(wide*wide)), even=min(1.f,wide*1.77f/step2);
+        sum+=col*(paint*.75f+float3(.03f))*(mix(cone,even,soft)*(2.6f/(1.f+.050f*y*y))+.13f)*sstep(roof+.6f,roof-.2f,p.y);
+    }
+    if(h01(seed,303)<.46f){
+        float3 tube=neonHue(h01(seed,304)); float a=fabs(p.y-roof), b=fabs(y-.16f), d=min(a,b), half_=.045f;
+        float line=clamp((half_-d)/max(dotSize,.004f)+.5f,0.f,1.f)*min(1.f,2.f*half_/max(dotSize,.001f));
+        sum+=tube*(line*5.5f+(exp(-a*1.6f)+exp(-b*1.6f))*.42f*(paint+float3(.04f)));
+    }
+    return sum;
+}
+
 // xyz = damp asphalt, pooled water, polished film. Gutter drainage, wheel
 // paths, patched asphalt and aggregate break up long specular streaks.
 FN float3 roadWater(float wet,float3 large,float3 small,float run,float tracks,
                     float gutter,float repairs,float slope){
     float damp=clamp(wet*(.96f+.30f*large.y+.14f*small.x),0.f,1.f);
-    float basin=.53f+.56f*large.y+.34f*large.x+.20f*small.z+.16f*run;
+    float basin=.53f+.60f*large.y+.40f*large.x+.05f*small.z+.10f*run;
     basin+=.18f*gutter-.18f*tracks-.12f*repairs;
-    float pool=sstep(.44f,.66f,basin+.72f*(wet-.78f))*sstep(.30f,.74f,wet);
+    float pool=sstep(.42f,.62f,basin+.72f*(wet-.78f))*sstep(.30f,.74f,wet);
     pool*=1.f-sstep(.0015f,.015f,slope);
     float film=clamp(damp*(.82f+.16f*tracks+.10f*run)+pool*.28f,0.f,1.f);
     return float3(damp,pool,film);

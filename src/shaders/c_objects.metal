@@ -11,11 +11,13 @@ static Xf posed(Vtx v,constant Obj&o,constant float4x4*J,constant float4x4*K){
     return {(o.model*float4(p,1)).xyz,(o.prev*float4(q,1)).xyz,normalize((o.model*float4(n,0)).xyz)};
 }
 static float4 vcol(Vtx v,constant Obj&o){ float4 c=float4(v.col)/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:float3(1); return c; }
+// a light across the bay (spark in nicechateaudraw.h): only at night and only from afar
+static float3 sparkAt(Vtx v,float3 p,float k){ return v.mr.w==255&&v.mr.x==77?p-float3(v.n)*(v.uv.x*(1.f-k)):p; }
 vertex VO mesh_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]], constant float4x4*K [[buffer(4)]]) {
-    Vtx v=V[id]; Xf x=posed(v,ob,J,K);
+    Vtx v=V[id]; Xf x=posed(v,ob,J,K); if(v.mr.w==255&&v.mr.x==77) x.p=x.q=sparkAt(v,x.p,smoothstep(300.f,700.f,distance(x.p,f.eye.xyz))*smoothstep(.15f,.5f,f.sunCol.w));
     return {f.viewProj*float4(x.p,1),x.p,x.q,x.n,float3(v.p),v.uv,vcol(v,ob),float4(v.mr)/255};
 }
-vertex ShO mesh_sh(uint id [[vertex_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]]) { Vtx v=V[id]; Xf x=posed(v,ob,J,J); return {m*float4(x.p,1),v.uv}; }
+vertex ShO mesh_sh(uint id [[vertex_id]], constant float4x4&m [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], constant float4x4*J [[buffer(3)]]) { Vtx v=V[id]; Xf x=posed(v,ob,J,J); return {m*float4(sparkAt(v,x.p,0.f),1),v.uv}; }
 static float3 turn(float3 p,Inst i){ float c=cos(i.rot.x),s=sin(i.rot.x); return float3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c); }
 static float3 placed(Vtx v,Inst i,constant Obj&ob,float t){ float3 p=turn(float3(v.p)*i.posScale.w,i)+i.posScale.xyz; if(ob.kind==2){ float h=max(0.f,float(v.p.y))*i.posScale.w; p.xz+=float2(.8,.35)*(sin(t*2.1f+i.posScale.x+p.y*1.4f)*.016f+sin(t*5.3f+p.x*3+p.z*2)*.004f)*h; } return p; }
 vertex VO inst_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant Obj&ob [[buffer(1)]], const device Vtx*V [[buffer(2)]], const device Inst*I [[buffer(3)]]) {
@@ -34,6 +36,9 @@ static void gear(float3 p,int kind,constant Obj&ob,float3 mark,float num,thread 
         if(p.y>33.0f){ c=B; rough=.5f; } if(p.z>7&&p.y<5.6f&&p.y>.9f&&fabs(ax-17)>3.4f){ c=blk*5; rough=.32f; coat=.3f; } if(p.y>1.0f&&p.y<1.7f){ c=A; } if(p.y<=1.0f){ c=float3(.028); rough=.88f; coat=0; h+=.7f*step(.55f,fract(p.z/1.5f))*smoothstep(.6f,.15f,aa); } }
     else if(kind==21){ c=blk*1.2f; rough=.5f; coat=0; float e=ax-58; if(e>1.0f&&e<4.6f) c=A; if(e>4.6f&&e<5.4f) c=B; bump(e-1.0f,.25f); bump(e-5.4f,.25f); bump(e-9.5f,.3f); }
     else if(kind==23){ bool rim=ax>6.3f||p.y>149.5f||p.y<118; c=rim?A:blk*1.6f; rough=.33f; coat=.25f; bump(max(ax-6.3f,max(p.y-149.5f,118-p.y)),.35f); c=mix(c,mark,num); }
+    else if(kind>=25){          // the made gloves of the first-person view (cockpit.h): black leather, its moulded guard, the rider's colour, stitching
+        float g0=vnoise(p.x*9+p.z*4,p.y*9+p.z*6), g1=vnoise(p.y*8+p.x*5,p.z*8+p.x*3); N=normalize(N+(float3(g0,g1,vnoise(p.z*9+p.y*2,p.x*9+p.y*4))-.5f)*(kind==25?.16f:.02f));
+        if(kind==25){ c=blk*(1.0f+.7f*g0); rough=.40f; coat=.12f; } else if(kind==26){ c=blk*1.3f; rough=.20f; coat=.80f; c*=1+1.2f*step(.5f,fract((p.x+p.z)*3.2f))*step(.5f,fract((p.x-p.z)*3.2f))*smoothstep(.16f,.05f,aa); } else if(kind==27){ c=mark*.52f; rough=.40f; coat=.15f; } else { c=float3(.060f,.062f,.066f); rough=.75f; coat=0; } }
     else { c=kind==24?A:blk*2.6f; rough=.27f; coat=.55f; if(kind==24&&ax<30){ float s=p.y>100?p.z+3:p.y>40?p.y-50.5f:p.y-24.5f, w=p.y>100?1.0f:.9f; c=mix(c,B,smoothstep(w+aa,w-aa,fabs(s))); } }
     c*=1-.72f*saturate(h); rough=mix(rough,.7f,saturate(h)); float gr=vnoise(p.x*7+p.z*5,p.y*7+p.z*3); rough+=.10f*(gr-.5f); c*=.93f+.14f*vnoise(p.x*.35f+p.z*.4f,p.y*.35f);
 }
@@ -121,7 +126,9 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
     if((ob.tex&4)&&!own){ float3 m=M.sample(smpR,v.uv,bias(lb)).rgb; ao=ob.kind==3||(ob.tex&8)?1:m.r; rough=m.g; metal=m.b; }
     if((ob.tex&2)&&!own) N=tipped(N,v.w,v.uv,Nt.sample(smpR,v.uv,bias(lb)).rgb*2-1);
     if(ob.kind==1) leathers(v.b,int(v.mr.w*255+.5f),B,ob,c,N,rough,coat);
+    if(ob.kind==1&&v.mr.w*255.f<19.5f) trans=.14f;          // thin leather and cloth: a little light comes through the edges
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,normalize(v.n),metal,c,N,rough);
+    if(ob.kind==6&&v.mr.w<.5f){ const int leaf=int(v.mr.y*255.f+.5f); if(leaf==206||leaf==216||(leaf==210&&c.g>c.r&&c.g>c.b*1.3f)) trans=.7f; else if(leaf==200) trans=.45f; }          // fronds and leaves, cloth of awnings and parasols
     // Riviera stone setts (150) and timber (151). World-space joints stay
     // continuous between city blocks. Fade subpixel grooves before filtering.
     int surfaceTag=int(v.mr.w*255.f+.5f);
@@ -189,6 +196,16 @@ fragment GB mesh_fs(VO v [[stage_in]], bool front [[front_facing]], constant Fra
         type=1.f;
         coat=.12f+.78f*smoothstep(-.25f,1.f,cos(v.w.x*1.15f-f.eye.w*3.f));
     }
+    // Nice landmarks: window glass that lights up after dusk (154) and floodlit stone (155).
+    if(ob.kind==6 && surfaceTag==154){
+        if(f.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,f.sunCol.w); }
+        else { c=c*.07f+float3(.016f,.024f,.036f); rough=.07f; metal=.25f; }
+    }
+    if(ob.kind==6 && surfaceTag==155){
+        worn(v.w,normalize(v.n),metal,c,N,rough);
+        if(f.sunCol.w>.55f){ type=1.f; coat=.20f*v.mr.z*smoothstep(.55f,.95f,f.sunCol.w);
+            c*=(.46f+.54f*fabs(.80f*N.x-.60f*N.z))*(.30f+.55f*exp(-max(v.uv.y,0.f)/10.f))*float3(1.f,.80f,.56f); }          // warm floodlights from the foot, soft enough to keep the relief
+    }
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
     if(f.art.x==1) c=ob.kind==1||ob.kind==3||(!(ob.tex&8)&&ob.tint2.z>.5f)?float3(1,.09f,0):float3(0);
@@ -240,10 +257,10 @@ fragment WireP wire_fs(WireO v [[stage_in]], constant Frame&f [[buffer(0)]], dep
 
 // ================= rain: seven thousand drops in a box that travels with the camera, each a thin line, lit by the lamps around it
 struct RainO { float4 pos [[position]]; float2 q; float3 c; float depth; };
-struct LampCell { ushort id[12]; };
+struct LampCell { ushort id[16]; };
 vertex RainO rain_vs(uint id [[vertex_id]], uint in [[instance_id]], constant Frame&f [[buffer(0)]], constant float4&cam [[buffer(1)]], const device Light*lamps [[buffer(2)]], const device LampCell*cells [[buffer(3)]]) {
     int k=int(in); float near_=k%3==0?.42f:1, h4=h01(k,4); float3 B=float3(30,16,30)*near_, h=float3(h01(k,1),h01(k,2),h01(k,3)), v=float3(1.5f,-8.8f,.7f)*(.82f+.36f*h4), c=f.eye.xyz+f.fwd.xyz*B.z*.40f, p=h*B+v*fmod(f.eye.w,600.f); p=c+(fract((p-c)/B)-.5f)*B; float3 rel=v-cam.xyz, dl=rel*.0105f; float d=distance(p,f.eye.xyz), w=max(.0022f,d*.00052f); float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 sd=normalize(cross(dl,p-f.eye.xyz)), x=p+dl*(q.y*.5f)+sd*(q.x*w);
-    float3 L=float3(.030f,.033f,.042f); int2 cl=int2((p.xz-f.map.xy)/16); if(all(cl>=0)&&all(cl<512)){ LampCell z=cells[cl.y*512+cl.x]; for(int i=0;i<12&&z.id[i]!=65535;i++){ Light l=lamps[z.id[i]]; float3 e=l.posR.xyz-p; float r2=dot(e,e),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; L+=l.col.rgb*(a*a/(r2+1.5f)*.050f); } } }
+    float3 L=float3(.030f,.033f,.042f); int2 cl=int2((p.xz-f.map.xy)/16); if(all(cl>=0)&&all(cl<512)){ LampCell z=cells[cl.y*512+cl.x]; for(int i=0;i<16&&z.id[i]!=65535;i++){ Light l=lamps[z.id[i]]; float3 e=l.posR.xyz-p; float r2=dot(e,e),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; L+=l.col.rgb*(a*a/(r2+1.5f)*.050f); } } }
     float fade=smoothstep(.35f,1.3f,d)*cam.w*min(1.f,.0045f/w*.5f+.25f)*(cl.x>=0?1.f:0.f); return {f.viewProj*float4(x,1),q,min(L,float3(3))*fade*(.5f+.7f*h4),dot(x-f.eye.xyz,f.fwd.xyz)};
 }
 fragment float4 rain_fs(RainO v [[stage_in]], depth2d<float> Z [[texture(0)]]) { float z=Z.read(uint2(v.pos.xy)); if(z>0&&.1f/z<v.depth) discard_fragment(); return float4(v.c*(1-v.q.x*v.q.x)*(1-v.q.y*v.q.y),0); }

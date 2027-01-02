@@ -11,10 +11,12 @@ Xf posed(VtxU v,Obj o,bool past){
     return Xf((mul(o.model,float4(p,1))).xyz,(mul(o.prev,float4(q,1))).xyz,normalize((mul(o.model,float4(n,0))).xyz));
 }
 float4 vcol(VtxU v,Obj o){ float4 c=(float4(v.col))/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:(float3(1)); return c; }
+// a light across the bay (spark in nicechateaudraw.h): only at night and only from afar
+float3 sparkAt(VtxU v,float3 p,float k){ return v.mr.w==255&&v.mr.x==77?p-v.n*(v.uv.x*(1.f-k)):p; }
 #ifdef E_mesh_vs
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
 VO mesh_vs(uint id){ const Obj ob=C1_(SB(1)).ob_;
-    VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,true);
+    VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,true); if(v.mr.w==255&&v.mr.x==77) x.p=x.q=sparkAt(v,x.p,smoothstep(300.f,700.f,distance(x.p,FRAME.eye.xyz))*smoothstep(.15f,.5f,FRAME.sunCol.w));
     return VO(mul(FRAME.viewProj,float4(x.p,1)),x.p,x.q,x.n,(float3(v.p)),v.uv,vcol(v,ob),(float4(v.mr))/255);
 }
 layout(location=0) out float3 o_w; layout(location=1) out float3 o_pw; layout(location=2) out float3 o_n; layout(location=3) out float3 o_b; layout(location=4) out float2 o_uv; layout(location=5) out float4 o_col; layout(location=6) out float4 o_mr;
@@ -23,7 +25,7 @@ void main(){ VO o=mesh_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_w=o.w; o_p
 #ifdef E_mesh_sh
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C0_ { float4x4 m_; };
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
-ShO mesh_sh(uint id){ const float4x4 m=C0_(SB(0)).m_; const Obj ob=C1_(SB(1)).ob_;  VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,false); return ShO(mul(m,float4(x.p,1)),v.uv); }
+ShO mesh_sh(uint id){ const float4x4 m=C0_(SB(0)).m_; const Obj ob=C1_(SB(1)).ob_;  VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,false); return ShO(mul(m,float4(sparkAt(v,x.p,0.f),1)),v.uv); }
 layout(location=0) out float2 o_uv;
 void main(){ ShO o=mesh_sh(uint(gl_VertexIndex)); gl_Position=o.pos; o_uv=o.uv; }
 #endif
@@ -62,6 +64,9 @@ void gear(float3 p,float3 fw,int kind,Obj ob,float3 mark,float num,inout float3 
         if(p.y>33.0f){ c=B; rough=.5f; } if(p.z>7&&p.y<5.6f&&p.y>.9f&&fabs(ax-17)>3.4f){ c=blk*5; rough=.32f; coat=.3f; } if(p.y>1.0f&&p.y<1.7f){ c=A; } if(p.y<=1.0f){ c=(float3(.028)); rough=.88f; coat=0; h+=.7f*step(.55f,fract(p.z/1.5f))*smoothstep(.6f,.15f,aa); } }
     else if(kind==21){ c=blk*1.2f; rough=.5f; coat=0; float e=ax-58; if(e>1.0f&&e<4.6f) c=A; if(e>4.6f&&e<5.4f) c=B; bumpG(h,aa,e-1.0f,.25f); bumpG(h,aa,e-5.4f,.25f); bumpG(h,aa,e-9.5f,.3f); }
     else if(kind==23){ bool rim=ax>6.3f||p.y>149.5f||p.y<118; c=rim?A:blk*1.6f; rough=.33f; coat=.25f; bumpG(h,aa,max(ax-6.3f,max(p.y-149.5f,118-p.y)),.35f); c=mix(c,mark,num); }
+    else if(kind>=25){          // the made gloves of the first-person view (cockpit.h): black leather, its moulded guard, the rider's colour, stitching
+        float g0=vnoise(p.x*9+p.z*4,p.y*9+p.z*6), g1=vnoise(p.y*8+p.x*5,p.z*8+p.x*3); N=normalize(N+(float3(g0,g1,vnoise(p.z*9+p.y*2,p.x*9+p.y*4))-.5f)*(kind==25?.16f:.02f));
+        if(kind==25){ c=blk*(1.0f+.7f*g0); rough=.40f; coat=.12f; } else if(kind==26){ c=blk*1.3f; rough=.20f; coat=.80f; c*=1+1.2f*step(.5f,fract((p.x+p.z)*3.2f))*step(.5f,fract((p.x-p.z)*3.2f))*smoothstep(.16f,.05f,aa); } else if(kind==27){ c=mark*.52f; rough=.40f; coat=.15f; } else { c=float3(.060f,.062f,.066f); rough=.75f; coat=0; } }
     else { c=kind==24?A:blk*2.6f; rough=.27f; coat=.55f; if(kind==24&&ax<30){ float s=p.y>100?p.z+3:p.y>40?p.y-50.5f:p.y-24.5f, w=p.y>100?1.0f:.9f; c=mix(c,B,smoothstep(w+aa,w-aa,fabs(s))); } }
     c*=1-.72f*saturate(h); rough=mix(rough,.7f,saturate(h)); float gr=vnoise(p.x*7+p.z*5,p.y*7+p.z*3); rough+=.10f*(gr-.5f); c*=.93f+.14f*vnoise(p.x*.35f+p.z*.4f,p.y*.35f);
 }
@@ -153,7 +158,9 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
     if((ob.tex&4)!=0&&!own){ float3 m=textureGrad(sampler2D(TEX(2),smpR),v.uv,ux*lk,uy*lk).rgb; ao=ob.kind==3||(ob.tex&8)!=0?1:m.r; rough=m.g; metal=m.b; }
     if((ob.tex&2)!=0&&!own) N=tipped(N,wx,wy,ux,uy,textureGrad(sampler2D(TEX(1),smpR),v.uv,ux*lk,uy*lk).rgb*2-1);
     if(ob.kind==1) leathers(v.b,bw,bx,by,int(v.mr.w*255+.5f),TEX(0),ob,c,N,rough,coat);
+    if(ob.kind==1&&v.mr.w*255.f<19.5f) trans=.14f;          // thin leather and cloth: a little light comes through the edges
     if(ob.kind==6&&v.mr.w<.5f) worn(v.w,abs(wx)+abs(wy),normalize(v.n),metal,c,N,rough);
+    if(ob.kind==6&&v.mr.w<.5f){ const int leaf=int(v.mr.y*255.f+.5f); if(leaf==206||leaf==216||(leaf==210&&c.g>c.r&&c.g>c.b*1.3f)) trans=.7f; else if(leaf==200) trans=.45f; }          // fronds and leaves, cloth of awnings and parasols
     // Riviera stone setts (150) and timber (151). World-space joints stay
     // continuous between city blocks. Fade subpixel grooves before filtering.
     int surfaceTag=int(v.mr.w*255.f+.5f);
@@ -221,13 +228,23 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
         type=1.f;
         coat=.12f+.78f*smoothstep(-.25f,1.f,cos(v.w.x*1.15f-FRAME.eye.w*3.f));
     }
+    // Nice landmarks: window glass that lights up after dusk (154) and floodlit stone (155).
+    if(ob.kind==6 && surfaceTag==154){
+        if(FRAME.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,FRAME.sunCol.w); }
+        else { c=c*.07f+float3(.016f,.024f,.036f); rough=.07f; metal=.25f; }
+    }
+    if(ob.kind==6 && surfaceTag==155){
+        worn(v.w,abs(wx)+abs(wy),normalize(v.n),metal,c,N,rough);
+        if(FRAME.sunCol.w>.55f){ type=1.f; coat=.20f*v.mr.z*smoothstep(.55f,.95f,FRAME.sunCol.w);
+            c*=(.46f+.54f*fabs(.80f*N.x-.60f*N.z))*(.30f+.55f*exp(-max(v.uv.y,0.f)/10.f))*float3(1.f,.80f,.56f); }          // warm floodlights from the foot, soft enough to keep the relief
+    }
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));
     if(FRAME.art.x==1) c=ob.kind==1||ob.kind==3||((ob.tex&8)==0&&ob.tint2.z>.5f)?float3(1,.09f,0):(float3(0));
     return GB(float4(sqrt(saturate(c)),ao),float4(N,clamp(rough,.045f,1.f)),float4(metal,coat,trans,type),motion(v.w,v.pw));
 }
-layout(location=0) in float3 i_w; layout(location=1) in float3 i_pw; layout(location=2) in float3 i_n; layout(location=3) in float3 i_b; layout(location=4) in float2 i_uv; layout(location=5) in float4 i_col; layout(location=6) in float4 i_mr; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3;
-void main(){ VO v; v.pos=gl_FragCoord; v.w=i_w; v.pw=i_pw; v.n=i_n; v.b=i_b; v.uv=i_uv; v.col=i_col; v.mr=i_mr; GB r=mesh_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; }
+layout(location=0) in float3 i_w; layout(location=1) in float3 i_pw; layout(location=2) in float3 i_n; layout(location=3) in float3 i_b; layout(location=4) in float2 i_uv; layout(location=5) in float4 i_col; layout(location=6) in float4 i_mr; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
+void main(){ VO v; v.pos=gl_FragCoord; v.w=i_w; v.pw=i_pw; v.n=i_n; v.b=i_b; v.uv=i_uv; v.col=i_col; v.mr=i_mr; GB r=mesh_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
 #endif
 
 // ================= smoke, dust, sparks and the glow round lamps; drawn after the lighting
@@ -290,14 +307,14 @@ void main(){ WireO v; v.pos=gl_FragCoord; v.w=i_w; v.side=i_side; v.half_=i_half
 
 // ================= rain: seven thousand drops in a box that travels with the camera, each a thin line, lit by the lamps around it
 struct RainO { float4 pos; float2 q; float3 c; float depth; };
-struct LampCell { uint id2[6]; };
+struct LampCell { uint id2[8]; };
 READS(CellR,LampCell);
-uint lampId(LampCell c,int i){ i=min(i,11); return (c.id2[i>>1]>>((i&1)*16))&65535u; }
+uint lampId(LampCell c,int i){ i=min(i,15); return (c.id2[i>>1]>>((i&1)*16))&65535u; }
 #ifdef E_rain_vs
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { float4 cam_; };
 RainO rain_vs(uint id,uint in_){ const float4 cam=C1_(SB(1)).cam_;
     int k=int(in_); float near_=k%3==0?.42f:1, h4=h01(k,4); float3 B=float3(30,16,30)*near_, h=float3(h01(k,1),h01(k,2),h01(k,3)), v=float3(1.5f,-8.8f,.7f)*(.82f+.36f*h4), c=FRAME.eye.xyz+FRAME.fwd.xyz*B.z*.40f, p=h*B+v*fmod(FRAME.eye.w,600.f); p=c+(fract((p-c)/B)-.5f)*B; float3 rel=v-cam.xyz, dl=rel*.0105f; float d=distance(p,FRAME.eye.xyz), w=max(.0022f,d*.00052f); float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 sd=normalize(cross(dl,p-FRAME.eye.xyz)), x=p+dl*(q.y*.5f)+sd*(q.x*w);
-    float3 L=float3(.030f,.033f,.042f); int2 cl=(int2((p.xz-FRAME.map.xy)/16)); if(allAboveEq(cl,0)&&allBelow(cl,512)){ LampCell z=CellR(SB(3)).v[cl.y*512+cl.x]; for(int i=0;i<12&&lampId(z,i)!=65535;i++){ Light l=LightR(SB(2)).v[lampId(z,i)]; float3 e=l.posR.xyz-p; float r2=dot(e,e),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; L+=l.col.rgb*(a*a/(r2+1.5f)*.050f); } } }
+    float3 L=float3(.030f,.033f,.042f); int2 cl=(int2((p.xz-FRAME.map.xy)/16)); if(allAboveEq(cl,0)&&allBelow(cl,512)){ LampCell z=CellR(SB(3)).v[cl.y*512+cl.x]; for(int i=0;i<16&&lampId(z,i)!=65535;i++){ Light l=LightR(SB(2)).v[lampId(z,i)]; float3 e=l.posR.xyz-p; float r2=dot(e,e),R2=l.posR.w*l.posR.w; if(r2<R2){ float a=1-r2/R2; L+=l.col.rgb*(a*a/(r2+1.5f)*.050f); } } }
     float fade=smoothstep(.35f,1.3f,d)*cam.w*min(1.f,.0045f/w*.5f+.25f)*(cl.x>=0?1.f:0.f); return RainO(mul(FRAME.viewProj,float4(x,1)),q,min(L,(float3(3)))*fade*(.5f+.7f*h4),dot(x-FRAME.eye.xyz,FRAME.fwd.xyz));
 }
 layout(location=0) out float2 o_q; layout(location=1) out float3 o_c; layout(location=2) out float o_depth;

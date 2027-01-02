@@ -36,18 +36,20 @@ float4 post_fs(FS v){
         uv=clamp(uv+lens.xy,0.f,1.f);
     }
     float nz=ign(v.pos.xy,FRAME.jitter.z);
+    const float night_=fract(FRAME.roadc.z)>.25f?smoothstep(.4f,.95f,FRAME.sunCol.w):0.f;          // the real town after dark: stronger glow, deeper colours
     float2 radDir=(uv-.5f); float spdVfx=saturate(FRAME.art.y), nosVfx=saturate(FRAME.art.z);
-    float2 vel=mvAt(TEX(1),ir,uv)*.14f + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
-    float len=length(vel*sz), cap=sz.y*(.011f + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
-    float3 c=textureLod(sampler2D(TEX(0),smpC),uv,0).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(mvAt(TEX(1),ir,q)*sz)*.14f/len*1.25f-.12f + (spdVfx*.28f+nosVfx*.45f)); c+=textureLod(sampler2D(TEX(0),smpC),q,0).rgb*w; W+=w; } } c/=W;
+    float side=smoothstep(.16f,.52f,length(radDir*float2(1.f,.72f)))*(1.f-FRAME.look.w);
+    float2 vel=mvAt(TEX(1),ir,uv)*(.11f+.27f*side) + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
+    float len=length(vel*sz), cap=sz.y*(.008f + .019f*side + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
+    float3 c=textureLod(sampler2D(TEX(0),smpC),uv,0).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(mvAt(TEX(1),ir,q)*sz)*(.11f+.27f*side)/len*1.25f-.12f + (spdVfx*.28f+nosVfx*.45f)); c+=textureLod(sampler2D(TEX(0),smpC),q,0).rgb*w; W+=w; } } c/=W;
     if(lens.z+lens.w>.001f){
         float3 glint=float3(.64f,.82f,1.f)+min(c,float3(3.f))*.55f;
         c=c*(1.f-lens.w)+glint*lens.z;
     }
     float ca=(spdVfx*.0006f + nosVfx*.0048f)*smoothstep(.18f,.78f,length(radDir));
     if(ca>.0003f){ float2 co=radDir*ca; c.r=mix(c.r,textureLod(sampler2D(TEX(0),smpC),saturate(uv+co),0).r,.75f); c.b=mix(c.b,textureLod(sampler2D(TEX(0),smpC),saturate(uv-co),0).b,.75f); }
-    { float2 px=1/sz; float3 A=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,-px.y),0).rgb),B=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,px.y),0).rgb),L=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(-px.x,0),0).rgb),Q=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(px.x,0),0).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.23f*saturate(1.25f-len*.08f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
-    c+=textureLod(sampler2D(TEX(2),smpC),uv,0).rgb*(.040f+nosVfx*.026f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-(.42f+nosVfx*.18f)*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.12f+nosVfx*.08f); c*=mix(float3(.99f,.995f,1.01f),float3(1.02f,1.0f,.97f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.26f); }
+    { float2 px=1/sz; float3 A=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,-px.y),0).rgb),B=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(0,px.y),0).rgb),L=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(-px.x,0),0).rgb),Q=squash(textureLod(sampler2D(TEX(0),smpC),uv+float2(px.x,0),0).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.05f*saturate(1.25f-len*.08f/k1)*amt.g*mix(.30f,1.f,smoothstep(.50f,.78f,FRAME.inres.x/FRAME.res.x)); E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
+    c+=textureLod(sampler2D(TEX(2),smpC),uv,0).rgb*(.040f+.040f*night_+nosVfx*.026f); if(FRAME.look.w>0) c=mix(c,textureLod(sampler2D(TEX(3),smpC),uv,0).rgb,FRAME.look.w); float2 q=uv-.5; c*=1-(.42f+nosVfx*.18f)*dot(q,q)*1.25f; c=film(c*FRAME.look.z*eye.x); { float l=lum(c); c=mix((float3(l)),c,1.12f+.16f*night_+nosVfx*.08f); c*=mix(float3(1.f),float3(.93f,.965f,1.11f),night_*(1.f-smoothstep(.0f,.22f,l))); c*=mix(float3(.99f,.995f,1.01f),float3(1.02f,1.0f,.97f),smoothstep(.02f,.45f,l)); c=mood(c,l,FRAME.sun.y,FRAME.sunCol.w); }
     float gr=h01(int(v.pos.x)+int(FRAME.jitter.z)*37,int(v.pos.y)+int(FRAME.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.012f,0.f); return float4(c*c,1);
 }
 layout(location=0) in float2 i_uv; layout(location=0) out float4 c0;
@@ -64,7 +66,8 @@ void main(){ UO o=ui_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_uv=o.uv; o_q
 #endif
 #ifdef E_ui_fs
 float4 ui_fs(UO v){
-    float4 c=v.col; float a=c.a; if(v.kind.x>2.5f){ float4 t=texture(sampler2D(TEX(2),smpC),v.uv,-.6f); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
+    float4 c=v.col; float a=c.a; if(v.kind.x>3.5) return float4(textureLod(sampler2D(TEX(3),smpC),v.uv,0).rgb*c.rgb*a,a);          // a bar seen from inside
+    if(v.kind.x>2.5f){ float4 t=texture(sampler2D(TEX(2),smpC),v.uv,-.6f); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
     if(v.kind.x>.5f&&v.kind.x<1.5f) a*=textureLod(sampler2D(TEX(0),smpC),v.uv,0).r;
     else { float2 b=v.box.xy, p=v.kind.x>1.5f?(v.q-.5f)*2*b:v.q; if(v.kind.x>1.5f){ float4 t=textureLod(sampler2DArray(TEXA(1),smpC),float3(float2(v.kind.z+v.uv.x*(v.kind.w-v.kind.z),v.box.w>0?.5f+(v.uv.y-.5f)*v.box.w:v.uv.y),uint(v.kind.y)),0); if(v.kind.y>7.5f){ c.rgb*=t.rgb; a*=t.a; } else c.rgb*=t.rgb*(1-.88f*smoothstep(.52f,.90f,v.uv.y)); }          // darker at the bottom, where the name stands
         float2 d=fabs(p)-b+v.box.z; float s=length(max(d,0.f))+min(max(d.x,d.y),0.f)-v.box.z, w=max(fwidth(s),1e-4f); if(v.box.w>0&&v.kind.x<.5f&&v.kind.y>0) a*=saturate(.5f-s/w)*saturate(.5f+(s+v.kind.y)/w); else a*=v.box.w>0&&v.kind.x<.5f?smoothstep(0.f,-v.box.w,s):saturate(.5f-s/w); }

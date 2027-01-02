@@ -69,6 +69,16 @@ static id<MTLTexture> make(id<MTLDevice> d,id<MTLCommandQueue>,uint8_t*px,int w,
 #endif
 id<MTLTexture> loadTex(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&f,bool srgb){ int w,h,c; uint8_t*p=stbi_load(f.c_str(),&w,&h,&c,4); if(!p){ fprintf(stderr,"cannot read %s\n",f.c_str()); exit(1);} auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
 id<MTLTexture> loadPacked(id<MTLDevice> d,id<MTLCommandQueue> q,const std::string&nf,const std::string&af){ int w,h,c,w2,h2; uint8_t*n=stbi_load(nf.c_str(),&w,&h,&c,4),*a=stbi_load(af.c_str(),&w2,&h2,&c,4); if(!n||!a||w!=w2||h!=h2){ fprintf(stderr,"cannot read %s\n",nf.c_str()); exit(1);} for(size_t i=0;i<size_t(w)*h;i++){ n[i*4+2]=a[i*4+1]; n[i*4+3]=a[i*4]; } auto t=make(d,q,n,w,h,false); stbi_image_free(n); stbi_image_free(a); return t; }
+// A spray of leaves, painted here: most leaves point away from one twig, the upper ones are brighter, each has a pale rib. It multiplies the colour of the card it is on.
+// Well over half of it is covered: from far off, where the small pictures run together, the crowns stay closed.
+id<MTLTexture> leafTex(id<MTLDevice> d,id<MTLCommandQueue> q){
+    const int S=256; std::vector<uint8_t> px(size_t(S*S*4)); for(int i=0;i<S*S;i++){ px[i*4]=150; px[i*4+1]=158; px[i*4+2]=132; px[i*4+3]=0; }
+    uint32_t seed=7; auto r=[&]{ seed=seed*1664525u+1013904223u; return float(seed>>8)/16777216.f; };
+    auto leaf=[&](float x,float y,float a,float len,float wide,float tone){ const float c=cosf(a),s=sinf(a); const int R=int(len)+2; for(int j=std::max(3,int(y)-R);j<=std::min(S-4,int(y)+R);j++) for(int i=std::max(3,int(x)-R);i<=std::min(S-4,int(x)+R);i++){
+        const float u=((i-x)*c+(j-y)*s)/len, v=(-(i-x)*s+(j-y)*c)/wide; if(u<0||u>1) continue; const float w=powf(sinf(3.14159f*powf(u,.8f)),.85f); if(fabsf(v)>w) continue;
+        const float k=tone*(.90f+.10f*(v>0?1:-1))*(fabsf(v)<.09f?1.16f:1)*(1-.16f*fabsf(v)); uint8_t*o=&px[size_t(j*S+i)*4]; o[0]=uint8_t(std::min(255.f,232*k)); o[1]=uint8_t(std::min(255.f,240*k)); o[2]=uint8_t(std::min(255.f,206*k)); o[3]=255; } };
+    for(int i=0;i<150;i++){ const float f=i/150.f, out=108*sqrtf(r()), at=6.2831853f*r(), x=128+cosf(at)*out*(.86f+.14f*sinf(at*3+1)), y=128+sinf(at)*out*(.86f+.14f*cosf(at*5)); const float a=(r()<.72f?atan2f(y-60,x-128):6.2831853f*r())+1.1f*(r()-.5f), len=17+9*r(); leaf(x-cosf(a)*len*.5f,y-sinf(a)*len*.5f,a,len,5.2f+2.2f*r(),(.50f+.42f*f)+.22f*(r()-.5f)); }
+    return make(d,q,px.data(),S,S,true); }
 id<MTLTexture> modelTex(id<MTLDevice> d,id<MTLCommandQueue> q,const Model&m,int i,bool srgb){ if(i<0) return nil; if(!m.imgFile[i].empty()) return loadTex(d,q,m.imgFile[i],srgb); int w,h,c; uint8_t*p=stbi_load_from_memory(m.imgData[i].data(),int(m.imgData[i].size()),&w,&h,&c,4); if(!p) return nil; auto t=make(d,q,p,w,h,srgb); stbi_image_free(p); return t; }
 #ifdef __APPLE__
 Mesh upload(id<MTLDevice> d,const Geo&g){ Mesh m; if(g.i.empty()) return m; m.vb=[d newBufferWithBytes:g.v.data() length:g.v.size()*sizeof(Vtx) options:MTLResourceStorageModeShared]; m.ib=[d newBufferWithBytes:g.i.data() length:g.i.size()*4 options:MTLResourceStorageModeShared]; m.count=int(g.i.size()); return m; }

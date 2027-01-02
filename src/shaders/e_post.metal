@@ -24,10 +24,12 @@ fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], textu
         uv=clamp(uv+lens.xy,0.f,1.f);
     }
     auto Mv=[&](float2 q){ return M.read(uint2(saturate(q)*ir)).xy; }; float nz=ign(v.pos.xy,f.jitter.z);
+    const float night_=fract(f.roadc.z)>.25f?smoothstep(.4f,.95f,f.sunCol.w):0.f;          // the real town after dark: stronger glow, deeper colours
     float2 radDir=(uv-.5f); float spdVfx=saturate(f.art.y), nosVfx=saturate(f.art.z);
-    float2 vel=Mv(uv)*.14f + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
-    float len=length(vel*sz), cap=sz.y*(.011f + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
-    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*.14f/len*1.25f-.12f + (spdVfx*.28f+nosVfx*.45f)); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
+    float side=smoothstep(.16f,.52f,length(radDir*float2(1.f,.72f)))*(1.f-f.look.w);
+    float2 vel=Mv(uv)*(.11f+.27f*side) + radDir*(spdVfx*.0075f + nosVfx*.022f)*dot(radDir,radDir)*4.f;
+    float len=length(vel*sz), cap=sz.y*(.008f + .019f*side + nosVfx*.012f); if(len>cap) vel*=cap/len; len=min(len,cap);
+    float3 c=C.sample(smpC,uv).rgb; float W=1, k1=sz.y/1080; if(len>.8f*k1){ int n=int(clamp(len/k1*.5f,6.f,16.f)); for(int i=0;i<n;i++){ float t=(i+.25f+.5f*nz)/n-.5f; float2 q=uv+vel*t; float w=saturate(length(Mv(q)*sz)*(.11f+.27f*side)/len*1.25f-.12f + (spdVfx*.28f+nosVfx*.45f)); c+=C.sample(smpC,q).rgb*w; W+=w; } } c/=W;
     if(lens.z+lens.w>.001f){
         float3 glint=float3(.64f,.82f,1.f)+min(c,float3(3.f))*.55f;
         c=c*(1.f-lens.w)+glint*lens.z;
@@ -35,16 +37,17 @@ fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], textu
     // Clean photographic optics: razor-sharp at cruise/high speed, subtle chromatic punch on Nitro boost
     float ca=(spdVfx*.0006f + nosVfx*.0048f)*smoothstep(.18f,.78f,length(radDir));
     if(ca>.0003f){ float2 co=radDir*ca; c.r=mix(c.r,C.sample(smpC,saturate(uv+co)).r,.75f); c.b=mix(c.b,C.sample(smpC,saturate(uv-co)).b,.75f); }
-    { float2 px=1/sz; float3 A=squash(C.sample(smpC,uv+float2(0,-px.y)).rgb),B=squash(C.sample(smpC,uv+float2(0,px.y)).rgb),L=squash(C.sample(smpC,uv+float2(-px.x,0)).rgb),Q=squash(C.sample(smpC,uv+float2(px.x,0)).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.23f*saturate(1.25f-len*.08f/k1)*amt.g; E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
-    c+=Bl.sample(smpC,uv).rgb*(.040f+nosVfx*.026f); if(f.look.w>0) c=mix(c,Bl3.sample(smpC,uv).rgb,f.look.w); float2 q=uv-.5; c*=1-(.42f+nosVfx*.18f)*dot(q,q)*1.25f; c=film(c*f.look.z*eye.x); { float l=lum(c); c=mix(float3(l),c,1.12f+nosVfx*.08f); c*=mix(float3(.99f,.995f,1.01f),float3(1.02f,1.0f,.97f),smoothstep(.02f,.45f,l)); c=mix(c,c*c*(3-2*c),.26f); }
+    { float2 px=1/sz; float3 A=squash(C.sample(smpC,uv+float2(0,-px.y)).rgb),B=squash(C.sample(smpC,uv+float2(0,px.y)).rgb),L=squash(C.sample(smpC,uv+float2(-px.x,0)).rgb),Q=squash(C.sample(smpC,uv+float2(px.x,0)).rgb),E=squash(c), mn=min(min(min(A,B),min(L,Q)),E), mx=max(max(max(A,B),max(L,Q)),E), amt=sqrt(saturate(min(mn,1-mx)/max(mx,1e-4f))); float g=-.05f*saturate(1.25f-len*.08f/k1)*amt.g*mix(.30f,1.f,smoothstep(.50f,.78f,f.inres.x/f.res.x)); E=saturate((E+(A+B+L+Q)*g)/(1+4*g)); c=E/max(1-max3(E.r,E.g,E.b),1e-3f); }
+    c+=Bl.sample(smpC,uv).rgb*(.040f+.040f*night_+nosVfx*.026f); if(f.look.w>0) c=mix(c,Bl3.sample(smpC,uv).rgb,f.look.w); float2 q=uv-.5; c*=1-(.42f+nosVfx*.18f)*dot(q,q)*1.25f; c=film(c*f.look.z*eye.x); { float l=lum(c); c=mix(float3(l),c,1.12f+.16f*night_+nosVfx*.08f); c*=mix(float3(1.f),float3(.93f,.965f,1.11f),night_*(1.f-smoothstep(.0f,.22f,l))); c*=mix(float3(.99f,.995f,1.01f),float3(1.02f,1.0f,.97f),smoothstep(.02f,.45f,l)); c=mood(c,l,f.sun.y,f.sunCol.w); }
     float gr=h01(int(v.pos.x)+int(f.jitter.z)*37,int(v.pos.y)+int(f.jitter.z)*91)-.5f; c=sqrt(c); c=max(c+gr*.012f,0.f); return float4(c*c,1);
 }
 
 // ================= menus and dials: rounded boxes, letters, pictures
 struct UO { float4 pos [[position]]; float2 uv, q; float4 col, box, kind; };
 vertex UO ui_vs(uint id [[vertex_id]], const device UIV*V [[buffer(0)]], constant float2&size [[buffer(1)]]) { UIV v=V[id]; return {float4(v.pos.x/size.x*2-1,1-v.pos.y/size.y*2,0,1),v.uv,v.uv,v.col,v.box,v.kind}; }
-fragment float4 ui_fs(UO v [[stage_in]], texture2d<float> Font [[texture(0)]], texture2d_array<float> Pic [[texture(1)]], texture2d<float> Art [[texture(2)]]) {
-    float4 c=v.col; float a=c.a; if(v.kind.x>2.5f){ float4 t=Art.sample(smpC,v.uv,bias(-.6f)); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
+fragment float4 ui_fs(UO v [[stage_in]], texture2d<float> Font [[texture(0)]], texture2d_array<float> Pic [[texture(1)]], texture2d<float> Art [[texture(2)]], texture2d<float> Photo [[texture(3)]]) {
+    float4 c=v.col; float a=c.a; if(v.kind.x>3.5f) return float4(Photo.sample(smpC,v.uv,level(0)).rgb*c.rgb*a,a);          // a bar seen from inside
+    if(v.kind.x>2.5f){ float4 t=Art.sample(smpC,v.uv,bias(-.6f)); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
     if(v.kind.x>.5f&&v.kind.x<1.5f) a*=Font.sample(smpC,v.uv,level(0)).r;
     else { float2 b=v.box.xy, p=v.kind.x>1.5f?(v.q-.5f)*2*b:v.q; if(v.kind.x>1.5f){ float4 t=Pic.sample(smpC,float2(v.kind.z+v.uv.x*(v.kind.w-v.kind.z),v.box.w>0?.5f+(v.uv.y-.5f)*v.box.w:v.uv.y),uint(v.kind.y)); if(v.kind.y>7.5f){ c.rgb*=t.rgb; a*=t.a; } else c.rgb*=t.rgb*(1-.88f*smoothstep(.52f,.90f,v.uv.y)); }          // darker at the bottom, where the name stands
         float2 d=fabs(p)-b+v.box.z; float s=length(max(d,0.f))+min(max(d.x,d.y),0.f)-v.box.z, w=max(fwidth(s),1e-4f); if(v.box.w>0&&v.kind.x<.5f&&v.kind.y>0) a*=saturate(.5f-s/w)*saturate(.5f+(s+v.kind.y)/w); else a*=v.box.w>0&&v.kind.x<.5f?smoothstep(0.f,-v.box.w,s):saturate(.5f-s/w); }

@@ -2,6 +2,9 @@
 
 The models, photos and typefaces are not in this repository. `fetch_assets.py` downloads them.
 
+## The map of Nice, Licence Ouverte 2.0 / Etalab (credit is required)
+Streets, buildings, heights, vegetation and place names of the 1:1 town (`assets/nice/nice.map`) come from **IGN, BD TOPO®** and **IGN, LiDAR HD** (terrain), downloaded from https://data.geopf.fr in January 2027 and converted by `tools/nice/build_map.py`. Façades, colours, shop fronts and street furniture are ours.
+
 ## Models, Creative Commons Attribution 4.0 (credit is required)
 | In the game | Model | Author | Link |
 |---|---|---|---|

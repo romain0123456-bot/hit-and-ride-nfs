@@ -11,14 +11,15 @@ static int pickNextEdge(const CityGrid& G, int nodeId, int prevEdge, float3 pref
     int bestStraight = -1; float bestDot = -2.f;
     for (int eid : adj) {
         if (eid == prevEdge && adj.size() > 1) continue;
-        if (nOpt < 8) opts[nOpt++] = eid;
         const auto& e = G.edges[size_t(eid)];
+        if (!e.traffic || (e.oneway && e.a != nodeId)) continue;
+        if (nOpt < 8) opts[nOpt++] = eid;
         float2 d = (e.a == nodeId) ? (e.pts[1] - e.pts[0]) : (e.pts[e.pts.size() - 2] - e.pts.back());
         float l = std::max(1e-4f, simd_length(d));
         float dp = (d.x / l) * preferDir.x + (d.y / l) * preferDir.z;
         if (dp > bestDot) { bestDot = dp; bestStraight = eid; }
     }
-    if (nOpt == 0) return adj[0];
+    if (nOpt == 0) return G.real ? std::max(0, prevEdge) : adj[0];
     if (preferStraight && bestStraight >= 0 && bestDot > 0.35f) return bestStraight;
     return opts[std::clamp(int(r01 * nOpt), 0, nOpt - 1)];
 }
@@ -32,14 +33,23 @@ static void advanceNavEdge(const CityGrid& G, GridNav& g, int arrivedNode, float
     else                    { g.dir = -1; g.pos = e.len; }
 }
 
+// How fast people really drive there, m/s
+static float townPace(const CityGrid::RoadEdge& e,float who){ return (e.seafront?15.5f:e.isMain?12.5f:e.halfW<2.6f?7.f:9.5f)+3.5f*who; }
+
 static void gridPose(const GridNav& g, float& x, float& z, float& yaw) {
     const CityGrid& G = cityGrid();
     G.edgePose(g.edge, g.pos, g.dir, g.lane + g.laneShift, x, z, yaw);
 }
 
-static bool divided(const CityGrid::RoadEdge& e){ return e.zone==3 && e.halfW>=9.5f; }
+// The streets of the real town (zone 4) know their lanes.
+static int lanesPerWay(const CityGrid::RoadEdge& e){ return e.oneway?std::max(1,e.lanes):std::max(1,e.lanes/2); }
+static bool divided(const CityGrid::RoadEdge& e){ return e.zone==4 ? lanesPerWay(e)>=2 : e.zone==3 && e.halfW>=9.5f; }
 
 static float laneFor(const CityGrid::RoadEdge& e,bool passing){
+    if(e.zone==4){
+        const int n=lanesPerWay(e), all=e.oneway?n:2*n; const float w=std::min(3.25f,2.f*e.halfW/all);
+        return ((all-1)*.5f-(passing&&n>1?1:0))*w;
+    }
     return divided(e) ? e.halfW*(passing?.25f:.72f) : std::min(3.1f,e.halfW*.42f);
 }
 
@@ -171,12 +181,16 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
     for(int tries=0;tries<64;++tries){
         GridNav g{};
         const bool nearby=tries<(local.zone==3||local.zone==1?24:5);
-        g.edge=nearby?nearEdge:std::min(int(rnd()*G.edges.size()),int(G.edges.size())-1);
+        float2 spot=player;
+        if(G.real){ // a town this large is mostly out of sight: pick the street under a point near the player
+            const float turn=6.2831853f*rnd(), far=mix(minDist,maxDist,sqrtf(rnd()));
+            spot+=simd_make_float2(sinf(turn),cosf(turn))*far; G.distToStreet(spot.x,spot.y,nullptr,&g.edge);
+        } else g.edge=nearby?nearEdge:std::min(int(rnd()*G.edges.size()),int(G.edges.size())-1);
         const auto& e=G.edges[g.edge];
-        if(e.len<30.f) continue;
-        g.pos=nearby?closest+((tries&1)?1.f:-1.f)*mix(minDist,maxDist,rnd()):14.f+rnd()*(e.len-28.f);
+        if(e.len<30.f||!e.traffic) continue;
+        g.pos=G.real?alongRoad(e,spot):nearby?closest+((tries&1)?1.f:-1.f)*mix(minDist,maxDist,rnd()):14.f+rnd()*(e.len-28.f);
         if(g.pos<14.f||g.pos>e.len-14.f) continue;
-        g.dir=rnd()<.5f?1:-1;
+        g.dir=e.oneway||rnd()<.5f?1:-1;
         const bool passing=divided(e)&&rnd()<.4f;
         g.lane=laneFor(e,passing);
         if(roadwork.active&&g.edge==roadwork.edge&&g.dir==roadwork.dir&&fabsf(g.lane-roadwork.closedLane)<2.2f){
@@ -202,7 +216,7 @@ void Race::spawnGridCar(size_t idx, float minDist, float maxDist) {
         const bool night=(trafficHour<6.f||trafficHour>=22.f);
         c.x=pos.x; c.z=pos.y; c.yaw=yaw; c.y=G.elevation(c.x,c.z)+.036f;
         const float baseV=divided(e)?(passing?29.f:22.f):e.zone==1?19.f:11.f;
-        c.v=c.want=(baseV+6.5f*rnd())*(night&&(divided(e)||e.isMain)?1.10f:1.0f);
+        c.v=c.want=e.zone==4?townPace(e,rnd()):(baseV+6.5f*rnd())*(night&&(divided(e)||e.isMain)?1.10f:1.0f);
         c.brake=c.stop=c.hurt=c.grade=c.roll=0;
         c.way=g.dir; c.s=0; c.d=0; c.hint=0;
         return;
@@ -219,6 +233,7 @@ void Race::spawnGridRival(int idx) {
     const int nEdges = int(G.edges.size());
     for (int tries = 0; tries < 32; tries++) {
         int ei = std::clamp(int(rnd() * nEdges), 0, nEdges - 1);
+        if (G.real) { const float turn = 6.2831853f * rnd(), far = 95.f + 445.f * sqrtf(rnd()); G.distToStreet(px + sinf(turn) * far, pz + cosf(turn) * far, nullptr, &ei); }
         if (tries < 22) {
             if (pZone == 1 && G.hwyEdgeIdx >= 0 && rnd() < .65f) ei = pz>475.f&&!G.a8Edges.empty()
                 ? G.a8Edges[std::min(size_t(rnd()*G.a8Edges.size()),G.a8Edges.size()-1)] : G.hwyEdgeIdx;
@@ -226,10 +241,10 @@ void Race::spawnGridRival(int idx) {
             else if (pZone == 0 && G.edges[size_t(ei)].zone == 2) continue;
         }
         const auto& e = G.edges[size_t(ei)];
-        if (e.len < 40.f) continue;
+        if (e.len < 40.f || !e.traffic) continue;
         g.edge = ei;
-        g.dir  = (rnd() < .5f) ? 1 : -1;
-        g.lane = std::min(2.6f, e.halfW * .36f);
+        g.dir  = (e.oneway || rnd() < .5f) ? 1 : -1;
+        g.lane = G.real ? laneFor(e, false) : std::min(2.6f, e.halfW * .36f);
         g.pos  = 20.f + rnd() * std::max(1.f, e.len - 40.f);
         float x, z, yaw;
         gridPose(g, x, z, yaw);
@@ -262,7 +277,7 @@ void Race::initRoadwork(){
                 float xc,zc,yc, xo,zo,yo;
                 G.edgePose(ei,s,dir,closedL,xc,zc,yc);
                 G.edgePose(ei,s,dir,openL,xo,zo,yo);
-                if(cityShelter(xc,zc)||cityShelter(xo,zo)||G.distFromAsphalt(xo,zo)>0.f){ ok=false; break; }
+                if(cityGrid().inTunnel(xc,zc)||cityGrid().inTunnel(xo,zo)||G.distFromAsphalt(xo,zo)>0.f){ ok=false; break; }
                 if(hypotf(xc-b[0].x,zc-b[0].z)<180.f){ ok=false; break; }
                 for(const auto& poi:PL) if(hypotf(xc-poi.wx,zc-poi.wz)<65.f){ ok=false; break; }
             }
@@ -307,14 +322,15 @@ void Race::initIncident(){
     for(int ei=0;ei<int(G.edges.size());++ei){
         if(roadwork.active&&ei==roadwork.edge) continue;
         const auto& e=G.edges[size_t(ei)];
-        if(e.len<130.f||e.halfW<6.8f) continue;
+        if(e.len<130.f||e.halfW<(e.zone==4?4.5f:6.8f)||!e.traffic) continue;
         for(int dir:{1,-1}){
+            if(e.oneway&&dir<0) continue;
             const float pos=e.len*.5f;
             const float lane=divided(e)?laneFor(e,false):std::min(e.halfW-1.55f,laneFor(e,false)+1.2f);
             float ix,iz,iyaw, px,pz,pyaw;
             G.edgePose(ei,pos,dir,lane,ix,iz,iyaw);
             G.edgePose(ei,pos,dir,std::max(-e.halfW+2.2f,lane-3.4f),px,pz,pyaw);
-            if(cityShelter(ix,iz)||G.distFromAsphalt(ix,iz)>0.f||G.distFromAsphalt(px,pz)>0.f) continue;
+            if(cityGrid().inTunnel(ix,iz)||G.distFromAsphalt(ix,iz)>0.f||G.distFromAsphalt(px,pz)>0.f) continue;
             if(hypotf(ix-b[0].x,iz-b[0].z)<180.f) continue;
             bool clear=true;
             for(const auto& poi:PL) if(hypotf(ix-poi.wx,iz-poi.wz)<65.f){ clear=false; break; }
@@ -626,6 +642,7 @@ void Race::traffic(){
             if(!g.segment && (g.dir>0?road.len-g.pos:g.pos)<=std::min(13.f,road.len*.31f)){
                 const bool straight=rnd()<(divided(road)?.94f:.58f);
                 joinRoad(G,g,c,g.dir>0?road.b:road.a,straight,rnd());
+                if(G.real) c.want=townPace(G.edges[g.edge],rnd());
             }
 
             float want=c.stop>0?0.f:c.want;
@@ -641,7 +658,7 @@ void Race::traffic(){
             // the junction, clear it even if the opposing phase begins.
             const int group=road.signalFor(g.dir);
             if(!g.segment && group>=0){
-                const float left=(g.dir>0?road.len-g.pos:g.pos)-SIGNAL_STOP-halfL;
+                const float left=(g.dir>0?road.len-g.pos:g.pos)-road.stopFor(g.dir)-halfL;
                 const int lens=trafficLens(t,group);
                 if(left<0 || (lens==1 && left<c.v*c.v/14.f+.18f*c.v)) g.committed=true;
                 if(lens!=2 && !g.committed && left<stopDist+12.f){
@@ -1029,7 +1046,7 @@ bool Race::patrolSeesPlayer(int i) const {
     if(d>120.f+15.f*pursuit.heat) return false;
     if(!openCity()||d<12.f) return true;
     // Different tunnel shelter status breaks visual contact beyond portal range.
-    if(cityShelter(p.x,p.z)!=cityShelter(c.x,c.z)&&d>28.f) return false;
+    if(cityGrid().inTunnel(p.x,p.z)!=cityGrid().inTunnel(c.x,c.z)&&d>28.f) return false;
     const CityGrid& G=cityGrid();
     const int samples=std::clamp(int(d/10.f),2,14);
     for(int s=1;s<samples;++s){
@@ -1157,7 +1174,7 @@ void Race::roadblock(bool contact){
     const float offset=grid.distToStreet(me.x,me.z,nullptr,&edge);
     if(edge<0) return;
     const auto& road=grid.edges[edge];
-    if(!divided(road)||offset>road.halfW||cityShelter(me.x,me.z)) return;
+    if(!divided(road)||offset>road.halfW||cityGrid().inTunnel(me.x,me.z)) return;
     const float here=alongRoad(road,simd_make_float2(me.x,me.z));
     float x,z,yaw;
     grid.edgePose(edge,here,1,0,x,z,yaw);
@@ -1170,7 +1187,7 @@ void Race::roadblock(bool contact){
     // No tunnel, junction or blind curve on approach.
     for(int k=1;k<=8;++k){
         grid.edgePose(edge,here+lead*dir*(k/8.f),dir,0,x,z,yaw);
-        if(cityShelter(x,z)||cosf(me.yaw-yaw)<.96f) return;
+        if(cityGrid().inTunnel(x,z)||cosf(me.yaw-yaw)<.96f) return;
     }
     grid.edgePose(edge,at,dir,laneFor(road,false),x,z,yaw);
     for(const Car& a:car) if(hypotf(a.x-x,a.z-z)<55.f) return;

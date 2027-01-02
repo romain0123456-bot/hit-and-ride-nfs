@@ -10,11 +10,11 @@ void Race::place(Body&k,float s,float d,float speed) const {
     float3 p=trk->at(s,d); const Body o=k; k={}; k.bike=o.bike; k.gear=o.gear; k.wheel=o.wheel; k.lap=o.lap; k.sect=o.sect; k.place=o.place; k.lapT0=o.lapT0; k.last=o.last; k.best=o.best; k.done=o.done; k.who=o.who; k.weapon=FIST; k.falls=o.falls; k.kos=0; k.tanks=o.tanks; k.shield=0; k.hp=1; k.safe=2;
     float hf=trk->at(s+.73f,d).y, hr=trk->at(s-.73f,d).y; k.x=p.x; k.z=p.z; k.y=(hf+hr)/2; k.grade=atan2f(hf-hr,1.46f); k.s=trk->wrapS(s); k.d=d; k.hint=trk->wrap(int(k.s/trk->ds)); k.yaw=trk->dir(k.hint); k.speed=speed; k.prog=o.prog;
 }
-void Race::placeAt(Body&k,float x,float z,float yaw,float speed) const {
+void Race::placeAt(Body&k,float x,float z,float yaw,float speed,float from) const {
     const Body o=k; k={}; k.bike=o.bike; k.gear=o.gear; k.wheel=o.wheel; k.lap=o.lap; k.sect=o.sect; k.place=o.place; k.lapT0=o.lapT0; k.last=o.last; k.best=o.best; k.done=o.done; k.who=o.who; k.weapon=FIST; k.falls=o.falls; k.kos=0; k.tanks=o.tanks; k.shield=0; k.hp=1; k.safe=2;
     auto q=trk->project(x,z,-1);
     float sx=sinf(yaw)*.73f, sz=cosf(yaw)*.73f;
-    float hf=trk->ground(x+sx,z+sz,q), hr=trk->ground(x-sx,z-sz,q);
+    float hf=trk->ground(x+sx,z+sz,q,from), hr=trk->ground(x-sx,z-sz,q,from);
     k.x=x; k.z=z; k.y=(hf+hr)/2; k.grade=atan2f(hf-hr,1.46f);
     k.s=q.s; k.d=q.d; k.hint=q.i; k.yaw=yaw; k.speed=speed; k.prog=o.prog;
 }
@@ -23,6 +23,7 @@ void Race::start(const Track&tr,int riders,float wait,int cars,uint32_t sd){
 }
 void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uint32_t sd,float distOrLaps,float atS){
     trk=&tr; mode=std::clamp(mode_,0,MODE_COUNT-1); roam=(mode==MODE_ROAM); startS=tr.wrapS(atS);
+    if(tr.def.biome==CITY) enterCity(tr.def.id);
     pursuit={};
     preparation.reset();
     t=copAt=copT=slow=caught=0; tick=0; clock=-wait; busted=false; seed=sd?sd:1; events.clear();
@@ -79,7 +80,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         } else if(mode==MODE_ROAM){
             if(i==0){
                 if(openCity()&&atS==0.f){
-                    float sx, sz, syaw; cityGrid().edgePose(2, 160.f, 1, 2.8f, sx, sz, syaw);
+                    float sx, sz, syaw; cityGrid().startPose(sx, sz, syaw);
                     placeAt(b[0], sx, sz, syaw, 0.f);
                 } else place(b[0],startS,0.f,0.f);
                 b[0].prog=0; m.lane=0;
@@ -101,7 +102,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     const int nCars=openDrag()?std::min(cars,6):(mode==MODE_DRAG||mode==MODE_CHRONO?std::min(cars,10):(mode==MODE_DRIFT?std::min(cars,8):cars));
     car.assign(nCars,{}); carNav.assign(nCars,{});
     const auto&CL=carList(); auto fits=[&](int m){ return CL[m].where>>tr.def.biome&1?CL[m].share:0; }; int kinds=0; for(int m=0;m<int(CL.size());m++) kinds+=fits(m);
-    for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
+    for(int i=0;i<nCars;i++){ Car&c=car[i]; c.way=i%2&&!tr.nice()?-1:1; c.want=c.v=13+7*rnd(); int r=int(rnd()*kinds); while(r>=fits(c.model)) r-=fits(c.model++); c.tint=int(rnd()*97); c.hint=-1; c.s=-1; }
     if(openDrag()){
         const CityGrid& G=cityGrid();
         for(size_t i=0;i<car.size();i++){
@@ -278,10 +279,10 @@ void Race::move(int i,Input in){
     k.hp=1.f; k.wob*=expf(-1.8f*DT); k.shove*=expf(-4.8f*DT); k.weapon=FIST; k.act=0;
     const bool open=openCity()||openDrag(), isCity=(T.def.biome==CITY);
     auto q=T.project(k.x,k.z,k.hint); float th=atan2f(lerpf(T.t[q.i].x,T.t[T.wrap(q.i+1)].x,.5f),lerpf(T.t[q.i].y,T.t[T.wrap(q.i+1)].y,.5f)), e=remainderf(k.yaw-th,6.2831853f), a=fabsf(q.d);
-    const bool sheltered=isCity?cityShelter(k.x,k.z):T.roofed(q.s);
+    const bool sheltered=isCity?cityGrid().inTunnel(k.x,k.z):T.roofed(q.s);
     const float roadWet=sheltered?0.f:std::max(T.def.wet,rainWet);
     const float wetLoss=sstep(.55f,.95f,roadWet);
-    k.off=isCity?sstep(.45f,3.0f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(H+.1f,H+2.2f,a);
+    k.off=isCity?cityGrid().roughness(k.x,k.z,k.y):sstep(H+.1f,H+2.2f,a);
     const float soft=std::min(1.2f,k.off*B.dirt);
     if(i==0&&help&&!k.done&&mode!=MODE_DRAG&&!open){ float lim=T.val(T.vmax,k.s+v*.10f)*1.01f, over=v-lim; if(over>0){ in.brake=std::max(in.brake,std::clamp(over*.30f,0.f,1.f)); if(over>.8f) in.throttle=0; else in.throttle=std::min(in.throttle,.4f); } }
     // Balanced arcade rubber-banding in Circuit & Sprint (exciting pack duels, never unfair!)
@@ -584,7 +585,7 @@ void Race::move(int i,Input in){
         const float side=std::copysign(1.f,driftAngle);
         const float opposing=-in.steer*side;
         const float lock=!in.stick&&rb>.5f&&opposing>.9f?.38f:opposing;
-        const float edge=isCity?-cityGrid().distFromAsphalt(k.x,k.z):H-a;
+        const float edge=isCity?(cityGrid().onFastRoad(k.x,k.z,k.y)?1.f:-cityGrid().distFromAsphalt(k.x,k.z)):H-a;
         const bool onRoad=!k.air&&v>7.f&&edge>=0&&!k.done&&clock>0&&wallScrapeT<=0;
         if(onRoad&&mode!=MODE_DRAG&&wheelie<.08f&&stoppie<.04f&&fb<.4f){
             // It takes more slip to initiate a drift than to sustain it.
@@ -770,7 +771,7 @@ void Race::move(int i,Input in){
     auto n=T.project(k.x,k.z,q.i);
     if(isCity){
         float2 bn; float pen;
-        if(cityGrid().collide(k.x,k.z,.65f,bn,pen)){
+        if(cityGrid().collide(k.x,k.z,k.y,.65f,bn,pen)){
             const float vx=sinf(k.yaw)*k.speed, vz=cosf(k.yaw)*k.speed;
             const float in_=std::max(0.f,-(vx*bn.x+vz*bn.y));
             const float headOnCos=av>1.f?in_/av:0.f;
@@ -803,7 +804,7 @@ void Race::move(int i,Input in){
     }
     k.d=n.d; k.hint=n.i; count(i,n.s);
     // wheels on the ground
-    float sx=sinf(k.yaw)*.73f, sz=cosf(k.yaw)*.73f, hf=T.ground(k.x+sx,k.z+sz,T.project(k.x+sx,k.z+sz,n.i)), hr=T.ground(k.x-sx,k.z-sz,T.project(k.x-sx,k.z-sz,n.i)), g=(hf+hr)/2;
+    float sx=sinf(k.yaw)*.73f, sz=cosf(k.yaw)*.73f, hf=T.ground(k.x+sx,k.z+sz,T.project(k.x+sx,k.z+sz,n.i),k.y), hr=T.ground(k.x-sx,k.z-sz,T.project(k.x-sx,k.z-sz,n.i),k.y), g=(hf+hr)/2;
     float slope=(hf-hr)/1.46f, climb=k.speed*slope; k.grade=mix(k.grade,atanf(slope),ease(k.air?3:26)); k.vy-=2.0f*G*DT; k.y+=k.vy*DT; if(k.y<=g+.012f){ float down=climb-k.vy; if(k.air&&down>2.2f){ events.push_back({LAND,i,std::min(1.f,down/8)}); k.wob=std::min(1.f,k.wob+down*.04f); } k.y=g; k.vy=climb; k.air=0; } else if(k.y>g+.10f) k.air=1;
     k.wheel=fmodf(k.wheel+k.speed*DT/.31f,6.2831853f);
     // off-course recovery: in open-world CITY Free Roam NEVER snap back to a circuit; R snaps cleanly to nearest street!
@@ -811,7 +812,9 @@ void Race::move(int i,Input in){
         if(!in.manual){ bool stuck=(k.speed<3.f&&clock>3.f); k.stuck=stuck?k.stuck+DT:0; }
         if((!in.manual&&k.stuck>3.5f)||k.y<.4f||in.reset){
             if(openDrag()){ resetDrag(i,in.manual?0.f:12.f); return; }
-            const CityGrid& G=cityGrid(); int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
+            const CityGrid& G=cityGrid();
+            { float wx=k.x,wz=k.z,wy=0; if(G.fastRoadPose(wx,wz,k.y,wy)){ if(fabsf(remainderf(wy-k.yaw,6.2831853f))>1.5708f) wy+=float(M_PI); placeAt(k,wx,wz,wy,in.manual?0.f:12.f,k.y); if(i==0) resetStunts(); events.push_back({RESET,i,1}); return; } }
+            int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
             G.distToStreet(k.x,k.z,nullptr,&eIdx,nullptr,&cl);
             const auto& e=G.edges[size_t(std::clamp(eIdx,0,int(G.edges.size())-1))];
             float bestS=e.len*.5f, bestD=1e9f;
@@ -935,7 +938,8 @@ void Race::step(const Input&p){
             k.wheel+=k.speed*DT/.31f;
             continue;
         }
-        move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:24) : k.done ? autopilot(i,99,24) : rival(i));
+        const float runoff=std::string(trk->def.route)=="sommet"?0.f:24.f;          // on top of the hill one stops and looks
+        move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:runoff) : k.done ? autopilot(i,99,runoff) : rival(i));
     }
     resolveCarCollisions();
     if(clock>0){ contact(); updateOutrun(); }
@@ -969,6 +973,7 @@ void Race::rank(){
 }
 Input Race::autopilot(int i,float lane,float cap,float keen) const {
     const Body&k=b[i]; const Track&T=*trk; float v=std::max(k.speed,5.f), look=6+v*.78f, tgt=lane>50?T.val(T.line,k.s+6+v*.60f):lane, eMax=lerpf(.44f,.16f,sstep(8,60,v));
+    if(!T.roomL.empty()) tgt=std::clamp(tgt,-T.val(T.roomL,k.s+look),T.val(T.roomR,k.s+look));
     float cv=T.val(T.curv,k.s+v*.10f), want=atanf((tgt-k.d)/look)+cv*v*.30f/4.2f;
     Input in; in.steer=std::clamp(want/eMax,-1.f,1.f);
     float lim=std::min(cap,T.val(T.vmax,k.s+v*.06f)*keen); in.throttle=k.speed<lim?1:.15f; in.brake=std::clamp((k.speed-lim-.6f)*.35f,0.f,1.f); if(in.brake>.05f) in.throttle=0; return in;

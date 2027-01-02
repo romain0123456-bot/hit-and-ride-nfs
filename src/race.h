@@ -189,7 +189,7 @@ struct Race {
     int rivalInvite=-1; float rivalInviteT=0, rivalInviteCd=0;
     bool usesManualGears() const { return manualGear||mode==MODE_DRAG; }
     bool openCity() const { return trk && trk->def.biome==CITY && mode==MODE_ROAM; }
-    bool openDrag() const { return trk && trk->def.biome==CITY && mode==MODE_DRAG; }
+    bool openDrag() const { return trk && trk->def.biome==CITY && !trk->nice() && mode==MODE_DRAG; }
     void start(const Track&t,int riders,float wait=0,int cars=0,uint32_t seed=1);
     void startMode(const Track&t,int mode_,int riders,float wait,int cars,uint32_t seed,float distOrLaps=0,float atS=0);
     Pursuit pursuit;
@@ -239,7 +239,7 @@ struct Race {
     void step(const Input&player);
     Input autopilot(int i,float lane,float vmax,float keen=.97f) const;
     void place(Body&k,float s,float d,float speed) const;
-    void placeAt(Body&k,float x,float z,float yaw,float speed) const;
+    void placeAt(Body&k,float x,float z,float yaw,float speed,float from=-1e9f) const;      // from = the height to look for a road at
     float3 focus(int i) const;
     float gap(float a,float b) const { float g=a-b, L=trk->len; if(g>L/2) g-=L; if(g<-L/2) g+=L; return g; }
     void fall(int i,int by,float3 push,float keepBike=.72f,float keepRider=.78f); bool strike(int i,int kind);

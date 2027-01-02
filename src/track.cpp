@@ -1,5 +1,6 @@
 #include "track.h"
 #include "citygrid.h"
+#include "niceways.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -12,18 +13,21 @@ static float2 rightOf(float2 t){ return f2(t.y,-t.x); }
 
 const std::vector<TrackDef>& trackList(){
     static const std::vector<TrackDef> L={
-        {"city","AZURIA BAY","Baie des Anges · Côte d'Azur","Ville ouverte inspirée de Nice : Promenade des Anglais, Jardin Albert 1er, Place Masséna, Vieille Ville, Port d'Azuria, Drag 1000 m et Autoroute A8 vers Bayview Village.",CITY,2,8,8.4f,
+        {"city","RIVIERA CLASSIC","Baie Riviera · Côte d'Azur","Ville ouverte dessinée à la main : Promenade des Anglais, Jardin Albert 1er, Place Masséna, Vieille Ville, Port Riviera, Drag 1000 m et Autoroute A8 vers Bayview Village.",CITY,2,8,8.4f,
          "table_mountain_1_puresky",2.35f,38,{9.8f,9.0f,7.8f},.96f,.85f,.06f,0,{1.02f,1.0f,.96f,1.75f},.14f,1.22f,.82f,.86f,2.15f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.28f},
-        {"coast","BAYVIEW VILLAGE","American Coastal Village","Village côtier américain (station-service, motel, diner) relié à Azuria Bay par la Basse Corniche et l'Autoroute Nord A8.",COAST,2,11,5.8f,
+        {"coast","BAYVIEW VILLAGE","American Coastal Village","Village côtier américain (station-service, motel, diner) relié à Riviera Classic par la Basse Corniche et l'Autoroute Nord A8.",COAST,2,11,5.8f,
          "kloppenheim_06_puresky",3.93f,9.5f,{10.2f,5.9f,2.6f},1.12f,1.15f,.62f,0,{1.20f,.80f,.46f,.44f},1,1.35f,.74f,.80f,1,{"asphalt_02","withered_grass","rocky_trail","rock_face_03"},.21f},
         {"desert","RED MESA CANYON","Outskirts Canyon, Midday","Wide desert straights and blind canyon apexes.",DESERT,2,23,5.8f,
          "kloofendal_48d_partly_cloudy_puresky",2.30f,38,{9.8f,8.8f,7.2f},.92f,.95f,.06f,0,{1,1,1,1.18f},.12f,1.15f,.80f,.85f,1.35f,{"asphalt_02","red_sand","cracked_red_ground","cliff_side"},.36f},
         {"alpine","GLACIER TOUGE","Mountain Pass, Morning","Tight touge hairpins above the city skyline.",ALPINE,2,5,5.2f,
          "table_mountain_1_puresky",3.95f,24,{9.6f,8.4f,6.9f},.98f,1.0f,.30f,0,{1.0f,1,1.0f,2.3f},.80f,1.20f,.72f,.80f,2.7f,{"asphalt_02","forrest_ground_01","forest_ground_04","rock_08"},.23f},
+        {"nice","AZURA BAY","Côte d'Azur · échelle 1:1","La ville rue par rue, de Magnan au port et jusqu'à Libération et Acropolis. Balade libre ou chrono sur 9 km de vraies rues.",CITY,1,31,4.6f,
+         "table_mountain_1_puresky",2.35f,38,{9.8f,9.0f,7.8f},.96f,.85f,.06f,0,{1.02f,1.0f,.96f,1.75f},.14f,1.22f,.82f,.86f,2.15f,{"asphalt_02","concrete_pavement","concrete_floor_worn_001","rock_08"},.28f},
     };
     return L;
 }
 
+const CityGrid& Track::streets() const { return town?*town:cityGridOf(def.id); }
 // ================================================================ the shape of the land before any rain falls
 static float islandInland(float x,float z){              // metres inland from the waterline
     float wx=x+fbm(x*.0016f+3,z*.0016f,4)*300, wz=z+fbm(x*.0016f+9,z*.0016f+5,4)*300, r=sqrtf(wx*wx+wz*wz), th=atan2f(wx,wz);
@@ -41,7 +45,7 @@ float Track::base(float x,float z) const {
     if(def.biome==ALPINE){                                   // a lake in a bowl of mountains
         float wx=x+fbm(sx*.0019f,sz*.0019f,4)*320, wz=z+fbm(sx*.0019f+7,sz*.0019f+3,4)*320, a=atan2f(wx,wz), r=sqrtf(wx*wx+wz*wz)/(1+.16f*sinf(a*2+1.2f)+.08f*sinf(a*3+.4f)), shore=r-470; if(shore<0) return -14*(1-expf(shore/60));
         float up=sstep(0,2600,shore), m=sstep(260,1900,shore), rg=ridge((wx+900)*.00105f,(wz-400)*.00105f,9); return 1.2f+.070f*std::min(shore,900.f)+up*150+m*(80+350*rg*rg*1.15f)+fbm(sx*.0062f,sz*.0062f,7)*46*sstep(20,300,shore); }
-    if(def.biome==CITY){ return cityGrid().elevation(x,z); } // curved Nice Côte d'Azur bay, Colline du Château, Mont Boron & Cimiez hills
+    if(def.biome==CITY) return streets().elevation(x,z); // curved Nice Côte d'Azur bay, Colline du Château, Mont Boron & Cimiez hills
     float t=islandInland(x,z); if(t<0) return -15*(1-expf(t/80));
     float cliff=vnoise(sx*.004f,sz*.004f), h=(16+16*cliff)*sstep(0,28+80*(1-cliff),t)+.03f*std::min(t,400.f);
     float wx=sx+fbm(sx*.003f,sz*.003f,4)*170, wz=sz+fbm(sx*.003f+17,sz*.003f+4,4)*170, m=sstep(150,900,t);
@@ -85,6 +89,29 @@ void Track::centreline(const std::vector<float3>&c){
         float2 a=simd_normalize(P(k)-P(k-1)),b=simd_normalize(P(k+1)-P(k)); float r=T[k]/std::max(tanf(ph[k]/2),1e-4f), sg=a.x*b.y-a.y*b.x>0?1:-1; float2 s0=P(k)-a*T[k], ce=s0+f2(-a.y,a.x)*sg*r, v=s0-ce;
         if(r<c[k].z*.8f) printf("  bend %d: wanted %.0f m, only room for %.0f m\n",k,c[k].z,r);
         int q=std::max(2,int(ph[k]*r/2)); for(int i=0;i<=q;i++){ float g=ph[k]*i/q*sg; d.push_back(ce+f2(v.x*cosf(g)-v.y*sinf(g),v.x*sinf(g)+v.y*cosf(g))); } }
+    finish(std::move(d));
+}
+void Track::outline(const TrackDef&d){
+    def=d; town=d.biome==CITY?&cityGridOf(d.id):nullptr;
+    if(nice()&&town->real) finish(town->raceLoop(def.route)); else centreline(route());      // without its map the real town falls back on the other one
+}
+void Track::reroute(const std::string&to){
+    if(!nice()||!town||!town->real||def.route==to) return;
+    def.route=to; finish(town->raceLoop(to)); y.resize(n); bank.assign(n,0.f);
+    for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
+    rail.assign(n,0); roomL.clear(); roomR.clear();
+    if(!to.empty()){        // the streets are often narrower than the road of a race: measure what is free, so nobody aims into a wall
+        std::vector<float> l(n), r(n);
+        for(int i=0;i<n;i++) for(int side:{-1,1}){
+            float free=0; for(float d=.25f;d<=def.half-.75f;d+=.25f){ const float2 q=p[i]+rightOf(t[i])*(d*side); float x=q.x,z=q.y,pen; float2 nm; if(town->collide(x,z,.9f,nm,pen)) break; free=d; }
+            (side<0?l:r)[i]=free;
+        }
+        roomL.resize(n); roomR.resize(n);
+        for(int i=0;i<n;i++){ float a=l[i], b=r[i]; for(int q=-6;q<=6;q++){ a=std::min(a,l[wrap(i+q)]); b=std::min(b,r[wrap(i+q)]); } roomL[i]=a; roomR[i]=b; }     // seen a few metres ahead
+    }
+    racingLine();
+}
+void Track::finish(std::vector<float2> d){
     respace(d,1);
     for(int k=0;k<3;k++){ int D=int(d.size()); std::vector<float2> o(D); for(int i=0;i<D;i++){ float2 a=f2(0,0); for(int q=-9;q<=9;q++) a+=d[((i+q)%D+D)%D]; o[i]=a/19; } d.swap(o); }      // ease in and out of every bend
     respace(d,1); len=respace(d,1); p=d; n=int(p.size()); ds=len/n; t.resize(n); curv.resize(n);
@@ -100,7 +127,7 @@ static void smooth(std::vector<float>&v,int r,int times){
 void Track::racingLine(){
     const int G=6; int m=n/G; std::vector<float> o(m,0); const float W=def.half-1.1f; auto M_=[&](int k){ return ((k%m)+m)%m; };
     auto P=[&](int k){ k=M_(k); int i=k*G; return p[i]+rightOf(t[i])*o[k]; };
-    for(int it=0;it<900;it++) for(int k=0;k<m;k++){ int i=k*G; float2 mid=(P(k-1)+P(k+1))*.5f, wide=(P(k-1)+P(k+1))*(4/6.f)-(P(k-2)+P(k+2))*(1/6.f), w=lerp2(wide,mid,.18f); o[k]=std::clamp(o[k]+(simd_dot(w-p[i],rightOf(t[i]))-o[k])*.8f,-W,W); }
+    for(int it=0;it<900;it++) for(int k=0;k<m;k++){ int i=k*G; float2 mid=(P(k-1)+P(k+1))*.5f, wide=(P(k-1)+P(k+1))*(4/6.f)-(P(k-2)+P(k+2))*(1/6.f), w=lerp2(wide,mid,.18f); o[k]=std::clamp(o[k]+(simd_dot(w-p[i],rightOf(t[i]))-o[k])*.8f,roomL.empty()?-W:-std::min(W,roomL[i]),roomR.empty()?W:std::min(W,roomR[i])); }
     line.resize(n); for(int i=0;i<n;i++){ float f=float(i)/G; int k=int(f); line[i]=lerpf(o[k%m],o[(k+1)%m],f-k); } smooth(line,8,2);
     std::vector<float2> q(n); for(int i=0;i<n;i++) q[i]=p[i]+rightOf(t[i])*line[i];
     vmax.resize(n); for(int i=0;i<n;i++){ float2 a=q[wrap(i-7)],b=q[i],c=q[wrap(i+7)]; float A=fabsf((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)), k=2*A/std::max(simd_distance(a,b)*simd_distance(b,c)*simd_distance(a,c),1e-3f); vmax[i]=std::min(78.f,sqrtf(11.6f/std::max(k,1e-4f))); }
@@ -133,14 +160,15 @@ void Track::erode(std::vector<float>&g,int N){
 void Track::nearGrid(){ const int S=512; const float U=SIZE/S; nearD.assign(S*S,0); nearS.assign(S*S,0); par(S,[&](int j){ for(int i=0;i<S;i++){ float x=ORG+(i+.5f)*U,z=ORG+(j+.5f)*U,b=1e18f; int k=0; for(int q=0;q<n;q+=8){ float d=simd_distance_squared(p[q],f2(x,z)); if(d<b){ b=d; k=q; } } nearD[size_t(j)*S+i]=sqrtf(b); nearS[size_t(j)*S+i]=float(k)/n; } }); }
 float2 Track::near(float x,float z) const { const int S=512; const float U=SIZE/S; float u=std::clamp((x-ORG)/U-.5f,0.f,S-1.01f),v=std::clamp((z-ORG)/U-.5f,0.f,S-1.01f); int i=int(u),j=int(v); u-=i;v-=j; const float*q=&nearD[size_t(j)*S+i]; return f2(lerpf(lerpf(q[0],q[1],u),lerpf(q[S],q[S+1],u),v),nearS[size_t(j)*S+i]); }
 void Track::build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> prog){
-    def=d; auto say=[&](float f,const char*s){ if(prog) prog(f,s); }; say(.02f,"Drawing the road"); centreline(route()); nearGrid();
+    outline(d); auto say=[&](float f,const char*s){ if(prog) prog(f,s); }; say(.02f,"Drawing the road"); nearGrid();
     const int N=M/2; const float C2=CELL*2; const size_t NN=size_t(N)*N; std::vector<float> g,dep; std::string file=cache+"/"+d.id+".land"; int head[2]={VERSION,N};
-    if(FILE*f=fopen(file.c_str(),"rb")){ int hd[2]={}; std::vector<float> r(NN),e(NN); if(fread(hd,4,2,f)==2&&hd[0]==VERSION&&hd[1]==N&&fread(r.data(),4,NN,f)==NN&&fread(e.data(),4,NN,f)==NN){ g.swap(r); dep.swap(e); } fclose(f); }
+    const bool real=town&&town->real;                // measured ground: nothing to work out, nothing to keep
+    if(FILE*f=real?nullptr:fopen(file.c_str(),"rb")){ int hd[2]={}; std::vector<float> r(NN),e(NN); if(fread(hd,4,2,f)==2&&hd[0]==VERSION&&hd[1]==N&&fread(r.data(),4,NN,f)==NN&&fread(e.data(),4,NN,f)==NN){ g.swap(r); dep.swap(e); } fclose(f); }
     if(g.empty()){
         say(.08f,"Raising the hills"); g.resize(NN); par(N,[&](int j){ for(int i=0;i<N;i++) g[size_t(j)*N+i]=base(ORG+(i+.5f)*C2,ORG+(j+.5f)*C2); });
         say(.3f,"Raining on them"); dep=g; if(d.biome!=CITY) erode(g,N); if(d.biome!=CITY&&d.biome!=COAST){       // no slope steeper than real rock can stand: every point may be at most so much higher than its neighbour
             const float st=d.biome==DESERT?3.4f:1.45f, a=C2*st, b=a*1.4142f; auto H=[&](int i,int j)->float&{ return g[size_t(j)*N+i]; }; for(int j=1;j<N-1;j++)for(int i=1;i<N-1;i++) H(i,j)=std::min({H(i,j),H(i-1,j)+a,H(i,j-1)+a,H(i-1,j-1)+b,H(i+1,j-1)+b}); for(int j=N-2;j>0;j--)for(int i=N-2;i>0;i--) H(i,j)=std::min({H(i,j),H(i+1,j)+a,H(i,j+1)+a,H(i+1,j+1)+b,H(i-1,j+1)+b}); } for(size_t i=0;i<NN;i++) dep[i]=g[i]-dep[i];
-        if(FILE*f=fopen(file.c_str(),"wb")){ fwrite(head,4,2,f); fwrite(g.data(),4,NN,f); fwrite(dep.data(),4,NN,f); fclose(f); } }
+        if(FILE*f=real?nullptr:fopen(file.c_str(),"wb")){ fwrite(head,4,2,f); fwrite(g.data(),4,NN,f); fwrite(dep.data(),4,NN,f); fclose(f); } }
     say(.6f,"Cutting the road into the land");
     auto G=[&](float x,float z){                          // smooth (cubic) reading of the 4 m landscape
         float u=(x-ORG)/C2-.5f,v=(z-ORG)/C2-.5f; int i=std::clamp(int(floorf(u)),1,N-3),j=std::clamp(int(floorf(v)),1,N-3); u=std::clamp(u-i,0.f,1.f);v=std::clamp(v-j,0.f,1.f);
@@ -149,7 +177,7 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
     // the road's own height: the land underneath, smoothed until a bike can take it flat out
     y.resize(n); bank.resize(n);
     if(d.biome==CITY){
-        const CityGrid& cg=cityGrid();
+        const CityGrid& cg=*town;
         for(int i=0;i<n;i++){ y[i]=cg.elevation(p[i].x,p[i].y)+0.036f; bank[i]=0.f; }
     } else {
         for(int i=0;i<n;i++) y[i]=std::max(G(p[i].x,p[i].y),d.biome==ALPINE?6.f:9.f)+1.0f; smooth(y,38,3);
@@ -160,7 +188,7 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
     // how far every point of the map is from the road, and how high the road is there
     const size_t A=size_t(M)*M; dist.assign(A,900.f); h.resize(A); soil.resize(A); const float F=def.half+VERGE;
     if(d.biome==CITY){
-        const CityGrid& cg=cityGrid();
+        const CityGrid& cg=*town;
         constexpr int tile=16, tiles=M/tile;
         static_assert(M%tile==0);
         par(tiles,[&](int row){
@@ -169,8 +197,13 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
                 cg.streetDistances(ORG+(x+.5f)*CELL,ORG+(z+.5f)*CELL,CELL,tile,dist.data()+z*M+x,M);
             }
         });
+        const NiceWays*ways=real?niceWays():nullptr;
         par(M,[&](int b){ for(int a=0;a<M;a++){
             size_t o=size_t(b)*M+a; float X=ORG+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
+            if(real){
+                static constexpr float COVER[4]={0,2.5f,-2.5f,-1.1f};   // paved, green, pebbles, rock: the shaders read it as soil
+                h[o]=cg.elevation(X,Z)+cg.landOffset(X,Z); if(ways) h[o]=ways->carve(X,Z,h[o]); soil[o]=COVER[cg.real->ground(X,Z)&3]; continue;
+            }
             // Beyond the northern streets reuse the cached 4 m terrain instead
             // of evaluating the mountain noise again at every 2 m vertex.
             float baseH=Z>1100.f?G(X,Z):cg.elevation(X,Z);
@@ -247,19 +280,17 @@ Track::Proj Track::project(float x,float z,int hint) const {
     float2 e=q-p[b]; float al=simd_dot(e,t[b]); int k=al<0?wrap(b-1):b; if(al<0) al+=ds; float u=std::clamp(al/ds,0.f,1.f); int j=wrap(k+1); float2 tn=simd_normalize(lerp2(t[k],t[j],u)); e=q-lerp2(p[k],p[j],u);
     return {k,(k+u)*ds,simd_dot(e,rightOf(tn))};
 }
-float Track::ground(float x,float z,const Proj&q) const {
+float Track::ground(float x,float z,const Proj&q,float from) const {
     if(def.biome==CITY){
-        const CityGrid& cg=cityGrid();
-        float base=cg.elevation(x,z)+0.036f, fa=cg.distFromAsphalt(x,z);
-        float curbH=(x<=CityGrid::HWY_X0+18.f)?0.15f:0.04f;
-        return base + (fa>0.60f ? curbH*sstep(0.60f,0.72f,fa) : 0.f);
+        if(from>-1e8f) return streets().surface(x,z,from)+.036f;
+        return streets().elevation(x,z)+0.036f+streets().kerb(x,z);
     }
     const float F=def.half+VERGE, a=fabsf(q.d), u=q.s/ds-q.i; int j=wrap(q.i+1); float r=lerpf(y[q.i],y[j],u)+lerpf(bank[q.i],bank[j],u)*std::clamp(q.d,-7.f,7.f);
     return a<=F?r:lerpf(r,map(x,z)+detail(x,z,a,F),sstep(F,F+2.2f,a));
 }
 float3 Track::at(float s,float d) const {
     s=wrapS(s); float f=s/ds; int i=wrap(int(f)),j=wrap(i+1); float u=f-int(f); float2 c=lerp2(p[i],p[j],u), r=rightOf(simd_normalize(lerp2(t[i],t[j],u)));
-    if(def.biome==CITY){ float cx=c.x+r.x*d, cz=c.y+r.y*d; return simd_make_float3(cx,cityGrid().elevation(cx,cz)+0.036f,cz); }
+    if(def.biome==CITY){ float cx=c.x+r.x*d, cz=c.y+r.y*d; return simd_make_float3(cx,streets().elevation(cx,cz)+0.036f,cz); }
     return simd_make_float3(c.x+r.x*d,lerpf(y[i],y[j],u)+lerpf(bank[i],bank[j],u)*std::clamp(d,-7.f,7.f),c.y+r.y*d);
 }
 

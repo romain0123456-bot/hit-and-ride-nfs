@@ -12,6 +12,14 @@ struct Stroll {
     static constexpr float half=straight+turn, lap=2*half, stride=lap/30;
     struct Pose { float4x4 model; int frame; };
 
+    // nobody lets a motorcycle run them over: they step out of its way
+    static void dodge(Pose& p, float3 bike) {
+        float dx=p.model.columns[3].x-bike.x, dz=p.model.columns[3].z-bike.z, d=sqrtf(dx*dx+dz*dz);
+        if(d>=2.8f || fabsf(p.model.columns[3].y-bike.y)>2) return;
+        if(d<.01f){ dx=1; dz=0; d=1; p.model.columns[3].x+=1.6f; return; }
+        float k=1.6f*(1-d/2.8f)/d; p.model.columns[3].x+=dx*k; p.model.columns[3].z+=dz*k;
+    }
+
     Pose sample(float seconds) const {
         float d=fmodf(seconds*speed+offset,lap);
         if(d<0) d+=lap;

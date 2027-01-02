@@ -11,6 +11,7 @@ struct TrackDef {
     float3 sun; float exposure, haze, wet, night; float4 grade; float mist, fill, skyCol, fillCol, env;        // env = brings every sky photo to the same brightness; grade = tint of the sky around the sun, brightness of the sky
     std::string ground[4];                  // texture sets: road, soft ground, bare ground, rock
     float key;                              // how bright an ordinary view of this road is: the camera's light meter compares with it
+    std::string route{};                    // real town only: which race loop through the streets; empty = the long lap
 };
 const std::vector<TrackDef>& trackList();
 struct TrackShape { std::vector<float2> p; float km=0; int corners=0; }; const TrackShape& shapeOf(int i);      // just the outline, for menus
@@ -21,14 +22,20 @@ struct Track {
     std::vector<float> y, bank, curv;       // height, sideways slope, 1/radius (+ = bends right)
     std::vector<float> line, vmax, brk;     // racing line (metres right of centre), fastest sensible speed on it, braking zones 0..1
     std::vector<uint8_t> rail;              // bit 0 = barrier on the left, bit 1 = on the right
+    std::vector<float> roomL, roomR;        // loops through the real town: free metres each side of the centre line (empty = the whole road)
     std::vector<float> h, dist, soil;       // landscape height; signed distance to the road (right is +); soil dropped (+) or washed off (-) by the rain
     void build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> progress);
-    void outline(const TrackDef&d){ def=d; centreline(route()); }
+    void outline(const TrackDef&d);
+    const struct CityGrid*town=nullptr;     // the street map under a CITY track; null on the country roads
+    const CityGrid&streets() const;         // the same, for a track put together by hand
+    bool nice() const { return def.id=="nice"; }        // the real town, 1:1
+    void reroute(const std::string&route);              // real town only: another loop through the same streets, the land stays as it is
+    std::string key() const { return def.route.empty()?def.id:def.id+"_"+def.route; }   // what records are kept under
     struct Proj { int i; float s, d; };
     Proj project(float x,float z,int hint) const;        // hint < 0 searches the whole lap
     float map(float x,float z) const;                    // landscape only
     float roadDist(float x,float z) const;
-    float ground(float x,float z,const Proj&q) const;    // what a wheel stands on
+    float ground(float x,float z,const Proj&q,float from=-1e9f) const;    // what a wheel stands on; from = the height it is at, where roads cross above one another
     float ground(float x,float z) const { float r=roadDist(x,z); return r<20?ground(x,z,project(x,z,-1)):map(x,z)+detail(x,z,r,def.half+VERGE); }
     int wrap(int i) const { i%=n; return i<0?i+n:i; }
     float wrapS(float s) const { s=fmodf(s,len); return s<0?s+len:s; }
@@ -40,5 +47,5 @@ struct Track {
     float bar() const { return def.half+(def.biome==CITY?.95f:.75f); }          // where the barrier stands
 private:
     std::vector<float> nearD, nearS; void nearGrid(); float2 near(float x,float z) const;      // rough distance to the road and how far round the lap, before the land exists
-    void centreline(const std::vector<float3>&c); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
+    void centreline(const std::vector<float3>&c); void finish(std::vector<float2> d); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
 };

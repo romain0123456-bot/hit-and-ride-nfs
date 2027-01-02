@@ -39,11 +39,11 @@ static Leg legAt(float v,float u){
     if(u<duty) return on(u/duty); const Leg a=on(1), b=on(0); const float t=(u-duty)/(1-duty), t2=t*t, t3=t2*t, m=-.42f*L*(1-duty), lift=lerpf(.045f,.40f,sstep(1.6f,6.2f,v));
     return {(2*t3-3*t2+1)*a.z+(t3-2*t2+t)*m+(3*t2-2*t3)*b.z+(t3-t2)*m,mix(a.y,b.y,smooth(t))+lift*sinf(float(M_PI)*powf(t,.80f)),mix(a.down,b.down,smooth(t))+run*.60f*sinf(float(M_PI)*t)*(1-t)}; }
 static float3 toeDir(float3 f,float down){ return f*cosf(down)-v3(0,1,0)*sinf(down); }
-static float soilAt(const Track&T,float x,float z,int hint){ return T.ground(x,z,T.project(x,z,hint)); }
+static float soilAt(const Track&T,float x,float z,const Body&k){ return T.ground(x,z,T.project(x,z,k.hint),k.y+.3f); }
 static Figure striding(const Track&T,const Body&k){
-    const float v=std::max(k.frun,0.f), go=sstep(.12f,.85f,v), run=sstep(1.7f,3.8f,v), L=strideOf(v), duty=std::min(lerpf(.62f,.36f,run),.96f/L), u0=k.fph/6.2831853f; const float3 up=v3(0,1,0), f=v3(sinf(k.fyaw),0,cosf(k.fyaw)), r=v3(f.z,0,-f.x), at=v3(k.fx,soilAt(T,k.fx,k.fz,k.hint),k.fz); Figure F; F.f=f;
+    const float v=std::max(k.frun,0.f), go=sstep(.12f,.85f,v), run=sstep(1.7f,3.8f,v), L=strideOf(v), duty=std::min(lerpf(.62f,.36f,run),.96f/L), u0=k.fph/6.2831853f; const float3 up=v3(0,1,0), f=v3(sinf(k.fyaw),0,cosf(k.fyaw)), r=v3(f.z,0,-f.x), at=v3(k.fx,soilAt(T,k.fx,k.fz,k),k.fz); Figure F; F.f=f;
     const float bob=cosf(2*(k.fph-6.2831853f*duty*.5f)), sway=cosf(k.fph-6.2831853f*duty*.5f); float hip=lerpf(.985f,lerpf(.960f,.915f,run),go)+go*bob*lerpf(.014f,-.034f,run); F.lean=.03f+.036f*v; F.hipTwist=-go*lerpf(.10f,.17f,run)*cosf(k.fph); F.twist=go*lerpf(.12f,.26f,run)*cosf(k.fph); F.side=-go*.018f*sway;
-    for(int s=0;s<2;s++){ const float x=s?1:-1; Leg q=legAt(v,u0+s*.5f); q.z*=go; q.y=mix(ANKLE,q.y,go); q.down*=go; float3 a=at+f*(q.z+.02f)+r*(x*lerpf(.105f,.062f,run)); a.y=soilAt(T,a.x,a.z,k.hint)+q.y; F.ankle[s]=a; F.toe[s]=toeDir(normalize(f+r*(x*.12f)),q.down); }
+    for(int s=0;s<2;s++){ const float x=s?1:-1; Leg q=legAt(v,u0+s*.5f); q.z*=go; q.y=mix(ANKLE,q.y,go); q.down*=go; float3 a=at+f*(q.z+.02f)+r*(x*lerpf(.105f,.062f,run)); a.y=soilAt(T,a.x,a.z,k)+q.y; F.ankle[s]=a; F.toe[s]=toeDir(normalize(f+r*(x*.12f)),q.down); }
     F.pel=at+up*hip-r*(go*lerpf(.022f,.010f,run)*sway)+f*(.015f*v); for(int s=0;s<2;s++){ const float3 a=F.ankle[s]; const float flat=hypotf(a.x-F.pel.x,a.z-F.pel.z), u=u0+s*.5f; if(u-floorf(u)<duty) F.pel.y=std::min(F.pel.y,a.y+.052f+sqrtf(std::max(.05f,.838f*.838f-flat*flat))); }      // no leg is longer than it is
     // the arms swing against the legs; the faster he goes, the more the elbows bend
     const float3 rs=r*cosf(F.twist)+f*sinf(F.twist), tu=normalize(up*cosf(F.lean)+f*sinf(F.lean)+r*F.side); F.arms=true; for(int s=0;s<2;s++){ const float x=s?1:-1, c=-cosf(k.fph+s*float(M_PI)), a=go*(lerpf(.34f,.72f,run)*c-.16f*run)+.05f, e=lerpf(.24f,1.50f,run*go)+.28f*run*c; const float3 sh=F.pel+tu*.487f+rs*(x*.187f)-tu*.05f, d1=normalize(f*sinf(a)-up*cosf(a)+r*(x*lerpf(.16f,.26f,run))), d2=normalize(f*sinf(a+e)-up*cosf(a+e)-r*(x*lerpf(.02f,.34f,run))); F.elbow[s]=sh+d1*UPPER; F.hand[s]=F.elbow[s]+d2*LOWER; }
@@ -54,13 +54,13 @@ static const Shot_ BELLY[4]={ {.44f,{0,.47f,-.20f},1.36f,{{-.13f,.13f,-.62f},{.1
 static const Shot_ BACK_[4]={ {.44f,{0,.15f,-.28f},-.12f,{{-.15f,.09f,.27f},{.15f,.09f,.24f}},{{-.30f,.05f,-.46f},{.30f,.05f,-.46f}},{0,0},.75f}, {.74f,{0,.32f,-.14f},.72f,{{-.14f,.09f,.10f},{.14f,.09f,.04f}},{{-.30f,.12f,-.10f},{.24f,.34f,.30f}},{0,0},.35f}, {1.00f,{0,.70f,-.07f},.66f,{{-.12f,.09f,.06f},{.12f,.09f,.02f}},{{-.18f,.52f,.22f},{.18f,.52f,.22f}},{0,0},0}, {1.30f,{0,.96f,0},.08f,{{-.105f,.09f,.04f},{.105f,.09f,.0f}},{{-.27f,.80f,.06f},{.27f,.80f,.06f}},{0,0},0} };
 static Figure rising(const Track&T,const Body&k){
     const Shot_*S=k.landed?BACK_:BELLY; const float t=std::clamp(k.stateT*(1.30f/UP_T),S[0].t,S[3].t); int i=0; while(i<2&&t>S[i+1].t) i++; const float h=S[i+1].t-S[i].t, u=(t-S[i].t)/h, u2=u*u, u3=u2*u; auto way=[&](auto get){ auto a=get(S[i]), b=get(S[i+1]); auto slope=[&](int n){ int p=std::max(0,n-1), q=std::min(3,n+1); return n==0||n==3?(b-b):(get(S[q])-get(S[p]))*(1/(S[q].t-S[p].t)); }; return a*(2*u3-3*u2+1)+slope(i)*(h*(u3-2*u2+u))+b*(3*u2-2*u3)+slope(i+1)*(h*(u3-u2)); };
-    const float3 f=v3(sinf(k.fyaw),0,cosf(k.fyaw)), r=v3(f.z,0,-f.x); auto spot=[&](float3 p){ float3 w=v3(k.fx,0,k.fz)+r*p.x+f*p.z; w.y=soilAt(T,w.x,w.z,k.hint)+p.y; return w; };
+    const float3 f=v3(sinf(k.fyaw),0,cosf(k.fyaw)), r=v3(f.z,0,-f.x); auto spot=[&](float3 p){ float3 w=v3(k.fx,0,k.fz)+r*p.x+f*p.z; w.y=soilAt(T,w.x,w.z,k)+p.y; return w; };
     Figure F; F.f=f; F.pel=spot(way([](const Shot_&q){ return q.pel; })); F.lean=way([](const Shot_&q){ return q.lean; }); F.high=std::clamp(way([](const Shot_&q){ return q.high; }),0.f,1.f); for(int s=0;s<2;s++){ F.ankle[s]=spot(way([s](const Shot_&q){ return q.ankle[s]; })); F.hand[s]=spot(way([s](const Shot_&q){ return q.hand[s]; })); F.toe[s]=toeDir(f,way([s](const Shot_&q){ return q.down[s]; })); } return F; }
 // Back on the bike: squat beside it, pull it up by the bar and the tail while stepping closer, take both grips, swing a leg over the seat, feet on the pegs.
 static float3 path(const float*t,const float3*p,int n,float x){ if(x<=t[0]) return p[0]; for(int i=1;i<n;i++) if(x<t[i]) return p[i-1]+(p[i]-p[i-1])*smooth((x-t[i-1])/(t[i]-t[i-1])); return p[n-1]; }
 static Figure mounting(const Track&T,const Body&k){
     const float t=k.stateT, tip=k.tip, p=1-fabsf(k.lean)/1.44f, v=std::clamp((t-LIFT_T)/(MOUNT_T-.36f-LIFT_T),0.f,1.f); const float3 up=v3(0,1,0), f=v3(sinf(k.yaw),0,cosf(k.yaw)), a=v3(f.z,0,-f.x)*tip; const auto&S=seatOf(k.bike); const int out=tip>0?1:0, in=1-out;      // a = from the bike to the side it fell on, where he stands; out = his leg and hand away from the bike once he looks ahead
-    auto ground=[&](float lat,float z,float h){ float3 w=v3(k.x,0,k.z)+a*lat+f*z; w.y=soilAt(T,w.x,w.z,k.hint)+h; return w; }; auto step=[&](float x,float from,float to){ return smooth((x-from)/(to-from)); }; auto hop=[&](float x,float from,float to){ float u=(x-from)/(to-from); return u>0&&u<1?sinf(float(M_PI)*u):0.f; };
+    auto ground=[&](float lat,float z,float h){ float3 w=v3(k.x,0,k.z)+a*lat+f*z; w.y=soilAt(T,w.x,w.z,k)+h; return w; }; auto step=[&](float x,float from,float to){ return smooth((x-from)/(to-from)); }; auto hop=[&](float x,float from,float to){ float u=(x-from)/(to-from); return u>0&&u<1?sinf(float(M_PI)*u):0.f; };
     Figure F; const float down=smooth(t/.24f), face0=k.fyaw, face1=atan2f(-a.x,-a.z), look=face0+remainderf(face1-face0,6.2831853f)*smooth(t/.26f), ahead=look+remainderf(k.yaw-look,6.2831853f)*smooth(v/.42f); F.f=v3(sinf(ahead),0,cosf(ahead));
     // hips: down into the squat, up with the bike, over the seat
     { const float squat=down*(1-p); float3 h=ground(lerpf(1.50f,.62f,p),-.06f,lerpf(lerpf(.955f,.925f,p),.43f,squat)); const float ts[4]={0,.36f,.70f,1}; const float3 seat=onBike(k,S[PEL]), ps[4]={h,ground(.47f,-.20f,.945f),ground(.20f,-.32f,1.03f),seat}; F.pel=v>0?path(ts,ps,4,v):h; F.lean=lerpf(lerpf(.10f,1.22f,squat),bikeList()[k.bike].seat.fwd+.12f,smooth(v)); F.side=-tip*.16f*sinf(float(M_PI)*v); }
@@ -77,7 +77,7 @@ void Race::onFoot(const Body&k,const float3*from,float3*o,float3*toe) const {
     else if(k.stateT<UP_T){ F=rising(T,k); build(F,o); const float e=smooth((k.stateT-UP_T*.78f)/(UP_T*.22f)); if(e>0){ Figure G=striding(T,k); float3 to[15]; build(G,to); for(int j=0;j<15;j++) o[j]+=(to[j]-o[j])*e; for(int s=0;s<2;s++) F.toe[s]=normalize(F.toe[s]+(G.toe[s]-F.toe[s])*e); } w=smooth(k.stateT/(UP_T*.34f)); }
     else { F=striding(T,k); build(F,o); }
     if(toe) for(int s=0;s<2;s++) toe[s]=F.toe[s];
-    if(w<1){ for(int j=0;j<15;j++) o[j]=from[j]+(o[j]-from[j])*w; for(int it=0;it<10;it++){ for(auto&s:STICK){ float3 d=o[s[1]]-o[s[0]]; float l=std::max(1e-4f,length(d)), L=length(STAND[s[1]]-STAND[s[0]]); d*=(l-L)/l*.5f; o[s[0]]+=d; o[s[1]]-=d; } } if(k.state==RUN) for(int j=0;j<15;j++) o[j].y=std::max(o[j].y,soilAt(T,o[j].x,o[j].z,k.hint)+THICK[j]*.6f); } }          // on the way from one pose to the next the bones keep their length
+    if(w<1){ for(int j=0;j<15;j++) o[j]=from[j]+(o[j]-from[j])*w; for(int it=0;it<10;it++){ for(auto&s:STICK){ float3 d=o[s[1]]-o[s[0]]; float l=std::max(1e-4f,length(d)), L=length(STAND[s[1]]-STAND[s[0]]); d*=(l-L)/l*.5f; o[s[0]]+=d; o[s[1]]-=d; } } if(k.state==RUN) for(int j=0;j<15;j++) o[j].y=std::max(o[j].y,soilAt(T,o[j].x,o[j].z,k)+THICK[j]*.6f); } }          // on the way from one pose to the next the bones keep their length
 bool Race::soles(int i,float3*toe) const { const Body&k=b[i]; if((k.state!=RUN&&k.state!=MOUNT)||i>=int(doll.size())||!trk) return false; if(k.state==RUN&&k.stateT<UP_T*.17f) return false; float3 o[15]; onFoot(k,doll[i].p,o,toe); return true; }
 
 // (armour takes one knock-off, and is gone)
@@ -93,7 +93,7 @@ void Race::dollStep(int i,bool pull){
     float3 rt=D.p[HR]-D.p[HL], up=D.p[NECK]-D.p[PEL], face=cross(rt,up); face=length(face)>1e-5f?normalize(face):v3(0,0,1);      // which way the belly points
     for(int s=0;s<2;s++){ float3 kn=D.p[KL+s], m=(D.p[HL+s]+D.p[AL+s])*.5f; if(dot(kn-m,face)<.03f) D.p[KL+s]+=face*.004f; float3 el=D.p[EL+s]; m=(D.p[SL+s]+D.p[WL+s])*.5f; if(dot(el-m,face)>-.01f) D.p[EL+s]-=face*.003f; }      // knees bend forward, elbows backward
     for(int it=0;it<7;it++){ for(auto&s:STICK){ float3 d=D.p[s[1]]-D.p[s[0]]; float l=std::max(1e-4f,length(d)), L=length(STAND[s[1]]-STAND[s[0]]); d*=(l-L)/l*.5f; D.p[s[0]]+=d; D.p[s[1]]-=d; } for(auto&g:APART){ float3 d=D.p[g.b]-D.p[g.a]; float l=std::max(1e-4f,length(d)); if(l>=g.least) continue; d*=(l-g.least)/l*.5f; D.p[g.a]+=d; D.p[g.b]-=d; } }
-    for(int j=0;j<15;j++){ float3&p=D.p[j],&o=D.q[j]; auto q=T.project(p.x,p.z,q0.i); float g=T.ground(p.x,p.z,q)+THICK[j]; bool soft=fabsf(q.d)>T.def.half+.8f; if(p.y<g){ float vy=p.y-o.y; p.y=g; o.y=p.y+std::min(0.f,vy)*(soft?.10f:.24f); float3 v=p-o; float l=hypotf(v.x,v.z), cut=(soft?19.f:14.5f)*grip*DT*DT; float keep=l>1e-6f?std::max(0.f,l-cut)/l:0; o.x=p.x-v.x*keep; o.z=p.z-v.z*keep; }
+    for(int j=0;j<15;j++){ float3&p=D.p[j],&o=D.q[j]; auto q=T.project(p.x,p.z,q0.i); float g=T.ground(p.x,p.z,q,p.y+.2f)+THICK[j]; bool soft=fabsf(q.d)>T.def.half+.8f; if(p.y<g){ float vy=p.y-o.y; p.y=g; o.y=p.y+std::min(0.f,vy)*(soft?.10f:.24f); float3 v=p-o; float l=hypotf(v.x,v.z), cut=(soft?19.f:14.5f)*grip*DT*DT; float keep=l>1e-6f?std::max(0.f,l-cut)/l:0; o.x=p.x-v.x*keep; o.z=p.z-v.z*keep; }
         float bar=T.bar()-.12f; int side=q.d>0; if(fabsf(q.d)>bar&&fabsf(q.d)<bar+1.1f&&(T.rail[q.i]>>side&1)&&p.y<g+(T.def.biome==CITY?1.1f:.80f)){ float sg=side?1:-1; float3 n=v3(T.t[q.i].y,0,-T.t[q.i].x)*sg; float pen=fabsf(q.d)-bar, vn=dot(p-o,n); p-=n*pen; if(vn>0) o=p-((p-o)-n*(vn*1.30f+dot(p-o,n)-vn)); }
         sum+=length(D.p[j]-D.q[j]); }
     D.quiet=sum/15/DT<1.15f?D.quiet+DT:0; }
@@ -105,15 +105,15 @@ void Race::tumble(int i){
     auto n=T.project(k.x,k.z,k.hint); int side=n.d>0;
     if(T.def.biome==CITY){
         float2 bn; float pen;
-        if(cityGrid().collide(k.x,k.z,.70f,bn,pen)){
+        if(cityGrid().collide(k.x,k.z,k.y,.70f,bn,pen)){
             float vn=-(k.bvx*bn.x+k.bvz*bn.y);
             if(vn>0){ k.bvx+=bn.x*vn*1.35f; k.bvz+=bn.y*vn*1.35f; if(vn>1.5f){ k.bspin+=(rnd()-.5f)*vn*.8f; events.push_back({HIT_RAIL,i,std::min(1.f,vn/10)}); } }
         }
     } else {
         float bar=T.bar()-((side?1:-1)*k.tip*cosf(k.yaw-T.dir(n.i))>0?1.85f:.55f); if(fabsf(n.d)>bar&&fabsf(n.d)<bar+2.5f&&(T.rail[n.i]>>side&1)){ float sg=side?1:-1; float2 rt=simd_make_float2(T.t[n.i].y,-T.t[n.i].x)*sg; float push=fabsf(n.d)-bar, vn=k.bvx*rt.x+k.bvz*rt.y; k.x-=rt.x*push; k.z-=rt.y*push; n.d=sg*bar; if(vn>0){ k.bvx-=rt.x*vn*1.35f; k.bvz-=rt.y*vn*1.35f; if(vn>1.5f){ k.bspin+=(rnd()-.5f)*vn*.9f; events.push_back({HIT_RAIL,i,std::min(1.f,vn/10)}); } } }
     }
-    k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?sstep(.45f,3.f,cityGrid().distFromAsphalt(k.x,k.z)):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); if(!openDrag()) count(i,n.s);
-    if(k.state!=MOUNT) k.lean=mix(k.lean,k.tip*1.44f,ease(6)); { float2 h=simd_make_float2(sinf(k.yaw),cosf(k.yaw))*.7f; float hf=T.ground(k.x+h.x,k.z+h.y,T.project(k.x+h.x,k.z+h.y,n.i)), hr=T.ground(k.x-h.x,k.z-h.y,T.project(k.x-h.x,k.z-h.y,n.i)), sl=sinf(k.lean); k.y=mix(k.y,(hf+hr)/2+.29f*sl*sl*sl*sl*sl*sl,ease(30)); k.grade=mix(k.grade,atan2f(hf-hr,1.4f),ease(14)); }
+    k.d=n.d; k.hint=n.i; k.off=T.def.biome==CITY?cityGrid().roughness(k.x,k.z,k.y):sstep(T.def.half+.1f,T.def.half+2.2f,fabsf(n.d)); if(!openDrag()) count(i,n.s);
+    if(k.state!=MOUNT) k.lean=mix(k.lean,k.tip*1.44f,ease(6)); { float2 h=simd_make_float2(sinf(k.yaw),cosf(k.yaw))*.7f; float hf=T.ground(k.x+h.x,k.z+h.y,T.project(k.x+h.x,k.z+h.y,n.i),k.y), hr=T.ground(k.x-h.x,k.z-h.y,T.project(k.x-h.x,k.z-h.y,n.i),k.y), sl=sinf(k.lean); k.y=mix(k.y,(hf+hr)/2+.29f*sl*sl*sl*sl*sl*sl,ease(30)); k.grade=mix(k.grade,atan2f(hf-hr,1.4f),ease(14)); }
     const bool gone=k.y<.3f||(!openCity()&&!openDrag()&&fabsf(k.d)>60)||D.p[PEL].y<.2f;
     if(openDrag()&&(gone||k.stateT>=1.25f)){
         resetDrag(i,14.f);
@@ -136,6 +136,7 @@ void Race::tumble(int i){
                     float2 p=e.pts[m]+ab*u; float d=simd_distance(cl,p);
                     if(d<bestD){ bestD=d; bestS=e.cumLen[m]+u*(e.cumLen[m+1]-e.cumLen[m]); }
                 }
+                { float wx=k.x,wz=k.z,wy=0; if(G.fastRoadPose(wx,wz,k.y,wy)){ if(fabsf(remainderf(wy-k.yaw,6.2831853f))>1.5708f) wy+=float(M_PI); placeAt(k,wx,wz,wy,14.f,k.y); events.push_back({RESET,i,1}); return; } }
                 float rx,rz,ry; G.edgePose(eIdx,bestS,1,0.f,rx,rz,ry);
                 if(fabsf(remainderf(ry-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx,bestS,-1,0.f,rx,rz,ry);
                 placeAt(k,rx,rz,ry,14.f);
@@ -155,7 +156,7 @@ void Race::tumble(int i){
         onFoot(k,D.q,D.p,nullptr); if((d<.16f&&!behind&&k.stateT>UP_T)||k.stateT>14){ k.state=MOUNT; k.stateT=0; for(int j=0;j<15;j++) D.q[j]=D.p[j]; k.bvx=k.bvz=0; } }
     else if(k.state==MOUNT){ const float l=smooth((k.stateT-.22f)/(LIFT_T-.24f)); k.lean=k.tip*1.44f*(1-l); if(!openCity()) k.yaw=remainderf(k.yaw+remainderf(T.dir(n.i)-k.yaw,6.2831853f)*ease(2.6f*l),6.2831853f); onFoot(k,D.q,D.p,nullptr);
         if(k.stateT>=MOUNT_T){ k.state=RIDING; k.stateT=0; k.lean=0; k.speed=2.4f; k.gear=1; k.hp=.65f; k.safe=3; k.cool=.6f; k.steer=0; k.vy=0; k.landed=0; events.push_back({BACK,i,1}); } }
-    if(gone){ k.state=RIDING; if(openCity()){ float rx,rz,ry; cityGrid().edgePose(2,160.f,1,2.8f,rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
+    if(gone){ k.state=RIDING; if(openCity()){ float rx,rz,ry; cityGrid().startPose(rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
 
 // ================================================================ one moment on disk: everything needed to draw it again
 void Race::write(FILE*f,const std::vector<Event>&ev,int version) const {

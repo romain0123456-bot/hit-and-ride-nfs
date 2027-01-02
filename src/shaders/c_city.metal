@@ -31,12 +31,14 @@ fragment GBE wall_fs(BO v [[stage_in]], constant Frame&f [[buffer(0)]], array<te
     float3 tg=normalize(cross(N,up)), r=float3(dot(vd,tg),vd.y,max(.03f,-dot(vd,N))); int seed=v.a.x, nf=v.m.x, style=v.style&15, mat=v.m.z&3, gk=v.b.w; float FH=v.a.z*.02f, BW=v.a.w*.04f, GH=v.b.z*.04f, lit=v.a.y/255.f; float2 p=float2(v.uv.x*BW,v.uv.y), fw=max(fwidth(p),1e-4f);
     // the wall itself
     float2 tu=float2(p.x+seed*.37f,-p.y)*(mat==0?.40f:.27f); float3 a=T[mat*2].sample(smpG,tu,bias(lb)).rgb; float4 nr=T[mat*2+1].sample(smpG,tu,bias(lb)); float str=Nz.sample(smpR,float2(p.x/4.7f+seed*.13f,p.y/53)).g, blot=Nz.sample(smpR,p/19+seed*.31f).r; a=a*v.tint*(.82f+.34f*str)*(.86f+.28f*blot); a*=mix(.72f,1.f,smoothstep(-.2f,1.2f,p.y+(blot-.5f)));
+    if(fract(f.roadc.z)>.25f) a*=1.24f;          // the sun of the Riviera on fresh paint
     float ao=nr.w, ro=clamp(nr.z-.25f*f.look.x*smoothstep(3.f,.3f,p.y),.2f,1.f), me=0, gc=0; float3 em=0, n=normalize(N+(tg*(nr.x*2-1)+up*(nr.y*2-1))*.85f); if(style==2){ a=v.tint*.25f; ro=.24f; n=N; ao=1; }
     float y=p.y-GH;
-    if(y>0&&y<nf*FH&&style!=3){
+    if(y>0&&y<nf*FH&&style<3){
         float2 c=float2(floor(v.uv.x),floor(y/FH)); float hw=BW*v.b.x/510.f, y0=FH*v.m.w/255.f, y1=min(FH-.10f,y0+FH*v.b.y/255.f), dp=v.m.y*.01f, area=(2*hw/BW)*((y1-y0)/FH), k=saturate(max(fw.x/BW,fw.y/FH)*2.3f-.45f); int span=style==0?1+int(h01(seed,int(c.y))*1.8f):3; float B=style==0?.62f:.50f;
         auto on=[&](float2 g,int salt){ float h=h01(int(g.x)+seed*131+salt*17,int(g.y)*3+seed+salt); if(style==0) return h<lit; float fl=h01(seed*7+salt,int(g.y)+91); return h<(fl<lit*.8f?.80f:lit*.30f); };
         if(k<1){ float2 q=float2((fract(v.uv.x)-.5f)*BW,y-c.y*FH);
+            if(style==0&&mat!=2&&fract(f.roadc.z)>.25f&&!(fabs(q.x)<hw&&q.y>y0&&q.y<y1)){ float3 m=niceMoulding(q,hw,y0,y1,int(c.y),nf,BW,FH,int(c.x),seed,max(fw.x,fw.y)); a=mix(a,float3(.50f,.46f,.39f)*(.80f+.35f*str),m.x*.85f*(1-k))*mix(1.f,m.y,1-k); n=normalize(n+up*m.z*(1-k)); }
             if(fabs(q.x)<hw&&q.y>y0&&q.y<y1){ float2 g=q+r.xy/r.z*dp; float fr=.055f, cx=fabs(q.x);
                 if(fabs(g.x)>hw||g.y<y0||g.y>y1){ float tx=(r.x>0?hw-q.x:hw+q.x)/max(fabs(r.x),1e-4f), ty=(r.y>0?y1-q.y:q.y-y0)/max(fabs(r.y),1e-4f); a*=1.1f; if(tx<ty){ n=r.x>0?-tg:tg; ao*=.62f; } else if(r.y>0){ n=-up; ao*=.35f; } else { n=up; ao*=.85f; a=mix(a,float3(.20,.19,.18),.5f); ro=.35f; } }
                 else { float bx=hw-fabs(g.x), by=min(g.y-y0,y1-g.y); bool sash=style==0&&(((seed>>1)&1)?fabs(g.x)<.028f:fabs(g.y-mix(y0,y1,.55f))<.028f); if(style==1&&fabs(fract(g.x/1.35f)-.5f)>.482f) sash=true;
@@ -65,7 +67,20 @@ fragment GBE wall_fs(BO v [[stage_in]], constant Frame&f [[buffer(0)]], array<te
             else { float w=p.y/.092f, cw=cos(w*6.2831853f), fade=saturate(1.4f-fw.y/.046f); n=normalize(N+up*cw*.62f*fade); a=mix(float3(.26,.27,.28),float3(.30,.22,.14),smoothstep(.45f,.7f,str))*(.75f+.25f*sin(w*6.2831853f)*fade); float3 q3=Nz.sample(smpR,float2(x,p.y)/3.1f+h*7).rgb; float sp=smoothstep(.055f,.030f,fabs(q3.r-.5f))*step(.35f,h01(int(u)+seed,12))*smoothstep(.3f,.6f,p.y)*smoothstep(2.6f,2.1f,p.y); a=mix(a,wares(h01(int(u)+seed,13))*.8f,sp*.85f); ro=.45f; me=.35f*(1-sp); ao=.9f; } }
         else if(p.y>top) ao*=.8f;
     }
+    else if(fract(f.roadc.z)>.25f&&style==4&&nf>0){
+        float bx=floor(v.uv.x), far=saturate(max(fw.x/BW*3.f,fw.y/3.f)-.3f); float2 m=niceChurch(float2((fract(v.uv.x)-.5f)*BW,p.y),BW,nf); float3 stone=float3(.50f,.46f,.39f)*(.80f+.35f*str), glass=wares(h01(int(floor(p.x/.28f))+seed,int(floor(p.y/.34f))));
+        float flood=(.20f+1.0f/(1.f+.012f*max(p.y,0.f)*max(p.y,0.f))+.5f*exp(-fabs(p.y-nf*11.f)*.25f))*step(.12f,f.sunCol.w);
+        if(m.x>1.5f){ a=mix(glass*.10f,a,far); em=glass*glass*1.5f*step(.12f,f.sunCol.w)*(1.f-.5f*far); ro=.25f; n=N; gc=.3f; }
+        else { if(m.x>.5f) a=mix(a,stone,.8f); a*=m.y; em=a*float3(1.f,.66f,.34f)*flood; }
+    }
+    else if(fract(f.roadc.z)>.25f&&style<2&&nf>0&&gk==0&&p.y<GH&&p.y>-.3f){
+        float far=saturate(max(fw.x/BW,fw.y/GH)*2.3f-.45f); int b=int(floor(v.uv.x)); float2 m=niceGround(float2((fract(v.uv.x)-.5f)*BW,p.y),BW,GH,b,seed,max(fw.x,fw.y)); float3 w=a; float t=h01(b+seed,327);
+        if(m.x>5.5f){ w=float3(.05f); em=float3(1.f,.68f,.36f)*(t<.6f?.55f:.03f)*step(.12f,f.sunCol.w); ro=.12f; gc=.5f; } else if(m.x>4.5f){ w=float3(.03f); ro=.45f; } else if(m.x>3.5f){ w=float3(.035f,.042f,.055f); ro=.08f; gc=.7f; n=N; if(t<.35f) em=float3(1.f,.74f,.44f)*.30f*step(.12f,f.sunCol.w); }
+        else if(m.x>2.5f){ w=t<.35f?float3(.040f,.105f,.080f):t<.60f?float3(.045f,.085f,.135f):t<.85f?float3(.16f,.070f,.030f):float3(.26f,.25f,.23f); w*=.8f+.4f*str; ro=.42f; n=N; } else if(m.x>1.5f) w=mix(a,float3(.26f,.25f,.235f),.75f); else if(m.x>.5f) w=mix(a,float3(.50f,.46f,.39f)*(.80f+.35f*str),.85f);
+        a=mix(w*m.y,a,far); em*=1.f-far;
+    }
     if(p.y<0) a*=.5f;
+    if(f.sunCol.w>.12f&&fract(f.roadc.z)>.25f) em+=nightFront(p,BW,GH,GH+nf*FH,seed,max(fw.x,fw.y),a*(1.f-gc));
     float3 dn=fwidth(n); ro=sqrt(saturate(ro*ro+min(dot(dn,dn)*.25f,.10f)));
     o.albedo=float4(sqrt(saturate(a)),ao); o.normal=float4(n,clamp(ro,.045f,1.f)); o.mat=float4(me,gc,0,0); o.em=float4(em,1); return o;
 }

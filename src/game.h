@@ -1,6 +1,8 @@
 // Underground Moto game loop: Home, Garage Tuning Shop, Crews, Missions, Riding (Free Roam / Circuit / Sprint / Drag / Outrun), Pause, Result & FM Radio.
 #pragma once
 #include "camera.h"
+#include "garage.h"          // after camera.h: they bring in `using namespace simd`, which Apple's headers cannot take
+#include "garagespot.h"
 #include "tv.h"
 #include "sound.h"
 #include "feel.h"
@@ -10,6 +12,7 @@
 #include <mutex>
 #include <set>
 #include "name.h"
+#include "contracts.h"
 struct Keys { std::set<int> down; std::vector<int> pressed; float2 mouse=simd_make_float2(-1,-1); bool click=false; std::string typed; float steer=0, gas=0, brake=0, rearBrake=0, clutch=0, camX=0, camY=0, camZoom=0; int pad=0; };
 enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SPACE=49, K_R=15, K_C=8, K_M=46, K_X=7, K_J=38, K_K=40, K_V=9, K_N=45, K_Z=6, K_Q=12, K_E=14, K_T=17, K_TAB=48, K_B=11, K_H=4, K_SHIFT=56 };
 #include "save.h"
@@ -17,6 +20,7 @@ enum { K_LEFT=123, K_RIGHT=124, K_DOWN=125, K_UP=126, K_ENTER=36, K_ESC=53, K_SP
 #include <future>
 std::map<std::string,float> countRides(const std::string&folder); std::map<std::string,float> countRides(const std::vector<std::string>&files);
 
+inline int townTrack(){ const auto&T=trackList(); for(size_t i=0;i<T.size();i++) if(T[i].id=="nice") return int(i); return 0; }     // the town of the career
 struct Game {
     enum Page { LOADING, HOME, SHED, RIDE, PAUSED, RESULT }; enum { ME, COMPUTER, PERSON };
     Renderer&R; std::string root, home; float keepRides=1; bool wait=false, quit=false; int demo=ME;
@@ -47,13 +51,15 @@ struct Game {
     GpsRoutes gpsRoutes;
     int gpsPoi=-1, nearPoi=-1, mapSel=0;      // active GPS destination POI, nearby POI while riding, selected POI on full map
     float returnS=-1.f;                       // resume position in Azuria Bay when exiting a Shop/Pub/Meet
-    float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false;
+    float returnX=0.f, returnZ=0.f, returnYaw=1.5708f; bool hasReturnPos=false; std::string returnTown="city";
     int garageTab=0, garageRow=0, shedLight=0, missionScroll=0, lastCashGain=0, lastRepGain=0, lastStyleRep=0;
     int lastChronoMedal=0; bool lastChronoNewBest=false; float lastChronoPrevBest=0.f;
     bool styleDraftOn=false;
     int styleDraftBike=-1, styleDraftPaint=0;
     Tuning styleDraftTune{};
     float shedYaw=0.f, shedPitch=0.f, shedZoom=0.f;
+    bool garageOpen=false, shedFlip=false, shedStreet=false, shedRiding=false; float shedT=9.f; Studio shedStudio;          // the workshop: submenu open, bike turned round, riding in
+    float frontT=-1.f, frontSide=1.f; int frontTab=0; bool frontGone=false; GarageFront front{}; std::string frontName;          // riding into a garage, seen from the street
     float shedPreviewHour() const { return shedLight==1?13.0f:(shedLight==2?23.2f:dayTime); }
     bool lastMissionWon=false; std::string lastRankUp, lastDistrict;
     float radioToastT=0, flashT=0;
@@ -84,12 +90,16 @@ struct Game {
     bool visitedMeet() const { return save.get("visited_meet",0.f)>.5f; }
     bool dragWon() const { return save.get("drag_won",0.f)>.5f; }
     bool visitedVillage() const { return save.get("visited_village",0.f)>.5f; }
-    int storyStage() const { return storyStageOf(missionsDoneCount(), crew, fueledOnce(), visitedMeet(), dragWon(), visitedVillage()); }
+    int storyStage() const { return storyStageOf(missionsDoneCount(), crew, fueledOnce(), visitedMeet(), dragWon()); }
     int cash() const { return int(save.get("cash",500)); }
     int totalRep() const { return int(save.get("rep",0)); }
     float crewRep(int c) const { return c>=0?save.get("crew_rep_"+std::to_string(c),0):0; }
     bool missionDone(int idx) const;
     void joinCrew(int idx);
+    int gangMission(int c) const;             // the gang's next race: the first it sponsors that is not won yet, else the first one again
+    ContractRun job; bool pubJobs=false;      // the gang job under way, and whether the bar shows its list of jobs
+    bool startContract(int i); void dropContract(const char* why); void stepContract(); void contractEvent(const Event&e); void payContract();
+    bool paintUnlocked(int i) const; std::string gangGifts(int c,float had,float now);     // what the ranks crossed from had to now bring; hands over the bike
     void refuelAtStation(bool roadside=false);
     void saveGame(bool announce=true);
     void setRadio(int idx, bool announce=true);
@@ -107,6 +117,7 @@ struct Game {
 private:
     friend struct CareerTest;
     Race was, view; std::shared_ptr<Tape> tape; int tail=0; float tvT=9;
+    bool vista() const; bool wasVista=false;                      // the first mission is over: the view from the top fills the screen
     bool onTv() const { return page==RESULT&&tv.k>=0; } const Race& seen() const { return onTv()?tv.view:page==SHED?race:view; }
     CamRig rig; Camera shot; std::vector<Look> looks; bool cut=true; float acc=0, wipe=-1, dim=1, slowT=0; int pick=0, loaded=-1, asked=-1, item=0, lastShot=-1, steps=0;
     std::vector<Event> unsaved; bool wantReset=false, wantNitro=false, wantShiftUp=false, wantShiftDown=false, wantChallenge=false;
@@ -121,12 +132,12 @@ private:
     std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx); void launchChrono(int trackIdx, bool freeMode=false);
-    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedLamps(float3 at,float yaw); void dress();
+    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedPose(); void arrive(const GarageFront&f,int tab,const std::string&name); void frontPage(const Keys&k,float dt); void drawFront(UI&u); void garageChange(int item,int dir,bool enter); void garageBuy(); void dress();
     void happened(const Event&e); void hear(const Race&g,const Event&e); void watch(float dt); void startLamps(const Race&g); void poiBeacons(); void grantRewards(bool won,int place,bool isOutrun);
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();
     struct Option{ const char*name; std::string value; const char*note; }; std::vector<Option> options() const;
-    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawMeet(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u); void drawMagazine(UI&u);
+    void drawBar(UI&u,float in); void drawSettings(UI&u); void drawStats(UI&u); void drawCrews(UI&u); void drawMissions(UI&u); void drawWorldMap(UI&u); void drawPub(UI&u); void drawContract(UI&u,float a); void drawMeet(UI&u); void drawFreeRide(UI&u); void drawLeave(UI&u); void drawMagazine(UI&u);
     bool top=false, behind=false, closed=false, launchPending=false; int nav=0, row=0, gearWas=1; std::vector<float> carWas; std::string draft; int caret=0;
     void say(const std::string&s,float secs=2.4f,bool big=false){ toast=s; toastT=toastLen=secs; loud=big; } bool ours() const { return page==RIDE||page==PAUSED; } int field() const { return race.fieldSize(); }
     bool onScreen(float3 p,float W,float2&at,float&far) const;

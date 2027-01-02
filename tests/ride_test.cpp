@@ -2,6 +2,8 @@
 #include "ride.h"
 #include "bike_pose.h"
 #include "citygrid.h"
+#include "nicemap.h"
+#include "niceways.h"
 #include "tram.h"
 #include "promenade.h"
 #include "save.h"
@@ -1798,8 +1800,102 @@ static void motorcycleAudio(){
     }
 }
 
+// The measured town: real places where they belong, streets that can be ridden, traffic that obeys the signs.
+static void realNiceTest(){
+    const CityGrid& G=cityGridOf("nice"); CHECK(G.real&&G.edges.size()>2000);
+    const NiceMap& M=*G.real;
+    enterCity("nice"); CHECK(&cityGrid()==&G);
+    // Landmarks from IGN's list of places (BD TOPO, another layer than the houses and the streets).
+    struct Mark { const char* name; double lat,lon; };
+    const Mark inside[]={{"Sainte-Réparate",43.69715,7.27561},{"MAMAC",43.70138,7.27821},{"Notre-Dame",43.70322,7.26568},
+        {"Palais Lascaris",43.69766,7.27715},{"Musée Masséna",43.69519,7.25899},{"Palais de la Méditerranée",43.69525,7.2631},{"Gare du Sud",43.70943,7.26168},{"Notre-Dame du Port",43.6989,7.2852}};
+    for(const auto& k:inside){ // a wall or the inside of a house within 10 m
+        const float2 p=G.placeAt(k.lat,k.lon); bool found=M.inHouse(p.x,p.y);
+        for(int i=0;i<64&&!found;i++) found=M.inHouse(p.x+sinf(i*.0982f)*(i%4+1)*2.4f,p.y+cosf(i*.0982f)*(i%4+1)*2.4f);
+        if(!found) std::fprintf(stderr,"%s has no house\n",k.name);
+        CHECK(found);
+    }
+    const Mark stops[]={{"JEAN MÉDECIN",43.69834,7.26945},{"JEAN MÉDECIN",43.70551,7.26489},{"RÉPUBLIQUE",43.70155,7.28053},{"PLACE GARIBALDI",43.70031,7.28051},{"JEAN JAURÈS",43.6973,7.27301},
+        {"QUAI NAPOLÉON",43.69835,7.28448},{"MALAUSSÉNA",43.70907,7.26265},{"RUE DE FRANCE",43.693,7.24946},{"CALIFORNIE",43.68942,7.24103}};
+    for(const auto& k:stops){ // the real tram stops, within 10 m of the tarmac or paving of the street they stand on
+        const float2 p=G.placeAt(k.lat,k.lon); float best=1e9f;
+        for(const auto& e:G.edges) if(std::string(e.name).find(k.name)!=std::string::npos) for(size_t i=1;i<e.pts.size();i++){
+            const float2 a=e.pts[i-1],d=e.pts[i]-a; const float u=std::clamp(simd_dot(p-a,d)/std::max(1e-6f,simd_dot(d,d)),0.f,1.f); best=std::min(best,simd_distance(p,a+d*u)-e.halfW); }
+        if(best>10) std::fprintf(stderr,"%s is %.0f m away\n",k.name,best);
+        CHECK(best<10);
+    }
+    // No invisible walls: on every street, on the big squares and across the Promenade.
+    float2 n; float pen; int blocked=0,asked=0;
+    for(size_t ei=0;ei<G.edges.size();ei++){
+        const auto& e=G.edges[ei]; if(!e.traffic) continue;
+        for(float s=3;s<e.len-3;s+=6) for(float lane:{-.6f,0.f,.6f}){
+            float x,z,yaw; G.edgePose(int(ei),s,1,lane*std::max(0.f,e.halfW-.9f),x,z,yaw); const float x0=x,z0=z; asked++;
+            bool gate=false; for(const auto& b:G.staticSolids) gate|=hypotf(b.cx-x,b.cz-z)<b.boundR+4; if(!gate&&G.collide(x,z,.7f,n,pen)&&hypotf(x-x0,z-z0)>.05f){ if(!blocked++) std::fprintf(stderr,"wall on %s at %.0f %.0f\n",e.name,x0,z0); }
+        }
+    }
+    std::printf("real Nice: %d of %d points of the streets blocked\n",blocked,asked); CHECK(blocked==0);
+    { const float2 p=G.placeAt(43.69708,7.27027); for(int i=0;i<200;i++){ float x=p.x+sinf(i*2.4f)*sqrtf(float(i))*1.6f,z=p.y+cosf(i*2.4f)*sqrtf(float(i))*1.6f; CHECK(!G.collide(x,z,.7f,n,pen)); } }
+    // The ground never jumps by more than a kerb, but for the retaining walls of a few hillside streets.
+    { int crossings=0,steep=0,rough=0; for(size_t ei=0;ei<G.edges.size();ei+=3){ const auto& e=G.edges[ei]; if(!e.traffic) continue; for(float s=6;s<e.len-6;s+=23){ float last=0,worst=0,worstRoad=0; bool on=false; for(int k=0;k<=60;k++){ const float off=(k/60.f*2-1)*(e.halfW+1.5f); float x,z,yaw; G.edgePose(int(ei),s,1,off,x,z,yaw); const float y=G.elevation(x,z)+G.kerb(x,z),d=k?fabsf(y-last):0; worst=std::max(worst,d); const bool was=on; on=M.tarmac(x,z)<0; if(on&&was) worstRoad=std::max(worstRoad,d); last=y; }
+        crossings++; steep+=worst>.30f; rough+=worstRoad>.10f; if(worstRoad>.25f) std::fprintf(stderr,"step of %.2f m in the middle of %s\n",worstRoad,e.name); CHECK(worstRoad<=.25f); } }
+      std::printf("real Nice: %d of %d cuts across the streets with a step above 30 cm\n",steep,crossings); CHECK(steep*200<crossings&&rough*100<crossings); }
+    // Every place on the map can be reached, and the way there obeys the one-way signs.
+    float x,z,yaw; G.startPose(x,z,yaw); CHECK(G.distFromAsphalt(x,z)<=0&&std::string(G.streetName(x,z)).find("ANGLAIS")!=std::string::npos);
+    for(const auto& p:cityPoiList()){ const auto r=G.route(x,z,yaw,p.wx,p.wz); if(r.pts.size()<2||r.distance>9000) std::fprintf(stderr,"no way to %s\n",p.name); CHECK(r.pts.size()>=2&&r.distance>0&&r.distance<9000); CHECK(!M.inHouse(p.wx,p.wz)); }
+    // Two minutes of traffic around the rider.
+    Track t; t.def={}; for(const auto& d:trackList()) if(d.id=="nice") t.outline(d); CHECK(t.nice()&&t.n>4000);
+    t.y.assign(size_t(t.n),0); t.bank.assign(size_t(t.n),0); t.curv.assign(size_t(t.n),0); t.line.assign(size_t(t.n),0); t.vmax.assign(size_t(t.n),40); t.brk.assign(size_t(t.n),0); t.rail.assign(size_t(t.n),0);
+    Race r; r.trafficHour=18; r.startMode(t,MODE_ROAM,5,0,30,11); CHECK(r.openCity()&&!r.openDrag());
+    int seen=0,off=0,against=0; float way=0; Input still{}; still.manual=true;
+    for(int i=0;i<120*120;i++){
+        r.step(still); if(i%60) continue;
+        for(size_t c=0;c<r.car.size();c++){ if(r.car[c].hint<0||int(c)==r.incident.carIdx) continue; seen++; off+=G.distFromAsphalt(r.car[c].x,r.car[c].z)>.6f; way+=r.car[c].v; const auto& g=r.carNav[c]; against+=G.edges[size_t(g.edge)].oneway&&g.dir<0; }
+    }
+    std::printf("real Nice: %d cars looked at, %.1f m/s, %d off the tarmac, %d against the traffic\n",seen,way/std::max(1,seen),off,against);
+    CHECK(seen>1500&&way/seen>3.f&&off<seen/100&&against==0);
+    // Every mission of the career is in town, on a loop of real streets that closes and that the bikes can get through.
+    Track c; for(const auto& d:trackList()) if(d.id=="nice") c.outline(d);
+    const float lap=c.len;
+    for(const auto& m:missionList()){
+        CHECK(std::string(m.trackId)=="nice");
+        c.reroute(m.route);
+        int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
+        if(!(c.len>1500&&c.len<lap)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
+        CHECK(c.len>1500&&c.len<lap&&tight==0&&m.startS<c.len);
+        if(std::string(m.route)=="sommet"){                          // the finish of the first mission is where the road reaches the terrace
+            const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
+            CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
+    }
+    c.reroute(""); CHECK(fabsf(c.len-lap)<1.f&&c.roomL.empty());
+    enterCity("city");
+}
+
+// the fast roads of the real Nice: from the street up the ramps, over the town, through the tunnel, and under all of it
+static void testFastRoads(){
+    const NiceWays* F=niceWays(); CHECK(F!=nullptr); if(!F) return;
+    enterCity("nice"); const CityGrid& G=cityGrid(); float2 n; float pen; int steps=0,stuck=0,lost=0,holes=0; float worst=0;
+    for(const auto& w:F->ways) for(int way:{1,-1}){
+        const size_t N=w.at.size(); const auto& start=way>0?w.at[0]:w.at[N-1]; float y=(way>0?w.openA:w.openB)?G.elevation(start.p.x,start.p.z):start.p.y;
+        for(size_t k=0;k+1<N;k++) for(float u=0;u<1;u+=.1f){
+            const size_t i=way>0?k:N-1-k; const float3 p=w.at[i].p+(w.at[way>0?i+1:i-1].p-w.at[i].p)*u; const float next=G.surface(p.x,p.z,y); steps++;
+            worst=std::max(worst,fabsf(next-y)); lost+=fabsf(next-p.y)>.6f; y=next; float x=p.x,z=p.z; const bool hit=G.collide(x,z,y,.65f,n,pen); stuck+=hit&&pen>.05f;
+        }
+    }
+    // the parapets and the tunnel walls hold, and whoever rides under the viaduct stays on the street
+    int walls=0,below=0,drop=0;
+    for(const auto& w:F->ways) for(size_t i=1;i+1<w.at.size();i++){
+        const auto&q=w.at[i]; const float2 d=simd_normalize(simd_make_float2(w.at[i+1].p.x-w.at[i-1].p.x,w.at[i+1].p.z-w.at[i-1].p.z));
+        for(float s:{-1.f,1.f}) if(F->parapet(w,i,s)){ float x=q.p.x,z=q.p.z,y=q.p.y; walls++; bool kept=true; for(int k=0;k<60&&kept;k++){ x+=d.y*s*.12f; z-=d.x*s*.12f; G.collide(x,z,y,.65f,n,pen); kept=F->on(x,z,y); y=G.surface(x,z,y); } holes+=!kept&&q.p.y-q.ground>2.5f; }          // ride straight at it
+        NiceWays::Hit low; if(q.p.y-q.ground>4.5f&&!F->find(q.p.x,q.p.z,q.ground,2,2,low)){ below++; drop+=fabsf(G.surface(q.p.x,q.p.z,q.ground)-G.elevation(q.p.x,q.p.z))>.3f; }
+    }
+    printf("fast roads: %d steps, biggest step %.2f m, %d lost, %d stuck, %d of %d walls with a hole, %d of %d places below wrong\n",steps,worst,lost,stuck,holes,walls,drop,below);
+    CHECK(steps>50000); CHECK(worst<.3f); CHECK(lost==0); CHECK(stuck==0);
+    CHECK(holes==0); CHECK(below>500); CHECK(drop==0);
+}
+
 int main(){
     motorcycleAudio();
+    realNiceTest(); testFastRoads(); enterCity("city");
     promenadeTest();
     niceStreetsTest();
     tramTest();
