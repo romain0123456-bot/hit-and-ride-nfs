@@ -265,7 +265,7 @@ static void pursuitTest(){
     }
     // S3.20: Heat-3 slot 2 deploys as a fast sportbike Interceptor distinct from standard patrols,
     // sustaining higher highway chase pace and flanking right while preserving the left escape lane.
-    CHECK(r.b[COP()].bike==5&&r.isInterceptor(COP()+2)&&r.b[COP()+2].bike==1);
+    CHECK(r.b[COP()].bike==BIKES()&&r.isInterceptor(COP()+2)&&r.b[COP()+2].bike==1);
     {
         auto placeMid=[&](int i,float s,float spd){
             float x,z,yaw; grid.edgePose(roadId,s,1,4.5f,x,z,yaw);
@@ -951,7 +951,7 @@ static void tireTest(){
     // all other parts constant across tire levels 0..3 on dry and wet surfaces.
     constexpr float temp=65.f, entryV=25.f, brakeV=100.f/3.6f;
     struct Sample { float lean, radius, stop, drift; };
-    Sample res[2][5][4]{};
+    Sample res[2][6][4]{};
     const float wets[2]={0.f, .90f};
     for(int w=0;w<2;++w){
         Track pad=road();

@@ -28,6 +28,10 @@ We changed them: cut the bikes into body, steering and wheels and gave them our 
 ### Ready to paste into a description
 3D models (CC BY 4.0, changed by us), all from Sketchfab: {'; '.join(plain)}.
 
+## The supermoto (MIDNIGHT SM)
+- The model was made by Romain with Meshy. `tools/cut_supermoto.py` cut it into body, steering and wheels and made it lighter; it is in `assets/moto`.
+- Its engine: "Ducati Monster 821 exhaust sound" by rsn267, CC0 (no credit required, but fair to mention), https://freesound.org/people/rsn267/sounds/501550/. `tools/engine_voice.py` cut it into single working cycles.
+
 ## Poly Haven (CC0: no credit required, but fair to mention): https://polyhaven.com
 - Skies: {have(ns['SKY'])}
 - Ground, rock, walls: {have(ns['TEX'])}
@@ -40,6 +44,6 @@ Barlow Condensed (menus and the race display), Bungee, Monoton and Pacifico (sho
 Touch over Bluetooth: Sdore, [SAxense](https://apps.sdore.me/SAxense), was the first to publish how it works. Trigger effects: John "Nielk1" Klein, [TriggerEffectGenerator](https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db) (MIT). Report layout: the Linux driver hid-playstation. We used what they found out, not their code.
 
 ## Code
-stb (public domain) and cgltf (MIT) read picture and model files; meshoptimizer (MIT) makes lighter copies of the models. Metal, MetalFX and the sound output are Apple's and part of macOS; MetalFX does the edge smoothing and the upscaling. Everything else in `game/src` was written for this project. All music and all sound effects are calculated by our own code; there are no recordings in the game.
+stb (public domain) and cgltf (MIT) read picture and model files; meshoptimizer (MIT) makes lighter copies of the models. Metal, MetalFX and the sound output are Apple's and part of macOS; MetalFX does the edge smoothing and the upscaling. Everything else in `game/src` was written for this project. All music and all sound effects are calculated by our own code, except the engine of the supermoto (see above).
 ''')
 print(open(os.path.dirname(G)+'/CREDITS.md').read())

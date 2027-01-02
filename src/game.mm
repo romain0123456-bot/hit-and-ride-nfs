@@ -147,6 +147,7 @@ void Game::start(){
     const float volMusic=std::clamp(save.get("vol_music",4.f),0.f,4.f)*.25f;
     sound.fxOn=volFx;
     sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?volMusic:0.f;
+    loadVoice(root+"/assets/moto/supermoto.voice");
     if(!wait) sound.start();
     looks.clear();
     for(size_t i=0;i<riderList().size();i++){
