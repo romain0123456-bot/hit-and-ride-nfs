@@ -26,7 +26,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
 }
 void Game::drawToast(UI&u){
     if(toastT<=0||page==RESULT) return;
-    float a=std::min(1.f,toastT*3), in=smooth01((toastLen-toastT)/.16f), z=1+.22f*(1-in), s=(loud?46:38)*z, w=u.width(toast,s,BLACK_I)+84, y=page==HOME?142:216, h=s*1.70f; a*=in;
+    float a=std::min(1.f,toastT*3), in=smooth01((toastLen-toastT)/.16f), z=1+.22f*(1-in), s=(loud?46:38)*z, w=u.width(toast,s,BLACK_I)+84, y=page==HOME?142:race.mode==MODE_ROAM&&shown==EYES?252:216, h=s*1.70f; a*=in;
     bool pol=toast.find("POLICE")!=std::string::npos;
     float4 c=pol?(sinf(t*22)>0?BLUE(.95f*a):RED(.95f*a)):UG_DARK(.94f*a);
     float4 bd=pol?RED(a):loud?UG_CYAN(a):GOLD(.85f*a);
