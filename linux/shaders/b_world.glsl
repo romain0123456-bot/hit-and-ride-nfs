@@ -108,7 +108,8 @@ layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buff
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C2_ { int N_; };
 TO terrain_vs(uint id){ const GridU u=C1_(SB(1)).u_; const int N=C2_(SB(2)).N_;
     float s=u.step, edge=FRAME.roadc.x+VERGE; float2 q=u.centre+(float2(id%(N+1),id/(N+1))-N/2)*s; float rd=textureLod(sampler2D(TEX(1),smpC),mapUV(q),u.lod).r*RD_MAX, y=landH(TEX(0),q,u.lod);
-    if(s<1.5f){ if(fract(FRAME.roadc.z)<.25f) y+=detail(q.x,q.y,rd,edge); } else y-=(1-smoothstep(edge+1+s,edge+4+s*3,rd))*s*.16f; y-=.03f*(s-.5f); float3 w=float3(q.x,y,q.y); return TO(mul(FRAME.viewProj,float4(w,1)),w);
+    if(s<1.5f){ if(fract(FRAME.roadc.z)<.25f) y+=detail(q.x,q.y,rd,edge); } else y-=(1-smoothstep(edge+1+s,edge+4+s*3,rd))*s*.16f; y-=.03f*(s-.5f); if(fract(FRAME.roadc.z)>.25f){ const float2 e=fabs(mapUV(q)-.5f); if(max(e.x,e.y)>.498f) y=-40; }          // where the map of the real town ends its hills are a mesh of their own
+    float3 w=float3(q.x,y,q.y); return TO(mul(FRAME.viewProj,float4(w,1)),w);
 }
 layout(location=0) out float3 o_w;
 void main(){ TO o=terrain_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_w=o.w; }

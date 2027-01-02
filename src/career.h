@@ -145,6 +145,7 @@ struct MissionSpec {
     int rivals;                               // number of opponents (1..7)
     const char* brief;
     const char* route="";                     // the loop through the town it is driven on (niceRoutes)
+    float back=0;                             // a mission in two legs: after a halt at the far end, the metres of the race home (0 = one leg)
 };
 const std::vector<MissionSpec>& missionList();
 int missionRematchCash(const MissionSpec& m); // reduced rematch purse when replaying an already-cleared mission
