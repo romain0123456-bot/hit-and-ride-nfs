@@ -33,6 +33,7 @@ static void market(const CityGrid&G,CityGeo&O){
 }
 
 // ---------------------------------------------------------------- Place Masséna, dressed for the stunt show: a ring of light on the paving and six light towers
+static constexpr float FLOOD=1500.f;
 static void show(const CityGrid&G,CityGeo&O){
     const NiceMap&M=*G.real; const float3 up=v3(0,1,0);
     const float2 A=simd_make_float2(stunt::AX,stunt::AZ),B=simd_make_float2(stunt::BX,stunt::BZ),t=simd_normalize(B-A),n=simd_make_float2(-t.y,t.x); const float len=simd_distance(A,B),H=stunt::HALF;
@@ -44,14 +45,18 @@ static void show(const CityGrid&G,CityGeo&O){
     const u8x4 pink={255,40,150,255},cyan={40,210,255,255};
     for(size_t i=0;i<ring.size();i++){ const float2 a=ring[i],b=ring[(i+1)%ring.size()]; if(M.tarmac(a.x,a.y)<.3f||M.tarmac(b.x,b.y)<.3f||M.inHouse(a.x,a.y)||M.inHouse(b.x,b.y)) continue;          // painted on the paving only
         const float2 e=simd_normalize(b-a),w=simd_make_float2(-e.y,e.x)*.14f; const float ya=G.elevation(a.x,a.y)+.215f,yb=G.elevation(b.x,b.y)+.215f;
-        quad(O.bPlain[size_t(nearBlock(a))],v3(a.x-w.x,ya,a.y-w.y),v3(b.x-w.x,yb,b.y-w.y),v3(a.x+w.x,ya,a.y+w.y),v3(b.x+w.x,yb,b.y+w.y),(i/4)&1?pink:cyan,LAMP(70)); }
+        quad(O.bPlain[size_t(nearBlock(a))],v3(a.x-w.x,ya,a.y-w.y),v3(a.x+w.x,ya,a.y+w.y),v3(b.x-w.x,yb,b.y-w.y),v3(b.x+w.x,yb,b.y+w.y),(i/4)&1?pink:cyan,LAMP(70)); }
     for(const float2&p:stunt::TOWERS){ const float3 o=v3(p.x,G.elevation(p.x,p.y)+.18f,p.y); Geo&g=O.bPlain[size_t(farBlock(p))],&d=O.bPlain[size_t(nearBlock(p))]; const u8x4 alu={150,156,166,255}; const bool left=simd_dot(p-A,n)>0;
         box(g,o+up*.12f,v3(1.1f,.24f,1.1f),0,{40,42,48,255},{0,190,0,0});
         for(float a:{.785f,2.356f,3.927f,5.498f}){ const float3 c=v3(cosf(a)*.28f,0,sinf(a)*.28f); tube(g,{o+c,o+c+up*8.f},.045f,.04f,4,alu,{90,100,0,0}); for(float y=.5f;y<8;y+=1.f){ const float b=a+1.571f; tube(d,{o+c+up*y,o+v3(cosf(b)*.28f,y+.9f,sinf(b)*.28f)},.018f,.018f,3,alu,{90,100,0,0}); } }
         const u8x4 col=left?pink:cyan; const float3 to=normalize(v3((A.x+B.x)*.5f-p.x,0,(A.y+B.y)*.5f-p.y)),r=v3(-to.z,0,to.x);
         box(g,o+up*8.1f,v3(1.5f,.14f,.3f),atan2f(-r.z,r.x),{40,42,48,255},{60,90,0,0});
         for(float k:{-.5f,0.f,.5f}) box(d,o+up*8.35f+r*k+to*.12f,v3(.34f,.34f,.22f),atan2f(-r.z,r.x),col,LAMP(150));
-        O.lamps.push_back({make_float4(o+up*6.5f+to*3.f,22),make_float4(v3(col.x/255.f,col.y/255.f,col.z/255.f)*240,0),make_float4(0,1,0,-1)}); }
+        O.lamps.push_back({make_float4(o+up*6.5f+to*3.f,22),make_float4(v3(col.x/255.f,col.y/255.f,col.z/255.f)*240,0),make_float4(0,1,0,-1)});
+        // and a floodlight thrown from the top of the tower to the middle of the floor, so that the show is seen
+        const float2 under=A+t*std::clamp(simd_dot(p-A,t),6.f,len-6.f); const float3 head=o+up*8.4f+to*.5f,aim=v3(under.x,G.elevation(under.x,under.y)+.2f,under.y);
+        const float3 tint=v3(col.x/255.f,col.y/255.f,col.z/255.f)*.4f+v3(.6f,.6f,.6f);
+        O.lamps.push_back({make_float4(head,46),make_float4(tint*FLOOD,0),make_float4(normalize(aim-head),.45f)}); }
 }
 
 // ---------------------------------------------------------------- Place Garibaldi: the statue in its basin, and arcades on the houses round the square

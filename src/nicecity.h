@@ -151,6 +151,9 @@ static void leafyTree(Grown&T,int l,float foot,float3 bend,float3 top,float thic
     for(int i=0;i<n;i++){ const float a=i*2.4f; const float3 c=v3(cosf(a)*out,clump.y+lift*(i%3),sinf(a)*out); if(l<2) tube(wood,{v3(bend.x*.8f,foot+.15f*(i%3),bend.z*.8f),(c+v3(0,foot,0))*.5f+v3(c.x*.12f,-.1f,c.z*.12f),c},thick*.42f,thick*.14f,l?3:5,bark,rough); sprays(T.leaf[l],c,clump.x,clump.z,CARDS[l],SIZE[l]*clump.x/2,green,seed+i*31,mid); }
 }
 static size_t palmKind=0;                                  // which of the grown kinds is the palm, for those planted later
+// Is the tree in the way of the view which opens a mission (see nicevues.h)? A wedge from the camera: wide = half width at the camera, open = how fast it widens.
+static bool inSight(float x,float z){ static const struct { float2 from,to; float reach,wide,open; } V[2]={{{385,-226},{500,-180},75,7,.35f},{{1165,173},{1122,205},48,5,.3f}};          // the water mirror (mission 9), Place Garibaldi (10)
+    for(const auto&v:V){ const float2 d=simd_normalize(v.to-v.from),p=simd_make_float2(x,z)-v.from; const float s=simd_dot(p,d); if(s>-3&&s<v.reach&&fabsf(p.x*d.y-p.y*d.x)<v.wide+std::max(0.f,s)*v.open) return true; } return false; }
 static void plants(const CityGrid& G,CityGeo& O){
     const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0]; palmKind=g0+2;
     for(int l=0;l<3;l++){ leafyTree(tree[0],l,2.5f,v3(.1f,2.2f,0),v3(0,4,.1f),.20f,{92,78,64,255},{86,106,54,255},5,1.25f,v3(1.9f,4.5f,1.6f),.75f,1);
@@ -160,7 +163,7 @@ static void plants(const CityGrid& G,CityGeo& O){
     const float U[4][3]={{28,84,420},{32,96,520},{28,100,700},{34,104,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
     std::vector<float2> shown; for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3) continue;
         if(underRoad(G,t.x,t.z,11)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // not drawn under a viaduct: nothing to run into either
-        if(green::taken(t.x,t.z)||hypotf(t.x-1135.f,t.z-196.f)<13.f||hypotf(t.x-143.5f,t.z+384.f)<17.f||hypotf(t.x-89.9f,t.z+397.2f)<8.f){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // room for the water, the paths and the sculptures
+        if(green::taken(t.x,t.z)||hypotf(t.x-1135.f,t.z-196.f)<13.f||hypotf(t.x-143.5f,t.z+384.f)<17.f||hypotf(t.x-89.9f,t.z+397.2f)<8.f||inSight(t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // room for the water, the paths and the sculptures
         if(t.kind==2&&seaSide(*G.real,t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // none on the sea side: its trunk must not stop anyone either
         if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(.52f,.09f,.25f),v3(.05f,.50f,.90f),v3(.26f,.11f,.66f),v3(.05f,.80f,.45f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m
             const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); bool lit=false; for(const auto&q:shown) lit|=hypotf(q.x-t.x,q.y-t.z)<11; if(!lit) shown.push_back(simd_make_float2(t.x,t.z));          // one lit crown in a clump: several lights on the same ground burn it out
