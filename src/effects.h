@@ -70,7 +70,7 @@ struct Effects {
         for(size_t i=0;i<g.b.size();i++){
             const Body&b=g.b[i]; float3 at=v3(b.x,b.y,b.z); if(b.state==AWAY||length(at-eye)>120) continue;
             if(b.state!=RIDING){ slide(g,w,int(i),dt); continue; }
-            const float burnNow=(i==0)?g.burnout:0.f;
+            const float burnNow=(i==0)?std::max(g.burnout,.50f*sstep(.34f,.50f,fabsf(g.driftAngle))):0.f;          // a tyre spinning on the spot or sliding round in a circle
             if(b.speed<5&&burnNow<.04f) continue;
             float3 f=v3(sinf(b.yaw),0,cosf(b.yaw)), r=v3(f.z,0,-f.x);
             const float3 forward=f*cosf(b.grade)+v3(0,sinf(b.grade),0);
