@@ -4,7 +4,7 @@
 #include <cstring>
 
 namespace vue {
-struct Vue { const char* mission; float hour; float x,z,h; float tx,tz,th; float fov; const char* place; float rain; };    // camera and what it looks at: x east, z north, heights above the ground under the camera
+struct Vue { const char* mission; float hour; float x,z,h; float tx,tz,th; float fov; const char* place; float rain; };    // rain: 0 = the weather of the game, -1 = no shower during this mission; camera and what it looks at: x east, z north, heights above the ground under the camera
 static const Vue ALL[]={
     {"m03", 8.5f, 1215,-668,8.0f,  900,-560,0,  62, "QUAI RAUBA-CAPEU  ·  LA BAIE DES ANGES"},
     {"m04",23.0f, -504,-526,4.5f, -660,-470,11, 60, "PROMENADE DES ANGLAIS  ·  LE NEGRESCO"},
@@ -20,8 +20,8 @@ static const Vue ALL[]={
     {"m14",16.5f, -992,470,3.5f, -976,539,9,  62, "CATHÉDRALE RUSSE  ·  L'ALLÉE DES CYPRÈS"},
     {"m15",23.0f,-1120,168,17.f, -930,290,16, 66, "VOIE MATHIS  ·  AU-DESSUS DES TOITS", .9f},
     {"m16",19.2f, -345,550,11.f, -280,600,2,  62, "GARE THIERS  ·  LE PARVIS"},
-    {"m17",15.5f, 1632,-118,11.f,  1560,-420,0,  66, "PORT LYMPIA  ·  DÉPART POUR LE CAP-FERRAT"},
-    {"m17b",17.9f,5072,-326,4.5f, 5026,-270,7,  64, "VILLA EPHRUSSI  ·  LE RETOUR À AZURA BAY"},          // the second leg
+    {"m17",15.5f, 1632,-118,11.f,  1560,-420,0,  66, "PORT LYMPIA  ·  DÉPART POUR LE CAP-FERRAT", -1},
+    {"m17b",17.9f,5072,-326,4.5f, 5026,-270,7,  64, "VILLA EPHRUSSI  ·  LE RETOUR À AZURA BAY", -1},          // the second leg
 };
 inline const Vue* of(const char* mission){ for(const auto&v:ALL) if(!strcmp(v.mission,mission)) return &v; return nullptr; }
 constexpr float WAIT=7.4f, LOOK=-3.2f;          // the countdown of such a mission, and the moment on it when the camera returns to the rider

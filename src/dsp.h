@@ -1,4 +1,4 @@
-// Sound building blocks. Everything you hear in this game is calculated from these, except the engines of the supermoto and the bagger, which are recordings.
+// Sound building blocks. Everything you hear in this game is calculated from these, except the engines of the bikes, which are recordings.
 #pragma once
 #include <algorithm>
 #include <cmath>

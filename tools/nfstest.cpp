@@ -1143,7 +1143,7 @@ int main() {
 
         // 16d. Motorcycle Engine DSP stability across all 7 bike classes (idle, cruise, redline, overrun decel)
         {
-            const char* const name[] = {"supermoto", "bagger"};
+            const char* const name[] = {"supermoto", "bagger", "triple", "four", "cruiser", "scrambler", "single"};
             static_assert(std::size(name) == std::size(RECORDED));
             for (int i = 0; i < int(std::size(RECORDED)); i++) {
                 const std::string voice = (std::filesystem::path(__FILE__).parent_path().parent_path() / "assets/moto" / (std::string(name[i]) + ".voice")).string();
@@ -1324,6 +1324,28 @@ int main() {
                 }
                 CHECK(pk0 < 1.5f && pk1 < 1.5f && e1 > e0 * 1.08,
                       "Bike %d Stage 3 timbre did not brighten/growl (e0=%.4f e1=%.4f pk1=%.2f)", bIdx, e0, e1, pk1);
+            }
+
+            // The wind of speed: nothing in town traffic, louder with every gear, never a click, and different in each ear
+            {
+                float before = -99.f;
+                for (float kmh : {0.f, 50.f, 90.f, 130.f, 180.f, 230.f, 290.f}) {
+                    Rush air; double e = 0.0; float l = 0.f, r = 0.f, was = 0.f, step = 0.f, apart = 0.f;
+                    for (int i = 0; i < 48000 * 4; i++) {
+                        air(kmh / 3.6f / 62.f, l, r);
+                        CHECK(std::isfinite(l) && std::isfinite(r), "Non-finite wind at %.0f km/h", kmh);
+                        if (i > 48000) { e += l * l; apart = std::max(apart, fabsf(l - r)); }
+                        step = std::max(step, fabsf(l - was)); was = l;
+                    }
+                    const float dB = float(10 * log10(e / (48000 * 3) + 1e-10));
+                    CHECK(kmh > 0 || dB < -90.f, "Wind while standing still: %.1f dB", dB);
+                    CHECK(kmh != 50.f || dB < -48.f, "Wind too loud in town: %.1f dB", dB);
+                    CHECK(kmh <= 0 || dB > before + 1.f, "Wind does not rise with speed: %.1f dB at %.0f km/h", dB, kmh);
+                    CHECK(kmh < 230.f || (dB > -25.f && dB < -15.f && apart > .05f), "Wind at speed: %.1f dB, %.2f apart", dB, apart);
+                    CHECK(step < .25f, "Click in the wind: %.2f", step);
+                    before = dB;
+                }
+                printf("[16h] Wind of speed: %.1f dB at 290 km/h\n", before);
             }
 
             // Radio crossfade smoothness & playlist BPM progression

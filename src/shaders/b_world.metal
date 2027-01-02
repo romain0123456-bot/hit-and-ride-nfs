@@ -228,11 +228,12 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
 }
 
 // ================= sea
-vertex TO water_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]]) { float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 w=float3(f.eye.x+q.x*14000,0,f.eye.z+q.y*14000); return {f.viewProj*float4(w,1),w}; }
+vertex TO water_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]]) { float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 w=float3(f.eye.x+q.x*60000,0,f.eye.z+q.y*60000); return {f.viewProj*float4(w,1),w}; }
 fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> H [[texture(0)]], texture2d<float> Wv [[texture(1)]], texture2d<float> Nz [[texture(2)]]) {
     float3 w=v.w; float dist=distance(w,f.eye.xyz), t=f.eye.w, calm=(int(f.roadc.z)==COAST||int(f.roadc.z)==CITY)?.82f:.45f; float2 p=w.xz;
     // four sizes of waves, each turned by its own odd angle so that the repeats never line up, in patches of rougher and calmer water
     auto wave=[&](float an,float size,float2 drift){ const float2 k=float2(cos(an),sin(an)), q=float2(p.x*k.x-p.y*k.y,p.x*k.y+p.y*k.x), s=Wv.sample(smpR,q/size+drift*t).xy; return float2(s.x*k.x+s.y*k.y,s.y*k.x-s.x*k.y); };
+    auto ripple=[&](float an,float size,float speed){ const float2 k=float2(cos(an),sin(an)), q=float2(p.x*k.x+p.y*k.y,(p.y*k.x-p.x*k.y)/2.6f)/size+float2(-t*speed/size,0), s=Wv.sample(smpR,float2(q.x*.765f-q.y*.644f,q.x*.644f+q.y*.765f)).xy; const float u=s.x*.765f+s.y*.644f, v=(s.y*.765f-s.x*.644f)/2.6f; return float2(u*k.x-v*k.y,u*k.y+v*k.x); };          // the same waves drawn out along their crests, travelling towards the shore
     const float far=smoothstep(120.f,1500.f,dist), gust=mix(.55f,1.40f,smoothstep(.36f,.64f,Nz.sample(smpR,p/690+t*.0007f).r*.6f+Nz.sample(smpR,float2(p.y,p.x)/210-t*.0011f).g*.4f));
     float2 g=wave(.31f,83,float2(.010f,.006f))*.80f+wave(1.23f,37,float2(-.015f,.019f))*.70f+wave(-.69f,11.3f,float2(.041f,-.036f))*.50f+wave(2.17f,219,float2(.004f,-.003f))*.70f*far; g*=calm*gust*mix(1.f,.62f,far);
     { const float2 to=normalize(f.eye.xz-p); g-=to*.15f*far; }                 // far away we see mostly the sides of the waves that face us: they mirror a higher, darker part of the sky
@@ -241,8 +242,23 @@ fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2
     float foam=smoothstep(1.9f+sw*1.3f,.15f,deep+(n-.5f)*2.2f)*smoothstep(.36f,.62f,n2*.6f+n*.45f)*smoothstep(9.f,2.f,deep)*calm; foam=max(foam,smoothstep(.40f,.62f,length(g)*.9f+n*.35f-.18f)*.30f*(calm>.7f));
     float3 shallowC = (int(f.roadc.z)==CITY) ? float3(.048,.295,.375) : float3(.024,.085,.090);
     float3 deepC    = (int(f.roadc.z)==CITY) ? float3(.007,.065,.175) : float3(.0045,.020,.032);
-    float3 c=mix(shallowC,deepC,saturate(deep/8.5f)); c=mix(c,float3(.78,.82,.84),foam*.82f);
-    return {float4(sqrt(c),1),float4(N,mix(clamp(.055f+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w,f)};
+    float3 c=mix(shallowC,deepC,saturate(deep/8.5f));
+    if(fract(f.roadc.z)>.25f){          // the bay of the real Nice: swell, white horses, breakers, calm lanes and meadows of sea grass
+        const float px=max(dist/900.f,dist*dist/max(f.eye.y,2.f)*f.inres.w*1.1f), storm=f.weather.w;
+        const float2 off=fabs((p-f.map.xy)*f.map.z-.5f); float shore=max(0.f,(deep-.7f)/.09f), d=max(0.f,deep-.7f)+min(deep,.7f)*.5f; if(p.x<1000){ const float out_=p.x>-2100?promKerb(p.x)-p.y-95:bayShore(p.x)-p.y-320, k=smoothstep(1000.f,720.f,p.x); shore=mix(shore,max(shore,out_),k); d=mix(d,max(d,out_*.075f),k); } const float rim=smoothstep(.485f,.497f,max(off.x,off.y)); shore=mix(shore,400.f,rim); d=mix(d,26.f,rim);          // no shoals out in the bay, whatever the boats did to the height map
+        // long low swell, wavelets with long crests and a fine ripple, in lanes of ruffled and of smooth water
+        const float lane=Nz.sample(smpR,float2(p.x*.92f+p.y*.39f,(p.y*.92f-p.x*.39f)*4.2f)/1300+t*.0005f).g*.62f+Nz.sample(smpR,float2(p.x*.95f-p.y*.31f,(p.y*.95f+p.x*.31f)*3.1f)/370-t*.0012f).r*.38f, ruffle=mix(.55f,1.45f,smoothstep(.40f,.60f,lane))*(1+1.1f*storm)*mix(.55f,1.f,smoothstep(2.f,40.f,shore));
+        g=ripple(1.38f,64,1.5f)*.20f+ripple(1.72f,21,1.15f)*.25f+ripple(1.15f,7.6f,.75f)*.27f*smoothstep(900.f,250.f,dist)+ripple(1.95f,2.9f,.50f)*.24f*smoothstep(170.f,40.f,dist)+ripple(.62f,13.f,.95f)*.13f; g*=ruffle;
+        float2 br=float2(0.f); if(shore<42&&dist<2600){ const float2 e=float2(5,0), up=float2(landH(H,p+e.xy,f,1)-landH(H,p-e.xy,f,1),landH(H,p+e.yx,f,1)-landH(H,p-e.yx,f,1)); const float l=length(up); if(l>1e-4f){ const float2 in_=up/l; br=breakers(shore+min(deep,.7f)*5.7f,dot(p,float2(in_.y,-in_.x)),t,n,n2); g+=in_*br.y*.34f*smoothstep(1200.f,400.f,dist); } }
+        foam=max(br.x*mix(1.f,.45f,smoothstep(350.f,1500.f,dist)),whiteHorses(p,t,saturate(storm*.9f+.06f*smoothstep(.54f,.66f,lane)*smoothstep(220.f,420.f,dist))*smoothstep(40.f,160.f,shore),n2*.6f+n*.4f,px)*.9f);
+        { const float2 to=normalize(f.eye.xz-p); N=normalize(float3(-g.x+to.x*.11f*far,1,-g.y+to.y*.11f*far)); }
+        // and through it, bent by the surface, the floor
+        const float3 look=normalize(w-f.eye.xyz), in3=refract(look,normalize(float3(-g.x*.8f,1,-g.y*.8f)),.75f); const float2 q=p+in3.xz/max(-in3.y,.3f)*min(d,9.f); const float sunIn=sqrt(1-.5625f*(1-f.sun.y*f.sun.y));
+        float3 floor_=seaFloor(q,shore,px); if(d<7&&dist<260) floor_*=1+(sunWeb(q,t)*1.9f-.30f)*smoothstep(7.f,1.f,d)*smoothstep(.05f,.6f,d)*smoothstep(260.f,90.f,dist)*saturate(f.sun.y*2)*(1-f.sunCol.w);
+        float3 body=seaBody(floor_,d,-in3.y,sunIn); body*=1+.9f*clamp(dot(g,f.sun.xz),-.35f,.5f); c=body*.90f+float3(.0f,.045f,.045f)*max(br.y,0.f)*smoothstep(16.f,3.f,shore);
+    }
+    c=mix(c,float3(.78,.82,.84),foam*.82f); const float blur_=fract(f.roadc.z)>.25f?.05f*smoothstep(150.f,900.f,dist):0.f;
+    return {float4(sqrt(c),1),float4(N,mix(clamp(.055f+blur_+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w,f)};
 }
 
 // ================= grass, planted by the GPU every frame, only where the camera looks
