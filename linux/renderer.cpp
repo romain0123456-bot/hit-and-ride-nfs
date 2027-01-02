@@ -3,6 +3,7 @@
 #include "name.h"
 #include "renderer.h"
 #include "bike_pose.h"
+#include "exhaust.h"
 #include "tram.h"
 #include "cockpit.h"
 #include <fstream>
@@ -247,8 +248,8 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
             float pulse=1; if(lk.neonMode==1) pulse=.40f+.75f*powf(.5f+.5f*sinf(vw.t*std::max(60.f,lk.bpm)/60.f*6.2831853f),2.f); else if(lk.neonMode==2) pulse=.32f+.90f*std::clamp(b.rpm,0.f,1.f);
             u.neon=make_float4(lk.neon,pulse*(S.mood==1?.35f:S.mood==2?1.3f:1.f)); int g=0; auto glow=[&](float3 at,float r,float3 col){ if(g<6){ u.glow[g]=make_float4(at,r); u.glowCol[g]=make_float4(col,0); g++; } };
             if(lk.rimNeon&&length(lk.neon)>.02f){ glow(rw,.34f,lk.neon*(.45f*pulse)); glow(fw,.32f,lk.neon*(.40f*pulse)); }
-            if(S.flame>.01f){ const auto&FL=flameList(); const FlameSpec&fs=FL[std::clamp(lk.flame,0,int(FL.size())-1)]; const ExhaustSocket so=exhaustSocket(bikeList()[b.bike].model); const float flick=.75f+.5f*vnoise(vw.t*31,3.f);
-                for(int k=0;k<3;k++) glow(MUL(o.part[0].model,make_float4(so.tip+normalize(so.axis)*(.04f+.11f*k*flick),1)).xyz,(.11f-.025f*k)*flick,(k?fs.outer:fs.core)*(S.flame*(1.6f-.4f*k))); } }
+            if(S.flame>.01f){ const int md=bikeList()[b.bike].model; const ExhaustKit&kit=exhaustKit(md); const FlameSpec fs=flameOf(lk.flame,md); const ExhaustSocket so=exhaustSocket(bikeList()[b.bike].model); const float flick=.75f+.5f*vnoise(vw.t*31,3.f);
+                for(int k=0,n=6-g;k<n;k++){ const float u=float(k)/std::max(1,n-1); glow(MUL(o.part[0].model,make_float4(so.tip+normalize(so.axis)*(.03f+(.10f+.16f*(n-1))*kit.length*u*flick),1)).xyz,(.6f+kit.width*(2.2f+5.0f*sinf(3.0f*std::min(1.f,u+.12f))))*.13f*flick,(fs.core*std::max(0.f,1-u*2.6f)+fs.outer*std::min(1.f,.3f+u*2))*(S.flame*2.0f*(1-.72f*u))); } } }
         { MTLRenderPassDescriptor r; r.colorAttachments[0].texture=out; r.colorAttachments[0].loadAction=MTLLoadActionDontCare; stamp(&r,"7 workshop light"); id<MTLRenderCommandEncoder> e=cb->renderCommandEncoderWithDescriptor(r); e->setRenderPipelineState(pStudio); e->setFragmentBytes(&u,sizeof u,0); id<MTLTexture> tx[5]={studioT[0],studioT[1],studioT[2],studioZ,studioRoom}; for(int i=0;i<5;i++) e->setFragmentTexture(tx[i],i); e->drawPrimitives(MTLPrimitiveTypeTriangle,0,3); ui.encode(e,ring); e->endEncoding(); }
         prev=f; hold=true; frame++; return; }
     // the traffic
@@ -358,15 +359,15 @@ void Renderer::render(const View&vw,id<MTLTexture> out,id<MTLCommandBuffer> cb){
             if(length(lk.neon)>.02f){ float3 u=MUL(M,f4(0,.26f,0,1)).xyz; const float nNight=sstep(.18f,.62f,nightNow); const float neonGain=pulse*(nNight*(38.f+18.f*wetNow)+4.5f*(1.f-nNight)); if(nNight>.05f||vw.bare) addLight(far-10,{make_float4(u,4.6f),make_float4(lk.neon*neonGain,0),f4(0,-1,0,.15f)}); if(nNight>.05f||vw.bare) shine.push_back({make_float4(MUL(M,f4(0,.14f,0,1)).xyz,.48f),make_float4(lk.neon*pulse*(.28f*nNight+.08f),1),f4(0,1,1,0)}); }
             if(lk.rimNeon&&length(lk.neon)>.02f){ float3 wf=MUL(M,make_float4(R[i].m->fw,1)).xyz, wr=MUL(M,make_float4(R[i].m->rw+v3(0,0,swExt),1)).xyz; shine.push_back({make_float4(wf,.34f),make_float4(lk.neon*pulse*(nightNow>.25f?.28f:.12f),1),f4(0,1,1,0)}); shine.push_back({make_float4(wr,.38f),make_float4(lk.neon*pulse*(nightNow>.25f?.30f:.13f),1),f4(0,1,1,0)}); }
             // Dynamic Exhaust Flame Light (NOS + Pops & Bangs + Anti-Lag) -> crisp puddle reflections without street washout!
-            const float flameAmt=std::max(std::min(1.f,B[i].nitro*2.4f), (i==0&&!vw.bare&&vw.race)?std::min(1.15f,vw.race->popFlash):0.f);
+            const float flameAmt=i==0&&!vw.bare&&lk.exhaust<=0?0.f:std::max(std::min(1.f,B[i].nitro*2.4f), (i==0&&!vw.bare&&vw.race)?std::min(1.35f,vw.race->popFlash):0.f);          // no fire out of the exhaust a bike came with
             if(flameAmt>.04f){
-                const auto&FL=flameList(); const FlameSpec&fs=FL[std::clamp(lk.flame,0,int(FL.size())-1)];
+                const int md=bikeList()[B[i].bike].model; const ExhaustKit&kit=exhaustKit(md); const FlameSpec fs=flameOf(lk.flame,md);
                 const float3 fcol=fs.core*.50f+fs.outer*.85f;
-                const float3 exP=MUL(M,make_float4(exhaustSocket(bikeList()[B[i].bike].model).tip,1)).xyz;
-                const float fNight=sstep(.20f,.65f,nightNow);
-                const float fGain=(fNight*(16.f+7.f*wetNow)+1.4f*(1.f-fNight))*flameAmt;
-                if(fGain>.35f)
-                    addLight(far-14,{make_float4(exP,2.8f+1.4f*flameAmt),make_float4(fcol*fGain,0),f4(0,0,0,-1)});
+                const ExhaustSocket so=exhaustSocket(md); const float3 exP=MUL(M,make_float4(so.tip,1)).xyz, out=normalize(MUL(M,make_float4(so.axis,0)).xyz);
+                const float fNight=sstep(.20f,.65f,nightNow), len=flameReach(kit,i==0&&!vw.bare?lk.exhaust:2,flameAmt);
+                const float fGain=(fNight*(24.f+9.f*wetNow)+2.4f*(1.f-fNight))*flameAmt;
+                // dir = the flame as a line from the pipe, dir.w = -2 minus its width: wet ground mirrors it (flameMirror in the light pass); col.w = how bright it burns there
+                addLight(far-14,{make_float4(exP,3.4f+2.2f*flameAmt),make_float4(fcol*fGain,(1.5f+2.1f*fNight)*std::min(1.2f,flameAmt)),make_float4(out*len,-2.f-kit.width)});
             }
         } }
     if(nightNow>.25f) for(size_t i=0;i<shown.size();i+=2){ const float3 at=shown[i].o.model.columns[3].xyz; const float d=dist(at); if(d<45) addLight(d+18,{make_float4(at+normalize(c.eye-at)*1.1f+v3(0,.5f,0),4),make_float4(v3(1,.95f,.88f)*5.f,0),f4(0,0,0,-1)}); }          // so that one can see what it is

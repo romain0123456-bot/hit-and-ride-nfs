@@ -34,7 +34,7 @@ struct RideMetaV2 {
     uint8_t  mode=0;  // RaceMode
     uint8_t  tod=0;   // reserved / TimeOfDay
     int8_t   crew=-1; // playerCrew
-    int32_t  level[UP_COUNT]={};
+    int32_t  level[5]={};          // the first five parts; the others came later and stand at the end
     int32_t  neon=0, flame=0, finish=0, vinyl=0, vinylCol=0, rimCol=0, swingarm=0, neonMode=0, rimNeon=0;
     float    gearRatio=0.f, suspStiff=0.f;
     int32_t  boostMap=1, exhaustMode=1;
@@ -44,15 +44,18 @@ struct RideMetaV2 {
     float    rwX0=0.f, rwZ0=0.f, rwX1=0.f, rwZ1=0.f, rwYaw=0.f;
     int32_t  incActive=0, incEdge=-1, incDir=1, incCarIdx=-1;
     float    incPos=0.f, incLane=0.f, incX=0.f, incZ=0.f, incYaw=0.f;
+    int32_t  nos=0, exhaust=0;     // rides saved before these parts existed are 8 bytes shorter
+    static constexpr uint32_t OLD=176;
 };
-static_assert(sizeof(RideMetaV2)==176,"RideMetaV2 must stay fixed-size POD");
+static_assert(sizeof(RideMetaV2)==184,"RideMetaV2 must stay fixed-size POD");
 
 inline RideMetaV2 makeRideMeta(const Race&r,uint8_t codec){
     RideMetaV2 m;
     m.codec=codec;
     m.mode=uint8_t(std::clamp(r.mode,0,MODE_COUNT-1));
     m.crew=int8_t(std::clamp(r.playerCrew,-1,CREW_COUNT-1));
-    for(int i=0;i<UP_COUNT;i++) m.level[i]=r.playerTune.level[i];
+    for(int i=0;i<5;i++) m.level[i]=r.playerTune.level[i];
+    m.nos=r.playerTune.level[UP_NOS]; m.exhaust=r.playerTune.level[UP_EXHAUST];
     m.neon=r.playerTune.neon; m.flame=r.playerTune.flame; m.finish=r.playerTune.finish;
     m.vinyl=r.playerTune.vinyl; m.vinylCol=r.playerTune.vinylCol; m.rimCol=r.playerTune.rimCol;
     m.swingarm=r.playerTune.swingarm; m.neonMode=r.playerTune.neonMode; m.rimNeon=r.playerTune.rimNeon;
@@ -69,7 +72,8 @@ inline RideMetaV2 makeRideMeta(const Race&r,uint8_t codec){
 
 inline Tuning tuningFromMeta(const RideMetaV2&m){
     Tuning t;
-    for(int i=0;i<UP_COUNT;i++) t.level[i]=std::clamp(int(m.level[i]),0,3);
+    for(int i=0;i<5;i++) t.level[i]=std::clamp(int(m.level[i]),0,3);
+    t.level[UP_NOS]=std::clamp(int(m.nos),0,3); t.level[UP_EXHAUST]=std::clamp(int(m.exhaust),0,3);
     t.neon=std::clamp(int(m.neon),0,int(neonList().size())-1);
     t.flame=std::clamp(int(m.flame),0,int(flameList().size())-1);
     t.finish=std::clamp(int(m.finish),0,FINISH_COUNT-1);
@@ -145,9 +149,11 @@ struct RideReader {
         if(!(isV6||isV5||isV4)) return false;
         if(fread(&h,sizeof h,1,f)!=1||h.body<int(offsetof(Body,nitro))||h.body>int(sizeof(Body))||h.car!=sizeof(Car)) return false;
         if(isV6){
-            if(fread(&meta,sizeof meta,1,f)!=1) return false;
-            if(meta.metaSize<sizeof(RideMetaV2)||meta.metaSize>4096||meta.frameExtSize>4096) return false;
+            if(fread(&meta,RideMetaV2::OLD,1,f)!=1) return false;
+            if(meta.metaSize<RideMetaV2::OLD||meta.metaSize>4096||meta.frameExtSize>4096) return false;
             if(meta.codec!=RIDE_CODEC_RAW&&meta.codec!=nativeRideCodec()) return false;
+            if(meta.metaSize>=sizeof meta){ if(fread((char*)&meta+RideMetaV2::OLD,sizeof meta-RideMetaV2::OLD,1,f)!=1) return false; }
+            else { meta.nos=meta.level[UP_TURBO]; if(meta.metaSize>RideMetaV2::OLD&&fseek(f,long(meta.metaSize-RideMetaV2::OLD),SEEK_CUR)!=0) return false; }          // turbo and bottles were one part
             if(meta.metaSize>sizeof(RideMetaV2)&&fseek(f,long(meta.metaSize-sizeof(RideMetaV2)),SEEK_CUR)!=0) return false;
             version=6; items=true; codec=meta.codec; dataOffset=long(sizeof(RideHead)+meta.metaSize);
             return true;

@@ -18,6 +18,7 @@ struct UI {
     void line(const std::vector<float2>&p,float w,float4 c,bool closed=false);
     void arc(float x,float y,float r,float a0,float a1,float w,float4 c);
     void pic(int slice,float x,float y,float w,float h,float r=0,float4 tint=simd_make_float4(1,1,1,1),float skew=0,float u0=0,float u1=1);
+    void part(int slice,float x,float y,float w,float h,float tx,float ty,float tw,float th,float4 tint=simd_make_float4(1,1,1,1));          // the rectangle tx,ty,tw,th (in its 1024x640 pixels) of a picture, with its holes
     float text(const std::string&s,float x,float y,float size,float4 c,Font f=BOLD,int align=0,float track=0);   // y = baseline; align 0 left, 1 centre, 2 right
     float width(const std::string&s,float size,Font f=BOLD,float track=0);
     void icon(Icon i,float x,float y,float s,float4 c);                                        // x, y = its centre

@@ -26,6 +26,7 @@ void UI::line(const std::vector<float2>&p,float w,float4 c,bool closed){
     for(int i=0;i<e;i++){ int j=(i+1)%n; float2 q[4]={p[i]+nn[i]*hw,p[j]+nn[j]*hw,p[i]-nn[i]*hw,p[j]-nn[j]*hw}, uv[4]={f2(0,hw),f2(0,hw),f2(0,-hw),f2(0,-hw)}; quad(q,uv,c,c,f4(1e6,w/2,0,0),f4(0,0,0,0)); } }
 void UI::arc(float x,float y,float r,float a0,float a1,float w,float4 c){ int n=std::max(4,int(fabsf(a1-a0)*r/6)); std::vector<float2> p; for(int i=0;i<=n;i++){ float a=a0+(a1-a0)*i/n; p.push_back(f2(x+sinf(a)*r,y-cosf(a)*r)); } line(p,w,c); }
 void UI::pic(int s,float x,float y,float w,float h,float r,float4 t,float skew,float u0,float u1){ float sk=skew*h; float2 uv[4]={f2(0,0),f2(1,0),f2(0,1),f2(1,1)}, p[4]; for(int i=0;i<4;i++) p[i]=f2(x+uv[i].x*w+(.5f-uv[i].y)*sk,y+uv[i].y*h); quad(p,uv,t,t,f4(w/2,h/2,r,std::min(1.f,1.6f*h/w)),f4(2,s,u0,u1)); }          // pictures are 1.6 times as wide as high: wider boxes cut off top and bottom
+void UI::part(int s,float x,float y,float w,float h,float tx,float ty,float tw,float th,float4 t){ const float a=tx/1024,b=ty/640,c=(tx+tw)/1024,d=(ty+th)/640; float2 uv[4]={f2(a,b),f2(c,b),f2(a,d),f2(c,d)}, p[4]={f2(x,y),f2(x+w,y),f2(x,y+h),f2(x+w,y+h)}; quad(p,uv,t,t,f4(0,0,0,0),f4(5,s,0,0)); }
 static float noise(float x,float y){ return vnoise(x+400,y+400); }
 void UI::icon(Icon i,float x,float y,float s,float4 c){
     auto P=[&](float a,float b){ return f2(x+a*s,y+b*s); }; const float w=s*.085f; const float2 o=f2(x,y); (void)o;

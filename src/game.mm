@@ -121,13 +121,13 @@ void Game::ask(int i,int timeOfDay,bool models){
 
 void Game::start(){
     // Dedicated Underground Moto Story Mode save file (never inherits locked bikes from original Hit & Ride)
-    save.load(home+"/underground_save.txt");
+    save.load(home+"/underground_save.txt"); splitParts();
     if(!save.s.count("name")&&!wait){
         Save legacy; legacy.load(home+"/save.txt");
         if(legacy.s.count("name")) save.s["name"]=legacy.s["name"];
         if(legacy.s.count("number")) save.s["number"]=legacy.s["number"];
     }
-    R.ui.setPic(11,root+"/assets/cards/logo.png"); if(wait) save.file="";
+    R.ui.setPic(11,root+"/assets/cards/logo.png"); R.ui.setPic(8,root+"/assets/menu/atlas.png"); R.ui.setPic(9,root+"/assets/menu/bikes.jpg"); if(wait) save.file="";
     if(!save.n.count("cash")) save.n["cash"]=500;
     if(save.s.count("name")) myName=save.s["name"]; if(save.s.count("number")) myNumber=save.s["number"]; setMe(myName,myNumber);
     if(wait) for(auto*k:{"roam","cam","traffic","mode","tod","hour","cycle","manual_gear"}) save.n.erase(k);
@@ -177,7 +177,7 @@ void Game::start(){
     lastOwnedBike=bike; freeBikeIdx=bike;
     if(colour>=0) save.n["paint_"+bikeList()[size_t(bike)].id]=float(colour);
     pick=save.n.count("track")?std::clamp(int(save.n["track"]),0,int(trackList().size())-1):townTrack();
-    if(first>=0) pick=first;
+    if(first>=0) pick=first; else if(!wait&&demo==ME) pick=townTrack();          // the home screen is a terrace above the town
     // Select first uncompleted mission by default for the Story Mission Tracker
     activeMission=nextMission();
     for(size_t i=0;i<trackList().size();i++) R.ui.setPic(int(i),root+"/assets/cards/"+trackList()[i].id+".jpg");
@@ -201,8 +201,9 @@ int Game::onHeights() const { const std::string way=runningMission>=0&&R.w?R.w->
 bool Game::vista() const { return (winter::on()||onSquare()||onHeights()||halfway)&&page==RESULT&&!tvFull&&!race.b.empty()&&race.b[0].done>0; }
 void Game::attract(float from){
     leg=0; halfway=false;
-    winter::on()=false;
-    page=HOME; pageT=0; homeRow=wait||demo!=ME?0:1; freeBike=false; runningMission=-1; activeMission=nextMission(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
+    terrace=from<0&&demo==ME&&R.w->trk.town&&R.w->trk.town->real; winter::on()=terrace;          // home: the winter sunset seen from the Château
+    if(from<0&&demo==ME&&!wait) pick=townTrack();
+    page=HOME; pageT=0; homeRow=0; freeBike=false; runningMission=-1; activeMission=nextMission(); if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
     race.roam=false; tape=nullptr; tail=0; tv.clear(); tvFull=false; dress();
     uint32_t sd=seed?seed:uint32_t(arc4random()|1);
     race.startMode(R.w->trk,MODE_CIRCUIT,COP(),0,vehicles(),sd,0,0); race.laps=0; race.clock=5;
@@ -210,6 +211,30 @@ void Game::attract(float from){
     for(int i=0;i<int(race.b.size());i++){ Body&b=race.b[i]; float q=s+(i?6+i*7.5f:0); b.gear=4; b.prog=q; race.place(b,q,i?(i%2?1.9f:-1.9f):.9f,33); b.hp=1; b.safe=i?1:1e9f; race.mind[i].rest=1+i*.7f; }
     was=race; view=race;
     cam=POSTER; rig={}; lastShot=-1; slowT=0; cut=true;
+}
+
+// behind the home screen: the player's bike on the terrace of the Château, the balustrade, the bay and the sun going down
+void Game::terraceScene(){
+    if(view.b.empty()) return;
+    constexpr float D=float(M_PI)/180;
+    const float2 at=chateau::rim(250.f,13.f); Body&b=view.b[0];
+    race.placeAt(b,at.x,at.y,120.f*D,0.f,chateau::H+1.f); b.bike=bike; b.who=0; b.state=RIDING; b.lean=b.steer=b.pitch=b.brake=b.nitro=b.throttle=0; b.rpm=.22f; b.air=false;
+    for(size_t i=1;i<view.b.size();i++) view.b[i].state=AWAY;
+    view.car.clear();
+    const float k=cosf(pageT*.22f), c=(251.f-7.f*k)*D, l=(238.f-6.f*k)*D, dist=4.5f+.5f*k;          // the camera swings slowly round the bike
+    shot.eye=v3(at.x-sinf(c)*dist,chateau::H+2.5f,at.y-cosf(c)*dist); shot.at=shot.eye+v3(sinf(l)*100,-11.f,cosf(l)*100); shot.fov=52; shot.roll=0;
+}
+// the bike being chosen for a ride or a race, on the lift of the workshop
+void Game::stageBike(){
+    if(!R.w) return;
+    if(stageWorld!=R.w.get()||stage.b.empty()){ stageWorld=R.w.get(); stage.startMode(R.w->trk,MODE_ROAM,BIKES(),0,0,1,0,0); stage.laps=0; stage.clock=1; for(int i=0;i<BIKES();i++) stage.b[size_t(i)].bike=i; }
+    stageLooks.resize(size_t(BIKES())); const GaragePose g=garagePose(9.f,false);
+    for(int i=0;i<BIKES();i++){
+        Body&b=stage.b[size_t(i)]; b.state=i==freeBikeIdx?RIDING:AWAY; stageLooks[size_t(i)]=lookOf(i);
+        if(i!=freeBikeIdx) continue;
+        b.x=g.x; b.y=g.y; b.z=g.z; b.yaw=g.yaw+.28f*sinf(t*.35f); b.grade=0; b.lean=g.lean; b.steer=g.steer; b.pitch=0; b.speed=0; b.wheel=0; b.brake=b.nitro=b.throttle=0; b.weapon=FIST; b.who=0; b.air=false; b.rpm=.2f;
+    }
+    stageStudio.zoom=1.7f; stageStudio.mood=0; stageStudio.flame=0;
 }
 
 void Game::launchMission(int idx){
@@ -326,7 +351,7 @@ void Game::update(float dt,const Keys&k){
         else if(page!=SHED&&!qeIsShift&&(hit(K_Q)||hit(K_E))){ setRadio(radioIdx+(hit(K_E)?1:-1),true); }
     }
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET));
-    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ const bool turb=(g.tuningOf(g.bike).level[UP_TURBO]>=1||g.bike==5); const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.weatherCycle.rain>.15f); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
+    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ if(g.page==SHED) g.race.playerTune=g.styleDraftOn&&g.styleDraftBike==g.bike?g.styleDraftTune:g.tuningOf(g.bike); const bool turb=g.race.playerTune.level[UP_TURBO]>=1; const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.weatherCycle.rain>.15f); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
     if(ready){
         std::shared_ptr<World> w; int lt=asked, ltod=askedTod;
         { std::lock_guard<std::mutex> lk(nextMu); w=std::move(next); lt=nextTrack; ltod=nextTod; ready=false; }
@@ -379,8 +404,9 @@ void Game::update(float dt,const Keys&k){
     if(held&&held->rain<0&&cycleMode==1){ weatherCycle.rain=weatherCycle.wetness=0; weatherCycle.haze=1; rainHeld=true; } else
     if(held&&held->rain>0){ weatherCycle.rain=held->rain; weatherCycle.wetness=std::min(.92f,held->rain*1.05f); weatherCycle.haze=1.f+.55f*held->rain; rainHeld=true; }          // and its weather
     else if(rainHeld){ weatherCycle.advance(0.f,cycleMode,true); rainHeld=false; }
-    show.fx.models=&R.models; show.fx.renderTime=t; show.fx.hour=dayTime;
+    show.fx.models=&R.models; show.fx.renderTime=t; show.fx.hour=page==HOME&&terrace?TERRACE_HOUR:dayTime;
     if(page==HOME&&!busy) homePage(k,dt);
+    if(page==HOME&&panel==FREERIDE) stageBike();
     if(page==SHED){ shedPage(k,dt,busy); return; }
     if(page==RIDE&&frontT>=0){ frontPage(k,dt); return; }
     if(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET)){ if(!busy) panelKeys(k); return; }
@@ -470,7 +496,7 @@ void Game::update(float dt,const Keys&k){
     if(page==RIDE&&demo==ME&&!replay) score(save.n,race,dt*pace);
     if(page==RIDE&&!replay) stepContract();
     if(page==RIDE){ watch(dt*pace); const Body&b=race.b[0]; if(b.state==RIDING&&(race.clock>0||race.burnout>.05f)){ const float slip=std::max(race.rearSlide,race.powerSlide); shake[1]=std::max(shake[1],std::min(.40f,b.off*fabsf(b.speed)*.014f+slip*.16f+race.burnout*.32f)); if(b.nitro>0) shake[0]=std::max(shake[0],.28f); } }
-    if(page==HOME){ static const int plan[3]={POSTER,LOW,POSTER}; static const float end[3]={15,21,33}; if(pageT>=end[2]&&loaded==pick){ attract(); dim=1; } int s=0; while(s<2&&pageT>=end[s]) s++; if(s!=lastShot){ lastShot=s; cam=plan[s]; rig.fresh=true; cut=true; } }
+    if(page==HOME&&!terrace){ static const int plan[3]={POSTER,LOW,POSTER}; static const float end[3]={15,21,33}; if(pageT>=end[2]&&loaded==pick){ attract(); dim=1; } int s=0; while(s<2&&pageT>=end[s]) s++; if(s!=lastShot){ lastShot=s; cam=plan[s]; rig.fresh=true; cut=true; } }
     int mode=cam; if(page==RIDE&&race.clock<-3.1f){ mode=race.clock<-4.5f?GRID:LOW; if(mode!=lastShot){ rig.fresh=true; cut=true; } lastShot=mode; } else if(page==RIDE&&lastShot>=0){ rig.fresh=true; cut=true; lastShot=-1; }
     if(page==RESULT){ static const int plan[4]={ROADSIDE,DRONE,LOW,ROADSIDE}; int s=int(pageT/6); if(!onTv()&&s!=lastShot){ lastShot=s; cam=plan[s%4]; rig.fresh=true; cut=true; } mode=cam;
         if(pageT>1&&!busy){ if(tvFull){ if(hit(K_ESC,K_V)||hit(K_ENTER,K_SPACE)){ tvFull=false; sound.play(Sound::CLICK); } if(onTv()&&hit(K_RIGHT,2)) tv.show(tv.k+1); if(onTv()&&hit(K_LEFT,0)) tv.show(tv.k-1); } else if(hit(K_V)&&tv.state==2){ tvFull=true; tv.show(0); sound.play(Sound::CLICK); } else if(hit(K_ENTER,K_SPACE)) go([&]{ ride(); }); else if(hit(K_ESC)) go([&]{ attract(); }); }
@@ -480,7 +506,7 @@ void Game::update(float dt,const Keys&k){
     const float u=std::clamp(replay&&page==RIDE?(steps%2+acc/DT)*.5f:acc/DT,0.f,1.f); if(cut||was.b.size()!=race.b.size()) view=race; else { between(was,race,u,view); view.events=race.events; }
     const bool inTunNow=!view.b.empty()&&(R.w->trk.def.biome==CITY?
         cityGrid().inTunnel(view.b[0].x,view.b[0].z):R.w->trk.roofed(view.b[0].s));
-    const float visRain=weatherCycle.visibleRain(inTunNow);
+    const float visRain=page==HOME&&terrace?0.f:weatherCycle.visibleRain(inTunNow);
     if(page==RIDE){ if(race.b[0].state!=RIDING||race.clock<-3.1f) rig.around={}; else rig.around.step(k.camX,k.camY,race.b[0].speed,cam==EYES,dt); }          // the right stick looks round, in real time even in slow motion
     shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t);
     if(vista()&&onSquare()){                               // from the top of Place Rossetti: the terraces, the fountain, the cathedral and its bell tower
@@ -492,6 +518,7 @@ void Game::update(float dt,const Keys&k){
         const float a=sinf(pageT*.12f),ground=cityGrid().elevation(q.x,q.z); const float2 d=simd_make_float2(q.tx-q.x,q.tz-q.z); shot.eye=v3(q.x,ground+q.h,q.z); shot.at=v3(q.tx-d.y*.12f*a,ground+q.th,q.tz+d.x*.12f*a); shot.fov=q.fov; shot.roll=0; if(!wasVista) cut=true; }
     else if(vista()){                                      // from the terrace: the bay, the Promenade and the sun, as on a postcard
         const float a=(249.f+9.f*sinf(pageT*.12f))*float(M_PI)/180; shot.eye=v3(chateau::X-20.5f,chateau::H+4.2f,chateau::Z-3.f); shot.at=shot.eye+v3(sinf(a)*100,-17.f,cosf(a)*100); shot.fov=62; shot.roll=0; if(!wasVista) cut=true; }
+    if(page==HOME&&terrace) terraceScene();
     wasVista=vista();
     const bool card=postcard();
     if(card){ const vue::Vue&v=*viewOf(); const float base=R.w->trk.town->elevation(v.x,v.z),drift=(race.clock+vue::WAIT)/(vue::WAIT+vue::LOOK);      // the camera creeps in while it looks
@@ -544,7 +571,7 @@ void Game::hear(const Race&race,const Event&e){
             if(e.rider>=0 && e.rider<int(race.b.size())){
                 const auto& b=race.b[e.rider];
                 sound.play(Sound::BACKFIRE,std::min(e.power,1.2f)*g,pan,
-                           bikeList()[b.bike].engine,b.rpm,race.playerTune.exhaustMode);
+                           bikeList()[b.bike].engine,b.rpm,race.playerTune.level[UP_EXHAUST]);
             }
             break;
         case OUTRUN_WIN: sound.play(Sound::CHIME,1.f,0); break;
@@ -574,7 +601,7 @@ Hands Game::feel(float dt){
         gearWas=b.gear;
     }
     if(carWas.size()!=race.car.size()) carWas.assign(race.car.size(),0); for(size_t i=0;i<race.car.size();i++){ const Car&c=race.car[i]; const auto delta=race.relativeToPlayer(c); const float g=delta.x, side=delta.y; if(carWas[i]*g<0&&fabsf(g)<9&&fabsf(side)<4.2f&&f.on&&f.speed>8){ const float big=carList()[c.model].len>6?.60f:.36f, k=big*std::clamp((4.6f-fabsf(side))/2.4f,.2f,1.f); thumps.push_back({side<0?k:k*.2f,side<0?k*.2f:k,34,.24f}); } carWas[i]=g; }
-    if(cop&&fabsf(copGap)<160) f.light=sinf(t*14)>0?0xFF0A00:0x0A20FF; else if(b.nitro>0) f.light=flameList()[size_t(tu.flame)].hex; return f;
+    if(cop&&fabsf(copGap)<160) f.light=sinf(t*14)>0?0xFF0A00:0x0A20FF; else if(b.nitro>0) f.light=flameOf(tu.flame,bikeList()[b.bike].model).hex; return f;
 }
 
 void Game::happened(const Event&e){
@@ -777,10 +804,9 @@ void Game::launchFreeRide(){
 }
 
 void Game::homeAction(int r, int dir){
-    const int nTracks=int(trackList().size());
     if(r==0){
-        // MODE CARRIÈRE (7 chapitres guidés, sauvegarde automatique, moto de départ NINETEEN 500)
-        if(dir!=0){ pick=(pick+nTracks+dir)%nTracks; sound.play(Sound::CLICK); return; }
+        // MODE CARRIÈRE (7 chapitres guidés, sauvegarde automatique, moto de départ NINETEEN 500); à droite : la liste des missions
+        if(dir!=0){ if(dir>0) open(MISSIONS); return; }
         freeBike=false;
         if(!ownsBike(bike)) bike=ownsBike(lastOwnedBike)?lastOwnedBike:STARTER_BIKE;
         if(wait||demo!=ME){
@@ -840,24 +866,28 @@ void Game::homeAction(int r, int dir){
     } else if(r==5){
         if(dir==0) open(MISSIONS);
     } else if(r==6){
-        if(dir==0) open(CREWS);
+        if(dir!=0){ gangPick=(gangPick+4+dir)%4; sound.play(Sound::CLICK); }
+        else { open(CREWS); row=gangSlot(gangPick); }
     } else if(r==7){
         if(dir==0) open(SETTINGS);
     } else if(r==8){
         if(dir==0) open(LEAVE);
+    } else if(r==9){
+        if(dir==0) open(STATS);
     }
 }
 
 void Game::homePage(const Keys&k,float dt){
-    const int ROWS=9;
+    static const int ORDER[8]={0,2,1,3,6,7,8,9};          // the lines of the menu from top to bottom; 9 is the pilot's card
+    int line=0; for(int i=0;i<8;i++) if(ORDER[i]==homeRow) line=i;
     auto hit=[&](int a,int b=-1){ for(int p:k.pressed) if(p==a||p==b) return true; return false; };
     if(panel){ panelKeys(k); return; }
     if(hit(K_TAB)){ open(WORLDMAP); return; }
     if(hit(K_B)){ freeBike=false; go([&]{ shed(-1); }); return; }
-    if(hit(K_V)){ open(STATS); return; }
+    if(hit(K_V)){ open(CREWS); return; }
     if(hit(K_T)){ setTod(tod+1); sound.play(Sound::CLICK); say(dayClockText(),2.0f); return; }
-    if(hit(K_UP,13)){ homeRow=(homeRow+ROWS-1)%ROWS; sound.play(Sound::CLICK); }
-    if(hit(K_DOWN,1)){ homeRow=(homeRow+1)%ROWS; sound.play(Sound::CLICK); }
+    if(hit(K_UP,13)){ homeRow=ORDER[(line+7)%8]; sound.play(Sound::CLICK); }
+    if(hit(K_DOWN,1)){ homeRow=ORDER[(line+1)%8]; sound.play(Sound::CLICK); }
     if(hit(K_LEFT,0)) homeAction(homeRow,-1);
     if(hit(K_RIGHT,2)) homeAction(homeRow,1);
     if(pick!=loaded&&pick!=asked&&(asked==loaded||ready)) ask(pick,tod);
@@ -1106,6 +1136,7 @@ void Game::frontPage(const Keys&k,float dt){
     if(frontT>FRONT_RIDE+.15f){ frontGone=true; const int tab=frontTab; sound.play(Sound::CLUNK,.5f); go([this,tab]{ shed(tab); }); }
 }
 void Game::shed(int kind){
+    terrace=false; winter::on()=false;
     runningMission=-1; frontT=-1; page=SHED; pageT=0; race.roam=false; shopKind=kind; panel=NOTHING;
     // a real shop opens its menu on its own speciality; there the bike rides in from the street
     garageTab=kind==0?4:kind==2?5:0; garageRow=0; garageOpen=false; shedLight=0; shedYaw=shedPitch=shedZoom=0.f; shedFlip=false; shedStreet=kind>=0; shedT=-.25f;
@@ -1115,23 +1146,28 @@ void Game::shed(int kind){
     want=bike; rolled=float(want); since=0; blip=0; revs=idleRatio(bikeList()[bike].engine); for(float&x:bar) x=0; toastT=0; cut=true;
     styleBeginDraft(); shedPose();
 }
+// a burst out of the exhaust of this stage, in the rhythm and the voice of this bike
+void Game::exhaustDemo(int stage){ demoStage=std::clamp(stage,1,3); const auto& kit=exhaustKit(bikeList()[size_t(bike)].model); demoShots=kit.shots; demoWait=.18f; demoT=.18f+kit.gap*kit.shots+.45f; blip=1.05f; }
 // what ENTER (dir 1) or the arrows (dir -1, 1) do to one line of the workshop menu
 void Game::garageChange(int item,int dir,bool enter){
     if(!styleDraftOn||styleDraftBike!=bike) styleBeginDraft();
     const std::string& bid=bikeList()[size_t(bike)].id; Tuning&t=styleDraftTune;
     auto turn=[&](int&v,int n){ v=(v+dir+n)%n; sound.play(Sound::CLICK); };
     auto slide=[&](float&v){ float x=v+.25f*dir; if(x>1.05f) x=-1.f; if(x<-1.05f) x=1.f; v=roundf(x*4.f)/4.f; blip=.75f; sound.play(Sound::CLICK); };
-    const int part=item==G_ENGINE?UP_ENGINE:item==G_WEIGHT?UP_WEIGHT:item==G_BRAKES?UP_BRAKES:item==G_TIRES?UP_TIRES:item==G_TURBO?UP_TURBO:-1;
+    const int part=garagePart(item);
     if(part>=0){          // parts are bought at once, stage by stage
-        if(!enter) return;
         const int cur=tuningOf(bike).level[part];
+        if(!enter){          // the arrows let one hear what the next stage sounds like
+            if(part==UP_EXHAUST) exhaustDemo(std::min(cur+1,3)); else if(part==UP_TURBO){ blip=.9f; sound.play(Sound::BOV,.9f,0,bikeList()[bike].engine,.8f,std::min(cur+1,3)); }
+            return;
+        }
         if(shopKind<0){ sound.play(Sound::CLUNK,.6f); say("APERÇU · LES PIÈCES S'ACHÈTENT DANS UN GARAGE EN VILLE",2.2f); }
         else if(!garageUnlocked()){ sound.play(Sound::CLUNK,.8f); say("REJOINS UN GANG DANS UN BAR D'ABORD",2.0f); }
         else if(!ownsBike(bike)){ sound.play(Sound::CLUNK,.8f); say("ACHÈTE D'ABORD CETTE MOTO",2.0f); }
         else if(cur>=3){ sound.play(Sound::CLICK); say("STAGE MAXIMUM INSTALLÉ",1.5f); }
         else {
             const int cost=partCost(part,cur+1);
-            if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(part)]=float(cur+1); save.store(); t.level[part]=cur+1; blip=1.2f; sound.play(Sound::CHIME,.85f); say(std::string(partName(part))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
+            if(cash()>=cost){ save.n["cash"]=float(cash()-cost); save.n["up_"+bid+"_"+std::to_string(part)]=float(cur+1); save.store(); t.level[part]=cur+1; blip=1.2f; if(part==UP_EXHAUST) exhaustDemo(cur+1); else if(part==UP_TURBO) sound.play(Sound::BOV,1.f,0,bikeList()[bike].engine,.8f,cur+1); sound.play(Sound::CHIME,.85f); say(std::string(partName(part))+" -> "+stageName(cur+1),2.0f,true); checkMagazineCover(); }
             else { sound.play(Sound::CLUNK,.8f); say("IL FAUT $"+std::to_string(cost),1.8f); }
         }
         return;
@@ -1149,7 +1185,7 @@ void Game::garageChange(int item,int dir,bool enter){
     else if(item==G_MAP){ turn(t.boostMap,BOOST_MAP_COUNT); blip=1.05f; }
     else if(item==G_GEAR) slide(t.gearRatio);
     else if(item==G_SUSP) slide(t.suspStiff);
-    else if(item==G_EXHAUST){ turn(t.exhaustMode,EXHAUST_MODE_COUNT); blip=1.15f; if(t.exhaustMode>=1) sound.play(Sound::BACKFIRE,t.exhaustMode==2?1.0f:.75f,0,bikeList()[bike].engine,.8f,t.exhaustMode); }
+    else if(item==G_POPS){ turn(t.exhaustMode,EXHAUST_MODE_COUNT); blip=1.15f; if(t.exhaustMode>=1&&t.level[UP_EXHAUST]>0) exhaustDemo(t.level[UP_EXHAUST]); }
     else if(item==G_MAG&&enter){
         int earned=0; while(earned<int(magCovers().size())&&save.get("mag_"+std::to_string(magCovers()[earned].stars))>0) ++earned;
         if(earned>0){ magTier=earned-1; panel=MAGAZINE; sound.play(Sound::CHIME,.8f); }
@@ -1215,6 +1251,7 @@ void Game::shedPage(const Keys&k,float dt,bool busy){
     if(want!=was){ bike=((want%n)+n)%n; if(ownsBike(bike)) lastOwnedBike=bike; styleBeginDraft(); since=0; blip=0; shedStreet=false; shedT=0; sound.play(Sound::CLICK); }
     shedYaw=std::clamp(shedYaw+k.camX*1.4f*dt,-.38f,.38f);
     shedZoom=std::clamp(shedZoom+k.camZoom*1.2f*dt,0.f,1.f);
+    demoT=std::max(0.f,demoT-dt); if(demoShots>0&&(demoWait-=dt)<=0){ demoWait=exhaustKit(bikeList()[size_t(bike)].model).gap; sound.play(Sound::BACKFIRE,.72f+.14f*demoStage,0,bikeList()[size_t(bike)].engine,.8f,demoStage); demoShots--; }
     const float before=shedT; shedT+=dt;
     if(shedStreet&&before<=0&&shedT>0) sound.play(Sound::CLUNK,.35f);
     const float b0=shedT-(shedStreet?GARAGE_ARRIVAL:GARAGE_SHORT)-.35f; if(b0>0&&b0-dt<=0) sound.play(Sound::CLUNK,.5f);          // the side stand
@@ -1236,5 +1273,6 @@ void Game::shedPose(){
     glow.clear(); lamps.clear(); shot={v3(0,1.55f,0),v3(0,1.55f,1),45.93f,0};
     const GarageCat&C=garageCat(garageTab); const int item=C.item[std::clamp(garageRow,0,C.n-1)];
     shedStudio.zoom=1+.8f*shedZoom; shedStudio.mood=shedLight;
-    shedStudio.flame=garageOpen&&(item==G_FLAME||item==G_EXHAUST||item==G_TURBO)?1.f:std::clamp(blip-.4f,0.f,.6f);
+    const bool shown=styleDraftOn&&styleDraftBike==bike;          // no fire out of the exhaust the bike came with, unless another one is being tried
+    shedStudio.flame=demoT>0?std::min(1.f,.25f+demoT*1.4f):shown&&styleDraftTune.level[UP_EXHAUST]>0?(garageOpen&&(item==G_FLAME||item==G_POPS||item==G_EXHAUST)?1.f:std::clamp(blip-.4f,0.f,.6f)):0.f;
 }

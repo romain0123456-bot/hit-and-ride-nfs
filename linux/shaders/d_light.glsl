@@ -168,7 +168,7 @@ float4 light_fs(FS v){ const int nMoving=C4_(SB(4)).nMoving_;
     const float lampAmt = smoothstep(.14f, .64f, night);
     if(lampAmt>0||nMoving>0){
         if(lampAmt>0){ int2 cl=(int2((w.xz-FRAME.map.xy)/16)); if(allAboveEq(cl,0)&&allBelow(cl,512)){ LampCell q=CellR(SB(2)).v[cl.y*512+cl.x]; for(int i=0;i<16&&lampId(q,i)!=65535;i++){ float3 k=oneLamp(LightR(SB(1)).v[lampId(q,i)],w,N,V,diff,F0,alb,a,nv,coat,trans)*mix(.35f,1.f,ao)*lampAmt; if(max(k.r,k.b)>1e-4f) for(int j=0;j<3;j++) if(FRAME.lampSh[j]==float(lampId(q,i))&&dist<90){ float4 p=mul(FRAME.shadow[j],float4(w+N*.025f,1)); float2 uv=p.xy/p.w*float2(.5,-.5)+.5; if(p.w>.3f&&allAbove(uv,.01f)&&allBelow(uv,.99f)){ float s=0; for(int t=0;t<6;t++){ float r=sqrt((t+nz)/6)*3.2f/2048, an=t*2.39996f+nz*6.283f; s+=shadowTap(TEXA(4),float3(uv+float2(cos(an),sin(an))*r,j),p.z/p.w*1.008f); } k*=s/6; } } c+=k; } } }
-        for(int i=0;i<nMoving;i++) c+=oneLamp(C3_(SB(3)).moving_[i],w,N,V,diff,F0,alb,a,nv,coat,trans); }
+        for(int i=0;i<nMoving;i++){ Light l=C3_(SB(3)).moving_[i]; c+=oneLamp(l,w,N,V,diff,F0,alb,a,nv,coat,trans); if(l.dir.w<-1.5f&&l.col.w>.01f&&N.y>.80f&&rough<.55f&&!sea&&!lamp) c+=flameMirror(l,w,R,rough,FRAME.eye.w)*envBRDF(F0,rough,nv)*(so*mix(1.f,2.2f,FRAME.look.x)*smoothstep(.55f,.30f,rough)); } }
     if(lamp) c=alb*(.35f+m4.y*mix(4.5f,42.f,lampAmt)); if(night>.12f) c+=texelFetch(TEX(13),ivec2(px),0).rgb*smoothstep(.12f,.62f,night);
     // Distant Riviera hillside villa & seafront lights along Mont Boron / Cap de Nice at night!
     if(int(FRAME.roadc.z)==CITY&&night>.22f&&!sea&&!lamp&&trans<=0&&dist>(fract(FRAME.roadc.z)>.25f?380.f:140.f)&&w.y>10.f&&w.y<155.f&&N.y>.22f){

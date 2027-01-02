@@ -59,7 +59,7 @@ file(GENERATE OUTPUT ${SPV}/spirv.cpp CONTENT "${CODE}extern const Spirv SPIRV[]
 set_source_files_properties(${SPV}/spirv.cpp PROPERTIES GENERATED TRUE OBJECT_DEPENDS "${INCS}")
 
 # ---- the game is the same as on a Mac; what macOS provided comes from linux/
-set(GAME career.cpp citygrid.cpp race.cpp items.cpp rivals.cpp riders.cpp crash.cpp track.cpp music.cpp engine.cpp stb.cpp game.mm game_career.mm tv.mm hud.mm hud_garage.mm hud_map.mm hud_ride.mm bikes.mm models.mm cars.mm pickups.mm props.mm city.mm outfit.mm assets.mm sound.mm)
+set(GAME career.cpp citygrid.cpp race.cpp items.cpp rivals.cpp riders.cpp crash.cpp track.cpp music.cpp engine.cpp stb.cpp game.mm game_career.mm tv.mm hud.mm hud_garage.mm hud_map.mm hud_menu.mm hud_ride.mm bikes.mm models.mm cars.mm pickups.mm props.mm city.mm outfit.mm assets.mm sound.mm)
 list(TRANSFORM GAME PREPEND ${ROOT}/src/)
 file(GLOB THIRD CONFIGURE_DEPENDS ${ROOT}/third_party/*.cpp)
 set(OURS main.cpp metal.cpp renderer.cpp flora.cpp ui.cpp paint.cpp sound.cpp pad.cpp system.cpp)
