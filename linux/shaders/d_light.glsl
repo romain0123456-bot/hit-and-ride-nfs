@@ -92,7 +92,7 @@ void main(){ air_walk(gl_GlobalInvocationID); }
 float4 airHere(float2 uv,float z,texture2D Air,texture2D Z){      // of the four half-size dots round this one, trust those at the same distance
     float2 p=uv*FRAME.inres.xy*.5f-.5f, b=floor(p), k=p-b; float4 s=float4(0); float W=0; int2 mx=(int2(FRAME.inres.xy*.5f))-1; uint2 o=uint2(int(FRAME.jitter.z)&1,(int(FRAME.jitter.z)>>1)&1); float me=z>0?.1f/z:1e5f;
     for(int i=0;i<4;i++){ int2 d=int2(i&1,i>>1), q=clamp((int2(b))+d,(int2(0)),mx); float zz=texelFetch(Z,ivec2((uint2(q))*2+o),0).r, e=zz>0?.1f/zz:1e5f, w=(d.x!=0?k.x:1-k.x)*(d.y!=0?k.y:1-k.y)*(1/(1e-3f+fabs(e-me)/me))+1e-5f; s+=texelFetch(Air,ivec2((uint2(q))),0)*w; W+=w; } return s/W; }
-float3 oneLamp(Light l,float3 w,float3 N,float3 V,float3 diff,float3 F0,float3 alb,float a,float nv,float coat,float trans){ float3 d=l.posR.xyz-w; float r2=dot(d,d), R2=l.posR.w*l.posR.w; if(r2>=R2) return (float3(0)); float3 e=d*rsqrt(r2); float at=1-r2/R2; at=at*at/(r2+.6f); if(l.dir.w>.6f){ float k=smoothstep(l.dir.w,1.f,dot(-e,l.dir.xyz)); at*=k*k*(1+3*k*k)*r2/(r2+110)*1.06f; } else if(l.dir.w>-1) at*=smoothstep(l.dir.w,mix(l.dir.w,1.f,.45f),dot(-e,l.dir.xyz)); if(at<=0) return (float3(0)); float3 streak=float3(0.f);
+float3 oneLamp(Light l,float3 w,float3 N,float3 V,float3 diff,float3 F0,float3 alb,float a,float nv,float coat,float trans){ float3 d=l.posR.xyz-w; float r2=dot(d,d), R2=l.posR.w*l.posR.w; if(r2>=R2) return (float3(0)); float3 e=d*rsqrt(r2); float at=1-r2/R2; at=at*at/(r2+.6f); if(l.dir.w>.6f){ float k=smoothstep(l.dir.w,1.f,dot(-e,l.dir.xyz)); at*=k*k*(1+3*k*k)*r2/(r2+110)*1.06f*(.10f+.90f*r2/(r2+30))*mix(1.f,1.f/(1+6*max(lum(alb)-.28f,0.f)),30/(r2+30)); /* it is aimed at the road ahead: a wall right in front of the wheel only gets its edge */ } else if(l.dir.w>-1) at*=smoothstep(l.dir.w,mix(l.dir.w,1.f,.45f),dot(-e,l.dir.xyz)); if(at<=0) return (float3(0)); float3 streak=float3(0.f);
         if(N.y>.88f&&a<.18f&&nv<.68f&&!(l.dir.w>.6f&&l.posR.w>25.f)){
             float3 reflected=reflect(-V,N);
             float lateral=e.x*reflected.z-e.z*reflected.x;
@@ -131,10 +131,15 @@ float4 light_fs(FS v){ const int nMoving=C4_(SB(4)).nMoving_;
     float4 a4=texelFetch(TEX(0),ivec2(px),0),n4=texelFetch(TEX(1),ivec2(px),0),m4=texelFetch(TEX(2),ivec2(px),0); float3 alb=a4.rgb*a4.rgb, N=normalize(n4.xyz); float rough=n4.w, metal=m4.x, coat=m4.y, trans=m4.z; if(FRAME.art.x==3&&m4.w<=.9f){ alb=(float3(.36f)); rough=.85f; metal=0; coat=0; trans=0; } if(FRAME.art.x==4) return float4(alb*2.2f/max(FRAME.look.z,.05f),1); bool lamp=m4.w>.9f, sea=m4.w>.4f&&!lamp; if(lamp) coat=0; float dist=distance(w,FRAME.eye.xyz), nv=max(dot(N,V),.04f), nl=saturate(dot(N,L)), nz=ign(v.pos.xy,FRAME.jitter.z);
     // corners and creases get less TEX(5): look around in the depth picture
     float occ=0, eyeZ=dot(w-FRAME.eye.xyz,FRAME.fwd.xyz), slack=.010f+eyeZ*(.0012f+FRAME.inres.w*1.3f/max(nv,.03f)); if(dist<110&&!sea){ int K=FRAME.weather.x<.42f?5:7; float3 t=normalize(cross(N,fabs(N.y)<.9f?float3(0,1,0):float3(1,0,0))),b=cross(N,t); for(int i=0;i<K;i++){ float u=(i+nz)/K, an=i*2.39996f+nz*6.283f, y=1-u*.92f, s=sqrt(1-y*y), R=i%3==0?.28f:i%3==1?1.15f:2.7f; float3 q=w+N*.012f+(t*cos(an)*s+b*sin(an)*s+N*y)*R*(.25f+.75f*fract(u*7.3f+nz)); float4 c=mul(FRAME.viewProj,float4(q,1)); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(anyBelow(uv,0)||anyAboveEq(uv,1)) continue; float zz=texelFetch(TEX(3),ivec2((uint2(uv*FRAME.inres.xy))),0).r, dz=c.w-.1f/max(zz,1e-6f); occ+=step(slack,dz)*smoothstep(R*2.2f,R*.6f,dz); } occ*=smoothstep(110.f,60.f,dist)/K; }
+    // from up high the whole town lies open: blocks and courtyards far beyond the near look-around get their shade here, and below the shadows that the shadow pictures no longer reach
+    const bool nice=fract(FRAME.roadc.z)>.25f; const float high=nice?smoothstep(20.f,48.f,FRAME.eye.y):0.f, town=(sea||lamp)?0.f:high*smoothstep(70.f,150.f,dist)*smoothstep(3200.f,1800.f,dist);
+    if(town>.01f){ const float3 t=normalize(cross(N,fabs(N.y)<.9f?float3(0,1,0):float3(1,0,0))), b=cross(N,t); float o=0; for(int i=0;i<6;i++){ float u=(i+nz)/6, an=i*2.39996f+nz*6.283f, y=1-u*.85f, s=sqrt(1-y*y), R=i%3==0?4.f:i%3==1?9.f:17.f; float3 q=w+N*.4f+(t*cos(an)*s+b*sin(an)*s+N*y)*R*(.3f+.7f*fract(u*7.3f+nz)); float4 c=mul(FRAME.viewProj,float4(q,1)); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(anyBelow(uv,0)||anyAboveEq(uv,1)) continue; float dz=c.w-.1f/max(texelFetch(TEX(3),ivec2(uint2(uv*FRAME.inres.xy)),0).r,1e-6f); o+=step(.35f+eyeZ*.0024f,dz)*smoothstep(R*2.4f,R*.7f,dz); } occ=max(occ,o/6*town*.95f); }
     float ao=a4.a*saturate(1-1.15f*occ), sh=0; if(FRAME.art.x==5) return float4(alb*textureLod(sampler2D(TEX(7),smpSky),dirUV(float3(0,1,0),rot),0).rgb*1.25f,1);
     float hillLight=1.f;
     if(night<.99f){
         hillLight=reliefLight(textureLod(sampler2D(TEX(8),smpC),mapUV(w.xz),0),FRAME.relief,w.y+.76f,1.66f);
+        if(nice&&FRAME.sun.y>.10f&&!lamp&&(sea||high>0.f)) sh*=mix(1.f,cloudShade(w,L,FRAME.eye.w),(sea?1.f:high*smoothstep(60.f,260.f,dist))*smoothstep(.10f,.30f,FRAME.sun.y)*(1.f-smoothstep(.10f,.45f,night))*(1.f-FRAME.weather.w));
+        if(town>.01f&&sh>0&&nl>0&&dist>230){ float len=2.2f, hit=0; for(int i=0;i<11;i++){ float3 q=w+N*(.5f+dist*.0006f)+L*len*(.78f+.44f*nz); float4 c=mul(FRAME.viewProj,float4(q,1)); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(anyBelow(uv,0)||anyAboveEq(uv,1)) break; float dz=c.w-.1f/max(texelFetch(TEX(3),ivec2(uint2(uv*FRAME.inres.xy)),0).r,1e-6f); if(dz>.45f+eyeZ*.0016f&&dz<9.f+len*.6f){ hit=1; break; } len*=1.36f; } sh*=1-hit*town*smoothstep(230.f,340.f,dist); }
         sh=hillLight;
         if(sh>0&&(nl>0||trans>0)) sh*=shadowAt(w,trans>.3f&&dot(N,L)<0?-N:N,TEXA(4),nz*6.283f);
         if(sh>0&&dist<34&&(nl>0||trans>0)&&!sea){ float len=.10f+dist*.012f; for(int i=1;i<=6;i++){ float3 q=w+N*.006f+L*len*(i-.5f+nz*.5f)/6; float4 c=mul(FRAME.viewProj,float4(q,1)); float2 uv=c.xy/c.w*float2(.5,-.5)+.5; if(anyBelow(uv,0)||anyAboveEq(uv,1)) break; float dz=c.w-.1f/max(texelFetch(TEX(3),ivec2((uint2(uv*FRAME.inres.xy))),0).r,1e-6f); if(dz>.006f+dist*.0008f+dist*.0045f*(1-nl)*(1-nl)&&dz<.10f+dist*.01f){ sh*=mix(trans>.3f?.55f:.12f,1.f,smoothstep(15.f,33.f,dist)); break; } } } }
@@ -178,6 +183,11 @@ float4 light_fs(FS v){ const int nMoving=C4_(SB(4)).nMoving_;
             float3 lcol=h1<density*.68f?float3(1.f,.74f,.34f):h1<density*.90f?float3(1.f,.88f,.66f):float3(.78f,.90f,1.f);
             c+=lcol*(dotL*tw*4.8f*smoothstep(.22f,.72f,night)*smoothstep(140.f,260.f,dist));
         }
+    }
+    if(nice&&night>.15f&&!lamp&&w.y<5.f&&w.x>-2100&&w.x<1000){ const float off=promKerb(w.x)-w.z; if(off>0) c+=alb*float3(1.f,.68f,.38f)*((sea?.34f:.20f)*exp(-max(0.f,off-45.f)/36.f)*smoothstep(.20f,.75f,night)*smoothstep(1000.f,820.f,w.x)); }          // the lamps of the Promenade light the pebbles and the surf
+    if(sea&&nice){
+        if(night>.15f&&dist<5200) c+=shoreLights(w.xz,reflect(vd,float3(0,1,0)),N.xz,FRAME.eye.w)*(.62f*smoothstep(.20f,.75f,night)*saturate(1-rough)*(.35f+2.2f*pow(1-nv,3.f)));
+        const float3 over=normalize(float3(vd.x,.035f,vd.z)); c=mix(c,skyGlow(over),(1-exp(-max(0.f,dist-900.f)*(.000045f+.00003f*FRAME.weather.w)))*.86f);          // far out the sea melts into the air above the horizon
     }
     c=c*air.a+air.rgb+glow*(1-air.a); return float4(c,1);
 }

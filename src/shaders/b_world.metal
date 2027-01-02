@@ -227,7 +227,7 @@ fragment GB road_fs(RO v [[stage_in]], constant Frame&f [[buffer(0)]], array<tex
 }
 
 // ================= sea
-vertex TO water_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]]) { float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 w=float3(f.eye.x+q.x*14000,0,f.eye.z+q.y*14000); return {f.viewProj*float4(w,1),w}; }
+vertex TO water_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]]) { float2 q=float2((0x32>>id)&1,(0x2C>>id)&1)*2-1; float3 w=float3(f.eye.x+q.x*60000,0,f.eye.z+q.y*60000); return {f.viewProj*float4(w,1),w}; }
 fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2d<float> H [[texture(0)]], texture2d<float> Wv [[texture(1)]], texture2d<float> Nz [[texture(2)]]) {
     float3 w=v.w; float dist=distance(w,f.eye.xyz), t=f.eye.w, calm=(int(f.roadc.z)==COAST||int(f.roadc.z)==CITY)?.82f:.45f; float2 p=w.xz;
     // four sizes of waves, each turned by its own odd angle so that the repeats never line up, in patches of rougher and calmer water
@@ -240,7 +240,18 @@ fragment GB water_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], texture2
     float foam=smoothstep(1.9f+sw*1.3f,.15f,deep+(n-.5f)*2.2f)*smoothstep(.36f,.62f,n2*.6f+n*.45f)*smoothstep(9.f,2.f,deep)*calm; foam=max(foam,smoothstep(.40f,.62f,length(g)*.9f+n*.35f-.18f)*.30f*(calm>.7f));
     float3 shallowC = (int(f.roadc.z)==CITY) ? float3(.048,.295,.375) : float3(.024,.085,.090);
     float3 deepC    = (int(f.roadc.z)==CITY) ? float3(.007,.065,.175) : float3(.0045,.020,.032);
-    float3 c=mix(shallowC,deepC,saturate(deep/8.5f)); c=mix(c,float3(.78,.82,.84),foam*.82f);
+    float3 c=mix(shallowC,deepC,saturate(deep/8.5f));
+    if(fract(f.roadc.z)>.25f){          // the bay of the real Nice: swell, white horses, breakers, calm lanes and meadows of sea grass
+        const float px=dist*dist/max(f.eye.y,2.f)*f.inres.w*1.1f, lane=Nz.sample(smpR,float2(p.x*.80f+p.y*.60f,(p.y*.80f-p.x*.60f)*3.4f)/1500+t*.0004f).g, slick=smoothstep(.56f,.68f,lane)*smoothstep(60.f,180.f,dist);
+        const float2 off=fabs((p-f.map.xy)*f.map.z-.5f); float shore=max(0.f,(deep-.7f)/.09f); if(p.x>-2100&&p.x<1000) shore=max(shore,promKerb(p.x)-p.y-95); shore=mix(shore,150.f,smoothstep(.485f,.497f,max(off.x,off.y)));          // no shoals out in the bay, whatever the boats did to the height map
+        const float rough_=smoothstep(.75f,1.35f,gust)*(1-slick)*smoothstep(30.f,90.f,shore);
+        float2 br=float2(0.f); if(shore<75&&dist<3200){ const float2 e=float2(6,0), up=float2(landH(H,p+e.xy,f,1)-landH(H,p-e.xy,f,1),landH(H,p+e.yx,f,1)-landH(H,p-e.yx,f,1)); const float l=length(up); if(l>1e-4f){ const float2 in_=up/l; br=breakers(shore,dot(p,float2(in_.y,-in_.x)),t,n,n2); g+=in_*br.y*.55f*smoothstep(2600.f,900.f,dist); } }
+        foam=max(br.x*mix(1.f,.50f,smoothstep(500.f,1900.f,dist)),whiteHorses(p,t,rough_,n2*.6f+n*.4f,px)*.9f); g*=1-.60f*slick; N=normalize(float3(-g.x,1,-g.y));
+        const float bed=smoothstep(.47f,.60f,Nz.sample(smpR,p/210).r*.7f+Nz.sample(smpR,p/47).g*.3f)*smoothstep(28.f,60.f,shore)*smoothstep(150.f,95.f,shore);
+        c=mix(float3(.085,.34,.36),mix(float3(.020,.190,.285),float3(.0055,.058,.150),smoothstep(20.f,140.f,shore)),smoothstep(0.f,26.f,shore)); c*=1-.50f*bed;
+        c*=1+.55f*clamp(dot(g,f.sun.xz)*1.6f,-.55f,1.f)+.35f*slick; c+=float3(.02f,.10f,.10f)*max(br.y,0.f)*smoothstep(30.f,6.f,shore);          // light shines through the side of a wave
+    }
+    c=mix(c,float3(.78,.82,.84),foam*.82f);
     return {float4(sqrt(c),1),float4(N,mix(clamp(.055f+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w,f)};
 }
 

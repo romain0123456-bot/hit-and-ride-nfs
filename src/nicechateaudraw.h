@@ -11,18 +11,18 @@ static void spark(Geo&g,float3 c,float r,u8x4 col,uint8_t glow){
 }
 static void hillTop(const CityGrid& G,CityGeo& O){
     using namespace chateau;
-    const u8x4 stone={206,194,168,255},pale={228,218,196,255},dark={150,134,110,255},terra={176,108,78,255},rough={0,206,0,0},smooth={0,130,0,0};
+    const u8x4 stone={192,187,178,255},pale={213,210,204,255},dark={150,134,110,255},terra={176,108,78,255},rough={0,206,0,0},smooth={0,130,0,0};
     const float3 up=v3(0,1,0); auto at=[&](float2 p,float y){ return v3(p.x,y,p.y); };
     // the paving: a compass rose of stone over the tarmac, its long point towards the sunset
     const float y=H+.03f; const float3 c=v3(X,y+.004f,Z); Geo&P=O.bPlain[size_t(nearBlock(simd_make_float2(X,Z)))],&F=O.bPlain[size_t(farBlock(simd_make_float2(X,Z)))];
     for(int i=0;i<48;i++){ const float a=i*7.5f,b=a+7.5f; const u8x4 col=(i&1)?stone:pale; quad(P,at(rim(a,7.6f),y),at(rim(b,7.6f),y),at(rim(a,10.4f),y),at(rim(b,10.4f),y),col,smooth); quad(P,at(rim(a,10.4f),y),at(rim(b,10.4f),y),at(rim(a,10.9f),y),at(rim(b,10.9f),y),terra,smooth); }
     for(int i=0;i<8;i++){ const float a=237.f+i*45.f; const float len=i==0?9.4f:(i&1)?4.2f:6.8f; quad(P,c,at(rim(a-14.f,1.6f),y+.006f),at(rim(a,len),y+.006f),at(rim(a+14.f,1.6f),y+.006f),(i&1)?dark:i?pale:terra,smooth); }
-    // the balustrade of white stone all around, open where the road comes in
+    // the balustrade of white stone all around, open where the road comes in: a rail over turned balusters, with a pier every fifteen degrees
     for(int i=0;i<120;i++){
         const float a=i*3.f,b=a+3.f; if(gate(a+1.5f)) continue; const float3 p=at(rim(a),H+.12f),q=at(rim(b),H+.12f),m=(p+q)*.5f; const float len=length(q-p),yw=yawOf((q-p)/len);
-        box(F,m+up*1.06f,v3(.34f,.16f,len+.06f),yw,pale,rough); box(F,m+up*.12f,v3(.36f,.22f,len+.06f),yw,stone,rough);
-        for(int k=0;k<3;k++){ const float3 s=p+(q-p)*((k+.5f)/3); tube(P,{s+up*.2f,s+up*.48f,s+up*.72f,s+up*.98f},.07f,.06f,6,pale,rough); }
-        if(i%5==0) box(F,p+up*.66f,v3(.42f,1.32f,.42f),yw,stone,rough);
+        box(F,m+up*1.03f,v3(len+.02f,.11f,.34f),yw,pale,rough); box(P,m+up*.945f,v3(len+.02f,.06f,.24f),yw,stone,rough); box(F,m+up*.10f,v3(len+.02f,.20f,.36f),yw,stone,rough);
+        for(int k=0;k<4;k++){ const float3 s=p+(q-p)*((k+.5f)/4); if(i%5==0&&k==0) continue; tube(P,{s+up*.19f,s+up*.30f},.062f,.062f,8,pale,rough); tube(P,{s+up*.30f,s+up*.46f},.050f,.088f,8,pale,rough); tube(P,{s+up*.46f,s+up*.80f},.088f,.042f,8,pale,rough); tube(P,{s+up*.80f,s+up*.92f},.062f,.062f,8,pale,rough); }
+        if(i%5==0){ box(F,p+up*.58f,v3(.40f,1.16f,.40f),yw,stone,rough); box(F,p+up*1.19f,v3(.50f,.09f,.50f),yw,pale,rough); }
     }
     // the rock below it is walled up, as the old fortress was
     for(int i=0;i<72;i++){
@@ -34,8 +34,8 @@ static void hillTop(const CityGrid& G,CityGeo& O){
     // lamps with three globes, benches that face the sea, and a table that names what one sees
     for(float a:{20.f,65.f,145.f,190.f,335.f}){ const float3 p=at(rim(a,RIM-1.6f),H+.12f); Grown post; for(int l=0;l<3;l++){ globeLamp(post.lod[l],l); post.upto[l]=l==0?40.f:l==1?110.f:600.f; } post.at.push_back({simd_make_float4(p.x,p.y,p.z,.52f),simd_make_float4(a*.01745f,0,0,.5f)}); O.grown.push_back(std::move(post)); O.lamps.push_back({make_float4(p+up*4.4f,17),make_float4(v3(1,.76f,.48f)*150,0),make_float4(0,-1,0,-1)}); }
     for(float a:{214.f,262.f,286.f}){ const float3 p=at(rim(a,RIM-2.6f),H+.12f),out=normalize(p-v3(X,p.y,Z)),along=v3(out.z,0,-out.x); const float yw=yawOf(along);
-        box(P,p+up*.46f,v3(.52f,.09f,2.0f),yw,{112,78,50,255},rough); box(P,p+up*.84f-out*.27f,v3(.07f,.42f,2.0f),yw,{112,78,50,255},rough); for(float s:{-.82f,.82f}) box(P,p+along*s+up*.22f,v3(.46f,.44f,.09f),yw,{44,50,56,255},SM); }
-    { const float3 p=at(rim(240.f,RIM-1.5f),H+.12f); const float yw=yawOf(normalize(p-v3(X,p.y,Z))); box(P,p+up*.5f,v3(.5f,1.0f,.4f),yw,stone,rough); box(P,p+up*1.06f,v3(1.5f,.10f,.8f),yw,{84,122,150,255},smooth); }
+        box(P,p+up*.46f,v3(2.0f,.09f,.52f),yw,{112,78,50,255},rough); box(P,p+up*.84f-out*.27f,v3(2.0f,.42f,.07f),yw,{112,78,50,255},rough); for(float s:{-.82f,.82f}) box(P,p+along*s+up*.22f,v3(.09f,.44f,.46f),yw,{44,50,56,255},SM); }
+    { const float3 p=at(rim(240.f,RIM-1.5f),H+.12f); const float yw=yawOf(normalize(p-v3(X,p.y,Z))); box(P,p+up*.5f,v3(.4f,1.0f,.5f),yw,stone,rough); box(P,p+up*1.06f,v3(.8f,.10f,1.5f),yw,{84,122,150,255},smooth); }
     // palms at the back of the terrace
     { Grown palms; for(int l=0;l<3;l++){ palmTree(palms.lod[l],l); } palms.upto[0]=70; palms.upto[1]=220; palms.upto[2]=900;
         int k=0; for(float a:{2.f,48.f,160.f,322.f}){ const float2 p=rim(a,RIM-3.2f); palms.at.push_back({simd_make_float4(p.x,H+.1f,p.y,.78f+.08f*(k&1)),simd_make_float4(k*1.7f,0,0,.4f)}); k++; O.lamps.push_back({make_float4(v3(p.x,H+4.6f,p.y),9),make_float4(v3(.22f,1.f,.55f)*70,0),make_float4(0,1,0,-1)}); }
@@ -44,7 +44,7 @@ static void hillTop(const CityGrid& G,CityGeo& O){
     for(const auto& h:G.real->houses){
         if(hypotf(h.c.x-1088.f,h.c.y+525.f)>9.f) continue; Geo&T=O.bPlain[size_t(farBlock(h.c))]; const float top=h.top+h.rise;
         for(int i=0;i<h.sides;i++){ const auto&w=G.real->sides[size_t(h.side0+i)]; const float len=simd_distance(w.a,w.b); const int n=std::max(1,int(len/1.7f)); const float3 a=v3(w.a.x,top,w.a.y),b=v3(w.b.x,top,w.b.y); const float yw=yawOf(normalize(b-a+v3(1e-4f,0,0)));
-            for(int k=0;k<n;k++){ const float3 p=a+(b-a)*((k+.5f)/n); box(T,p+up*.65f,v3(.5f,1.3f,len/n*.55f),yw,pale,rough); } box(T,(a+b)*.5f-up*.25f,v3(.75f,.45f,len+.2f),yw,stone,rough); }
+            for(int k=0;k<n;k++){ const float3 p=a+(b-a)*((k+.5f)/n); box(T,p+up*.65f,v3(len/n*.55f,1.3f,.5f),yw,pale,rough); } box(T,(a+b)*.5f-up*.25f,v3(len+.2f,.45f,.75f),yw,stone,rough); }
         for(int k=0;k<8;k++){ const float a=k*.7853982f; const float3 p=v3(h.c.x+cosf(a)*9.5f,h.top-6.f,h.c.y+sinf(a)*9.5f); O.lamps.push_back({make_float4(p,11),make_float4(v3(1.f,.66f,.32f)*120,0),make_float4(0,1,0,-1)}); }
     }
     // the town and the bay as seen from here: every street lamp to the west shows as a point of light, however far

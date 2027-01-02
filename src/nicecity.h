@@ -128,7 +128,7 @@ static void houses(const CityGrid& G,CityGeo& O){
                 if(sea&&!palace&&len>7&&h01(seed+i,11)<.45f) terraceOnSea(M,G,O.bPlain[nb],v3(a.x,base,a.z),v3(b.x,base,b.z),seed+i);
                 if(front&&!palace&&len>6.5f&&len<32&&h01(seed+i,5)<.52f){ float last=-99; const float2 m=(w.a+w.b)*.5f; const float3 t=normalize(b-a); shopfront(O.bPlain[nb],O.bNeon[nb],O.lamps,v3(m.x,base,m.y),v3(t.z,0,-t.x),len,z,h01(seed,6)<.62f,last,0,true); shops++; } }
         }
-        static const u8x4 TILES[4]={{182,92,58,255},{190,104,66,255},{168,84,54,255},{186,112,70,255}}; const u8x4 col=tiled?TILES[seed&3]:!h.near?TILES[(seed>>2)&3]:h01(seed,9)<.5f?u8x4{150,144,136,255}:u8x4{168,158,146,255}; const u8x4 mr={0,214,0,0};
+        static const u8x4 TILES[8]={{172,98,68,255},{182,112,78,255},{156,84,60,255},{178,124,92,255},{164,104,80,255},{188,118,80,255},{144,92,72,255},{176,136,108,255}}; const int clay=int(h01(seed*5+1,seed*3+7)*7.99f); const u8x4 col=tiled?TILES[clay]:!h.near?TILES[clay]:h01(seed,9)<.5f?u8x4{150,144,136,255}:u8x4{168,158,146,255}; const u8x4 mr={0,214,0,uint8_t(tiled||!h.near?161:0)};          // 161: clay tiles, see mesh_fs
         if(!palace) for(size_t k=0;k+2<h.tri.size();k+=3){ float3 v[3]; for(int j=0;j<3;j++){ const auto q=h.tri[k+size_t(j)]; v[j]=v3(h.roof[q].x,h.top+(tiled&&h.up[q]?h.rise:0),h.roof[q].y); } float3 n=cross(v[1]-v[0],v[2]-v[0]); const float l=length(n); if(l<1e-5f) continue; n/=n.y<0?-l:l; const uint32_t o=uint32_t(P.v.size()); for(auto&p:v){ Vtx x={}; x.p={p.x,p.y,p.z}; x.n={n.x,n.y,n.z}; x.col=col; x.mr=mr; P.v.push_back(x); } for(uint32_t j=0;j<3;j++) P.i.push_back(o+j); }
     }
     printf("nice: %d houses, %d shop fronts\n",int(M.houses.size()),shops);

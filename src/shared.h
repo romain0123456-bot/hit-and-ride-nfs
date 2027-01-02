@@ -183,7 +183,7 @@ FN float3 lampAir(Light l,float3 eye,float3 vd,float dist){
         if(A<0.f){ t0=max(t0,lo); t1=min(t1,hi); } else if(dv>0.f) t0=max(t0,hi); else t1=min(t1,lo);
         if(t1<=t0) return float3(0.f);
         float tm=clamp(b,t0,t1); tm=mix(tm,(t0+t1)*.5f,.35f); float3 m=vd*tm-o; float r=max(length(m),.05f); k*=sstep(cs,mix(cs,1.f,l.dir.w>.6f?1.f:.42f),dot(m,l.dir.xyz)/r)*max(0.f,1.f-r*r/R2);       // the edge of the cone is soft
-        soft=l.dir.w>.6f?1.1f:.5f; if(l.dir.w>.6f) k*=.60f+1.3f*pow(clamp(.5f-.5f*dv,0.f,1.f),3.f);          // a headlight that comes towards us glares in the damp air
+        soft=l.dir.w>.6f?1.1f:.5f; if(l.dir.w>.6f) k*=.60f*(1.f-.72f*sstep(.80f,.995f,dv))+1.3f*pow(clamp(.5f-.5f*dv,0.f,1.f),3.f);          // a headlight that comes towards us glares in the damp air
     }
     float h=sqrt(h2+soft); if(l.dir.w<=-.9f) k*=.72f; return l.col.rgb*(k*k*((atan((t1-b)/h)-atan((t0-b)/h))/h+(l.dir.w>.6f?.011f*min(t1-t0,26.f):0.f)));          // a headlight is a focused beam: it carries further than 1/r2
 }
@@ -192,6 +192,49 @@ FN float seaGlitter(float3 N,float3 V,float3 L,float dist,float2 w,float t){
     float far=sstep(20.f,420.f,dist), a=mix(.055f,.20f,far); float3 n=normalize(mix(N,float3(0.f,1.f,0.f),.55f*far)), H=normalize(L+V); float nh=clamp(dot(n,H),0.f,1.f), a2=a*a, d=nh*nh*(a2-1.f)+1.f;
     float s=exp2(-floor(log2(max(dist,8.f)*.016f))), g=vnoise(w.x*s+t*.9f,w.y*s*.6f-t*.5f);          // flecks a few dots wide at every distance
     return min(a2/(3.1416f*d*d),30.f)*mix(1.f,sstep(.40f,.86f,g)*2.6f,.75f)*clamp(dot(float3(0.f,1.f,0.f),L)*4.f,0.f,1.f);
+}
+
+// The bay of Nice seen from the quay or from the hill above it. Everything below is worked out from the place alone, so the waves need no geometry.
+// Shadows of the clouds on the water and, from up high, on the town: they drift with the wind. 1 = sun, .4 = under a thick cloud
+FN float cloudShade(float3 w,float3 L,float t){
+    float k=(700.f-w.y)/max(L.y,.25f); float2 q=w.xz+L.xz*k+float2(7.f,2.1f)*t;
+    float n=.60f*vnoise(q.x/640.f,q.y/640.f)+.28f*vnoise(q.x/236.f+9.f,q.y/236.f)+.12f*vnoise(q.x/88.f,q.y/88.f+5.f);
+    return 1.f-.58f*sstep(.50f,.66f,n);
+}
+// White horses: every cell of the sea has one wave that now and then breaks, throws a short white crest and leaves a fading patch. px = metres a dot covers, across and away from the eye
+FN float whiteHorses(float2 p,float t,float gust,float rag,float px){
+    float foam=0.f;
+    for(int k=0;k<2;k++){
+        float an=k==0?1.02f:1.30f, cs=cos(an), sn=sin(an); float2 S=k==0?float2(34.f,19.f):float2(21.f,12.f), q=float2(p.x*cs+p.y*sn,p.y*cs-p.x*sn); q.y+=t*(k==0?2.1f:1.5f);
+        q/=S; float2 c=floor(q); float off=h01(int(c.y),31+k*7); q.x+=off; c=floor(q); int a=int(c.x)+k*517, b=int(c.y);
+        float h=h01(a,b), turn=t*(.055f+.05f*h)+h*9.f, ph=fract(turn); if(h01(a*3+int(floor(turn)),b*5+11)>.10f+.62f*gust) continue;
+        float2 d=(fract(q)-.5f-.36f*float2(h01(a+7,b)-.5f,h01(a,b+13)-.5f))*S; float age=sstep(.0f,.10f,ph), len=(2.0f+6.5f*h*h)*(.5f+.5f*age)*(k==0?1.3f:.8f), wid=.34f+1.3f*ph;
+        d.y+=.05f*d.x*d.x/len; float see=max(wid,px*.55f);
+        float r=length(float2(d.x/max(len,px*.3f),d.y/see)); foam=max(foam,sstep(1.05f,.35f,r+(rag-.5f)*1.5f)*age*sstep(1.f,.30f,ph)*min(1.f,1.6f*wid/see));
+    }
+    return foam;
+}
+// Waves that come in and break on the pebbles. shore = metres to the water's edge, along = metres along the beach. x = foam, y = how steep the front of the wave is here
+FN float2 breakers(float shore,float along,float t,float rag,float fine){
+    float bend=5.f*vnoise(along/46.f,t*.05f)+2.f*vnoise(along/13.f,7.f+t*.08f), s=shore+bend, run=pow(max(s,0.f)/46.f,.80f)*3.1f+t/7.2f;          // they crowd together as the water gets shallow
+    float id=floor(run), ph=run-id, set=h01(int(id),77), some=sstep(.30f,.62f,vnoise(along/58.f+id*3.7f,id*1.9f)+.28f*set);          // no wave breaks along the whole beach at once
+    float zone=sstep(44.f,10.f,s), crest=sstep(.20f,.03f,ph)*sstep(.0f,.02f,ph), wash=sstep(.72f,.06f,ph);
+    float foam=zone*some*max(crest*(.55f+.9f*rag),wash*sstep(.44f,.74f,fine*.7f+rag*.5f)*.85f*sstep(26.f,6.f,s));
+    float edge=2.6f+2.2f*sin(t*.87f+vnoise(along/30.f,3.f)*9.f); foam=max(foam,sstep(edge+2.2f,edge*.3f,shore+(rag-.5f)*3.f)*sstep(.30f,.60f,fine*.6f+rag*.5f));          // and the last of it runs up and back
+    return float2(clamp(foam,0.f,1.f),(sstep(.0f,.10f,ph)*sstep(.34f,.10f,ph)*1.4f-.25f)*sstep(70.f,16.f,s)*(.4f+.6f*some));
+}
+FN float bayShore(float x){ return x<-2100.f?PROM_KERB[0]+(x+2100.f)*.80f:promKerb(x); }          // the coast goes on towards the airport
+// The lamps of the Promenade and the neon behind them, drawn out on the water after dark: follow the mirrored line of sight to the shore and see which lamp stands there. Waves smear it up and down, hardly sideways
+FN float3 shoreLights(float2 p,float3 R,float2 tilt,float t){
+    float flat_=max(length(R.xz),.001f), up=max(R.y,0.f)/flat_; float2 d=R.xz/flat_; float s=12.f, last=0.f, f0=p.y-bayShore(p.x); if(f0>0.f) return float3(0.f);
+    for(int i=0;i<15;i++){ float2 q=p+d*s; float f1=q.y-bayShore(q.x);
+        if(f1>=0.f){ float hit=last+(s-last)*f0/min(f0-f1,-.001f), x=p.x+d.x*hit; if(x>1000.f) return float3(0.f);
+            float lean=(up-9.f/hit)*.5f, tall=exp(-lean*lean/.0115f); x+=tilt.x*hit*.10f+tilt.y*5.f;
+            float u=x/46.f, c=floor(u), e=(u-c-.5f)*5.2f, h=h01(int(c),401), b=h01(int(floor(x/92.f)),402);
+            float3 warm=float3(1.f,.66f,.34f), neon=b<.34f?float3(.14f,.72f,1.f):b<.62f?float3(1.f,.22f,.66f):b<.80f?float3(.40f,.30f,1.f):warm;
+            float3 col=warm*(exp(-e*e)*(.25f+1.5f*h*h)+.05f)+neon*.16f*sstep(.35f,.8f,vnoise(x/21.f,3.f)); return col*(tall*(.25f+1.5f*sstep(.30f,.80f,vnoise(p.x*.16f+t*.5f,p.y*.16f-t*.7f)))*sstep(-5200.f,-1500.f,x)*sstep(3300.f,1500.f,hit)/(1.f+hit/700.f)); }
+        last=s; f0=f1; s*=1.50f; }
+    return float3(0.f);
 }
 
 // Rounded beads have a bright rim, a refracted core and a thinning wake.
