@@ -1143,7 +1143,7 @@ int main() {
 
         // 16d. Motorcycle Engine DSP stability across all 7 bike classes (idle, cruise, redline, overrun decel)
         {
-            const char* const name[] = {"supermoto", "bagger"};
+            const char* const name[] = {"supermoto", "bagger", "triple", "four", "cruiser", "scrambler", "single"};
             static_assert(std::size(name) == std::size(RECORDED));
             for (int i = 0; i < int(std::size(RECORDED)); i++) {
                 const std::string voice = (std::filesystem::path(__FILE__).parent_path().parent_path() / "assets/moto" / (std::string(name[i]) + ".voice")).string();

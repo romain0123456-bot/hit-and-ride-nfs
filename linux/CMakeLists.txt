@@ -98,6 +98,11 @@ add_dependencies(tests ride_test nfstest)
 add_test(NAME ride_test COMMAND ride_test)
 add_test(NAME nfstest COMMAND nfstest)
 
+add_executable(voice_test EXCLUDE_FROM_ALL ${ROOT}/tests/voice_test.cpp)
+target_link_libraries(voice_test PRIVATE ride_sim)
+add_dependencies(tests voice_test)
+add_test(NAME voice_test COMMAND voice_test ${ROOT})
+
 # Keep only the game logic used by this test, leaving out hardware backends.
 add_executable(career_test EXCLUDE_FROM_ALL ${ROOT}/tests/career_test.cpp ${ROOT}/src/game.mm ${ROOT}/src/game_career.mm)
 target_compile_options(career_test PRIVATE -ffunction-sections -fdata-sections)
