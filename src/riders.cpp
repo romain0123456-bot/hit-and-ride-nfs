@@ -1,6 +1,7 @@
 // Who is in the race, on what, and against what traffic. All names are made up.
 #include "race.h"
 #include "sound.h"
+#include "exhaust.h"
 
 int bikeRedline(int idx){
     return int(engineSpec(bikeList()[std::clamp(idx,0,BIKES())].engine).redline);
@@ -82,7 +83,7 @@ BikeSpec supermotoRide(){
     return B;
 }
 float BikeSpec::top() const {
-    const float free=std::min(cbrtf(power/drag),speedScale()*transmission(engine).gear[6]);
+    const float free=std::min(cbrtf(power*(1+.75f*blown)/drag),speedScale()*transmission(engine).gear[6]);
     return most>0?std::min(free,most):free;
 }
 BikeSpec tunedBike(int idx, const Tuning& t, int crew){
@@ -104,6 +105,7 @@ BikeSpec tunedBike(int idx, const Tuning& t, int crew){
     const int sw=std::clamp(t.swingarm,0,2);
     const int bm=std::clamp(t.boostMap,0,BOOST_MAP_COUNT-1);
     static const float BM_PWR[3]={.96f,1.f,1.07f}, BM_PUL[3]={1.06f,1.f,1.04f}, BM_DRG[3]={1.01f,1.f,.975f};
+    B.blown=TURBO_PULL[std::clamp(t.level[UP_TURBO],0,3)];
     B.finalDrive=1.f+.12f*gr;
     B.power *= PWR[eng] * BM_PWR[bm] * (crew==CREW_APEX ? 1.03f : 1.f);
     B.drag  *= DRG[eng] * BM_DRG[bm] * (1.f - .17f * std::max(0.f, gr));
@@ -118,6 +120,7 @@ BikeBench benchBike(int idx, const Tuning& t, int crew){
     const auto& motor=motorFeel(B.engine);
     const auto& box=transmission(B.engine);
     const float idle=idleRatio(B.engine), top=B.speedScale(), v100=100.f/3.6f;
+    const int turbo=std::clamp(t.level[UP_TURBO],0,3); float spool=0; auto forced=[&](float p,float v){ return std::min(B.pull*p*(1+B.blown*spool),B.power*(1+.75f*B.blown*spool)/std::max(v,8.f)); };
     // 0 -> 100 km/h geared simulation matching Race::move drivetrain equations.
     float v=0.f, thr=0.f, shiftLock=0.f, sprintT=0.f;
     int gear=1;
@@ -132,20 +135,22 @@ BikeBench benchBike(int idx, const Tuning& t, int crew){
         const float leverage=.68f+.40f*box.gear[1]/box.gear[gear];
         const float torque=std::min(1.16f,motor.pullAt(coupled)*leverage);
         const float revCut=shiftLock>0.f?0.f:(r>1.01f&&gear==6)?.08f:1.f;
-        const float push=thr*revCut*std::min(B.pull*torque,B.power/std::max(v,8.f));
+        spool=spoolStep(spool,turbo,coupled,thr,DT);
+        const float push=thr*revCut*forced(torque,v);
         const float hold=B.drag*v*v+.25f;
         v=std::max(0.f,v+(push-hold)*DT);
         sprintT=step*DT;
     }
     // 80 km/h 3rd-gear 1.0 s roll-on speed gain (km/h), matching throttle ramp from closed.
-    float vr=80.f/3.6f, tr=0.f;
+    float vr=80.f/3.6f, tr=0.f; spool=0;
     const float lev3=.68f+.40f*box.gear[1]/box.gear[3];
     for(int step=0;step<120;++step){
         tr+=(1.f-tr)*openK;
         const float r=vr/(top*box.gear[3]);
         const float coupled=std::clamp(r,idle,1.03f);
         const float torque=std::min(1.16f,motor.pullAt(coupled)*lev3);
-        const float push=tr*std::min(B.pull*torque,B.power/std::max(vr,8.f));
+        spool=spoolStep(spool,turbo,coupled,tr,DT);
+        const float push=tr*forced(torque,vr);
         const float hold=B.drag*vr*vr+.25f;
         vr=std::max(0.f,vr+(push-hold)*DT);
     }
@@ -160,11 +165,12 @@ BikeBench benchBike(int idx, const Tuning& t, int crew){
     // True flat-road equilibrium top speed (including rolling resistance + 6th gear ceiling).
     float lo=10.f, hi=std::min(150.f,top*box.gear[6]*1.01f);
     const float lev6=.68f+.40f*box.gear[1]/box.gear[6];
+    spool=turbo?1.f:0.f;
     for(int it=0;it<24;++it){
         const float mid=.5f*(lo+hi);
         const float r=mid/(top*box.gear[6]);
         const float torque=std::min(1.16f,motor.pullAt(std::clamp(r,idle,1.03f))*lev6);
-        const float push=std::min(B.pull*torque,B.power/std::max(mid,8.f));
+        const float push=forced(torque,mid);
         const float hold=B.drag*mid*mid+.25f;
         if(push>hold) lo=mid; else hi=mid;
     }

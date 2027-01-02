@@ -99,7 +99,7 @@ int main() {
     CHECK(bJack.pull > b3.pull, "CREW_JACKALS perk did not boost launch pull");
     CHECK(paintList().size() >= 12, "expected >=12 underground paints, got %zu", paintList().size());
     CHECK(neonList().size() >= 9, "expected >=9 neon options, got %zu", neonList().size());
-    CHECK(flameList().size() == 4, "expected 4 NOS flame options, got %zu", flameList().size());
+    CHECK(flameList().size() == 5, "expected 5 NOS flame options, got %zu", flameList().size());
     for (int ri = 0; ri < int(riderList().size()); ri++) {
         const auto& r = riderList()[size_t(ri)];
         CHECK(r.weapon == 0, "rider %s still has Road Rash weapon %d", r.name.c_str(), r.weapon);

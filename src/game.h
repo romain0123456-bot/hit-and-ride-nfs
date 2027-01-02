@@ -4,6 +4,7 @@
 #include "camera.h"
 #include "garage.h"          // after camera.h: they bring in `using namespace simd`, which Apple's headers cannot take
 #include "garagespot.h"
+#include "exhaust.h"
 #include "tv.h"
 #include "sound.h"
 #include "feel.h"
@@ -135,7 +136,7 @@ private:
     std::atomic<int> radioJob{0}, worldJob{0};
     float bustAt=0, placeT=9, lostT=0, wrongT=0, bendT=0, copGap=999; int bend=0, cop=0, placeWas=0; bool hard=false;
     void ask(int track,int timeOfDay,bool models=false); void go(std::function<void()> f); void attract(float from=-1); void ride(); void launchMission(int idx); void launchChrono(int trackIdx, bool freeMode=false);
-    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedPose(); void arrive(const GarageFront&f,int tab,const std::string&name); void frontPage(const Keys&k,float dt); void drawFront(UI&u); void garageChange(int item,int dir,bool enter); void garageBuy(); void dress();
+    void homePage(const Keys&k,float dt); void homeAction(int r,int dir=0); void launchFreeRide(); void shed(int kind=-1); void shedPage(const Keys&k,float dt,bool busy); void shedPose(); void arrive(const GarageFront&f,int tab,const std::string&name); void frontPage(const Keys&k,float dt); void drawFront(UI&u); void garageChange(int item,int dir,bool enter); void exhaustDemo(int stage); int demoStage=1, demoShots=0; float demoT=0, demoWait=0; void splitParts(); void garageBuy(); void dress();
     void happened(const Event&e); void hear(const Race&g,const Event&e); void watch(float dt); void startLamps(const Race&g); void poiBeacons(); void grantRewards(bool won,int place,bool isOutrun);
     bool over(float x,float y,float w,float h); void setHelp(bool on); void setCam(int c); int vehicles() const; void open(int p); void panelKeys(const Keys&k); void menuBar(int n);
     void change(int row,int dir); void rename(); void spell(const Keys&k); void tally(const char*k,float v=1); void gone();

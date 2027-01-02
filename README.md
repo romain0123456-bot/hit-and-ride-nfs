@@ -38,7 +38,11 @@ A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built
 - **Rain & Flames Underground VFX + Realistic 4-Step Clutch-Drop Burnout:**
   - **Dynamic Colored Exhaust Flame Reflections on Puddles:** every **NOS boost**, **Pops & Bangs** crackle, and **Anti-Lag** burst projects a real-time colored dynamic `Light` matching your chosen exhaust flame hue onto rain puddles, wet asphalt, and tunnel walls, plus persistent rubber skidmarks and 1st-person visor raindrops.
   - **Realistic Clutch Burnout:** hold **Front Brake (`Down`/`L2`) + Clutch (`Shift`/`L1`) + Throttle (`Up`/`R2`)** to stage & rev, then **release Clutch** — the rear tire breaks traction *gradually*, spins in a neon-lit smoke cloud, warms up (`PNEU °C`), and hooks into a **Burnout Launch** when you release the front brake.
-  - **Dyno ECU Boost Map (`ÉCO / STREET / RACE`) & Exhaust Mode (`STOCK / POPS & BANGS / ANTI-LAG`)** inside Performance Shops with live HP/Nm power curves.
+  - **Dyno ECU Boost Map (`ÉCO / STREET / RACE`) & Pops (`STOCK / POPS & BANGS / ANTI-LAG`, with another exhaust; anti-lag needs a turbo)** inside Performance Shops with live HP/Nm power curves.
+- **Five preparations for every bike, each one you can hear and feel:**
+  - **Cartographie** (power), **allègement** (weight), **échappement**, **turbo** and **réserve NOS**, three stages each, bought in the workshop. Saves from before keep what was paid for: the old part `TURBO / NOS` becomes both.
+  - **Exhausts** (`src/exhaust.h`): a bike never spits fire through the exhaust it came with. Each of the seven bikes has its own line, with its own timbre, its own rhythm of bangs and its own flame, mirrored in puddles and wet tarmac.
+  - **Turbo:** it builds pressure with revs and throttle, pulls up to 46 % harder, whistles higher and higher, and lets go through its valve when the throttle shuts or a gear goes in.
 - **Arcade-Sim Stunts, Adaptive Audio, Deep Customisation & 24h Dynamic Lighting:**
   - **Stoppies**, **clutch-kick wheelies**, **footpeg sparks**, **turbo spool + BOV flutter**, **Tunnel Reverb + music ducking**, **6 persistent 2000s Underground FM stations** (`J`/`K`), **Visual Star Rating (`0.5★..5.0★`) & Magazine Covers**, **3D Holographic GPS**, **Street X / Drift**, **Live 24h Cycle (`Matin → Jour → Soir → Nuit`)**, and **`NUIT NÉON PLUVIEUSE`** preset.
 

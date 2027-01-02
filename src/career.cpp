@@ -1,5 +1,6 @@
 // Underground Moto career data: modes, day/night lighting profiles, crews, garage upgrades, missions, city districts, and FM radio stations.
 #include "career.h"
+#include "exhaust.h"
 #include "winter.h"
 #include "citygrid.h"
 #include "garagespot.h"
@@ -216,16 +217,18 @@ const char* cityDistrictName(float frac){
 }
 
 const char* partName(int part){
-    static const char* const N[UP_COUNT]={"MOTEUR / ECU","TURBO / NOS","FREINS","PNEUS & SUSP.","ALLÈGEMENT"};
+    static const char* const N[UP_COUNT]={"CARTOGRAPHIE","TURBO","FREINS","PNEUS & SUSP.","ALLÈGEMENT","RÉSERVE NOS","ÉCHAPPEMENT"};
     return N[std::clamp(part,0,UP_COUNT-1)];
 }
 const char* partDesc(int part){
     static const char* const D[UP_COUNT]={
         "Puissance accrue, accélération plus vive et vitesse de pointe en hausse",
-        "Bouteilles NOS supplémentaires (jusqu'à 4), boost renforcé et recharge plus rapide",
+        "Beaucoup plus de couple dès que la pression monte, avec le sifflement et la décharge",
         "Disques carbone-céramique pour un freinage plus mordant et des entrées serrées",
         "Gomme slick et fourche préparée pour plus d'adhérence, d'angle et d'agilité",
-        "Carénage carbone pour des départs 0-100 et reprises Drag plus explosifs"
+        "Carénage carbone pour des départs 0-100 et reprises Drag plus explosifs",
+        "Bouteilles NOS supplémentaires (jusqu'à 4), boost renforcé et recharge plus rapide",
+        "Une ligne propre à cette moto : son timbre, ses détonations et ses flammes"
     };
     return D[std::clamp(part,0,UP_COUNT-1)];
 }
@@ -234,7 +237,7 @@ const char* stageName(int lvl){
     return S[std::clamp(lvl,0,3)];
 }
 int partCost(int part, int nextLevel){
-    static const int BASE[UP_COUNT]={900,850,650,750,700};
+    static const int BASE[UP_COUNT]={900,1100,650,750,700,600,800};
     static const float MUL[4]={0.f,1.0f,2.25f,4.6f};
     if(nextLevel<1||nextLevel>3) return 0;
     return int(roundf(BASE[std::clamp(part,0,UP_COUNT-1)] * MUL[nextLevel] / 50.f)) * 50;
@@ -261,13 +264,16 @@ const std::vector<NeonSpec>& neonList(){
 
 const std::vector<FlameSpec>& flameList(){
     static const std::vector<FlameSpec> L={
-        {"NITRO BLUE",    v3(.35f,.68f,1.f),   v3(1.f,.38f,.06f), 0x38A8FF},
+        {"D'ORIGINE",      v3(1.f,.80f,.42f),   v3(1.f,.34f,.05f), 0xFF8A2A},          // shown as the flame of the bike's own exhaust: flameOf()
         {"PLASMA VIOLET", v3(.72f,.30f,1.f),   v3(1.f,.12f,.62f), 0xB84DFF},
         {"ACID GREEN",    v3(.30f,1.f,.35f),   v3(.05f,.85f,.50f),0x30FF68},
         {"SOLAR ORANGE",  v3(1.f,.85f,.30f),   v3(1.f,.24f,.02f), 0xFF6A10},
+        {"NITRO BLUE",    v3(.35f,.68f,1.f),   v3(.06f,.24f,1.f), 0x38A8FF},
     };
     return L;
 }
+
+FlameSpec flameOf(int flame,int model){ return flame<=0||flame>=int(flameList().size())?exhaustKit(model).flame:flameList()[size_t(flame)]; }
 
 const char* finishName(int f){
     static const char* const N[FINISH_COUNT]={"BRILLANT","MAT SATIN","MÉTALLISÉ","NACRÉ CAMÉLÉON","CHROME MIROIR"};
@@ -290,15 +296,17 @@ const char* boostMapName(int m){
     return N[std::clamp(m,0,BOOST_MAP_COUNT-1)];
 }
 const char* exhaustModeName(int m){
-    static const char* const N[EXHAUST_MODE_COUNT]={"STOCK (SOBRE)","POPS & BANGS","ANTI-LAG (RAFALE)"};
+    static const char* const N[EXHAUST_MODE_COUNT]={"SOBRE","POPS & BANGS","ANTI-LAG (RAFALE)"};
     return N[std::clamp(m,0,EXHAUST_MODE_COUNT-1)];
 }
 const char* dynoRowHint(int row, const Tuning& t){
-    if(row==UP_ENGINE) return "MOTEUR : +puissance haut régime, V.Max en hausse & timbre d'échappement plus expressif.";
-    if(row==UP_TURBO)  return "TURBO / NOS : +1 bouteille NOS (max 4), boost plus fort & recharge accélérée.";
+    if(row==UP_ENGINE) return "CARTOGRAPHIE : reprogrammation de l'injection, +puissance à haut régime & V.Max en hausse.";
+    if(row==UP_TURBO)  return "TURBO : gros gain de couple quand la pression monte, sifflement & décharge à chaque lâcher de gaz.";
     if(row==UP_BRAKES) return "FREINS : distance 100->0 raccourcie sur sec & pluie, freinages plus tardifs.";
     if(row==UP_TIRES)  return "PNEUS : +angle en courbe, freinage sec/pluie amélioré (tunnels toujours secs).";
     if(row==UP_WEIGHT) return "ALLÈGEMENT : 0-100 & reprises plus vifs, changements d'angle plus rapides.";
+    if(row==UP_NOS)    return "RÉSERVE NOS : +1 bouteille (max 4), boost plus long, plus fort & recharge accélérée.";
+    if(row==UP_EXHAUST) return "ÉCHAPPEMENT : une ligne propre à cette moto, avec son timbre, ses détonations et ses flammes.";
     if(row==UP_COUNT){
         if(t.gearRatio<-.15f) return "BOÎTE COURTE : 0-100 & reprises +vives (Drag/Ville) · V.Max autoroute réduite.";
         if(t.gearRatio>.15f)  return "BOÎTE LONGUE : V.Max Autoroute A8 en hausse · accélérations plus progressives.";
@@ -314,9 +322,9 @@ const char* dynoRowHint(int row, const Tuning& t){
         if(t.boostMap==2) return "CARTO RACE : souffle turbo & pointe max — plus exigeant sur chaussée mouillée.";
         return "CARTO STREET : équilibre relances rapides et contrôle sur sec comme sous pluie.";
     }
-    if(t.exhaustMode==0) return "ÉCHAPPEMENT STOCK : sonorité propre et discrète sans crépitements.";
-    if(t.exhaustMode==2) return "ANTI-LAG : maintien de pression turbo au lâcher de gaz & rafales à l'échappement.";
-    return "POPS & BANGS : crépitements sportifs à la décélération et aux rétrogradages.";
+    if(t.exhaustMode==0) return "PÉTARADES SOBRES : une flamme aux passages de rapport à haut régime, rien à la décélération.";
+    if(t.exhaustMode==2) return "ANTI-LAG : avec un turbo, garde la pression au lâcher de gaz & rafales à l'échappement.";
+    return "POPS & BANGS : détonations et flammes à la décélération et aux changements de rapport.";
 }
 const std::vector<AccentSpec>& accentList(){
     static const std::vector<AccentSpec> L={

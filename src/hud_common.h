@@ -167,7 +167,7 @@ inline void ugBikeCard(UI&u,float px,float py,float pw,int bikeIdx,const Tuning&
     ugSegBar(u,px+182,py+99,pw-204,14,std::clamp((4.6f-F.sprint0100)/2.4f,.10f,1.f),UG_CYAN(1),a,10);
     u.text("MANIABILITÉ",px+22,py+146,19,W(.74f*a),BOLD_I,0,1);
     ugSegBar(u,px+182,py+131,pw-204,14,std::clamp((44.f-F.cornerR)/26.f,.10f,1.f),UG_CYAN(1),a,10);
-    const int nosLv=std::clamp(tu.level[UP_TURBO],0,3);
+    const int nosLv=std::clamp(tu.level[UP_NOS],0,3);
     char nbuf[32]; if(nosLv>0) snprintf(nbuf,sizeof nbuf,"STAGE %d (%d BOUT.)",nosLv,tu.maxTanks()); else snprintf(nbuf,sizeof nbuf,"ORIGINE (%d BOUT.)",tu.maxTanks());
     u.text("NITRO :",px+22,py+180,19,W(.74f*a),BOLD_I,0,1);
     u.text(nbuf,px+pw-22,py+180,19,nosLv>0?UG_CYAN(a):W(.88f*a),BLACK_I,2,1);
