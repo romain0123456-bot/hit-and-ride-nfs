@@ -10,14 +10,14 @@
 // An engine is a row of small explosions pushed through pipes. Which bike you hear depends mostly on when each cylinder fires.
 struct EngineSpec { int cyl; float fire[4]; float idle,redline; float pipe,muffler,bark,howl,whine,depth; };      // firing moments (0..1 of two turns), revs a minute, metres of pipe, tone
 const EngineSpec& engineSpec(int bike);
-// One bike, the supermoto, is not calculated but recorded: single working cycles of a real V-twin, sorted by engine speed (tools/engine_voice.py)
-struct Voice { struct Drawer { float rpm=0; int count=0, len=0, tail=0; std::vector<float> d; }; std::vector<Drawer> drawer; };          // every cycle is followed by the start of the next one, to fade over
+// One bike, the supermoto, is not calculated but recorded: a real V-twin revved up and down, with a mark at the same moment of every working cycle (tools/engine_voice.py)
+struct Voice { struct Cycle { float at=0, len=0; int next=-1; }; std::vector<float> d; std::vector<Cycle> cycle; std::vector<float> like; static constexpr int RATE=32000, MOST=512; };          // like[a*n+b]: how well b can stand in for a
 bool loadVoice(const std::string&file); constexpr int RECORDED=5;          // without the file this engine is calculated like the others
 
 struct Engine {
     void set(int bike,uint32_t seed); float tick(float revs,float gas,float tune=0.f,bool limiter=false);      // revs a minute, throttle (0..1), upgrade timbre (0=stock..1=stage3)
 private:
-    float recorded(float revs,float gas,float tune,bool limiter); const Voice*voice=nullptr; int now[16]={}, was[16]={}; float cut=1, pop=0; snd::Filter shut; snd::High1 rumble{32};
+    float recorded(float revs,float gas,float tune,bool limiter); const Voice*voice=nullptr; int here=0, there=0, run=0; float cut=1, period=0, blend=1, used[Voice::MOST]={}; snd::Filter shut; snd::High1 rumble{32};
     EngineSpec e{}; snd::Dice r{1}; double turn=0; float strength[4]={1,1,1,1}, hot[4]={}, closedTime=0, cutPhase=0, load=0, out1=0; int last[4]={-1,-1,-1,-1};
     snd::Delay head[4]={snd::Delay(1024),snd::Delay(1024),snd::Delay(1024),snd::Delay(1024)}, tail{2048}, box[3]={snd::Delay(1024),snd::Delay(1024),snd::Delay(1024)}, air{1024};
     snd::Low1 hl[4],tl,bl[3],soft,gust,al; snd::Filter body,intake,edge; snd::High1 dc{28}; snd::Low1 smooth{9000};
