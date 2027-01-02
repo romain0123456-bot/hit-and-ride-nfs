@@ -4,6 +4,8 @@
 #include "nicemap.h"
 #include "niceways.h"
 #include "career.h"
+#include "nicesaleyaway.h"
+#include "stunt.h"
 
 namespace nicetown {
 static bool garageAt(float2 mid);
@@ -20,6 +22,7 @@ static bool onSeaFront(float2 p){ const float d=p.y-promKerb(p.x); return p.x>-2
 static int rossettiHouse(const NiceMap::House& h){ static const float AT[][2]={{819.2f,-220.1f},{832.6f,-221.7f},{853.7f,-203.6f},{857.8f,-214.1f},{843.5f,-185.4f},{829.3f,-182.7f},{846.2f,-228.4f}}; for(int i=0;i<7;i++) if(fabsf(h.c.x-AT[i][0])<1.5f&&fabsf(h.c.y-AT[i][1])<1.5f) return i+1; return 0; }
 static void rossettiDress(CityGeo&O,Geo&P,float3 a,float3 b,float base,float top,const Spec&s,int bays,int r,bool bare);
 static void rossettiSquare(const CityGrid& G,CityGeo& O);
+namespace centre { static const float2 HEART={1135.f,196.f}; }          // the statue of Place Garibaldi (see nicecentre.h)
 static bool ontoRossetti(float2 a,float2 b){ const float2 d=simd_normalize(b-a),n=simd_make_float2(d.y,-d.x),to=simd_make_float2(828.f,-203.f)-(a+b)*.5f; return simd_length(to)<30&&simd_dot(simd_normalize(to),n)>.35f; }          // does this wall look onto the square
 // what a house looks like, from where it stands and how tall it is
 static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
@@ -34,6 +37,8 @@ static Spec specOf(const CityGrid& G,const NiceMap::House& h,int seed){
     if(onSeaFront(h.c)&&h.nature==0){ static const float3 PALE[6]={v3(.96f,.93f,.86f),v3(.97f,.96f,.92f),v3(.94f,.89f,.77f),v3(.92f,.87f,.80f),v3(.93f,.81f,.74f),v3(.91f,.82f,.61f)}; s.tint=PALE[int(R(9)*(R(10)<.9f?4.99f:5.99f))]; s.mat=1; s.shutters=R(11)<.25f; }          // the front on the sea is pale
     if(h.nature==0&&H<32&&byThePort(h.c)){ static const float3 LIGURE[5]={v3(.78f,.30f,.18f),v3(.90f,.55f,.20f),v3(.94f,.72f,.30f),v3(.86f,.46f,.32f),v3(.95f,.82f,.52f)}; s.tint=LIGURE[int(R(12)*4.99f)]; s.mat=1; s.shutters=true; }   // the ochre and red fronts round the port
     if(isNegresco(h)){ s.tint=v3(1.f,1.f,1.f); s.style=0; s.mat=1; s.shutters=false; s.bay=3.3f; s.ww=.42f; s.wh=.66f; }
+    if(h.nature==0&&h.floors==0&&simd_distance(h.c,simd_make_float2(1008.f,272.f))<42.f){ s.tint=v3(1.f,.98f,.95f); s.style=1; s.gk=0; s.nf=0; s.shutters=false; s.mat=2; }          // the museum of modern art
+    if(h.nature==0&&H<30&&simd_distance(h.c,centre::HEART)<82.f){ s.tint=v3(.92f,.64f,.22f); s.mat=1; s.shutters=true; s.style=0; }
     if(const int r=rossettiHouse(h)){ static const float3 TINT[7]={v3(.66f,.16f,.09f),v3(.80f,.34f,.18f),v3(.88f,.60f,.20f),v3(.84f,.43f,.13f),v3(.90f,.64f,.24f),v3(.86f,.66f,.36f),v3(.84f,.46f,.16f)};
         s.tint=TINT[r-1]; s.style=0; s.mat=1; s.shutters=true; s.seed=s.seed/5*5+(r==2||r==5?3:1); s.bay=2.5f; s.ww=.42f; s.wh=.64f; s.gk=1; }                  // warm renders and green shutters
     return s;
@@ -155,7 +160,7 @@ static void plants(const CityGrid& G,CityGeo& O){
     const float U[4][3]={{28,84,420},{32,96,520},{28,100,700},{34,104,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
     std::vector<float2> shown; for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3) continue;
         if(underRoad(G,t.x,t.z,11)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // not drawn under a viaduct: nothing to run into either
-        if(green::taken(t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // room for the water, the paths and the sculptures
+        if(green::taken(t.x,t.z)||hypotf(t.x-1135.f,t.z-196.f)<13.f||hypotf(t.x-143.5f,t.z+384.f)<17.f||hypotf(t.x-89.9f,t.z+397.2f)<8.f){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // room for the water, the paths and the sculptures
         if(t.kind==2&&seaSide(*G.real,t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // none on the sea side: its trunk must not stop anyone either
         if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(.52f,.09f,.25f),v3(.05f,.50f,.90f),v3(.26f,.11f,.66f),v3(.05f,.80f,.45f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m
             const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); bool lit=false; for(const auto&q:shown) lit|=hypotf(q.x-t.x,q.y-t.z)<11; if(!lit) shown.push_back(simd_make_float2(t.x,t.z));          // one lit crown in a clump: several lights on the same ground burn it out
@@ -169,6 +174,7 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "nicechateaudraw.h"
 #include "niceport.h"
 #include "nicefront.h"
+#include "nicecentre.h"
 static bool byThePort(float2 p){ return p.x>1300&&p.y>-520&&port::away(p)<95.f; }
 }
 #include "garagefront.h"
@@ -176,7 +182,7 @@ namespace nicetown {
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
     cityPoisOf("nice"); garages(G,O);          // the four garages, on the walls their places stand in front of
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); harbour(G,O); rauba(G,O); beaches(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); harbour(G,O); rauba(G,O); beaches(G,O); centre::market(G,O); centre::show(G,O); centre::garibaldi(G,O); centre::mamac(G,O); centre::carousel(G,O); centre::theatre(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }

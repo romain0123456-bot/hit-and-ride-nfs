@@ -4,7 +4,7 @@
 
 // IGN houses that one of the landmarks replaces, known by where they stand
 static bool isMonument(const NiceMap::House& h){
-    static const float AT[][2]={{-976.3f,539.1f},{-33.6f,465.1f},{-.5f,482.1f},{774.9f,-206.4f},{809.5f,-195.f},{531.8f,-383.9f},{-228.9f,-411.6f},{-242.1f,-439.7f},{-276.2f,640.3f},{1056.3f,418.5f}};
+    static const float AT[][2]={{-976.3f,539.1f},{-33.6f,465.1f},{-.5f,482.1f},{774.9f,-206.4f},{809.5f,-195.f},{531.8f,-383.9f},{-228.9f,-411.6f},{-242.1f,-439.7f},{-276.2f,640.3f},{1056.3f,418.5f},{89.9f,-397.2f},{142.9f,-380.f}};
     for(const auto& a:AT) if(fabsf(h.c.x-a[0])<2.f&&fabsf(h.c.y-a[1])<2.f) return true;
     return false;
 }

@@ -1,5 +1,6 @@
 // Coming off: the rider becomes fifteen joints held together by sticks, the bike slides on alone; then he gets up and runs back to it.
 #include "race.h"
+#include "stunt.h"
 #include "citygrid.h"
 #include "math.h"
 #include <array>
@@ -146,7 +147,7 @@ void Race::tumble(int i){
         onFoot(k,D.q,D.p,nullptr); if((d<.16f&&!behind&&k.stateT>UP_T)||k.stateT>14){ k.state=MOUNT; k.stateT=0; for(int j=0;j<15;j++) D.q[j]=D.p[j]; k.bvx=k.bvz=0; } }
     else if(k.state==MOUNT){ const float l=smooth((k.stateT-.22f)/(LIFT_T-.24f)); k.lean=k.tip*1.44f*(1-l); if(!openCity()) k.yaw=remainderf(k.yaw+remainderf(T.dir(n.i)-k.yaw,6.2831853f)*ease(2.6f*l),6.2831853f); onFoot(k,D.q,D.p,nullptr);
         if(k.stateT>=MOUNT_T){ k.state=RIDING; k.stateT=0; k.lean=0; k.speed=2.4f; k.gear=1; k.hp=.65f; k.safe=3; k.cool=.6f; k.steer=0; k.vy=0; k.landed=0; events.push_back({BACK,i,1}); } }
-    if(gone){ k.state=RIDING; if(openCity()){ float rx,rz,ry; cityGrid().startPose(rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
+    if(gone){ k.state=RIDING; if(mode==MODE_STUNT) placeAt(k,stunt::START_X,stunt::START_Z,stunt::START_YAW,0.f); else if(openCity()){ float rx,rz,ry; cityGrid().startPose(rx,rz,ry); placeAt(k,rx,rz,ry,0.f); } else { place(k,k.s,std::clamp(k.d,-2.f,2.f),10); } k.safe=3; events.push_back({RESET,i,1}); } }
 
 // ================================================================ one moment on disk: everything needed to draw it again
 void Race::write(FILE*f,const std::vector<Event>&ev,int version) const {
