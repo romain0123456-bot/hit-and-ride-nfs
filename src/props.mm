@@ -168,8 +168,7 @@ void Props::build(id<MTLDevice> dev,id<MTLCommandQueue> q,const std::string&root
     auto pack=[&](Strip&t,std::initializer_list<const Geo*> l,const Geo*pl,const Geo*sg,const Geo*fr,const Geo*ne){ float3 lo=v3(1e9,1e9,1e9),hi=-lo; for(auto*x:l) if(x) for(auto&v:x->v){ float3 p=v3(v.p.x,v.p.y,v.p.z); lo=simd_min(lo,p); hi=simd_max(hi,p); } t.c=(lo+hi)/2; t.r=length(hi-lo)/2; auto up=[&](const Geo*g){ return g&&g->i.size()?upload(dev,*g):Mesh{}; }; t.plain=up(pl); t.signs=up(sg); t.signs.base=signs; t.front=up(fr); t.neon=up(ne); t.neon.base=neon; };
     const bool town=T.def.biome==CITY; for(int c=0;c<C;c++){ const Geo*f=town?&city.front[c]:nullptr,*e=town?&city.neon[c]:nullptr; pack(strips[c],{&G[c],&S[c],&Wr[c],f,e},&G[c],&S[c],f,e); if(Wr[c].i.size()) strips[c].wires=upload(dev,Wr[c]); }
     walkers=std::move(city.walkers);
-    steps.clear();
-    for(auto& step:city.steps) steps.push_back(upload(dev,step));
+    if(!walkers.empty()){ if(people.mesh.empty()) people.load(dev,q,root); for(auto&w:walkers) w.stride=people.stride[w.style]; }
     tram=city.tram.i.empty()?Mesh{}:upload(dev,city.tram);
     if(town){ for(size_t b=0;b<city.bPlain.size();b++) if(city.bPlain[b].i.size()||city.bFront[b].i.size()){ blocks.push_back({}); pack(blocks.back(),{&city.bPlain[b],&city.bFront[b],&city.bNeon[b]},&city.bPlain[b],nullptr,&city.bFront[b],&city.bNeon[b]); if(b<city.bReach.size()) blocks.back().reach=city.bReach[b]; }
         for(auto&x:city.grown) if(x.at.size()){ Scatter k; k.all=std::move(x.at); for(int l=0;l<3;l++){ k.lod[l].push_back({upload(dev,x.lod[l].i.empty()?simplify(x.lod[0],l==1?.30f:.10f):x.lod[l]),0,simd_make_float4(1,1,1,1)}); if(x.leaf[l].i.size()){ static id<MTLTexture> spray; if(!spray) spray=leafTex(dev,q); Mesh m=upload(dev,x.leaf[l]); m.base=spray; k.lod[l].push_back({m,2,simd_make_float4(1,1,1,1)}); } k.upto[l]=x.upto[l]; } kinds.push_back(std::move(k)); }

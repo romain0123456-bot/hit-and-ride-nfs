@@ -176,82 +176,13 @@ static void shopfront(Geo&P,Geo&E,std::vector<Light>&L,float3 c,float3 n,float w
             if(here-lastLight>16){ lastLight=here; const bool tube=vivid&&!(id%3==0&&SHOP[id][1]<'a'); float3 k=tube?NEON[int(h01(id,77)*9)].l:v3(1,.78f,.48f); L.push_back({make_float4(q+n*1.6f+v3(0,2.5f,0),vivid?12:10),make_float4(k*(tube?52:28),0),make_float4(0,-1,0,-1)}); } } }
     if(busy && R(90,6)<(vivid?.80f:.38f)){ int id=int(R(0,7)*16); float x=(R(0,8)-.5f)*(w-2), y=s.gh+2.1f, bw=1.05f, bh=3.8f; if(y+bh/2<heightOf(s)){ float3 q=c+t*x+n*(.40f+bw/2)+v3(0,y,0); box(P,q,v3(.16f,bh+.10f,bw+.10f),yw,DARK,DM); board(E,q+t*.09f,bw,bh,-n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); board(E,q-t*.09f,bw,bh,n,v3(0,1,0),bladeR(id),{0,uint8_t(R(0,12)*255),42,0}); if(vivid) L.push_back({make_float4(q+n*1.1f-v3(0,.8f,0),13),make_float4(NEON[BLADEC[id]].l*70,0),make_float4(0,-1,0,-1)}); } }
 }
-// Shared walk cycle. The support foot moves backwards at walking speed,
-// the other foot swings forward. The same proportions are used at rest.
-enum class Posture { Walk, Stand, Sit };
-static void pedestrian(Geo& g,float3 p,float3 f,Posture pose,u8x4 shirt,float phase=0,int style=-1){
+// Everybody who stands or sits somewhere: noted here while the town is built, drawn one by one like those who walk.
+// p = where the feet are, or the foot of the chair; f = which way they look.
+enum class Posture { Stand=1, Sit };
+static std::vector<Stroll> placed;
+static void pedestrian(Geo&,float3 p,float3 f,Posture pose,u8x4 shirt,float phase=0,int style=-1){
     if(style<0) style=std::abs(int(p.x*3+p.z))%Stroll::styles;
-    constexpr u8x4 skins[]={{206,148,108,255},{146,88,60,255},{234,177,142,255}};
-    constexpr u8x4 fabrics[]={{45,61,83,255},{201,176,132,255},{54,58,66,255}};
-    constexpr u8x4 heads[]={{66,42,29,255},{40,32,28,255},{142,81,45,255}};
-    const auto skin=skins[style],denim=fabrics[style],hair=heads[style];
-    constexpr u8x4 cotton={0,210,0,0}, shoe={236,230,212,255};
-    const bool walk=pose==Posture::Walk, sit=pose==Posture::Sit;
-    const auto cloth=walk?u8x4{0,180,0,200}:cotton;
-    auto up=v3(0,1,0), right=cross(up,f);
-    float hip=sit?.54f:walk?.895f-.023f*cosf(12.56637f*phase):.90f;
-    float sway=walk?sinf(6.283185f*phase)*.027f:0;
-    auto base=p+up*hip+right*sway;
-    auto ring=[&](float3 c,float r,float end,float h,u8x4 col,u8x4 mat){
-        tube(g,{c,c+up*h},r,end,9,col,mat);
-    };
-    float yaw=yawOf(along(f)), height=style==1?.035f:style==2?-.036f:0;
-    auto shoulderLine=base+up*(.42f+height);
-    ring(base-up*.065f,.146f,.134f,.15f,denim,cotton);
-    // Fitted waist and sloped shoulders. Offset the head slightly forward.
-    tube(g,{base+up*.02f,base+up*.18f,shoulderLine,shoulderLine+up*.029f},
-         .145f,.18f,10,shirt,cloth);
-    ring(shoulderLine+up*.027f,.18f,.064f,.078f,shirt,cloth);
-    ring(shoulderLine+up*.051f,.065f,.058f,.17f,skin,cotton);
-    auto chin=shoulderLine+up*.167f+f*.037f;
-    tube(g,{chin,chin+up*.046f,chin+up*.15f},.069f,.101f,10,skin,cotton);
-    ring(chin-up*.017f,.014f,.071f,.023f,skin,cotton);
-    ring(chin-f*.013f+up*.133f,.109f,.099f,.061f,hair,cotton);
-    ring(chin-f*.013f+up*.194f,.099f,.027f,.038f,hair,cotton);
-    box(g,chin+up*.085f+f*.091f,v3(.032f,.037f,.045f),yaw,skin,cotton);
-    for(float side:{-1.f,1.f}){
-        ring(chin+up*.074f+right*(side*.092f),.017f,.017f,.049f,skin,cotton);
-        box(g,chin+up*.112f+f*.089f+right*(side*.044f),v3(.078f,.043f,.026f),yaw,DARK,SM);
-    }
-    if(style==0){ // cap and canvas rucksack
-        ring(chin+up*.153f,.119f,.079f,.076f,denim,cotton);
-        box(g,chin+up*.165f+f*.105f,v3(.179f,.015f,.162f),yaw,denim,cotton);
-        auto bag=shoulderLine-up*.124f-f*.194f;
-        box(g,bag,v3(.285f,.345f,.128f),yaw,{103,67,44,255},cotton);
-        box(g,bag-f*.077f-up*.06f,v3(.234f,.124f,.072f),yaw,denim,cotton);
-        for(float side:{-1.f,1.f}){
-            auto strap=shoulderLine+right*(side*.119f);
-            tube(g,{strap-f*.174f,strap+up*.061f,strap+f*.138f-up*.071f,
-                    strap+f*.112f-up*.212f},.022f,.019f,5,denim,cotton);
-        }
-    }else if(style==1){
-        ring(shoulderLine+up*.08f,.116f,.089f,.036f,shoe,cotton);
-        ring(chin-f*.016f+up*.189f,.108f,.049f,.059f,hair,cotton);
-    }else{
-        tube(g,{chin+up*.132f-f*.063f,chin+up*.113f-f*.172f,chin-up*.10f-f*.18f},
-             .079f,.048f,7,hair,cotton);
-        ring(shoulderLine-up*.166f,.174f,.177f,.033f,shoe,cotton);
-    }
-    for(float side:{-1.f,1.f}){
-        float t=walk?fmodf(phase+(side>0?.5f:0.f),1.f):.25f;
-        float swing=std::max(0.f,(t-.5f)*2);
-        float z=Stroll::stride*(.25f-t+swing*swing*(3-2*swing));
-        auto ankle=p+right*(.102f*side)+f*(sit?.40f:z)+up*(.095f+.135f*sinf(swing*3.141593f));
-        auto joint=base+right*(.089f*side);
-        auto leg=ankle-joint;
-        auto knee=(ankle+joint)*.5f+normalize(f*dot(-leg,up)+up*dot(leg,f))*
-                  sqrtf(std::max(.0001f,.423f*.423f-dot(leg,leg)*.25f));
-        tube(g,{joint,knee},.093f,.069f,7,denim,cotton);
-        tube(g,{knee,knee+(ankle-knee)*.35f,ankle},.07f,.041f,7,style==1?skin:denim,cotton);
-        box(g,ankle+f*.062f-up*.043f,v3(.116f,.098f,.239f),yawOf(along(f)),shoe,cotton);
-        auto arm=right*side;
-        auto shoulder=shoulderLine+arm*.168f;
-        auto elbow=shoulder+arm*.06f-up*.29f-f*(z*.45f);
-        auto hand=elbow+f*(sit?.265f:.067f-z*.51f)-up*(sit?.032f:.244f);
-        tube(g,{shoulder+up*.036f,(shoulder+elbow)*.5f},.081f,.073f,7,shirt,cloth);
-        tube(g,{(shoulder+elbow)*.5f,elbow,hand},.057f,.038f,6,skin,cotton);
-        ring(hand-up*.055f,.036f,.047f,.09f,skin,cotton);
-    }
+    placed.push_back({p,normalize(v3(f.x,0,f.z)),v3(shirt.x,shirt.y,shirt.z)/255.f,0,phase,style%Stroll::styles,int(pose)});
 }
 
 namespace Riviera {
@@ -594,20 +525,12 @@ static void tramStreet(Geo& g,Geo& signs,int line){
 
 #include "nicecity.h"
 
-// the steps every walker shares, drawn once per gait
-static void walkingSteps(CityGeo&O){
-    if(O.walkers.empty()) return;
-    O.steps.resize(Stroll::styles*Stroll::frames);
-    for(int style=0;style<Stroll::styles;style++) for(int i=0;i<Stroll::frames;i++)
-        pedestrian(O.steps[style*Stroll::frames+i],v3(0,0,0),v3(0,0,1),
-                   Posture::Walk,DARK,float(i)/Stroll::frames,style);
-}
-
 void buildCity(const Track&T,CityGeo&O){
     const CityGrid& G=*T.town;
     const int C=(T.n+99)/100, BC=20, BN=BC*BC;
     for(auto*v:{&O.plain,&O.signs,&O.front,&O.neon}) v->assign(C,{});
-    if(G.real){ nicetown::build(G,O); walkingSteps(O); return; }
+    placed.clear();
+    if(G.real){ nicetown::build(G,O); O.walkers.insert(O.walkers.end(),placed.begin(),placed.end()); return; }
     for(auto*v:{&O.bPlain,&O.bFront,&O.bNeon}) v->assign(BN,{});
     const int sd0=T.def.seed;
     const float3 SOD=v3(1,.66f,.36f), COOL=v3(1,.82f,.58f);
@@ -1158,7 +1081,7 @@ void buildCity(const Track&T,CityGeo&O){
                     int count=R(seed,8)<.45f?2:1;
                     for(int j=0;j<count;j++)
                         O.walkers.push_back({espC+sea*1.4f+v3(0,.115f,0),fwd,shirts[(seed+j)%5],
-                                             speed,start+j*Stroll::half,(seed/24+j)%Stroll::styles});
+                                             speed,start+j*Stroll::half,(seed*7+j*5)%Stroll::styles});
                 }
 
                 // 5.7 Riviera Blue Pergola every ~96 m on Promenade des Anglais
@@ -1393,7 +1316,7 @@ void buildCity(const Track&T,CityGeo&O){
         addBuildingSolid(p,n,20.05f,14);
         ++bldCount;
     }
-    walkingSteps(O);
+    O.walkers.insert(O.walkers.end(),placed.begin(),placed.end());
     tramBody(O.tram);
     for(int line=0;line<2;line++){
         auto run=niceTram(line);
