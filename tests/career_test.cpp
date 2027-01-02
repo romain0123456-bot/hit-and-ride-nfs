@@ -31,6 +31,7 @@ struct CareerTest {
         g.save.n["fueled_once"]=1;
         g.save.n["visited_meet"]=1;
         g.save.n["cash"]=5000;
+        renderer.w->trk.def=trackList()[size_t(townTrack())];
         for(int i=0;i<6;++i){
             CHECK(g.nextMission()==i);
             const auto& m=missionList()[i];
@@ -111,6 +112,41 @@ struct CareerTest {
             CHECK((100.f-cw.eye.x)>chaseBack[1]&&cw.eye.y>11.8f);
         }
 
+        // Gang jobs: members only, paid on success, lost on time-out or on a fall where the goods would break.
+        {
+            Game c(renderer,"");
+            renderer.w->trk.def=trackList()[size_t(townTrack())]; enterCity("nice");
+            auto job=[&](const char* id){ for(int i=0;i<int(contractList().size());i++) if(std::string(contractList()[size_t(i)].id)==id) return i; return -1; };
+            c.crew=CREW_APEX; c.race.trk=&renderer.w->trk; c.race.mode=MODE_ROAM; c.race.b.assign(1,Body{}); c.race.clock=10;
+            CHECK(!c.startContract(job("passes")));                                  // another gang's job
+            c.crew=CREW_PHANTOMS; const int had=c.cash();
+            CHECK(c.startContract(job("passes"))&&c.job.on());
+            c.race.nearMisses+=7; c.stepContract(); CHECK(c.job.on()&&c.cash()==had);
+            c.race.nearMisses+=1; c.stepContract(); CHECK(!c.job.on()&&c.cash()==had+1000&&c.totalRep()==132&&c.crewRep(CREW_PHANTOMS)==132.f);
+            c.stepContract(); CHECK(c.cash()==had+1000);                             // paid once
+            CHECK(c.startContract(job("passes")));
+            c.race.clock+=151.f; c.stepContract(); CHECK(!c.job.on()&&c.cash()==had+1000);
+            c.crew=CREW_APEX;
+            CHECK(c.startContract(job("whisky"))&&c.gpsPoi>=0&&c.job.limit>30.f);
+            c.contractEvent({FELL,1,1.f}); CHECK(c.job.on());                         // somebody else's fall
+            c.contractEvent({FELL,0,1.f}); CHECK(!c.job.on());
+            CHECK(c.startContract(job("tournee")));
+            for(int k=0;k<3;k++){ CHECK(c.job.on()&&c.gpsPoi>=0); const CityPoi&q=cityPoiList()[size_t(c.gpsPoi)]; c.race.b[0].x=q.wx; c.race.b[0].z=q.wz; c.stepContract(); }
+            CHECK(!c.job.on()&&c.cash()==had+2100);
+
+            // Rank gifts: the jacket at 300 REP, the paint at 800, the bike at 2800, handed over once.
+            c.save.n["crew_rep_"+std::to_string(CREW_APEX)]=0;
+            CHECK(!c.paintUnlocked(GANG_PAINT+CREW_APEX)&&c.paintUnlocked(0));
+            CHECK(c.gangGifts(CREW_APEX,0,100).empty());
+            CHECK(c.gangGifts(CREW_APEX,100,350).find("BLOUSON")!=std::string::npos);
+            c.save.n["crew_rep_"+std::to_string(CREW_APEX)]=800; CHECK(c.paintUnlocked(GANG_PAINT+CREW_APEX));
+            const std::string cruiser=bikeList()[size_t(gangStyle(CREW_APEX).bike)].id;
+            CHECK(c.save.get("own_"+cruiser)<.5f&&c.gangGifts(CREW_APEX,800,2900).find("MOTO")!=std::string::npos);
+            CHECK(c.save.get("own_"+cruiser)>.5f&&c.save.get("paint_"+cruiser)==float(GANG_PAINT+CREW_APEX));
+            CHECK(c.gangGifts(CREW_APEX,2900,3000).empty());
+            CHECK(int(paintList().size())==GANG_PAINT+CREW_COUNT);
+        }
+
         // S6.30 & S6.33: Full career economy simulation (losses, upgrades, 2nd bike, endgame, rematch anti-duplication & reload).
         {
             Game c(renderer,"");
@@ -120,7 +156,7 @@ struct CareerTest {
             CHECK(c.cash()==500&&c.storyStage()==0&&c.missionsDoneCount()==0);
 
             // Mission 1 clears on podium (2nd place) on starter Nineteen 500 -> unlocks Chapter 2 (gang).
-            renderer.w->trk.def=trackList()[0];
+            renderer.w->trk.def=trackList()[size_t(townTrack())];
             c.runningMission=c.activeMission=0;
             c.race.mode=ML[0].mode;
             c.race.styleScore=0.f; c.race.nearMisses=0; c.race.perfectShifts=0;
@@ -171,7 +207,6 @@ struct CareerTest {
 
             // Complete all remaining missions through m20 (Finale).
             c.save.n["visited_meet"]=1.f;
-            c.save.n["visited_village"]=1.f;
             for(int i=2;i<int(ML.size());++i){
                 for(const auto& td:trackList()) if(td.id==ML[size_t(i)].trackId){ renderer.w->trk.def=td; break; }
                 c.runningMission=c.activeMission=i;

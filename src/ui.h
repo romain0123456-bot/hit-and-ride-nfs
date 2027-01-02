@@ -23,6 +23,8 @@ struct UI {
     void icon(Icon i,float x,float y,float s,float4 c);                                        // x, y = its centre
     void makeLogo(const std::string&a,const std::string&b); float logo(float x,float y,float w,float4 a,float4 b);      // the name of the game, second word painted with a dry brush; returns its height
     void setPic(int slice,const std::string&file);          // slices 0..7: pictures of roads, dark at the bottom where their name stands; 8..11: as they are, with holes
+    void photo(const std::string&file,float x,float y,float w,float h,float u0,float v0,float u1,float v1,float4 tint);          // a full-size picture (a bar seen from inside), read once and kept; one file on screen at a time
+    std::map<std::string,id<MTLTexture>> photos; id<MTLTexture> shown=nil;
     struct Seen { float x0,y0,x1,y1; std::string s; }; std::vector<Seen> seen; bool watch=false;          // tests: where every piece of text was written
     // Keep fine dial markings at output resolution after temporal upscaling.
     // Use the very same steering transform and lens as the 3D housing.

@@ -45,8 +45,9 @@ fragment float4 post_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], textu
 // ================= menus and dials: rounded boxes, letters, pictures
 struct UO { float4 pos [[position]]; float2 uv, q; float4 col, box, kind; };
 vertex UO ui_vs(uint id [[vertex_id]], const device UIV*V [[buffer(0)]], constant float2&size [[buffer(1)]]) { UIV v=V[id]; return {float4(v.pos.x/size.x*2-1,1-v.pos.y/size.y*2,0,1),v.uv,v.uv,v.col,v.box,v.kind}; }
-fragment float4 ui_fs(UO v [[stage_in]], texture2d<float> Font [[texture(0)]], texture2d_array<float> Pic [[texture(1)]], texture2d<float> Art [[texture(2)]]) {
-    float4 c=v.col; float a=c.a; if(v.kind.x>2.5f){ float4 t=Art.sample(smpC,v.uv,bias(-.6f)); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
+fragment float4 ui_fs(UO v [[stage_in]], texture2d<float> Font [[texture(0)]], texture2d_array<float> Pic [[texture(1)]], texture2d<float> Art [[texture(2)]], texture2d<float> Photo [[texture(3)]]) {
+    float4 c=v.col; float a=c.a; if(v.kind.x>3.5f) return float4(Photo.sample(smpC,v.uv,level(0)).rgb*c.rgb*a,a);          // a bar seen from inside
+    if(v.kind.x>2.5f){ float4 t=Art.sample(smpC,v.uv,bias(-.6f)); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
     if(v.kind.x>.5f&&v.kind.x<1.5f) a*=Font.sample(smpC,v.uv,level(0)).r;
     else { float2 b=v.box.xy, p=v.kind.x>1.5f?(v.q-.5f)*2*b:v.q; if(v.kind.x>1.5f){ float4 t=Pic.sample(smpC,float2(v.kind.z+v.uv.x*(v.kind.w-v.kind.z),v.box.w>0?.5f+(v.uv.y-.5f)*v.box.w:v.uv.y),uint(v.kind.y)); if(v.kind.y>7.5f){ c.rgb*=t.rgb; a*=t.a; } else c.rgb*=t.rgb*(1-.88f*smoothstep(.52f,.90f,v.uv.y)); }          // darker at the bottom, where the name stands
         float2 d=fabs(p)-b+v.box.z; float s=length(max(d,0.f))+min(max(d.x,d.y),0.f)-v.box.z, w=max(fwidth(s),1e-4f); if(v.box.w>0&&v.kind.x<.5f&&v.kind.y>0) a*=saturate(.5f-s/w)*saturate(.5f+(s+v.kind.y)/w); else a*=v.box.w>0&&v.kind.x<.5f?smoothstep(0.f,-v.box.w,s):saturate(.5f-s/w); }

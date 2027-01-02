@@ -183,7 +183,7 @@ static const char* strokes(char ch){
 }
 // "LE NEGRESCO" standing on the cornice, round the dome, towards the sea
 static void negrescoName(Geo&P,float3 c,float R){
-    const char*name="LE NEGRESCO"; const float wide=1.18f,high=2.25f,gap=.46f,space=.7f,mid=-2.04f; float len=-gap; for(const char*p=name;*p;p++) len+=*p==' '?space:wide+gap;
+    const char*name="LE NEGRESCO"; const float wide=.98f,high=2.2f,gap=.38f,space=.55f,mid=-1.95f; float len=-gap; for(const char*p=name;*p;p++) len+=*p==' '?space:wide+gap;
     auto at=[&](float u,float v,float out_){ const float a=mid+(u-len*.5f)/R; return c+v3(cosf(a)*(R+out_),v,sinf(a)*(R+out_)); };
     float u=0; for(const char*p=name;*p;p++){ if(*p==' '){ u+=space; continue; }
         for(const char*q=strokes(*p);q[0];q+=q[4]?5:4){ const float x0=u+(q[0]-'0')*wide*.5f,y0=(q[1]-'0')*high*.25f,x1=u+(q[2]-'0')*wide*.5f,y1=(q[3]-'0')*high*.25f;
@@ -202,14 +202,15 @@ static void negrescoRoof(const NiceMap& M,const NiceMap::House& h,CityGeo& O,flo
     for(int i=0;i<n;i++) tube(P,{top[size_t(i)]+up*.05f,top[size_t((i+1)%n)]+up*.05f},.22f,.22f,5,green,tile);          // the green ridge
     for(size_t k=0;k+2<h.tri.size();k+=3){ float3 v[3]; for(int j=0;j<3;j++){ const float2 q=h.roof[h.tri[k+size_t(j)]]; int best=0; float far=1e9f; for(int i=0;i<n;i++){ const float e=simd_distance(q,simd_make_float2(ring[size_t(i)].x,ring[size_t(i)].z)); if(e<far){ far=e; best=i; } } v[j]=top[size_t(best)]; } both(P,v[0],v[1],v[2],v[2],{170,160,150,255},{0,210,0,0}); }
     // the round tower and its dome
-    const float3 c=v3(-616.2f,eaves,-495.2f); const float R=7.3f; lathe(P,c,{simd_make_float2(R,-.4f),simd_make_float2(R,2.9f),simd_make_float2(R+.45f,3.05f),simd_make_float2(R+.45f,3.5f),simd_make_float2(R-.1f,3.6f)},36,[&](int){ return white; },plaster);
-    std::vector<float2> d; for(int i=0;i<=11;i++){ const float a=1.5f*i/11; d.push_back(simd_make_float2(R*.98f*powf(cosf(a),.72f),3.6f+9.2f*sinf(a))); } lathe(P,c,d,36,[&](int i){ return i%3==0?pale:pink; },tile);
-    for(int k=0;k<8;k++){ const float a=k*.7853982f+.39f; const float3 o=v3(cosf(a),0,sinf(a)); box(P,c+o*(R*.93f)+up*6.1f,v3(1.5f,2.1f,1.0f),yawOf(v3(-o.z,0,o.x)),green,tile); box(P,c+o*(R*.93f+.52f)+up*6.0f,v3(.9f,1.3f,.06f),yawOf(v3(-o.z,0,o.x)),{34,42,52,255},{0,20,0,0}); box(P,c+o*(R+.02f)+up*1.5f,v3(1.3f,1.9f,.08f),yawOf(v3(-o.z,0,o.x)),{34,42,52,255},{0,20,0,0}); }
-    lathe(P,c,{simd_make_float2(1.9f,12.6f),simd_make_float2(2.0f,13.0f),simd_make_float2(1.35f,13.2f),simd_make_float2(1.25f,14.8f),simd_make_float2(1.7f,15.0f),simd_make_float2(1.1f,16.0f),simd_make_float2(.25f,17.1f),simd_make_float2(.05f,18.4f)},16,[&](int){ return green; },tile);
-    tube(P,{c+up*18.f,c+up*24.f},.06f,.04f,5,{230,230,230,255},DM); { const u8x4 F[3]={{30,62,150,255},{240,240,240,255},{206,34,44,255}}; for(int k=0;k<3;k++){ const float3 a=c+up*22.4f+v3(k*.9f,0,k*.25f),b=a+v3(.9f,0,.25f); both(P,a,b,a+up*1.5f,b+up*1.5f,F[k],{0,210,0,0}); } }
-    for(int k=0;k<40;k++){ const float a=k*.15708f; lathe(P,c+v3(cosf(a)*(R+.5f),3.5f,sinf(a)*(R+.5f)),{simd_make_float2(.02f,0),simd_make_float2(.13f,.13f),simd_make_float2(.02f,.26f)},5,[&](int){ return gold; },{0,40,90,255}); }          // the string of bulbs under the dome
+    const float3 c=v3(-616.2f,eaves,-495.2f); const float R=7.7f,D=rise+1.f,up_=D-3.6f+1.3f;   // the drum clears the mansard, so the whole dome shows above the roofs
+    lathe(P,c,{simd_make_float2(R,-.4f),simd_make_float2(R,D-.7f),simd_make_float2(R+.5f,D-.55f),simd_make_float2(R+.5f,D-.1f),simd_make_float2(R-.1f,D)},36,[&](int){ return white; },plaster);
+    std::vector<float2> d; for(int i=0;i<=11;i++){ const float a=1.5f*i/11; d.push_back(simd_make_float2(R*.98f*powf(cosf(a),.72f),D+10.5f*sinf(a))); } lathe(P,c,d,36,[&](int i){ return i%3==0?pale:pink; },tile);
+    for(int k=0;k<8;k++){ const float a=k*.7853982f+.39f; const float3 o=v3(cosf(a),0,sinf(a)); box(P,c+o*(R*.93f)+up*(D+2.5f),v3(1.5f,2.1f,1.0f),yawOf(v3(-o.z,0,o.x)),green,tile); box(P,c+o*(R*.93f+.52f)+up*(D+2.4f),v3(.9f,1.3f,.06f),yawOf(v3(-o.z,0,o.x)),{34,42,52,255},{0,20,0,0}); }
+    lathe(P,c+up*up_,{simd_make_float2(1.9f,12.6f),simd_make_float2(2.0f,13.0f),simd_make_float2(1.35f,13.2f),simd_make_float2(1.25f,14.8f),simd_make_float2(1.7f,15.0f),simd_make_float2(1.1f,16.0f),simd_make_float2(.25f,17.1f),simd_make_float2(.05f,18.4f)},16,[&](int){ return green; },tile);
+    tube(P,{c+up*(18.f+up_),c+up*(24.f+up_)},.06f,.04f,5,{230,230,230,255},DM); { const u8x4 F[3]={{30,62,150,255},{240,240,240,255},{206,34,44,255}}; for(int k=0;k<3;k++){ const float3 a=c+up*(22.4f+up_)+v3(k*.9f,0,k*.25f),b=a+v3(.9f,0,.25f); both(P,a,b,a+up*1.5f,b+up*1.5f,F[k],{0,210,0,0}); } }
+    for(int k=0;k<40;k++){ const float a=k*.15708f; lathe(P,c+v3(cosf(a)*(R+.55f),D-.1f,sinf(a)*(R+.55f)),{simd_make_float2(.02f,0),simd_make_float2(.13f,.13f),simd_make_float2(.02f,.26f)},5,[&](int){ return gold; },{0,40,90,255}); }          // the string of bulbs under the dome
     // the name, and warm light on the sea front
-    negrescoName(O.bPlain[size_t(farBlock(h.c))],c+up*4.2f,R+.9f);
+    negrescoName(O.bPlain[size_t(farBlock(h.c))],c+up*(D+.6f),R+.9f);
     { const float3 a=ring[19],b=ring[20],nn=normalOf(19); const float3 q=(a+b)*.5f+nn*.75f+up*1.45f; O.lamps.push_back({make_float4(q+nn*4.f-up*3.f,24),make_float4(v3(1,.45f,.38f)*420,0),make_float4(0,1,0,-1)}); }
     for(float3 q:{c+v3(9,2,-8),c+v3(-6,4,-11)}) O.lamps.push_back({make_float4(q,26),make_float4(v3(1,.50f,.42f)*520,0),make_float4(0,1,0,-1)});
 }

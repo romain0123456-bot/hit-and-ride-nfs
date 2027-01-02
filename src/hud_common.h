@@ -31,6 +31,7 @@ inline const char* named(const char*k){
     if(is("X")) return ps?"R1":"RB"; if(is("Z")) return ps?"#s":"X"; if(is("H")) return "CROIX HAUT";
     if(is("N")) return ps?"#x":"A";
     if(is("C")&&PANEL==Game::WORLDMAP) return ps?"#s":"X";
+    if(is("R")&&PAGE==Game::SHED) return ps?"#s":"X";
     if(is("C")||is("V")) return ps?"#t":"Y"; if(is("R")) return ride?"CROIX BAS":ps?"#t":"Y";
     if(is("T")&&PAGE==Game::SHED) return PAD==3?"CREATE":ps?"SHARE":"VIEW";
     if(is("J/K")||is("Q/E")) return ride?"CROIX G/D":ps?"L1/R1":"LB/RB";

@@ -10,6 +10,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
     if(plain) {}
     else if(page==HOME) drawHome(u);
     else if(page==SHED) drawShed(u);
+    else if(page==RIDE&&frontT>=0) drawFront(u);
     else {
         if(page==RIDE){
             if(panel==WORLDMAP) drawWorldMap(u);
@@ -21,7 +22,7 @@ void Game::draw(id<MTLTexture> out,id<MTLCommandBuffer> cb){
         if(page==RESULT) drawResult(u);
     }
     if(!plain) drawToast(u); drawWipe(u);
-    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
+    View v; v.race=&seen(); v.looks=page==SHED?&shedLooks:&looks; v.bare=page==SHED&&!shedRiding; v.studio=page==SHED?&shedStudio:nullptr; v.who=page==SHED?bike:0; v.sprites=&glow; v.lights=&lamps; v.cam=shot; v.eyes=ours()&&shown==EYES; v.t=t; v.rain=show.rain; v.storm=std::max(weatherCycle.wetness,show.rain); v.dayHour=page==SHED?shedPreviewHour():dayTime; v.cut=cut; v.black=page==HOME?dim:0; v.blur=(page==PAUSED||rideOverlay)?.80f:page==RESULT&&!onTv()&&!vista()?.45f*smooth01((pageT-.3f)*1.5f):0; cut=false; R.render(v,out,cb);
 }
 void Game::drawToast(UI&u){
     if(toastT<=0||page==RESULT) return;
@@ -119,11 +120,11 @@ void Game::drawHome(UI&u){
     const auto&L=trackList();
     struct MRow { const char* label; std::string val; };
     const MRow rows[9]={
-        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURIA · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
-        {"BALADE LIBRE",             "LE VRAI NICE, RUE PAR RUE"},
+        {"MODE CARRIÈRE",            doneM>=int(missionList().size())?"ROI D'AZURA BAY · 20/20 · REVANCHE":doneM>0?("NIV. "+std::to_string(1+totalRep()/300)+" · SAUVEGARDÉ"):("DÉBUTER · NINETEEN 500")},
+        {"BALADE LIBRE",             "AZURA BAY, RUE PAR RUE"},
         {"COURSE RAPIDE",            std::string("< ")+modeName(gameMode)+" >"},
         {"GARAGE & PERSONNALISATION","APERÇU MOTOS"},
-        {"CARTE DU MONDE & GPS",     cityGrid().real?"NICE 1:1":"AZURIA BAY + A8 + VILLAGE"},
+        {"CARTE DU MONDE & GPS",     "AZURA BAY"},
         {"MISSIONS CARRIÈRE",        std::to_string(doneM)+" / "+std::to_string(missionList().size())},
         {"GANGS DE MOTARDS",         hasCrew?cr->name:"AUCUN GANG"},
         {"OPTIONS & RÉGLAGES",       cycleModeName(cycleMode)},
@@ -211,7 +212,7 @@ void Game::drawFreeRide(UI&u){
         else u.box(cx,cy,cw,ch,UG_STEEL(in),9,0,1.5f);
         u.box(cx,cy+ch-66,cw,66,UG_DARK(.86f),6);
         u.text(L[size_t(i)].name,cx+16,cy+ch-34,24,sel?UG_CYAN(in):W(.92f),BLACK_I);
-        const char*sub=(i==0)?"AZURIA BAY + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":L[size_t(i)].id=="nice"?"LA VRAIE VILLE, ÉCHELLE 1:1":"MONTAGNE TOUGE";
+        const char*sub=(i==0)?"CIRCUIT + A8 + DRAG 1000M":(i==1)?"VILLAGE AMÉRICAIN":(i==2)?"CANYON DÉSERT":L[size_t(i)].id=="nice"?"LA VILLE DE LA CARRIÈRE, 1:1":"MONTAGNE TOUGE";
         u.text(sub,cx+16,cy+ch-12,16,W(.78f),BOLD_I);
     }
 
@@ -284,55 +285,72 @@ void Game::drawPause(UI&u){
     if(panel==LEAVE) drawLeave(u);
 }
 
-// ================================================================ BIKER PUB INTERIOR OVERLAY (JOIN A GANG & UNLOCK SHOPS)
+// ================================================================ GANG BAR, SEEN FROM INSIDE (JOIN THE GANG, RIDE ITS RACES)
 void Game::drawPub(UI&u){
-    u.fade(0,0,u.W,u.H,UG_DARK(.82f),UG_DARK(.82f));
     const int cid=std::clamp(pubCrew,0,CREW_COUNT-1);
     const CrewSpec&c=crewList()[size_t(cid)];
-    const auto&PL=cityPoiList();
-    std::string pubName=std::string(c.name)+" PUB";
-    for(auto&p:PL) if(p.kind==POI_PUB&&p.param==cid){ pubName=p.name; break; }
+    u.box(0,0,u.W,u.H,UG_DARK(1));
+    // the picture fills the screen, whatever its shape, and drifts very slowly
+    const float zoom=1.016f+.012f*sinf(t*.11f), shape=(u.W/u.H)/(16.f/9.f);
+    const float su=std::min(1.f,shape)/zoom, sv=std::min(1.f,1.f/shape)/zoom, du=.5f+(1.f-su)*.30f*sinf(t*.07f), dv=.5f-(1.f-sv)*.25f;
+    u.photo(root+"/assets/bars/"+c.id+".jpg",0,0,u.W,u.H,du-su*.5f,dv-sv*.5f,du+su*.5f,dv+sv*.5f,W());
+    u.fade(0,0,u.W,170,UG_DARK(.86f),UG_DARK(0.f),true);
+    u.fade(0,u.H-520,u.W,520,UG_DARK(0.f),UG_DARK(.96f),true);
 
-    const float w=980, h=640, x=u.W/2-w/2, y=u.H/2-h/2;
-    ugFrame(u,x,y,w,h,1,14,rgb(c.hex,1),UG_BG(1));
-    u.box(x+12,y+4,w-24,6,rgb(c.hex,1),3);
-
-    u.text("PUB DE GANG  ·  "+std::string(c.district),x+46,y+58,21,rgb(c.hex,1),BOLD_I,0,3);
-    u.text(pubName,x+46,y+126,62,W(),BLACK_I);
-    u.text("QG DE  "+std::string(c.name)+"   ·   CHEF : "+c.leader,x+46,y+168,25,UG_CYAN(.92f),BOLD_I);
-    u.text("\""+std::string(c.motto)+"\"",x+46,y+210,23,W(.80f),MEDIUM_I);
-
-    // Gang Perk & Rank Info Boxes
-    ugFrame(u,x+46,y+244,w-92,106,1,9,GREEN(.7f),UG_DARK(.85f));
-    u.box(x+48,y+250,6,94,GREEN(),2);
-    u.text("BONUS PASSIF DU GANG",x+74,y+278,18,W(.62f),BOLD,0,2);
-    u.text(c.perk,x+74,y+318,30,GREEN(.95f),BLACK_I);
-
+    const float M=72;
+    u.text("BAR DE GANG  ·  "+std::string(c.district),M,78,22,rgb(c.hex,1),BOLD_I,0,3);
+    const float base=u.H-96;
+    u.box(M,base-286,120,6,rgb(c.hex,1),3);
+    u.text(c.name,M,base-206,78,W(),BLACK_I);
+    u.text("\""+std::string(c.motto)+"\"   ·   CHEF : "+c.leader,M,base-160,24,W(.86f),MEDIUM_I);
+    u.text("BONUS DU GANG",M,base-104,17,W(.60f),BOLD,0,2);
+    u.text(c.perk,M,base-68,29,GREEN(.95f),BLACK_I);
     const float rep=crewRep(cid);
-    ugFrame(u,x+46,y+370,w-92,92,1,9,rgb(c.hex,.7f),UG_DARK(.85f));
-    u.text("TON RANG",x+74,y+402,18,W(.62f),BOLD,0,2);
-    u.text(std::string(crewRankName(rep))+"   ("+std::to_string(int(rep))+" REP DE GANG)",x+74,y+440,28,rgb(c.hex,1),BLACK_I);
+    u.text("TON RANG",M,base-26,17,W(.60f),BOLD,0,2);
+    u.text(std::string(crewRankName(rep))+"   ("+std::to_string(int(rep))+" REP DE GANG)",M+110,base-26,21,rgb(c.hex,1),BLACK_I);
+    const int level=crewRankLevel(rep);
+    u.text(level<GIFT_JACKET?"PROCHAIN CADEAU : LE BLOUSON À 300 REP":level<GIFT_PAINT?"PROCHAIN CADEAU : LA PEINTURE À 800 REP":level<GIFT_BIKE?"PROCHAIN CADEAU : LA MOTO À 2800 REP":"BLOUSON, PEINTURE ET MOTO DU GANG OBTENUS",M,base+8,17,W(.80f),BOLD_I);
 
     const bool needM1=(crew<0&&missionsDoneCount()<1&&demo==ME&&!wait);
-    const bool already=(crew==cid);
-    std::string note=needM1?"TERMINE LA MISSION 1 (PROLOGUE) POUR PROUVER TA VALEUR !":already?"TU ROULES DÉJÀ POUR CE GANG — SHOPS DÉBLOQUÉS !":(crew<0?"REJOINDRE DÉBLOQUE LES 3 SHOPS (PEINTURE, TUNING & NÉON) + $1,500 !":"CHANGER DE GANG ET ACTIVER LEUR BONUS");
-    u.text(note,u.W/2,y+504,21,needM1?RED():GOLD(),BOLD_I,1);
-
-    // Action Buttons
-    const float bw=410, bh=64, by=y+h-96;
-    const float bx1=u.W/2-bw-16, bx2=u.W/2+16;
-    bool ov1=over(bx1,by,bw,bh);
-    bool ov2=over(bx2,by,bw,bh);
-    if(ov1&&click){ click=false; joinCrew(cid); }
-    if(ov2&&click){ click=false; panel=NOTHING; sound.play(Sound::CLICK); }
-    ugFrame(u,bx1,by,bw,bh,1,9,needM1?UG_STEEL(.5f):rgb(c.hex,1),needM1?UG_DARK(.7f):(ov1?rgb(c.hex,.95f):UG_SEL(1)));
-    u.text(already?"CONTINUER AVEC CE GANG":("REJOINDRE "+std::string(c.name)),bx1+bw/2,by+42,23,needM1?W(.45f):W(),BLACK_I,1);
-    ugFrame(u,bx2,by,bw,bh,1,9,ov2?UG_CYAN(1):UG_STEEL(1),ov2?UG_SEL(1):UG_DARK(1));
-    u.text("RETOUR EN VILLE",bx2+bw/2,by+42,23,W(.92f),BLACK_I,1);
+    const bool member=(crew==cid);
+    const int race_=gangMission(cid);
+    // the choices, bottom right: label, and for a job what it asks and what it pays
+    struct Choice { std::string label, detail, pay; bool off; };
+    std::vector<Choice> list; std::string note; float bw=520;
+    if(pubJobs&&member){
+        bw=700;
+        for(int i=0;i<int(contractList().size());i++){ const ContractSpec&j=contractList()[size_t(i)]; if(j.crew!=cid) continue;
+            const int pay=cid==CREW_REDLINE?int(roundf(j.cash*1.15f)):j.cash;
+            list.push_back({j.title,job.id==i?"EN COURS":j.brief,"+$"+std::to_string(pay),false}); }
+        if(job.on()) list.push_back({"ABANDONNER LE CONTRAT","","",false});
+        list.push_back({"RETOUR AU BAR","","",false});
+        note="CONTRATS DU GANG  ·  PAYÉS À CHAQUE RÉUSSITE";
+    } else {
+        list.push_back({member?("COURSE DU GANG"+std::string(race_>=0&&missionDone(race_)?"  (REVANCHE)":"")):("REJOINDRE "+std::string(c.name)),"","",needM1});
+        if(member) list.push_back({"CONTRATS  ·  GAGNER DE L'ARGENT","","",false});
+        list.push_back({"RETOUR EN VILLE","","",false});
+        note=needM1?"TERMINE LA MISSION 1 POUR PROUVER TA VALEUR !":member?(race_>=0?std::string(missionList()[size_t(race_)].title):std::string("TU ROULES POUR CE GANG")):(crew<0?"ADHÉRER DÉBLOQUE LES ATELIERS + $1,500":"TU QUITTERAS "+std::string(crewList()[size_t(crew)].name));
+    }
+    const float bx=u.W-M-bw;
+    float total=0; for(const Choice&o:list) total+=(o.detail.empty()?68.f:96.f)+16.f;
+    float by=base-8-total;
+    u.text(note,bx+bw,by-24,21,needM1?RED():GOLD(),BOLD_I,2);
+    for(int i=0;i<int(list.size());i++){
+        const Choice&o=list[size_t(i)]; const float bh=o.detail.empty()?68.f:96.f;
+        const bool ov=over(bx,by,bw,bh);
+        if(ov) row=i;
+        if(ov&&click){ click=false; Keys k; k.pressed={K_ENTER}; panelKeys(k); return; }
+        const bool sel=row==i;
+        ugFrame(u,bx,by,bw,bh,1,9,o.off?UG_STEEL(.5f):sel?rgb(c.hex,1):UG_STEEL(1),o.off?UG_DARK(.8f):sel?UG_SEL(1):UG_DARK(.9f));
+        if(sel&&!o.off) u.box(bx+10,by+12,7,bh-24,rgb(c.hex,1),2);
+        if(o.detail.empty()) u.text(o.label,bx+bw/2,by+44,25,o.off?W(.45f):W(),BLACK_I,1);
+        else { u.text(o.label,bx+34,by+42,25,W(),BLACK_I); u.text(o.detail,bx+34,by+74,19,W(.78f),MEDIUM_I); u.text(o.pay,bx+bw-26,by+56,30,GREEN(.95f),BLACK_I,2); }
+        by+=bh+16;
+    }
 
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    ugFooter(u,{{"ENTER","REJOINDRE"},{"ESC","RETOUR EN VILLE"}},rs,playing,sound.songBpm.load(),1);
+    ugFooter(u,{{"ENTER","VALIDER"},{"UP DOWN","CHOISIR"},{"ESC","RETOUR EN VILLE"}},rs,playing,sound.songBpm.load(),1);
 }
 
 // ================================================================ PORT D'AZURIA BIKE MEET OVERLAY (RASSEMBLEMENT DES MOTARDS)
@@ -346,7 +364,7 @@ void Game::drawMeet(UI&u){
     ugFrame(u,x,y,w,h,1,14,rgb(0xFF42E8,1),UG_BG(1));
     u.box(x+12,y+4,w-24,6,rgb(0xFF42E8,1),3);
 
-    u.text("PORT D'AZURIA  ·  QUAI DES YACHTS  ·  RASSEMBLEMENT UNDERGROUND",x+44,y+52,19,rgb(0xFF70F0,1),BOLD_I,0,2.5f);
+    u.text("PORT LYMPIA  ·  QUAI DES YACHTS  ·  RASSEMBLEMENT UNDERGROUND",x+44,y+52,19,rgb(0xFF70F0,1),BOLD_I,0,2.5f);
     u.text("BIKE MEET DU PORT",x+44,y+112,56,W(),BLACK_I);
     u.text("5 MOTOS CUSTOM SOUS LES NÉONS  ·  CHOISIS UN DÉFI ET LANCE LE DÉPART",x+44,y+148,20,UG_CYAN(.92f),BOLD_I);
 
@@ -381,7 +399,7 @@ void Game::drawMeet(UI&u){
         const bool sel=(row==4), ov=over(rx,ry,rw,rh);
         if(ov){
             row=4;
-            if(click&&wipe<0){ click=false; sound.play(Sound::CHIME,.9f); launchChrono(0,false); return; }
+            if(click&&wipe<0){ click=false; sound.play(Sound::CHIME,.9f); launchChrono(townTrack(),false); return; }
         }
         if(sel) ugFrame(u,rx,ry,rw,rh,1,10,GOLD(1),UG_SEL(1));
         else { u.box(rx,ry,rw,rh,UG_DARK(.80f),10); u.box(rx,ry,rw,rh,UG_STEEL(1),10,0,1.2f); }
@@ -389,8 +407,8 @@ void Game::drawMeet(UI&u){
         u.box(rx+22,ry+10,172,22,GOLD(.95f),4);
         u.text("CHRONO · 4 SECT.",rx+108,ry+26,13.5f,K(),BLACK_I,1);
         const int bestM=std::clamp(int(save.get("chrono_medal_city",0.f)),0,3);
-        const float pb=save.get("chrono_best_city",0.f);
-        u.text(std::string("CHRONO EXPRESS · AZURIA BAY")+(bestM>0?"   ["+std::string(chronoMedalName(bestM))+"]":""),rx+208,ry+30,25,bestM>=3?GOLD():W(),BLACK_I);
+        const float pb=save.get("chrono_best_nice",0.f);
+        u.text(std::string("CHRONO EXPRESS · AZURA BAY")+(bestM>0?"   ["+std::string(chronoMedalName(bestM))+"]":""),rx+208,ry+30,25,bestM>=3?GOLD():W(),BLACK_I);
         u.text("Contre-la-montre 3 600 m à checkpoints : vise Or / Argent / Bronze & bats ton record !",rx+22,ry+60,18,W(.78f),MEDIUM);
         u.text(pb>0.f?("RECORD  "+clockText(pb)):"AUCUN RECORD",rx+rw-24,ry+32,18,UG_CYAN(.92f),BOLD_I,2);
         u.text(bestM>=3?"PRIME RECORD / REVANCHE":"JUSQU'À $3,000   +500 REP",rx+rw-24,ry+64,21,GOLD(),BLACK_I,2);
@@ -400,7 +418,7 @@ void Game::drawMeet(UI&u){
     const float bw=340, bh=54, by=y+h-72;
     const float bx1=u.W/2-bw-14, bx2=u.W/2+14;
     bool ov1=over(bx1,by,bw,bh), ov2=over(bx2,by,bw,bh);
-    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); if(row==4) launchChrono(0,false); else launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
+    if(ov1&&click){ click=false; sound.play(Sound::CHIME,.9f); if(row==4) launchChrono(townTrack(),false); else launchMission(MEET_MIS[std::clamp(row,0,3)]); return; }
     if(ov2&&click){ click=false; panel=NOTHING; sound.play(Sound::CLICK); return; }
     ugFrame(u,bx1,by,bw,bh,1,9,rgb(0xFF42E8,1),ov1?rgb(0xFF42E8,.90f):UG_SEL(1));
     u.text("LANCER CE DÉFI",bx1+bw/2,by+36,22,W(),BLACK_I,1);
@@ -418,13 +436,13 @@ void Game::drawBar(UI&u,float in){ (void)u; (void)in; }
 void Game::drawCrews(UI&u){
     const float M=72, W2=u.W-2*M; u.fade(0,0,u.W,u.H,UG_DARK(.93f),UG_DARK(.93f));
     ugLogo(u,M,22,360,1); u.box(M,160,64,5,UG_CYAN(),2); u.text("GANGS DE MOTARDS",M+78,169,25,W(.92f),BOLD_I,0,4);
-    u.text("ROULE JUSQU'AU PUB D'UN GANG EN VILLE POUR LE REJOINDRE",u.W-M,168,20,UG_CYAN(.90f),SEMI,2);
+    u.text("ROULE JUSQU'AU BAR D'UN GANG EN VILLE POUR LE REJOINDRE",u.W-M,168,20,UG_CYAN(.90f),SEMI,2);
     const auto&CL=crewList(); const auto&PL=cityPoiList();
     const float gap=22, cw=(W2-3*gap)/4, ch=640, y0=214;
     for(int i=0;i<CREW_COUNT;i++){
         const CrewSpec&c=CL[size_t(i)]; const float x=M+i*(cw+gap);
         const bool sel=i==row, active=i==crew, ov=over(x,y0,cw,ch);
-        std::string pubName="BIKER PUB";
+        std::string pubName="BIKER BAR";
         for(auto&p:PL) if(p.kind==POI_PUB&&p.param==i){ pubName=p.name; break; }
         if(ov&&click){ row=i; Keys kk; kk.pressed={K_ENTER}; panelKeys(kk); return; }
         ugFrame(u,x,y0,cw,ch,1,12,sel?rgb(c.hex,1):UG_STEEL(1),sel?UG_BG(1):UG_DARK(.86f));
@@ -434,18 +452,18 @@ void Game::drawCrews(UI&u){
         u.text(c.name,x+22,y0+96,fit(c.name,30,BLACK_I),W(),BLACK_I);
         std::string mot="\""+std::string(c.motto)+"\"";
         u.text(mot,x+22,y0+134,fit(mot,19,MEDIUM_I),rgb(c.hex,.95f),MEDIUM_I);
-        u.text("PUB DU GANG",x+22,y0+196,17,W(.55f),BOLD,0,1.5f); u.text(pubName+" ("+c.district+")",x+22,y0+228,fit(pubName+" ("+c.district+")",22,BOLD_I),W(.94f),BOLD_I);
+        u.text("BAR DU GANG",x+22,y0+196,17,W(.55f),BOLD,0,1.5f); u.text(pubName,x+22,y0+228,fit(pubName,22,BOLD_I),W(.94f),BOLD_I);
         u.text("CHEF DU GANG",x+22,y0+280,17,W(.55f),BOLD,0,1.5f); u.text(c.leader,x+22,y0+312,25,W(.94f),BOLD_I);
         u.text("BONUS DU GANG",x+22,y0+364,17,W(.55f),BOLD,0,1.5f); u.text(c.perk,x+22,y0+396,fit(c.perk,19,BOLD),GREEN(.95f),BOLD);
         const float rep=crewRep(i);
         u.text("TON RANG",x+24,y0+462,17,W(.55f),BOLD,0,1.5f); u.text(crewRankName(rep),x+24,y0+502,36,rgb(c.hex,1),BLACK_I);
         u.text(std::to_string(int(rep))+" REP DE GANG",x+24,y0+538,21,W(.75f),SEMI);
         ugFrame(u,x+22,y0+ch-72,cw-44,48,1,8,sel?rgb(c.hex,1):UG_STEEL(1),sel?UG_SEL(1):UG_DARK(1));
-        u.text(active?"GPS VERS PUB (ACTIF)":"GPS VERS LE PUB >",x+cw/2,y0+ch-41,20,W(),BLACK_I,1);
+        u.text(active?"GPS VERS BAR (ACTIF)":"GPS VERS LE BAR >",x+cw/2,y0+ch-41,20,W(),BLACK_I,1);
     }
     const RadioStation&rs=radioList()[size_t(radioIdx)];
     const bool playing=(radioIdx!=RADIO_OFF_IDX()&&sound.musicOn>.5f);
-    ugFooter(u,{{"ENTER","GPS VERS LE PUB"},{"< >","CHOISIR"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
+    ugFooter(u,{{"ENTER","GPS VERS LE BAR"},{"< >","CHOISIR"},{"ESC","RETOUR"}},rs,playing,sound.songBpm.load(),1);
 }
 
 void Game::drawMissions(UI&u){
@@ -540,6 +558,14 @@ void Game::drawTv(UI&u){
 
 void Game::drawResult(UI&u){
     if(onTv()) drawTv(u); if(tvFull) return;
+    if(vista()){                                      // nothing over the view but a few words along the bottom
+        const float in=smooth01((pageT-1.2f)/1.f); if(in<=0) return; const int place=race.b[0].place;
+        u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0);
+        u.text("AZURA BAY VUE DE LA COLLINE DU CHÂTEAU",72,u.H-92,40,W(in),BLACK_I,0,1.5f);
+        u.text(dayClockText()+"   ·   "+std::to_string(place)+(place==1?"ER":"E")+(lastCashGain>0?"   ·   +$"+std::to_string(lastCashGain)+"   ·   +"+std::to_string(lastRepGain)+" REP":""),74,u.H-44,26,UG_CYAN(in),BOLD_I);
+        u.text("ENTRÉE : REJOUER   ·   ÉCHAP : CONTINUER",u.W-72,u.H-44,24,W(.8f*in),BOLD_I,2);
+        return;
+    }
     float in=smooth01((pageT-.4f)/.6f), x=96-(1-in)*80; auto&T=R.w->trk; const Body&b=race.b[0]; u.fade(0,0,u.W*.76f,u.H,UG_DARK(.90f*in),K(0)); if(in<=0) return; const int n=field(); bool bust=race.busted;
     u.text(T.def.name+"  ·  "+modeName(race.mode)+"  ·  "+todName(tod),x,126,32,UG_CYAN(in),BOLD_I,0,2);
     if(bust){ bool f=sinf(t*15)>0; u.box(x,156,26,110,f?BLUE(in):BLUE(.25f*in),4); u.text("ARRÊTÉ",x+48,252,120,W(in),BLACK_I); u.text("Intercepté après "+clockText(bustAt),x+4,308,30,W(.85f*in),SEMI); }

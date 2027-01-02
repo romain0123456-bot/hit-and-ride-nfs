@@ -82,6 +82,16 @@ struct Frame {
 struct Light { float4 posR; float4 col; float4 dir; };         // position + reach, colour, direction + cosine of the cone (-1 = all round)
 struct Obj { float4x4 model, prev; float4 tint, tint2; int32_t tex, kind, skinned, pad; };
 struct Sprite { float4 pos; float4 col; float4 misc; };         // position + size, colour + opacity, turn, kind (0 smoke, 1 glow, 2 spark, 3 dark patch on the ground: colour = the ground's normal), stretch, seed
+// The workshop: a photograph of the room with the bike drawn into it (light: studio_fs).
+struct StudioU {
+    float4x4 viewProj, invViewProj;
+    float4 eye;                 // xyz; w = which light: 0 neon, 1 white, 2 neon only
+    float4 image;               // from the screen (-1..1) to the photograph: uv = ndc*xy + zw
+    float4 size;                // xy = pixels of the drawing of the bike
+    float4 rear, front;         // where the tyres stand; front.w = how much of the floor effects is there
+    float4 neon;                // under-glow colour, w = its pulse
+    float4 glow[6], glowCol[6]; // small lights on the bike: position + radius, colour
+};
 struct UIV { float2 pos, uv; float4 col; float4 box; float4 kind; };   // box = half size, radius, softness; kind.x = 0 shape, 1 letters, 2 picture
 struct Inst { float4 posScale; float4 rot; };                 // yaw in rot.x, tilt in y,z, random in w
 struct ImpInfo { float halfW, y0, height; int32_t layer; float4 tint; };                 // a plant's size, its first picture, its colour

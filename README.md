@@ -8,8 +8,9 @@ A *Need for Speed Underground 2*-inspired open-city motorcycle racing game built
 
 - **`NICE`, the real town at 1:1 (new, in Free Ride):**
   - 188 km of real streets from Magnan to the port, Libération and Acropolis, with their true widths, slopes, one-way signs and names, and 24,900 real buildings at their real heights, built from IGN's open data (see `CREDITS.md`).
+  - Landmarks modelled by hand, floodlit at night (`src/nicemonuments.h`): the Russian cathedral, Notre-Dame, Sainte-Réparate, the Opera, the Palais de la Méditerranée, the station, la Tête Carrée, the war memorial, and Place Masséna with its arcades, checkered paving and Fountain of the Sun.
   - Traffic keeps to its lanes and one-way streets, the GPS knows the town, and the world map lists real places (Negresco, Garibaldi, station, MAMAC…).
-  - The fast roads (voie Mathis, tunnels, A8) are not there yet. The missions still take place in Azuria Bay.
+  - The voie Mathis is there with its ramps and tunnel; the A8 is not yet. The twenty career missions all take place in this town, shown in the game as Azura Bay, and the first one climbs the Colline du Château at sunset. The original circuits stay in the race mode.
   - To rebuild the map: `python3 tools/nice/download.py <folder>` then `python3 tools/nice/build_map.py <folder> assets/nice/nice.map`, then `python3 tools/nice/build_ways.py <folder> assets/nice/voies.map` for the fast roads (numpy, scipy, shapely, pyproj and mapbox_earcut, about two minutes).
 - **Clean Nice Street Junctions, Road-Carved Relief & 100% Accessible Gas Stations (NEW in v4.4.0):**
   - **Road-Carved IGN Nice Elevation (`CityGrid::elevation`):** explicit IGN-calibrated altitude on every road node blended through an O(1) 128×64 spatial grid guarantees **0.0°–1.0° lateral camber** and **<= 10.2% longitudinal grade** on all 87 streets (down from 22 steep / 20 tilted edges) while preserving the dramatic surrounding IGN hills (*Colline du Château* `66 m`, *Mont Boron* `119 m`, *Colline de Cimiez*, *Fabron* `70 m`).

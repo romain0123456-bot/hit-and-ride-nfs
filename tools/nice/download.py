@@ -8,7 +8,7 @@ import numpy as np
 OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 BBOX = '7.195,43.660,7.325,43.740,EPSG:4326'
 LAYERS = ['troncon_de_route', 'batiment', 'zone_de_vegetation', 'surface_hydrographique',
-          'troncon_de_voie_ferree', 'construction_ponctuelle', 'terrain_de_sport', 'cimetiere']
+          'troncon_de_voie_ferree', 'construction_ponctuelle', 'terrain_de_sport', 'cimetiere', 'zone_d_activite_ou_d_interet']
 
 def layer(name):
     feats, start = [], 0

@@ -11,10 +11,12 @@ Xf posed(VtxU v,Obj o,bool past){
     return Xf((mul(o.model,float4(p,1))).xyz,(mul(o.prev,float4(q,1))).xyz,normalize((mul(o.model,float4(n,0))).xyz));
 }
 float4 vcol(VtxU v,Obj o){ float4 c=(float4(v.col))/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:(float3(1)); return c; }
+// a light across the bay (spark in nicechateaudraw.h): only at night and only from afar
+float3 sparkAt(VtxU v,float3 p,float k){ return v.mr.w==255&&v.mr.x==77?p-v.n*(v.uv.x*(1.f-k)):p; }
 #ifdef E_mesh_vs
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
 VO mesh_vs(uint id){ const Obj ob=C1_(SB(1)).ob_;
-    VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,true);
+    VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,true); if(v.mr.w==255&&v.mr.x==77) x.p=x.q=sparkAt(v,x.p,smoothstep(300.f,700.f,distance(x.p,FRAME.eye.xyz))*smoothstep(.15f,.5f,FRAME.sunCol.w));
     return VO(mul(FRAME.viewProj,float4(x.p,1)),x.p,x.q,x.n,(float3(v.p)),v.uv,vcol(v,ob),(float4(v.mr))/255);
 }
 layout(location=0) out float3 o_w; layout(location=1) out float3 o_pw; layout(location=2) out float3 o_n; layout(location=3) out float3 o_b; layout(location=4) out float2 o_uv; layout(location=5) out float4 o_col; layout(location=6) out float4 o_mr;
@@ -23,7 +25,7 @@ void main(){ VO o=mesh_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_w=o.w; o_p
 #ifdef E_mesh_sh
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C0_ { float4x4 m_; };
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
-ShO mesh_sh(uint id){ const float4x4 m=C0_(SB(0)).m_; const Obj ob=C1_(SB(1)).ob_;  VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,false); return ShO(mul(m,float4(x.p,1)),v.uv); }
+ShO mesh_sh(uint id){ const float4x4 m=C0_(SB(0)).m_; const Obj ob=C1_(SB(1)).ob_;  VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,false); return ShO(mul(m,float4(sparkAt(v,x.p,0.f),1)),v.uv); }
 layout(location=0) out float2 o_uv;
 void main(){ ShO o=mesh_sh(uint(gl_VertexIndex)); gl_Position=o.pos; o_uv=o.uv; }
 #endif
@@ -225,6 +227,16 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
     if(ob.kind==6&&int(v.mr.w*255.f+.5f)==MEET_LED){
         type=1.f;
         coat=.12f+.78f*smoothstep(-.25f,1.f,cos(v.w.x*1.15f-FRAME.eye.w*3.f));
+    }
+    // Nice landmarks: window glass that lights up after dusk (154) and floodlit stone (155).
+    if(ob.kind==6 && surfaceTag==154){
+        if(FRAME.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,FRAME.sunCol.w); }
+        else { c=c*.07f+float3(.016f,.024f,.036f); rough=.07f; metal=.25f; }
+    }
+    if(ob.kind==6 && surfaceTag==155){
+        worn(v.w,abs(wx)+abs(wy),normalize(v.n),metal,c,N,rough);
+        if(FRAME.sunCol.w>.55f){ type=1.f; coat=.20f*v.mr.z*smoothstep(.55f,.95f,FRAME.sunCol.w);
+            c*=(.46f+.54f*fabs(.80f*N.x-.60f*N.z))*(.30f+.55f*exp(-max(v.uv.y,0.f)/10.f))*float3(1.f,.80f,.56f); }          // warm floodlights from the foot, soft enough to keep the relief
     }
     // very small shiny details would sparkle: soften them when they are smaller than a pixel
     float3 dn=fwidth(N); rough=sqrt(saturate(rough*rough+min(dot(dn,dn)*.25f,.12f)));

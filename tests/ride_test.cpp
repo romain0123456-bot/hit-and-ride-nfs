@@ -1853,6 +1853,20 @@ static void realNiceTest(){
     }
     std::printf("real Nice: %d cars looked at, %.1f m/s, %d off the tarmac, %d against the traffic\n",seen,way/std::max(1,seen),off,against);
     CHECK(seen>1500&&way/seen>3.f&&off<seen/100&&against==0);
+    // Every mission of the career is in town, on a loop of real streets that closes and that the bikes can get through.
+    Track c; for(const auto& d:trackList()) if(d.id=="nice") c.outline(d);
+    const float lap=c.len;
+    for(const auto& m:missionList()){
+        CHECK(std::string(m.trackId)=="nice");
+        c.reroute(m.route);
+        int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
+        if(!(c.len>1500&&c.len<lap)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
+        CHECK(c.len>1500&&c.len<lap&&tight==0&&m.startS<c.len);
+        if(std::string(m.route)=="sommet"){                          // the finish of the first mission is where the road reaches the terrace
+            const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
+            CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
+    }
+    c.reroute(""); CHECK(fabsf(c.len-lap)<1.f&&c.roomL.empty());
     enterCity("city");
 }
 

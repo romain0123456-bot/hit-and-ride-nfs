@@ -1,5 +1,6 @@
 // The true 1:1 Nice as a CityGrid: streets for traffic and GPS, traffic lights, road mesh. Only included by citygrid.cpp.
 #pragma once
+#include "nicechateau.h"
 
 // ---------------------------------------------------------------- streets, lights and barriers
 CityGrid::CityGrid(const NiceMap& map) : real(&map) {
@@ -27,6 +28,12 @@ CityGrid::CityGrid(const NiceMap& map) : real(&map) {
             bool on = false; for (int j : nodes[size_t(e.b)].adj) if (size_t(j) != i && edges[size_t(j)].traffic && (!edges[size_t(j)].oneway || edges[size_t(j)].a == e.b)) on = true;
             if (!on) { e.traffic = false; again = true; }
         }
+    }
+    for (auto& e : edges) if (std::string(e.name) == "MONTÉE DU CHÂTEAU") e.traffic = false;       // the top of the hill is for those who ride up to see it
+    // the balustrade of the terrace up there
+    for (int i = 0; i < 60; i++) {
+        const float a = i * 6.f; if (chateau::gate(a + 3.f)) continue; const float2 p = chateau::rim(a), q = chateau::rim(a + 6.f), t = q - p, m = (p + q) * .5f;
+        parapets.push_back(makeSolid(m.x, m.y, simd_length(t) * .5f + .1f, .25f, atan2f(-t.y, t.x)));
     }
     // lights where big streets meet. Crossings of two carriageways share one controller
     std::vector<int> ctl(nodes.size(), -1); int groups = 0;
@@ -96,6 +103,111 @@ void CityGrid::startPose(float& x, float& z, float& yaw) const {
     edgePose(best, std::clamp(s, 8.f, std::max(8.f, e.len - 20.f)), 1, 1.6f, x, z, yaw);
 }
 
+// ---------------------------------------------------------------- loops through the real streets, for the races of the career
+// A race loop is a few real places (latitude, longitude); the way from one to the next follows the streets and their one-way signs.
+struct NiceRoute { const char* id; std::vector<std::pair<double,double>> via; };
+static const std::vector<NiceRoute>& niceRoutes() {
+    static const std::vector<NiceRoute> R={
+        // Front de mer: Magnan, the whole Promenade, Quai des États-Unis, Rauba-Capeù, the port, and back through the town
+        {"mer",{{43.69180,7.24800},{43.69460,7.26400},{43.69530,7.27350},{43.69340,7.28030},{43.69750,7.28360},{43.70100,7.28120},{43.70030,7.26620},{43.69720,7.25600}}},
+        // Vieux-Nice and the port: a short loop round the Château
+        {"chateau", {{43.69530,7.27200},{43.69340,7.28030},{43.69750,7.28360},{43.70100,7.28120},{43.70120,7.27500}}},
+        // Carré d'Or: Promenade, Gambetta, Victor Hugo
+        {"carre",{{43.69500,7.26000},{43.69540,7.26600},{43.69820,7.26500},{43.69750,7.25850}}},
+        // Libération: the station, the Gare du Sud and the avenues above
+        {"liberation",{{43.70457,7.26246},{43.70943,7.26168},{43.71100,7.26420},{43.70800,7.26650},{43.70322,7.26568}}},
+    };
+    return R;
+}
+// a point every two metres, then the corners eased the way the long lap of the map is
+static std::vector<float2> niceEased(const std::vector<float2>& line) {
+    const size_t N = line.size(); std::vector<float> at(N + 1, 0.f);
+    for (size_t i = 0; i < N; i++) at[i+1] = at[i] + simd_distance(line[i], line[(i+1) % N]);
+    const int n = std::max(8, int(at[N] / 2.f)); std::vector<float2> even(size_t(n), f2(0,0));
+    for (int i = 0, j = 0; i < n; i++) { const float s = i * at[N] / n; while (at[size_t(j)+1] < s) j++; even[size_t(i)] = line[size_t(j)] + (line[(size_t(j)+1) % N] - line[size_t(j)]) * ((s - at[size_t(j)]) / std::max(1e-6f, at[size_t(j)+1] - at[size_t(j)])); }
+    float g[17]; float sum = 0; for (int q = -8; q <= 8; q++) sum += g[q+8] = expf(-q * q / (2.f * 2.6f * 2.6f));
+    std::vector<float2> out(size_t(n), f2(0,0));
+    for (int i = 0; i < n; i++) for (int q = -8; q <= 8; q++) out[size_t(i)] += even[size_t(((i + q) % n + n) % n)] * (g[q+8] / sum);
+    return out;
+}
+std::vector<float2> CityGrid::raceLoop(const std::string& route) const {
+    if (!real) return {};
+    if (route == "sommet") return niceEased(chateau::climb());
+    const NiceRoute* want = nullptr; for (const auto& r : niceRoutes()) if (route == r.id) want = &r;
+    if (!want) return real->lap;
+    // the states: a street and a direction (2*street, +1 against the drawing). Dead ends and what only leads into them are no place for a loop
+    const size_t E = edges.size();
+    std::vector<std::vector<int>> next(E * 2); std::vector<uint8_t> live(E * 2, 0);
+    for (size_t s = 0; s < E * 2; s++) {
+        const size_t i = s / 2; const auto& e = edges[i]; if (e.pedestrian || (s % 2 && e.oneway)) continue;
+        live[s] = 1;
+        for (int j : nodes[size_t(s % 2 ? e.a : e.b)].adj) {
+            const auto& f = edges[size_t(j)]; if (f.pedestrian || size_t(j) == i) continue;
+            const int n = s % 2 ? e.a : e.b;
+            if (f.a == n) next[s].push_back(j * 2); else if (!f.oneway) next[s].push_back(j * 2 + 1);
+        }
+    }
+    for (bool again = true; again;) {
+        again = false;
+        std::vector<uint8_t> entered(E * 2, 0);
+        for (size_t s = 0; s < E * 2; s++) if (live[s]) for (int q : next[s]) entered[size_t(q)] = 1;
+        for (size_t s = 0; s < E * 2; s++) if (live[s] && (!entered[s] || std::none_of(next[s].begin(), next[s].end(), [&](int q) { return live[size_t(q)] != 0; }))) { live[s] = 0; again = true; }
+    }
+    // every street that passes by a place, wide enough to race in: whichever way it runs, driving along one of them is being there
+    std::vector<std::vector<uint8_t>> by(want->via.size(), std::vector<uint8_t>(E, 0));
+    for (size_t v = 0; v < by.size(); v++) {
+        const float2 p = NiceMap::world(want->via[v].second, want->via[v].first);
+        std::vector<float> d(E, 1e9f); float best = 1e9f;
+        for (size_t i = 0; i < E; i++) {
+            const auto& e = edges[i]; if ((!live[i*2] && !live[i*2+1]) || !e.traffic || e.halfW <= 2.6f) continue;
+            for (size_t k = 1; k < e.pts.size(); k++) {
+                const float2 ab = e.pts[k] - e.pts[k-1]; const float u = std::clamp(simd_dot(p - e.pts[k-1], ab) / std::max(1e-6f, simd_dot(ab, ab)), 0.f, 1.f);
+                d[i] = std::min(d[i], simd_distance(p, e.pts[k-1] + ab * u));
+            }
+            best = std::min(best, d[i]);
+        }
+        for (size_t i = 0; i < E; i++) by[v][i] = d[i] <= best + 22.f;
+    }
+    // shortest way from a state to the next place; sharp turns and back lanes cost more
+    auto drive = [&](int from, const std::vector<uint8_t>& goal, std::vector<int>& out) {
+        std::vector<float> cost(E * 2, 1e18f); std::vector<int> back(E * 2, -1);
+        using Step = std::pair<float, int>; std::priority_queue<Step, std::vector<Step>, std::greater<Step>> open;
+        cost[size_t(from)] = 0; open.push({0.f, from});
+        while (!open.empty()) {
+            const auto [d, s] = open.top(); open.pop(); if (d > cost[size_t(s)]) continue;
+            const int i = s / 2;
+            if (goal[size_t(i)] && s != from) { out.clear(); for (int q = s; q != from; q = back[size_t(q)]) out.push_back(q); std::reverse(out.begin(), out.end()); return true; }
+            const auto& e = edges[size_t(i)]; const size_t k = e.pts.size();
+            const float2 t0 = s % 2 ? e.pts[0] - e.pts[1] : e.pts[k-1] - e.pts[k-2];
+            for (int q : next[size_t(s)]) {
+                if (!live[size_t(q)]) continue;
+                const auto& f = edges[size_t(q / 2)]; const size_t m = f.pts.size(); const float2 t1 = q % 2 ? f.pts[m-2] - f.pts[m-1] : f.pts[1] - f.pts[0];
+                const float c = simd_dot(t0, t1) / std::max(1e-6f, simd_length(t0) * simd_length(t1));
+                const float to = d + f.len * (real->edges[size_t(q / 2)].importance > 4 ? 1.5f : 1.f) * (f.halfW <= 2.6f ? 2.f : 1.f) + 60.f * (1.f - c);
+                if (to < cost[size_t(q)]) { cost[size_t(q)] = to; back[size_t(q)] = s; open.push({to, q}); }
+            }
+        }
+        return false;
+    };
+    // drive round the places until a round ends in the state it began in: that round is the loop; a place with no way to it is left out
+    int here = -1; for (size_t q = 0; q < E * 2 && here < 0; q++) if (live[q] && by[0][q / 2]) here = int(q);
+    if (here < 0) return real->lap;
+    std::vector<int> states, round, leg; std::vector<int> begun{};
+    for (int turn = 0; turn < 6 && states.empty(); turn++) {
+        round.clear(); const int from = here;
+        for (size_t k = 1; k <= by.size(); k++) { if (!drive(here, by[k % by.size()], leg)) continue; round.insert(round.end(), leg.begin(), leg.end()); here = leg.back(); }
+        if (here == from) states = round;
+    }
+    if (states.size() < 3) return real->lap;
+    std::vector<std::pair<int,int>> lap; for (int s : states) lap.push_back({s / 2, s % 2 ? -1 : 1});
+    std::vector<float2> line;
+    for (const auto& [i, w] : lap) {
+        const auto& pts = edges[size_t(i)].pts;
+        for (size_t k = 0; k < pts.size(); k++) { const float2 q = pts[w > 0 ? k : pts.size() - 1 - k]; if (line.empty() || simd_distance(line.back(), q) > .01f) line.push_back(q); }
+    }
+    return niceEased(line);
+}
+
 static int niceDistrict(const CityGrid& G, float x, float z) {
     if (x < 1020.f && G.real->height(x, z - 75.f) < 0.f) return 0;
     struct Place { double lon, lat; int id; };
@@ -106,7 +218,7 @@ static int niceDistrict(const CityGrid& G, float x, float z) {
     return id;
 }
 static const char* niceDistrictName(int id) {
-    static const char* const D[] = {"PROMENADE DES ANGLAIS","CARRÉ D'OR","PLACE MASSÉNA","VIEUX-NICE","PORT LYMPIA","COLLINE DU CHÂTEAU","PLACE GARIBALDI","RIQUIER","ACROPOLIS","CARABACEL","JEAN-MÉDECIN",
+    static const char* const D[] = {"PROMENADE DES ANGLAIS","CARRÉ D'OR","PLACE MASSÉNA","VIEILLE VILLE","PORT LYMPIA","COLLINE DU CHÂTEAU","PLACE GARIBALDI","RIQUIER","ACROPOLIS","CARABACEL","JEAN-MÉDECIN",
         "GARE · THIERS","LIBÉRATION","LES MUSICIENS","GAMBETTA","LES BAUMETTES","MAGNAN","SAINT-PHILIPPE · TZAREWITCH","CIMIEZ","MONT BORON","SAINT-ROCH"};
     return D[std::clamp(id, 0, 20)];
 }

@@ -118,6 +118,7 @@ struct CityGrid {
     std::vector<RoadNode> nodes;
     std::vector<RoadEdge> edges;
     std::vector<SolidBox> staticSolids;
+    std::vector<SolidBox> parapets;           // walls of the real town that are drawn by what built them, not as road barriers
     std::vector<OpenZone> openZones;
     std::vector<float2> shorePts; // monotonic X seafront road centerline polyline for flat Promenade terrace
     int niceNodeCount = 0;
@@ -154,6 +155,8 @@ struct CityGrid {
     bool fastRoadPose(float& x, float& z, float y, float& yaw) const;    // the middle of the fast road one is on
     // Where free roam begins
     void startPose(float& x, float& z, float& yaw) const;
+    // Real town only: a closed loop through the real streets, for races. Empty or unknown = the long lap of the map
+    std::vector<float2> raceLoop(const std::string& route) const;
     // A place on Earth, for the real town
     static float2 placeAt(double lat, double lon);
 

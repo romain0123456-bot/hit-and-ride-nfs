@@ -11,6 +11,9 @@ void UI::init(id<MTLDevice> d,const std::string&root){
 }
 void UI::begin(int ow,int oh){ H=1080; k=oh/H; W=ow/k; v.clear(); seen.clear(); dashBegin=dashEnd={}; }
 void UI::setPic(int s,const std::string&file){ int w,h,c; uint8_t*p=stbi_load(file.c_str(),&w,&h,&c,4); if(!p) return; if(w==1024&&h==640) pics->replaceRegion(0,0,w,h,s,p,w*4); stbi_image_free(p); }
+void UI::photo(const std::string&file,float x,float y,float w,float h,float u0,float v0,float u1,float v1,float4 tint){
+    if(!photos.count(file)){ id<MTLTexture> made={}; int pw,ph,c; if(uint8_t*p=stbi_load(file.c_str(),&pw,&ph,&c,4)){ made=dev->newTexture(MTLPixelFormatRGBA8Unorm_sRGB,pw,ph,p,pw*4,1); stbi_image_free(p); } photos[file]=made; }
+    shown=photos[file]; if(!shown) return; float2 q[4]={f2(x,y),f2(x+w,y),f2(x,y+h),f2(x+w,y+h)}, uv[4]={f2(u0,v0),f2(u1,v0),f2(u0,v1),f2(u1,v1)}; quad(q,uv,tint,tint,f4(0,0,0,0),f4(4,0,0,0)); }
 void UI::quad(const float2*p,const float2*uv,float4 c0,float4 c1,float4 box,float4 kind,bool down){ const int o[6]={0,1,2,2,1,3}; for(int i:o){ UIV q; q.pos=p[i]; q.uv=uv[i]; q.col=(down?i>=2:i&1)?c1:c0; q.box=box; q.kind=kind; v.push_back(q); } }
 void UI::box(float x,float y,float w,float h,float4 c,float r,float soft,float border,float skew){
     float m=1+soft, sk=skew*h; float2 a=f2(-w/2-m,-h/2-m),b=f2(w/2+m,h/2+m), uv[4]={a,f2(b.x,a.y),f2(a.x,b.y),b}, p[4]; for(int i=0;i<4;i++) p[i]=f2(x+w/2+uv[i].x-uv[i].y/h*sk,y+h/2+uv[i].y);
@@ -62,4 +65,4 @@ float UI::text(const std::string&s,float x,float y,float size,float4 c,Font f,in
     int p=std::max(6,int(roundf(size*k))); float w=width(s,size,f,track); if(align==1) x-=w/2; if(align==2) x-=w; if(watch&&c.w>.2f) seen.push_back({x,y-size*.70f,x+w,y,s}); float X=x*k,Y=roundf(y*k);
     for(auto ch:chars(s)){ const Glyph g=glyph(ch,p,f); if(g.w>0){ float a=roundf(X)+g.ox,b=Y+g.oy; float2 q[4]={f2(a,b)/k,f2(a+g.w,b)/k,f2(a,b+g.h)/k,f2(a+g.w,b+g.h)/k}, uv[4]={f2(g.u0,g.v0),f2(g.u1,g.v0),f2(g.u0,g.v1),f2(g.u1,g.v1)}; quad(q,uv,c,c,f4(0,0,0,0),f4(1,0,0,0)); } X+=g.adv+track*k; }
     return w; }
-void UI::encode(id<MTLRenderCommandEncoder> e,int ring){ if(v.empty()) return; size_t n=std::min<size_t>(v.size(),60000); memcpy(buf[ring]->contents,v.data(),n*sizeof(UIV)); float2 s=f2(W,H); e->setRenderPipelineState(pipe); e->setVertexBuffer(buf[ring],0,0); e->setVertexBytes(&s,sizeof s,1); e->setFragmentTexture(atlas,0); e->setFragmentTexture(pics,1); e->setFragmentTexture(art,2); e->drawPrimitives(MTLPrimitiveTypeTriangle,0,int(n)); }
+void UI::encode(id<MTLRenderCommandEncoder> e,int ring){ if(v.empty()) return; size_t n=std::min<size_t>(v.size(),60000); memcpy(buf[ring]->contents,v.data(),n*sizeof(UIV)); float2 s=f2(W,H); e->setRenderPipelineState(pipe); e->setVertexBuffer(buf[ring],0,0); e->setVertexBytes(&s,sizeof s,1); e->setFragmentTexture(atlas,0); e->setFragmentTexture(pics,1); e->setFragmentTexture(art,2); e->setFragmentTexture(shown?shown:art,3); e->drawPrimitives(MTLPrimitiveTypeTriangle,0,int(n)); }

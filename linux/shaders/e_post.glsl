@@ -66,7 +66,8 @@ void main(){ UO o=ui_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_uv=o.uv; o_q
 #endif
 #ifdef E_ui_fs
 float4 ui_fs(UO v){
-    float4 c=v.col; float a=c.a; if(v.kind.x>2.5f){ float4 t=texture(sampler2D(TEX(2),smpC),v.uv,-.6f); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
+    float4 c=v.col; float a=c.a; if(v.kind.x>3.5) return float4(textureLod(sampler2D(TEX(3),smpC),v.uv,0).rgb*c.rgb*a,a);          // a bar seen from inside
+    if(v.kind.x>2.5f){ float4 t=texture(sampler2D(TEX(2),smpC),v.uv,-.6f); return float4((c.rgb*t.r*(1-t.g)+v.box.rgb*t.g)*t.b*a,max(t.r,t.g)*a); }          // the painted name
     if(v.kind.x>.5f&&v.kind.x<1.5f) a*=textureLod(sampler2D(TEX(0),smpC),v.uv,0).r;
     else { float2 b=v.box.xy, p=v.kind.x>1.5f?(v.q-.5f)*2*b:v.q; if(v.kind.x>1.5f){ float4 t=textureLod(sampler2DArray(TEXA(1),smpC),float3(float2(v.kind.z+v.uv.x*(v.kind.w-v.kind.z),v.box.w>0?.5f+(v.uv.y-.5f)*v.box.w:v.uv.y),uint(v.kind.y)),0); if(v.kind.y>7.5f){ c.rgb*=t.rgb; a*=t.a; } else c.rgb*=t.rgb*(1-.88f*smoothstep(.52f,.90f,v.uv.y)); }          // darker at the bottom, where the name stands
         float2 d=fabs(p)-b+v.box.z; float s=length(max(d,0.f))+min(max(d.x,d.y),0.f)-v.box.z, w=max(fwidth(s),1e-4f); if(v.box.w>0&&v.kind.x<.5f&&v.kind.y>0) a*=saturate(.5f-s/w)*saturate(.5f+(s+v.kind.y)/w); else a*=v.box.w>0&&v.kind.x<.5f?smoothstep(0.f,-v.box.w,s):saturate(.5f-s/w); }

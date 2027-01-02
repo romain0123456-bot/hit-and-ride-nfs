@@ -1,8 +1,10 @@
 rash
 assets/*
 !assets/cards/
+!assets/garage/
 !assets/nice/
 !assets/radio/
+!assets/bars/
 rides/
 *.mp4
 build/
