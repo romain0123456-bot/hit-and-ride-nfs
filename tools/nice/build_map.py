@@ -500,7 +500,8 @@ for reach, code in ((16., 2), (7.5, 1)):           # 1 = on the pavement (shops)
 log('walls', len(M_), 'hidden', int((low > roofs[own] - .4).sum()), 'on a street', int((street > 0).sum()))
 
 # ---------------------------------------------------------------- woods, beaches, rocks: what the ground is made of (0 paved, 1 green, 2 pebbles, 3 rock)
-kind = np.zeros_like(land, np.uint8); trees = []; rng, rng2 = np.random.default_rng(7), np.random.default_rng(11); T250, C140 = TOWN.buffer(250), COAST.buffer(150); shapely.prepare(T250)
+kind = np.zeros_like(land, np.uint8); trees = []; rng, rng2 = np.random.default_rng(7), np.random.default_rng(11); T250, C150, C900 = TOWN.buffer(250), COAST.buffer(150), COAST.buffer(900); shapely.prepare(T250)
+kind[(X > 2175) & ~shapely.contains_xy(T250, X, Z)] = 1                # gardens between the villas of the corniche
 solid = STRtree([h.g for h in houses if h.near] + tp)
 for f in load('zone_de_vegetation'):
     nat = f['properties']['nature']
@@ -510,13 +511,13 @@ for f in load('zone_de_vegetation'):
         i0, i1 = max(0, int((a - GX0) / S)), min(GNX, int((c - GX0) / S) + 2); j0, j1 = max(0, int((b - GZ0) / S)), min(GNZ, int((d - GZ0) / S) + 2)
         shapely.prepare(p); m = shapely.contains_xy(p, X[j0:j1, i0:i1], Z[j0:j1, i0:i1]); kind[j0:j1, i0:i1][m] = 1
         town = T250.intersects(p); dice = rng if town else rng2
-        if not town:                           # along the coast road only what is near it
-            p = shapely.intersection(p, C140)
-            if p.is_empty: continue
-            a, b, c, d = p.bounds; shapely.prepare(p)
-        n = dice.poisson(p.area / (26 if nat == 'Haie' else 60 if town else 75)); r = dice.uniform((a, b), (c, d), (int(n * (c-a) * (d-b) / max(p.area, 1)) + 1, 2)); r = r[shapely.contains_xy(p, r[:, 0], r[:, 1])]
         code = 1 if 'conif' in nat or 'mixte' in nat else 0
-        trees += [(x, z, code if dice.random() < .8 else 1 - code) for x, z in r]
+        # along the coast road the trees near it, and further off only enough of them for the hills to look wooded
+        for q, per in [(p, 26 if nat == 'Haie' else 60)] if town else [(shapely.intersection(p, C150), 75), (shapely.intersection(p, C900.difference(C150)), 260)]:
+            if q.is_empty: continue
+            a, b, c, d = q.bounds; shapely.prepare(q)
+            n = dice.poisson(q.area / (26 if nat == 'Haie' else per)); r = dice.uniform((a, b), (c, d), (int(n * (c-a) * (d-b) / max(q.area, 1)) + 1, 2)); r = r[shapely.contains_xy(q, r[:, 0], r[:, 1])]
+            trees += [(x, z, code if dice.random() < .8 else 1 - code) for x, z in r]
 # public gardens, and the green strip over the covered river between its two avenues (newer than its entry in the list of places)
 parks = [(p, 150) for f in load('zone_d_activite_ou_d_interet') if f['properties']['nature'] == 'Espace public' and str(f['properties']['toponyme']).startswith(('Jardin', 'Parc', 'Square')) for p in polys(f)]
 banks = [e.line for e in E if e.name.lower() in ('avenue félix faure', 'boulevard jean jaurès')]

@@ -2046,7 +2046,7 @@ static void realNiceTest(){
       std::printf("real Nice: %d of %d cuts across the streets with a step above 30 cm\n",steep,crossings); CHECK(steep*200<crossings&&rough*100<crossings); }
     // Every place on the map can be reached, and the way there obeys the one-way signs.
     float x,z,yaw; G.startPose(x,z,yaw); CHECK(G.distFromAsphalt(x,z)<=0&&std::string(G.streetName(x,z)).find("ANGLAIS")!=std::string::npos);
-    for(const auto& p:cityPoiList()){ const auto r=G.route(x,z,yaw,p.wx,p.wz); if(r.pts.size()<2||r.distance>9000) std::fprintf(stderr,"no way to %s\n",p.name); CHECK(r.pts.size()>=2&&r.distance>0&&r.distance<9000); CHECK(!M.inHouse(p.wx,p.wz)); }
+    for(const auto& p:cityPoiList()){ const auto r=G.route(x,z,yaw,p.wx,p.wz); const float far=M.onCoast(p.wx,p.wz)?13000.f:9000.f; if(r.pts.size()<2||r.distance>far) std::fprintf(stderr,"no way to %s\n",p.name); CHECK(r.pts.size()>=2&&r.distance>0&&r.distance<far); CHECK(!M.inHouse(p.wx,p.wz)); }
     // Two minutes of traffic around the rider.
     Track t; t.def={}; for(const auto& d:trackList()) if(d.id=="nice") t.outline(d); CHECK(t.nice()&&t.n>4000);
     t.y.assign(size_t(t.n),0); t.bank.assign(size_t(t.n),0); t.curv.assign(size_t(t.n),0); t.line.assign(size_t(t.n),0); t.vmax.assign(size_t(t.n),40); t.brk.assign(size_t(t.n),0); t.rail.assign(size_t(t.n),0);
@@ -2065,9 +2065,10 @@ static void realNiceTest(){
         CHECK(std::string(m.trackId)=="nice");
         c.reroute(m.route);
         int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
+        const float most=std::string(m.route)=="ephrussi"?18000.f:lap;          // as far as Cap Ferrat and back
         const float least=std::string(m.route)=="saleya"||std::string(m.route)=="garibaldi"?400.f:1500.f;          // round the market and round Place Garibaldi the loops are short on purpose
-        if(!(c.len>least&&c.len<lap)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
-        CHECK(c.len>least&&c.len<lap&&tight==0&&m.startS<c.len);
+        if(!(c.len>least&&c.len<most)||tight) std::fprintf(stderr,"%s: route '%s' of %.0f m, %d tight places\n",m.id,m.route,c.len,tight);
+        CHECK(c.len>least&&c.len<most&&tight==0&&m.startS<c.len);
         int wrong=0; if(m.mode!=MODE_CIRCUIT) for(float s=m.startS;s<std::min(m.startS+m.distOrLaps,c.len);s+=4){          // and no race is laid against the one-way signs, not even those of the lanes
             const int i=c.wrap(int(s/c.ds)); const float2 p=c.p[size_t(i)], d=c.t[size_t(i)]; bool against=false,ok=false;
             for(const auto& j:G.nodes) ok|=hypotf(j.x-p.x,j.z-p.y)<8;
@@ -2079,6 +2080,9 @@ static void realNiceTest(){
         if(std::string(m.route)=="sommet"){                          // the finish of the first mission is where the road reaches the terrace
             const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
+        if(std::string(m.route)=="ephrussi"){                        // the first leg of the seventeenth ends by the garden of the villa on Cap Ferrat, the second at the port
+            const float end=c.turnBack+70+m.back; const float3 v=c.at(c.turnBack,0); std::printf("villa at %.0f m of %.0f, %.0f %.0f, %.1f m up\n",c.turnBack,c.len,v.x,v.z,G.elevation(v.x,v.z));
+            CHECK(m.back>0&&m.startS+m.distOrLaps<c.turnBack-20.f&&m.startS+m.distOrLaps>c.turnBack-140.f&&end<c.len-40.f&&end>c.len-500.f&&hypotf(v.x-5046.f,v.z+307.f)<9.f&&G.elevation(v.x,v.z)>57.f&&G.streetName(5110,-389)=="VILLA EPHRUSSI"); }
         if(std::string(m.route)=="rossetti"){                        // the second one finishes on Place Rossetti, before the cathedral
             const float at=c.project(814.8f,-205.5f,-1).s; std::printf("Place Rossetti at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }

@@ -1,4 +1,5 @@
 #include "track.h"
+#include "nicecape.h"
 #include "citygrid.h"
 #include "niceways.h"
 #include <algorithm>
@@ -102,6 +103,7 @@ void Track::reroute(const std::string&to){
     for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
     rail.assign(n,0); measureStreets();
     racingLine();
+    if(to=="ephrussi"){ float best=1e9f; int at=0; for(int i=0;i<n;i++){ const float d=fabsf(simd_distance(p[i],f2(cape::X,cape::Z))-6.f); if(d<1.f){ at=i; break; } if(d<best){ best=d; at=i; } } turnBack=at*ds; }          // where the way reaches the garden of the villa
     carsTo=1e9f; if(to=="rossetti"){ const float s=project(372.f,-431.5f,-1).s; carsTo=std::min(s,len-s); }           // they stay on the Promenade and the quay
 }
 // The streets are often narrower than the road of a race, and the line cuts their corners: measure the tarmac, so nobody aims for a pavement, and find our side of the road
@@ -222,7 +224,8 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
             size_t o=size_t(b)*M+a; float X=ox+(a+.5f)*CELL, Z=ORG+(b+.5f)*CELL;
             if(real){
                 static constexpr float COVER[4]={0,2.5f,-2.5f,-1.1f};   // paved, green, pebbles, rock: the shaders read it as soil
-                h[o]=cg.elevation(X,Z)+cg.landOffset(X,Z); if(ways) h[o]=ways->carve(X,Z,h[o]); soil[o]=COVER[cg.real->ground(X,Z)&3]; continue;
+                h[o]=cg.elevation(X,Z)+cg.landOffset(X,Z); if(ways) h[o]=ways->carve(X,Z,h[o]); soil[o]=COVER[cg.real->ground(X,Z)&3];
+                const float edge=(std::min({a,b,M-1-a,M-1-b})+.5f)*CELL; if(edge<16) h[o]=lerpf(H_MIN+.2f,h[o],sstep(4,16,edge)); continue;          // the map ends under the hills drawn beyond it (nicecoast.h)
             }
             // Beyond the northern streets reuse the cached 4 m terrain instead
             // of evaluating the mountain noise again at every 2 m vertex.

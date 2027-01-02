@@ -104,7 +104,8 @@ static Mat groundMat(float3 w,float3 N,float4 inf,float dist,constant Frame&f,ar
 struct GridU { float2 centre; float step; float lod; };
 vertex TO terrain_vs(uint id [[vertex_id]], constant Frame&f [[buffer(0)]], constant GridU&u [[buffer(1)]], constant int&N [[buffer(2)]], texture2d<float> H [[texture(0)]], texture2d<float> I [[texture(1)]]) {
     float s=u.step, edge=f.roadc.x+VERGE; float2 q=u.centre+(float2(id%(N+1),id/(N+1))-N/2)*s; float rd=I.sample(smpC,mapUV(q,f),level(u.lod)).r*RD_MAX, y=landH(H,q,f,u.lod);
-    if(s<1.5f){ if(fract(f.roadc.z)<.25f) y+=detail(q.x,q.y,rd,edge); } else y-=(1-smoothstep(edge+1+s,edge+4+s*3,rd))*s*.16f; y-=.03f*(s-.5f); float3 w=float3(q.x,y,q.y); return {f.viewProj*float4(w,1),w};
+    if(s<1.5f){ if(fract(f.roadc.z)<.25f) y+=detail(q.x,q.y,rd,edge); } else y-=(1-smoothstep(edge+1+s,edge+4+s*3,rd))*s*.16f; y-=.03f*(s-.5f); if(fract(f.roadc.z)>.25f){ const float2 e=fabs(mapUV(q,f)-.5f); if(max(e.x,e.y)>.498f) y=-40; }          // where the map of the real town ends its hills are a mesh of their own
+    float3 w=float3(q.x,y,q.y); return {f.viewProj*float4(w,1),w};
 }
 static GB groundOut(float3 w,float3 N,Mat m,float2 vel){ N=normalize(N+m.dn); return {float4(sqrt(saturate(m.a)),saturate(m.ao)),float4(N,clamp(m.r,.06f,1.f)),float4(0),vel}; }
 fragment GB terrain_fs(TO v [[stage_in]], constant Frame&f [[buffer(0)]], array<texture2d<float>,8> T [[texture(0)]], texture2d<float> Nm [[texture(8)]], texture2d<float> I [[texture(9)]], texture2d<float> Nz [[texture(10)]], texture2d<float> Cn [[texture(11)]]) {

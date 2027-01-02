@@ -1051,7 +1051,7 @@ void Race::step(const Input&p){
             k.wheel+=k.speed*DT/.31f;
             continue;
         }
-        const float runoff=std::string(trk->def.route)=="sommet"||std::string(trk->def.route)=="rossetti"?0.f:24.f;          // on top of the hill, and on Place Rossetti, one stops and looks
+        const float runoff=std::string(trk->def.route)=="sommet"||std::string(trk->def.route)=="rossetti"||(std::string(trk->def.route)=="ephrussi"&&k.s<trk->turnBack+200)?0.f:24.f;          // on top of the hill, on Place Rossetti and in the garden of the villa one stops and looks
         move(i, i==0&&!k.done&&!busted ? p : i==0 ? autopilot(0,99,busted?0:runoff) : k.done ? autopilot(i,99,runoff) : rival(i));
     }
     stuntStep();

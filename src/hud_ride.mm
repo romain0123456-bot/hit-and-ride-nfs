@@ -1,6 +1,7 @@
 // In-ride HUD: rider tags, GPS guidance, mode banners, helmet dash, analog tachometer & speedometer.
 #include "hud_common.h"
 #include "stunt.h"
+#include "nicemap.h"
 #include "hud_dash.h"
 
 // ================================================================ WHILE RIDING (PURE NFSU2 HUD — ANALOG GAUGES, GPS, FUEL, SHOPS, GAS & BIKE MEET)
@@ -214,7 +215,7 @@ void Game::drawModeHud(UI&u,float a){
     const bool city=(R.w->trk.def.biome==CITY);
     const std::string street=city?(cityGrid().onFastRoad(me.x,me.z,me.y)?std::string("VOIE PIERRE MATHIS"):cityGrid().streetName(me.x,me.z)):"", quarter=city?cityGrid().districtName(me.x,me.z):"";
     const std::string place=city?(street.empty()?quarter:street):R.w->trk.def.name;
-    streetBand(u,place+(R.w->trk.def.id=="nice"?" - AZURA BAY":""),a);
+    streetBand(u,place+(R.w->trk.def.id!="nice"?std::string():cityGrid().real&&cityGrid().real->onCoast(me.x,me.z)?" - "+quarter:std::string(" - AZURA BAY")),a);
     const std::string under=race.mode==MODE_ROAM?dayClockText():std::string(modeName(race.mode))+"  ·  "+dayClockText(); const float uw=u.width(under,18,BOLD_I,1)+28;
     u.box(u.W/2-uw/2,101,uw,23,GLASS(.75f*a),6); u.text(under,u.W/2,118,18,W(.90f*a),BOLD_I,1,1);
 
