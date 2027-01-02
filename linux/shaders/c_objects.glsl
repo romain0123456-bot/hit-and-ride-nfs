@@ -13,10 +13,13 @@ Xf posed(VtxU v,Obj o,bool past){
 float4 vcol(VtxU v,Obj o){ float4 c=(float4(v.col))/255; c.rgb*=c.rgb; if(v.mr.w==200) c.rgb=o.tint.rgb; else if(o.kind==0||o.kind==2) c.rgb*=o.kind==2?o.tint.rgb:(float3(1)); return c; }
 // a light across the bay (spark in nicechateaudraw.h): only at night and only from afar
 float3 sparkAt(VtxU v,float3 p,float k){ return v.mr.w==255&&v.mr.x==77?p-v.n*(v.uv.x*(1.f-k)):p; }
+// the hands of a clock (clockHands in nicemonuments.h): every corner waits at the middle of the dial, uv = across and along the hand, 100 more across for the minute hand
+float3 clockHand(float3 p,float3 n,float2 uv,float2 turned){ const bool minute=uv.x>50.f; const float a=minute?turned.y:turned.x, c=cos(a), s=sin(a); uv.x-=minute?100.f:0.f; return p+float3(n.z,0,-n.x)*(uv.x*c+uv.y*s)+float3(0,uv.y*c-uv.x*s,0); }
 #ifdef E_mesh_vs
 layout(buffer_reference,scalar,buffer_reference_align=16) restrict readonly buffer C1_ { Obj ob_; };
 VO mesh_vs(uint id){ const Obj ob=C1_(SB(1)).ob_;
     VtxU v=vtx(VtxR(SB(2)).v[id]); Xf x=posed(v,ob,true); if(v.mr.w==255&&v.mr.x==77) x.p=x.q=sparkAt(v,x.p,smoothstep(300.f,700.f,distance(x.p,FRAME.eye.xyz))*smoothstep(.15f,.5f,FRAME.sunCol.w));
+    if(v.mr.w==158&&ob.kind==6) x.p=x.q=clockHand(x.p,x.n,v.uv,FRAME.dial.xy);
     if(v.mr.w==157&&ob.kind==6){ x.p.y-=v.uv.x*(.30f-.30f*sin(FRAME.eye.w*2.2f+v.uv.y)); x.q=x.p; }
     return VO(mul(FRAME.viewProj,float4(x.p,1)),x.p,x.q,x.n,(float3(v.p)),v.uv,vcol(v,ob),(float4(v.mr))/255);
 }
@@ -234,8 +237,8 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
         if(FRAME.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,FRAME.sunCol.w); }
         else { c=c*.07f+float3(.016f,.024f,.036f); rough=.07f; metal=.25f; }
     }
-    // the Coulee verte jets and the lit letters (157): plain by day, their own colour glows after dusk
-    if(ob.kind==6 && surfaceTag==157 && FRAME.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,FRAME.sunCol.w); }
+    // the Coulee verte jets and the lit letters (157), the faces of the clocks (159): plain by day, their own colour glows after dusk
+    if(ob.kind==6 && (surfaceTag==157 || surfaceTag==159) && FRAME.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,FRAME.sunCol.w); }
     if(ob.kind==6 && surfaceTag==155){
         worn(v.w,abs(wx)+abs(wy),normalize(v.n),metal,c,N,rough);
         if(FRAME.sunCol.w>.55f){ type=1.f; coat=.20f*v.mr.z*smoothstep(.55f,.95f,FRAME.sunCol.w);
