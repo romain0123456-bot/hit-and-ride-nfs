@@ -157,7 +157,7 @@ fragment float4 light_fs(FS v [[stage_in]], constant Frame&f [[buffer(0)]], cons
     // lamps that stand still (looked up in a grid) and lamps that move
     const float lampAmt = smoothstep(.14f, .64f, night);
     if(lampAmt>0||nMoving>0){
-        auto one=[&](Light l){ float3 d=l.posR.xyz-w; float r2=dot(d,d), R2=l.posR.w*l.posR.w; if(r2>=R2) return float3(0); float3 e=d*rsqrt(r2); float at=1-r2/R2; at=at*at/(r2+.6f); if(l.dir.w>.6f){ float k=smoothstep(l.dir.w,1.f,dot(-e,l.dir.xyz)); at*=k*k*(1+3*k*k)*r2/(r2+110)*1.06f*(.10f+.90f*r2/(r2+30))*mix(1.f,1.f/(1+6*max(lum(alb)-.28f,0.f)),30/(r2+30)); /* it is aimed at the road ahead: a wall right in front of the wheel only gets its edge */ } else if(l.dir.w>-1) at*=smoothstep(l.dir.w,mix(l.dir.w,1.f,.45f),dot(-e,l.dir.xyz)); if(at<=0) return float3(0); float3 streak=float3(0.f);
+        auto one=[&](Light l){ float3 d=l.posR.xyz-w; float r2=dot(d,d), R2=l.posR.w*l.posR.w; if(r2>=R2) return float3(0); float3 e=d*rsqrt(r2); float at=1-r2/R2; at=at*at/(r2+.6f); if(l.dir.w>.6f){ float k=smoothstep(l.dir.w,1.f,dot(-e,l.dir.xyz)); at*=k*k*(1+3*k*k)*r2/(r2+110)*1.06f*mix((.10f+.90f*r2/(r2+30))*mix(1.f,1.f/(1+6*max(lum(alb)-.28f,0.f)),30/(r2+30)),1.f,smoothstep(.45f,.90f,N.y)); /* it is aimed at the road ahead: a wall right in front of the wheel only gets its edge */ } else if(l.dir.w>-1) at*=smoothstep(l.dir.w,mix(l.dir.w,1.f,.45f),dot(-e,l.dir.xyz)); if(at<=0) return float3(0); float3 streak=float3(0.f);
         if(N.y>.88f&&a<.18f&&nv<.68f&&!(l.dir.w>.6f&&l.posR.w>25.f)){
             float3 reflected=reflect(-V,N);
             float lateral=e.x*reflected.z-e.z*reflected.x;
