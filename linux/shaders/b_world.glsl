@@ -88,9 +88,10 @@ Mat groundMat(float3 w,float3 N,float4 inf,float dist,texture2D Nz,texture2D Cn)
         float beach = (real?0.f:1.f) * smoothstep(5.0f, 1.8f, w.y + med*.6f) * smoothstep(.42f, .18f, slope), wetS = smoothstep(1.2f, .22f, w.y);
         if(beach > .01f){ m.a = mix(m.a, mix(float3(.58,.50,.38), float3(.24,.20,.15), wetS)*(.90f+.20f*fine), beach); m.r = mix(m.r, mix(.92f, .28f, wetS), beach); }
         if(real){
-            float gr=smoothstep(.62f,.88f,inf.b), pb=smoothstep(.15f,.03f,inf.b), rk=saturate(smoothstep(.30f,.52f,slope)+smoothstep(.42f,.33f,inf.b))*(1.f-pb);
+            const float slab=smoothstep(.40f,.47f,inf.b)*smoothstep(.62f,.55f,inf.b), bank=slab*smoothstep(.035f,.095f,slope+.02f*med);      // nobody paves a slope: its foot is wild grass, its steep face rock
+            float gr=max(smoothstep(.62f,.88f,inf.b),bank), pb=smoothstep(.15f,.03f,inf.b), rk=saturate(smoothstep(.30f,.52f,slope)+smoothstep(.42f,.33f,inf.b)+bank*smoothstep(.17f,.30f,slope+.10f*med+.05f*fine))*(1.f-pb);
             m.a=mix(m.a,mix(float3(.050,.074,.026),float3(.142,.132,.060),saturate(.42f+.55f*med+.40f*macro))*(.72f+.55f*fine),gr); m.r=mix(m.r,.92f,gr); m.dn*=1.f+.8f*gr;
-            const float pv=smoothstep(.40f,.47f,inf.b)*smoothstep(.62f,.55f,inf.b);                                   // squares and courtyards: pale slabs
+            const float pv=slab-bank;                                   // squares and courtyards: pale slabs
             if(pv>.01f){ float2 g=float2(w.x*.8f+w.z*.6f,w.z*.8f-w.x*.6f)/float2(1.2f,.8f); g.x+=.5f*fmod(floor(g.y),2.f); float2 e=fabs(fract(g)-.5f); const float fade=smoothstep(34.f,10.f,dist), jo=1.f-fade*.42f*smoothstep(.480f,.492f,max(e.x,e.y)), tone=.90f+.20f*h01(int(floor(g.x)),int(floor(g.y)))*fade; m.a=mix(m.a,float3(.235,.205,.170)*(.90f+.16f*med+.14f*fine)*jo*tone,pv); m.r=mix(m.r,.74f,pv); m.dn*=1.f-.6f*pv; if(onMassena(w.x,w.z)) m.a=mix(m.a,massenaFloor(w.xz,dist)*(.90f+.16f*med),pv); if(onPromenade(w.x,w.z)) m.a=mix(m.a,promFloor(w.xz,n1,n3),pv); }
             if(rk>.01f){ Mat ro=grey(cliff(w,dwx,dwy,N,.115f,dist,lb),.66f,float3(1.28,1.18,1.05)); ro.a*=.84f+.30f*macro+.25f*fine; m=mixm(m,ro,rk); }
             if(pb>.01f){ float st=vnoise(w.x*4.3f,w.z*4.3f)*.35f+vnoise(w.x*9.7f,w.z*9.7f)*.25f+mix(.20f,vnoise(w.x*23.f+w.z*6.f,w.z*23.f-w.x*6.f)*.40f,smoothstep(26.f,6.f,dist)), wetS=smoothstep(1.1f,.15f,w.y+med*.2f); m.a=mix(m.a,float3(.315,.308,.290)*(.42f+1.05f*st)*mix(1.f,.42f,wetS),pb); m.r=mix(m.r,mix(.9f,.3f,wetS),pb); }

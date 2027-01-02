@@ -142,6 +142,10 @@ DayLight evalDayCycle(float hour, int biome){
     dl.skyCol     = mf(a.skyCol, b.skyCol);
     dl.fillCol    = mf(a.fillCol, b.fillCol);
     dl.grade      = m4(a.grade, b.grade);
+    if(cold){                                  // the winter sun is already at the edge of the sea, but the sky still lights the streets: fades as one reaches the top
+        const float k = 1.f - sstep(16.74f, 16.92f, clock);
+        dl.fill *= 1.f + 1.5f * k; dl.key *= 1.f + .45f * k; dl.fillCol *= 1.f - .25f * k; dl.haze *= 1.f - .15f * k;
+    }
 
     // Sun arcs East (+X) at 06:00 -> High South (-Z, illuminating Nice seafront!) at 13:00 -> West (-X) at 19:30
     // At night, smoothly switch to cool high moonlight from South-East

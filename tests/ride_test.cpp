@@ -1803,6 +1803,11 @@ static void motorcycleAudio(){
 // The measured town: real places where they belong, streets that can be ridden, traffic that obeys the signs.
 static void realNiceTest(){
     const CityGrid& G=cityGridOf("nice"); CHECK(G.real&&G.edges.size()>2000);
+    {   // the middle of the tarmac is never taken for pavement: the ground would come up through the road there
+        const NiceMap& M=*G.real; int road=0,wrong=0;
+        for(float z=-1400;z<2200;z+=2) for(float x=-2400;x<2600;x+=2) if(M.carriageway(x,z)){ road++; if(M.tarmac(x,z)>.5f){ wrong++; if(wrong<9) printf("pavement in the road at %.0f %.0f: %.2f m\n",x,z,M.tarmac(x,z)); } }
+        printf("tarmac: %d points, %d taken for pavement\n",road,wrong); CHECK(road>100000&&wrong<=1);
+    }
     const NiceMap& M=*G.real;
     enterCity("nice"); CHECK(&cityGrid()==&G);
     // Landmarks from IGN's list of places (BD TOPO, another layer than the houses and the streets).
