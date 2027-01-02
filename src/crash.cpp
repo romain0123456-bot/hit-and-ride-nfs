@@ -126,19 +126,9 @@ void Race::tumble(int i){
             k.state=RIDING; k.stateT=0; k.lean=0; k.pitch=0; k.steer=0; k.vy=0; k.wob=0; k.shove=0; k.landed=0; k.hp=1.f; k.safe=2.6f;
             resetStunts();
             if(openCity()){
-                const CityGrid& G=cityGrid(); int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
-                G.distToStreet(k.x,k.z,nullptr,&eIdx,nullptr,&cl);
-                const auto& e=G.edges[size_t(std::clamp(eIdx,0,int(G.edges.size())-1))];
-                float bestS=e.len*.5f, bestD=1e9f;
-                for(size_t m=0;m+1<e.pts.size();m++){
-                    float2 ab=e.pts[m+1]-e.pts[m]; float l2=simd_dot(ab,ab);
-                    float u=l2>1e-6f?std::clamp(simd_dot(cl-e.pts[m],ab)/l2,0.f,1.f):0.f;
-                    float2 p=e.pts[m]+ab*u; float d=simd_distance(cl,p);
-                    if(d<bestD){ bestD=d; bestS=e.cumLen[m]+u*(e.cumLen[m+1]-e.cumLen[m]); }
-                }
+                const CityGrid& G=cityGrid();
                 { float wx=k.x,wz=k.z,wy=0; if(G.fastRoadPose(wx,wz,k.y,wy)){ if(fabsf(remainderf(wy-k.yaw,6.2831853f))>1.5708f) wy+=float(M_PI); placeAt(k,wx,wz,wy,14.f,k.y); events.push_back({RESET,i,1}); return; } }
-                float rx,rz,ry; G.edgePose(eIdx,bestS,1,0.f,rx,rz,ry);
-                if(fabsf(remainderf(ry-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx,bestS,-1,0.f,rx,rz,ry);
+                float rx=k.x,rz=k.z,ry=k.yaw; G.backOnStreet(rx,rz,ry);
                 placeAt(k,rx,rz,ry,14.f);
             } else {
                 place(k,k.s,std::clamp(k.d,-2.f,2.f),16.f);

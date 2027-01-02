@@ -99,18 +99,35 @@ void Track::reroute(const std::string&to){
     if(!nice()||!town||!town->real||def.route==to) return;
     def.route=to; finish(town->raceLoop(to),to=="rossetti"?2:9); y.resize(n); bank.assign(n,0.f);
     for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
-    rail.assign(n,0); roomL.clear(); roomR.clear();
-    if(!to.empty()){        // the streets are often narrower than the road of a race: measure what is free, so nobody aims into a wall
-        std::vector<float> l(n), r(n);
-        for(int i=0;i<n;i++) for(int side:{-1,1}){
-            float free=0; for(float d=.25f;d<=def.half-.75f;d+=.25f){ const float2 q=p[i]+rightOf(t[i])*(d*side); float x=q.x,z=q.y,pen; float2 nm; if(town->collide(x,z,.9f,nm,pen)) break; free=d; }
-            (side<0?l:r)[i]=free;
-        }
-        roomL.resize(n); roomR.resize(n);
-        for(int i=0;i<n;i++){ float a=l[i], b=r[i]; for(int q=-6;q<=6;q++){ a=std::min(a,l[wrap(i+q)]); b=std::min(b,r[wrap(i+q)]); } roomL[i]=a; roomR[i]=b; }     // seen a few metres ahead
-    }
+    rail.assign(n,0); measureStreets();
     racingLine();
     carsTo=to=="rossetti"?project(542.f,-427.f,-1).s:1e9f;           // they stay on the Promenade and the quay
+}
+// The streets are often narrower than the road of a race, and the line cuts their corners: measure the tarmac, so nobody aims for a pavement, and find our side of the road
+void Track::measureStreets(){
+    for(auto*v:{&roomL,&roomR,&kerbL,&kerbR,&own,&lane}) v->clear(); turnBack=0; if(!nice()||!town||!town->real) return;
+    { int same=0,all=0; for(int i=n/20;i<n*9/20;i+=5,all++) same+=simd_distance(p[i],p[n-i])<7.f; if(same>all*4/5) turnBack=len/2; }
+    constexpr float STEP=.25f, EDGE=.55f, CAR=.95f; const float reach=def.half-.75f, far=def.half+1.75f;
+    std::vector<float> wl(n),wr(n),l(n),r(n),o(n,-99.f),c(n,0.f); std::vector<uint8_t> known(n,0);
+    for(int i=0;i<n;i++){
+        const float2 rt=rightOf(t[i]);
+        auto open=[&](float d,bool road){ const float2 q=p[i]+rt*d; float x=q.x,z=q.y,pen; float2 nm; return (!road||town->distFromAsphalt(x,z)<-EDGE)&&!town->collide(x,z,.9f,nm,pen); };
+        bool road=true; float from=0; for(int k=0;;k++){ from=(k&1?-1:1)*((k+1)/2)*STEP; if(fabsf(from)>far){ road=false; from=0; break; } if(open(from,true)) break; }          // no tarmac here at all: the terrace of the Château
+        auto free=[&](int side,bool onRoad){ const float end=side>0&&onRoad?far:std::clamp(from*side+3.5f,reach,far); float d=from; while((d+side*STEP)*side<=end&&open(d+side*STEP,onRoad)) d+=side*STEP; return d*side; };
+        l[i]=free(-1,road); r[i]=free(1,road); wl[i]=free(-1,false); wr[i]=free(1,false);
+        float mid; const int e=town->streetAlong(p[i],t[i],3.f,mid); if(e<0) continue;
+        const auto&E=town->edges[size_t(e)]; known[i]=1; c[i]=mid+(E.oneway||E.lanesPerWay()>1?E.laneAt(false):std::max(E.laneAt(false),E.halfW-1.15f)); if(!E.oneway) o[i]=mid+.45f;          // on a small street they keep to the kerb and leave room to get past
+    }
+    // across a junction the lane runs on from one street to the next
+    int seen=-1; for(int i=0;i<n&&seen<0;i++) if(known[i]) seen=i;
+    if(seen>=0) for(int k=1,last=seen;k<=n;k++){ const int i=wrap(seen+k); if(!known[i]) continue; const int gap=((i-last)%n+n)%n; for(int q=1;q<gap;q++){ const int j=wrap(last+q); c[j]=lerpf(c[last],c[i],float(q)/gap); if(o[last]>-50&&o[i]>-50) o[j]=lerpf(o[last],o[i],float(q)/gap); } last=i; }
+    for(auto*v:{&roomL,&roomR,&kerbL,&kerbR,&own,&lane}) v->resize(n);
+    for(int i=0;i<n;i++){                                               // seen a few metres ahead
+        float a=l[i],b=r[i],wa=wl[i],wb=wr[i],m=o[i],s=0; for(int q=-6;q<=6;q++){ const int j=wrap(i+q); a=std::min(a,l[j]); b=std::min(b,r[j]); wa=std::min(wa,wl[j]); wb=std::min(wb,wr[j]); m=std::max(m,o[j]); s+=c[j]/13; }
+        if(a+b<1.f){ a=l[i]; b=r[i]; } if(wa+wb<1.f){ wa=wl[i]; wb=wr[i]; }
+        kerbL[i]=a; kerbR[i]=b; roomL[i]=std::max(a,wa); roomR[i]=std::max(b,wb); own[i]=std::clamp(m,-a,std::max(-a,b-1.2f));
+        const float right=b-CAR+EDGE; lane[i]=std::clamp(s,std::min(-a+CAR-EDGE,right),right);
+    }
 }
 void Track::finish(std::vector<float2> d,int ease){
     respace(d,1);
@@ -128,7 +145,7 @@ static void smooth(std::vector<float>&v,int r,int times){
 void Track::racingLine(){
     const int G=6; int m=n/G; std::vector<float> o(m,0); const float W=def.half-1.1f; auto M_=[&](int k){ return ((k%m)+m)%m; };
     auto P=[&](int k){ k=M_(k); int i=k*G; return p[i]+rightOf(t[i])*o[k]; };
-    for(int it=0;it<900;it++) for(int k=0;k<m;k++){ int i=k*G; float2 mid=(P(k-1)+P(k+1))*.5f, wide=(P(k-1)+P(k+1))*(4/6.f)-(P(k-2)+P(k+2))*(1/6.f), w=lerp2(wide,mid,.18f); o[k]=std::clamp(o[k]+(simd_dot(w-p[i],rightOf(t[i]))-o[k])*.8f,roomL.empty()?-W:-std::min(W,roomL[i]),roomR.empty()?W:std::min(W,roomR[i])); }
+    for(int it=0;it<900;it++) for(int k=0;k<m;k++){ int i=k*G; float2 mid=(P(k-1)+P(k+1))*.5f, wide=(P(k-1)+P(k+1))*(4/6.f)-(P(k-2)+P(k+2))*(1/6.f), w=lerp2(wide,mid,.18f); o[k]=std::clamp(o[k]+(simd_dot(w-p[i],rightOf(t[i]))-o[k])*.8f,own.empty()?-W:own[i],own.empty()?W:std::max(own[i],std::min(kerbR[i],std::max(W,own[i]+1.2f)))); }
     line.resize(n); for(int i=0;i<n;i++){ float f=float(i)/G; int k=int(f); line[i]=lerpf(o[k%m],o[(k+1)%m],f-k); } smooth(line,8,2);
     std::vector<float2> q(n); for(int i=0;i<n;i++) q[i]=p[i]+rightOf(t[i])*line[i];
     vmax.resize(n); for(int i=0;i<n;i++){ float2 a=q[wrap(i-7)],b=q[i],c=q[wrap(i+7)]; float A=fabsf((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)), k=2*A/std::max(simd_distance(a,b)*simd_distance(b,c)*simd_distance(a,c),1e-3f); vmax[i]=std::min(78.f,sqrtf(11.6f/std::max(k,1e-4f))); }
@@ -185,7 +202,7 @@ void Track::build(const TrackDef&d,const std::string&cache,std::function<void(fl
         for(int k=0;k<200;k++){ bool ok=true; for(int i=0;i<n;i++){ float e=y[wrap(i+1)]-y[i],m=.085f*ds; if(fabsf(e)>m){ float c=(fabsf(e)-m)/2*(e>0?1:-1); y[i]+=c; y[wrap(i+1)]-=c; ok=false; } } if(ok) break; } smooth(y,12,2);
         for(int i=0;i<n;i++) bank[i]=std::clamp(-curv[i]*4.5f,-.085f,.085f); smooth(bank,14,2);          // corners lean into the bend
     }
-    racingLine();
+    measureStreets(); racingLine();
     // how far every point of the map is from the road, and how high the road is there
     const size_t A=size_t(M)*M; dist.assign(A,900.f); h.resize(A); soil.resize(A); const float F=def.half+VERGE;
     if(d.biome==CITY){

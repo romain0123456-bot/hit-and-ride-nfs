@@ -149,7 +149,7 @@ while True:                                    # stubs with no name, and ends of
     at = graph(E); n = len(E); inside = AREA.buffer(-4)
     E = [e for e in E if not (length(e.p) < 26 and not e.round and any(len(at[key(q)]) == 1 and inside.contains(Point(q)) for q in (e.p[0], e.p[-1])))]
     if len(E) == n: break
-# one way in and no way out is a trap for traffic: pieces that cannot be reached and left become two-way
+# one way in and no way out is a trap, mostly where a street goes on beyond the map. The sign stays: the game keeps its traffic out of it, or lets it leave the town there
 def traps(E):
     out, inn = collections.defaultdict(list), collections.defaultdict(list)
     for e in E:
@@ -167,13 +167,8 @@ def traps(E):
         c = r[0] & r[1]
         if best is None or len(c) > len(best): best = c
     return best
-for _ in range(12):
-    core = traps(E); bad = [e for e in E if e.one and not (key(e.p[0]) in core and key(e.p[-1]) in core)]
-    if not bad: break
-    # only the pieces that touch the connected core
-    touch = [e for e in bad if key(e.p[0]) in core or key(e.p[-1]) in core] or bad
-    for e in touch: e.one = False
-log('two-way where a one-way street was cut off: core', len(core), 'nodes')
+core = traps(E); bad = [e for e in E if e.one and not (key(e.p[0]) in core and key(e.p[-1]) in core)]
+log('core', len(core), 'nodes;', len(bad), 'one-way pieces lead out of it or into it,', round(sum(length(e.p) for e in bad) / 1000, 1), 'km')
 # join pieces of the same street end to end
 def same(a, b): return (a.name, a.one, a.ped, a.dual, a.lanes, a.round) == (b.name, b.one, b.ped, b.dual, b.lanes, b.round) and abs(a.w - b.w) < 1.1 and not a.round
 while True:

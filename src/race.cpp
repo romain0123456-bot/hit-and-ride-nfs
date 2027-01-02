@@ -52,7 +52,7 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
     else { laps=0; targetDist=0; }
 
     riders=std::clamp(riders,1,int(riderList().size()));
-    b.assign(riders,{}); mind.assign(riders,{}); doll.assign(riders,{}); rivalNav.assign(riders,{});
+    b.assign(riders,{}); mind.assign(riders,{}); doll.assign(riders,{}); rivalNav.assign(riders,{}); cruise.assign(riders,{});
     const int cop=(riders>COP()&&mode!=MODE_ROAM&&mode!=MODE_DRAG&&mode!=MODE_DRIFT&&mode!=MODE_CHRONO)?COP():-1;
     const int grid=cop>0?cop:riders;
     for(int i=0;i<riders;i++){
@@ -94,7 +94,8 @@ void Race::startMode(const Track&tr,int mode_,int riders,float wait,int cars,uin
         } else {
             // CIRCUIT, SPRINT & STREET X / DRIFT: staggered street grid behind startS
             const int slot=i==0?grid-1:i-1; const float back=8+4.6f*slot;
-            place(b[i],startS-back,slot%2?-1.9f:1.9f,0); b[i].prog=-back; m.lane=b[i].d;
+            float side=slot%2?-1.9f:1.9f; if(!tr.own.empty()) side=lerpf(tr.val(tr.own,startS-back),std::min(tr.val(tr.kerbR,startS-back),tr.def.half-1.f),slot%2?.15f:.85f);          // in town, both rows on our side of the street
+            place(b[i],startS-back,side,0); b[i].prog=-back; m.lane=b[i].d;
         }
     }
     if(mode==MODE_OUTRUN&&outrunRival>0) outrunBase=0;          // rival starts 10 m ahead; player must reach +250 m
@@ -827,23 +828,12 @@ void Race::move(int i,Input in){
     k.wheel=fmodf(k.wheel+k.speed*DT/.31f,6.2831853f);
     // off-course recovery: in open-world CITY Free Roam NEVER snap back to a circuit; R snaps cleanly to nearest street!
     if(open){
-        if(!in.manual){ bool stuck=(k.speed<3.f&&clock>3.f); k.stuck=stuck?k.stuck+DT:0; }
+        if(!in.manual){ bool stuck=(k.speed<3.f&&clock>3.f)&&!(size_t(i)<cruise.size()&&cruise[size_t(i)].wait>0.f&&cruise[size_t(i)].wait<40.f); k.stuck=stuck?k.stuck+DT:0; }
         if((!in.manual&&k.stuck>3.5f)||k.y<.4f||in.reset){
             if(openDrag()){ resetDrag(i,in.manual?0.f:12.f); return; }
             const CityGrid& G=cityGrid();
             { float wx=k.x,wz=k.z,wy=0; if(G.fastRoadPose(wx,wz,k.y,wy)){ if(fabsf(remainderf(wy-k.yaw,6.2831853f))>1.5708f) wy+=float(M_PI); placeAt(k,wx,wz,wy,in.manual?0.f:12.f,k.y); if(i==0) resetStunts(); events.push_back({RESET,i,1}); return; } }
-            int eIdx=0; float2 cl=simd_make_float2(k.x,k.z);
-            G.distToStreet(k.x,k.z,nullptr,&eIdx,nullptr,&cl);
-            const auto& e=G.edges[size_t(std::clamp(eIdx,0,int(G.edges.size())-1))];
-            float bestS=e.len*.5f, bestD=1e9f;
-            for(size_t m=0;m+1<e.pts.size();m++){
-                float2 ab=e.pts[m+1]-e.pts[m]; float l2=simd_dot(ab,ab);
-                float u=l2>1e-6f?std::clamp(simd_dot(cl-e.pts[m],ab)/l2,0.f,1.f):0.f;
-                float2 p=e.pts[m]+ab*u; float d=simd_distance(cl,p);
-                if(d<bestD){ bestD=d; bestS=e.cumLen[m]+u*(e.cumLen[m+1]-e.cumLen[m]); }
-            }
-            float rx, rz, ryaw; G.edgePose(eIdx, bestS, 1, 0.f, rx, rz, ryaw);
-            if(fabsf(remainderf(ryaw-k.yaw,6.2831853f))>1.5708f) G.edgePose(eIdx, bestS, -1, 0.f, rx, rz, ryaw);
+            float rx=k.x,rz=k.z,ryaw=k.yaw; G.backOnStreet(rx,rz,ryaw);
             placeAt(k,rx,rz,ryaw,in.manual?0.f:12.f);
             if(i==0) resetStunts();
             events.push_back({RESET,i,1});
