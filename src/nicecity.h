@@ -141,10 +141,12 @@ static void plants(const CityGrid& G,CityGeo& O){
         leafyTree(tree[3],l,3.3f,v3(.05f,3.2f,0),v3(0,5.6f,.1f),.23f,{156,146,122,255},{98,118,58,255},7,1.5f,v3(2.1f,6.1f,1.8f),.9f,9);
         palmTree(tree[2].lod[l],l); }
     const float U[4][3]={{28,84,420},{32,96,520},{28,100,700},{34,104,520}}; for(int k=0;k<4;k++) for(int l=0;l<3;l++) tree[k].upto[l]=U[k][l];
-    for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3||underRoad(G,t.x,t.z,11)) continue;
+    std::vector<float2> shown; for(size_t i=0;i<G.real->trees.size();i++){ const auto&t=G.real->trees[i]; if(t.kind<0||t.kind>3) continue;
+        if(underRoad(G,t.x,t.z,11)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // not drawn under a viaduct: nothing to run into either
         if(t.kind==2&&seaSide(*G.real,t.x,t.z)){ auto&gone=const_cast<NiceMap::Tree&>(t); gone.kind=-1; gone.x=1e9f; continue; }          // none on the sea side: its trunk must not stop anyone either
-        if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(1,.06f,.42f),v3(.05f,.55f,1),v3(.42f,.10f,1),v3(.05f,1,.55f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m
-            const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); O.lamps.push_back({make_float4(p+v3(1.5f,0,.8f),13),make_float4(SHOW[int(h01(int(floorf(t.x/90)),int(floorf(t.z/90))+9)*3.99f)]*230,0),make_float4(0,1,0,-1)}); } } const float r=h01(int(i),71),s=t.kind==2?.84f+.36f*r:t.kind==3?.82f+.3f*r:.62f+.72f*r; tree[t.kind].at.push_back({simd_make_float4(t.x,G.elevation(t.x,t.z)+.1f,t.z,s),simd_make_float4(h01(int(i),72)*6.2831853f,0,0,r)}); }
+        if(t.kind==2){ int e=0; if(G.distToStreet(t.x,t.z,nullptr,&e)<12&&h01(int(i),75)<.6f){ static const float3 SHOW[4]={v3(.52f,.09f,.25f),v3(.05f,.50f,.90f),v3(.26f,.11f,.66f),v3(.05f,.80f,.45f)};          // coloured light in the crowns of the palms along the streets, one colour for every 90 m
+            const float3 p=v3(t.x,G.elevation(t.x,t.z)+5.f,t.z); bool lit=false; for(const auto&q:shown) lit|=hypotf(q.x-t.x,q.y-t.z)<11; if(!lit) shown.push_back(simd_make_float2(t.x,t.z));          // one lit crown in a clump: several lights on the same ground burn it out
+            if(!lit) O.lamps.push_back({make_float4(p+v3(1.5f,0,.8f),13),make_float4(SHOW[int(h01(int(floorf(t.x/90)),int(floorf(t.z/90))+9)*3.99f)]*230,0),make_float4(0,1,0,-1)}); } } const float r=h01(int(i),71),s=t.kind==2?.84f+.36f*r:t.kind==3?.82f+.3f*r:.62f+.72f*r; tree[t.kind].at.push_back({simd_make_float4(t.x,G.elevation(t.x,t.z)+.1f,t.z,s),simd_make_float4(h01(int(i),72)*6.2831853f,0,0,r)}); }
 }
 #include "nicesights.h"
 #include "nicemonuments.h"

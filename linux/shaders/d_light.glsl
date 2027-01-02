@@ -62,7 +62,8 @@ void air_walk(uint3 tid_){  uint2 g=tid_.xy;
     dist=min(dist,5200.f);
     for(int i=0;i<K;i++){ float u=(i+1-.95f*nz)/K, t=dist*u*u*sqrt(u), dt=t-prev; prev=t; float3 q=FRAME.eye.xyz+vd*t; float2 uv=mapUV(q.xz); float base=landH(TEX(3),q.xz,6.5f), low=saturate((base+4-q.y)/60+.12f), nf=textureLod(sampler2D(TEX(4),smpR),q.xz/930+q.y*.004f+FRAME.eye.w*.0006f,1).r;
         float d=((.00014f+.000055f*FRAME.weather.w)*exp(-max(0.f,q.y-18.f)*.0034f)+.0030f*FRAME.sunSky.w*low*low*smoothstep(.36f,.68f,nf)*smoothstep(60.f,380.f,t))*FRAME.look.y; float lit=reliefLight(textureLod(sampler2D(TEX(2),smpC),uv,0),FRAME.relief,q.y-2.f,4.f); float a=1-exp(-d*dt); sum+=T*a*(amb+sunc*ph*lit); T*=1-a; }
-    if(z==0.f&&vd.y>.008f&&FRAME.skyZ.w>.001f){
+    const float deck=fract(FRAME.roadc.z)>.25f?1.f:max(sstep(.45f,.80f,FRAME.skyZ.w),sstep(.10f,.45f,FRAME.weather.w));          // outside the town the photo of the sky has its own clouds by day: one set is enough
+    if(z==0.f&&vd.y>.008f&&FRAME.skyZ.w>.001f&&deck>.001f){
         float2 cloudUV=(vd.xz/(vd.y+.14f))*.163f + FRAME.eye.xz*.000072f
                        +float2(.0016f,.00048f)*FRAME.eye.w;
         float lod=1.f+2.f*(1.f-sstep(.04f,.42f,vd.y));
@@ -70,8 +71,8 @@ void air_walk(uint3 tid_){  uint2 g=tid_.xy;
         float lee=textureLod(sampler2D(TEX(4),smpR),cloudUV+FRAME.sunSky.xz*.019f,lod).r;
         float4 cloud=cloudLayer(billow,lee,FRAME.skyH.rgb,FRAME.skyZ.rgb,FRAME.sunCol.rgb,
                                 sd,vd.y,FRAME.sunCol.w,FRAME.weather.w);
-        sum+=T*cloud.rgb;
-        T*=cloud.a;
+        sum+=T*cloud.rgb*deck;
+        T*=mix(1.f,cloud.a,deck);
     }
     // shafts of low sun between the palms: eight looks into the middle shadow picture on the first 75 m
     const float slant=sstep(.56f,.26f,FRAME.sun.y)*sstep(.03f,.12f,FRAME.sun.y)*(1.f-sstep(.45f,.80f,FRAME.sunCol.w));

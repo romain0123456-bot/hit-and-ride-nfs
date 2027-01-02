@@ -159,6 +159,12 @@ DayLight evalDayCycle(float hour, int biome){
     return dl;
 }
 
+void openDay(DayLight& dl, int biome){
+    const float k = 1.f - sstep(.05f, .30f, dl.night), noon = k * sstep(.42f, .78f, dl.sunDir.y);
+    dl.skyMix = lerpf(dl.skyMix, biome == DESERT ? .16f : .98f, k);          // the desert has a photo of a bright midday; the others were taken at sunset or under grey cloud
+    if(biome != DESERT){ dl.skyZenith += (v3(.055f, .430f, 1.08f) - dl.skyZenith) * noon; dl.skyHorizon += (v3(.80f, 1.16f, 1.50f) - dl.skyHorizon) * (noon * .7f); }
+}
+
 void niceDay(DayLight& dl){
     const float k = sstep(0.42f, 0.78f, dl.sunDir.y) * (1.f - sstep(0.05f, 0.30f, dl.night));
     auto to = [&](auto& v, auto w, float how = 1.f) { v = v + (w - v) * (k * how); };

@@ -1839,7 +1839,9 @@ static void realNiceTest(){
         }
     }
     std::printf("real Nice: %d of %d points of the streets blocked\n",blocked,asked); CHECK(blocked==0);
-    { const float2 p=G.placeAt(43.69708,7.27027); for(int i=0;i<200;i++){ float x=p.x+sinf(i*2.4f)*sqrtf(float(i))*1.6f,z=p.y+cosf(i*2.4f)*sqrtf(float(i))*1.6f; CHECK(!G.collide(x,z,.7f,n,pen)); } }
+    { const float2 p=G.placeAt(43.69708,7.27027); for(int i=0;i<200;i++){ float x=p.x+sinf(i*2.4f)*sqrtf(float(i))*1.6f,z=p.y+cosf(i*2.4f)*sqrtf(float(i))*1.6f; const float x0=x,z0=z; bool tree=false; for(const auto& t:M.trees) tree|=hypotf(t.x-x0,t.z-z0)<1.2f; CHECK(tree||!G.collide(x,z,.7f,n,pen)); } }
+    // Every tree stops a rider, those of the parks too.
+    { int stopped=0,seen=0; for(size_t i=0;i<M.trees.size();i+=7){ const auto& t=M.trees[i]; if(t.kind<0||G.edges.empty()) continue; float x=t.x+.2f,z=t.z; seen++; stopped+=G.collide(x,z,.5f,n,pen)&&hypotf(x-t.x,z-t.z)>.6f; } std::printf("real Nice: %d of %d trees stop a rider\n",stopped,seen); CHECK(seen>5000&&stopped*100>seen*97); }
     // The ground never jumps by more than a kerb, but for the retaining walls of a few hillside streets.
     { int crossings=0,steep=0,rough=0; for(size_t ei=0;ei<G.edges.size();ei+=3){ const auto& e=G.edges[ei]; if(!e.traffic) continue; for(float s=6;s<e.len-6;s+=23){ float last=0,worst=0,worstRoad=0; bool on=false; for(int k=0;k<=60;k++){ const float off=(k/60.f*2-1)*(e.halfW+1.5f); float x,z,yaw; G.edgePose(int(ei),s,1,off,x,z,yaw); const float y=G.elevation(x,z)+G.kerb(x,z),d=k?fabsf(y-last):0; worst=std::max(worst,d); const bool was=on; on=M.tarmac(x,z)<0; if(on&&was) worstRoad=std::max(worstRoad,d); last=y; }
         crossings++; steep+=worst>.30f; rough+=worstRoad>.10f; if(worstRoad>.25f) std::fprintf(stderr,"step of %.2f m in the middle of %s\n",worstRoad,e.name); CHECK(worstRoad<=.25f); } }
