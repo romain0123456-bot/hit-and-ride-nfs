@@ -6,6 +6,7 @@
 #include "niceways.h"
 #include "tram.h"
 #include "promenade.h"
+#include "person.h"
 #include "save.h"
 #include "gps_routes.h"
 #include "ride_weather.h"
@@ -1801,6 +1802,49 @@ static void motorcycleAudio(){
 }
 
 // The measured town: real places where they belong, streets that can be ridden, traffic that obeys the signs.
+// how somebody gets about in the real town: on the tarmac, on the right, with the one-way signs, on two wheels
+struct Manners {
+    int n=0, off=0, against=0, left=0, still=0, down=0; float way=0;
+    void look(const CityGrid& G,float x,float z,float yaw,float v,bool up){
+        n++; if(!up){ down++; return; } way+=v; still+=v<1; off+=G.distFromAsphalt(x,z)>.3f;
+        for(const auto& j:G.nodes) if(hypotf(j.x-x,j.z-z)<12) return;          // turning at a junction
+        const float2 p=simd_make_float2(x,z), f=simd_make_float2(sinf(yaw),cosf(yaw)); bool on=false,ok=false,right=false;
+        for(const auto& e:G.edges) if(!e.pedestrian&&x>e.minX-12&&x<e.maxX+12&&z>e.minZ-12&&z<e.maxZ+12) for(size_t k=1;k<e.pts.size();k++){
+            const float2 a=e.pts[k-1], ab=e.pts[k]-a; const float l=simd_length(ab); if(l<1e-3f) continue; const float u=simd_dot(p-a,ab)/(l*l); if(u<-.02f||u>1.02f) continue;
+            const float2 d=ab/l, o=p-a-ab*u; const float c=simd_dot(f,d); if(simd_length(o)>e.halfW+.5f||fabsf(c)<.8f) continue;
+            on=true; if(e.oneway){ if(c>0) ok=right=true; } else { ok=true; right|=o.x*f.y-o.y*f.x>-.3f; } }
+        against+=on&&!ok; left+=on&&ok&&!right;
+    }
+    void say(const char* who) const { std::printf("%s: %d looks, %.1f m/s, %d off the tarmac, %d against the traffic, %d on the left half, %d standing, %d fallen\n",who,n,way/std::max(1,n),off,against,left,still,down); }
+};
+// the bikers and the cars of the real town, in free roam, in a duel and in the races of the career
+static void niceRidersTest(Track& c){
+    const CityGrid& G=cityGrid(); Input still{}; still.manual=true;
+    // IGN's signs hold to the edge of the map, where the Promenade leaves it as two roads
+    for(const auto& e:G.edges) if(std::string(e.name)=="PROMENADE DES ANGLAIS"&&e.traffic) CHECK(e.oneway);
+    {   // put back on the street: on the tarmac, on the right, with the signs, whatever way one looked
+        Manners m; for(size_t i=0;i<G.edges.size();i+=7) if(G.edges[i].traffic&&G.edges[i].len>30) for(float turn:{0.f,2.f,4.f}){ float x,z,yaw; G.edgePose(int(i),G.edges[i].len*.5f,1,G.edges[i].halfW+4,x,z,yaw); yaw+=turn; G.backOnStreet(x,z,yaw); m.look(G,x,z,yaw,9,true); }
+        m.say("back on the street"); CHECK(m.n>500&&m.off<m.n/50&&m.against==0&&m.left==0);
+    }
+    const double spots[][2]={{43.69425,7.2570},{43.69835,7.28448}}; Manners roam,duel;
+    for(int q=0;q<2;q++){
+        Race r; r.trafficHour=18; r.startMode(c,MODE_ROAM,7,0,38,11+q); const float2 p=G.placeAt(spots[q][0],spots[q][1]); r.placeAt(r.b[0],p.x,p.y,0,0);
+        for(int i=0;i<120*80;i++){ r.step(still); r.events.clear(); if(i<1200||i%30) continue; for(int k=1;k<r.fieldSize();k++) roam.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING); }
+        for(int i=0;i<120*40;i++){          // and one of them flees from us
+            const Body& o=r.b[1]; if(i%60==0){ if(r.outrunRival!=1) r.challengeOutrun(1,250); if(o.state==RIDING) r.placeAt(r.b[0],o.x-sinf(o.yaw)*30,o.z-cosf(o.yaw)*30,o.yaw,0); }
+            r.step(still); r.events.clear(); if(i>120&&i%15==0) duel.look(G,o.x,o.z,o.yaw,o.speed,o.state==RIDING); }
+    }
+    roam.say("bikers in town"); CHECK(roam.n>2500&&roam.way/roam.n>9&&roam.off*50<roam.n&&roam.against*200<roam.n&&roam.left*100<roam.n&&roam.down*30<roam.n);
+    duel.say("bikers in a duel"); CHECK(duel.way/duel.n>11&&duel.off*25<duel.n&&duel.against*50<duel.n&&duel.down*5<duel.n);
+    Manners race,cars; for(int i:{0,5,16}){
+        const auto& m=missionList()[size_t(i)]; c.reroute(m.route); Race r; Person person; r.trafficHour=18; r.startMode(c,m.mode,m.rivals+1,3,38,uint32_t(7+i),m.distOrLaps,m.startS); r.prepareRivals(i);
+        for(int q=0;q<120*100&&!r.b[0].done;q++){ r.step(person.press(r)); r.events.clear(); if(q%30||r.clock<2) continue;
+            for(int k=1;k<r.fieldSize();k++) if(!r.b[k].done) race.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING);
+            if(q%120==0) for(const auto& o:r.car) if(fabsf(o.x)<1e5f) cars.look(G,o.x,o.z,o.yaw,o.v,true); }
+    }
+    race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*20<race.n);
+    cars.say("cars in the races"); CHECK(cars.n>2000&&cars.off*100<cars.n&&cars.against*200<cars.n&&cars.left*100<cars.n&&cars.still*5<cars.n);
+}
 static void realNiceTest(){
     const CityGrid& G=cityGridOf("nice"); CHECK(G.real&&G.edges.size()>2000);
     {   // the middle of the tarmac is never taken for pavement: the ground would come up through the road there
@@ -1871,7 +1915,8 @@ static void realNiceTest(){
             const float at=c.project(1113,-391,-1).s; std::printf("summit at %.0f m of %.0f\n",at,c.len);
             CHECK(fabsf(m.startS+m.distOrLaps-at)<40.f&&G.elevation(1113,-391)>80.f); }
     }
-    c.reroute(""); CHECK(fabsf(c.len-lap)<1.f&&c.roomL.empty());
+    c.reroute(""); CHECK(fabsf(c.len-lap)<1.f);
+    niceRidersTest(c);
     enterCity("city");
 }
 

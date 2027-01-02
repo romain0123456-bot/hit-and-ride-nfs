@@ -22,7 +22,10 @@ struct Track {
     std::vector<float> y, bank, curv;       // height, sideways slope, 1/radius (+ = bends right)
     std::vector<float> line, vmax, brk;     // racing line (metres right of centre), fastest sensible speed on it, braking zones 0..1
     std::vector<uint8_t> rail;              // bit 0 = barrier on the left, bit 1 = on the right
-    std::vector<float> roomL, roomR;        // loops through the real town: free metres each side of the centre line (empty = the whole road)
+    std::vector<float> roomL, roomR;        // the real town: metres free of walls each side of the line (empty = the whole road)
+    std::vector<float> kerbL, kerbR;        // the same: metres of tarmac for a bike, negative where the line cuts a corner and the street begins further over
+    float turnBack=0;                       // the same: a run up to a place and back down the same street: where it turns round (0 = a real loop)
+    std::vector<float> own, lane;           // the same: where our half of the street begins (on a one-way street, the left kerb), and the middle of the lane the cars keep to
     std::vector<float> h, dist, soil;       // landscape height; signed distance to the road (right is +); soil dropped (+) or washed off (-) by the rain
     void build(const TrackDef&d,const std::string&cache,std::function<void(float,const char*)> progress);
     void outline(const TrackDef&d);
@@ -47,5 +50,5 @@ struct Track {
     float bar() const { return def.half+(def.biome==CITY?.95f:.75f); }          // where the barrier stands
 private:
     std::vector<float> nearD, nearS; void nearGrid(); float2 near(float x,float z) const;      // rough distance to the road and how far round the lap, before the land exists
-    void centreline(const std::vector<float3>&c); void finish(std::vector<float2> d); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine();
+    void centreline(const std::vector<float3>&c); void finish(std::vector<float2> d); void erode(std::vector<float>&g,int N); std::vector<float3> route() const; float base(float x,float z) const; void racingLine(); void measureStreets();
 };

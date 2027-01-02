@@ -98,6 +98,16 @@ struct GridNav {
     float2 curve[4]{}, waypoint{};
 };
 
+// The way a biker of the gangs is about to take through the real town: the lane, the bends and the red lights ahead. A ring of points two metres apart.
+struct Cruise {
+    static constexpr int N=64; static constexpr float STEP=2.f;
+    float2 p[N]{}; float lo[N]{}, hi[N]{};  // the point, and how far to step aside there, left (-) and right
+    int16_t light[N]{};                     // the signal whose stop line is here, or -1
+    int first=0, count=0, edge=0, dir=1;    // edge, dir, pos: where the last point lies
+    float pos=0, step=0, wait=0;            // step = how far aside we ride now, wait = how long we have stood in a queue or at a light
+    bool fast=false;                        // one of those who take the left lane
+};
+
 // Patrols follow the actual streets ridden by the player. A sample every
 // four metres avoids a shortest-path search for each bike at 120 Hz.
 struct Pursuit {
@@ -134,7 +144,7 @@ static_assert(sizeof(RideFrameExtV2)==60,"RideFrameExtV2 must stay fixed-size PO
 
 struct Race {
     const Track*trk=nullptr; std::vector<Body> b; std::vector<Doll> doll; std::vector<Car> car; std::vector<Mind> mind; std::vector<Item> item; std::vector<Event> events; float t=0, clock=0; int laps=2, mine=0; uint32_t seed=1, tick=0;
-    std::vector<GridNav> carNav, rivalNav;
+    std::vector<GridNav> carNav, rivalNav; std::vector<Cruise> cruise;
     bool help=false, busted=false, roam=false, manualGear=false; float copAt=0, copT=0, slow=0, caught=0;
     // Underground Moto NFSU2 mode & tuning state
     int mode=MODE_CIRCUIT; float targetDist=0, startS=0;
@@ -250,6 +260,7 @@ private:
     float rnd(){ seed^=seed<<13; seed^=seed>>17; seed^=seed<<5; return float(seed>>8)/16777216.f; }
     void move(int i,Input in); void tumble(int i); void count(int i,float s); void rank(); void contact(); void strew(); void pickups(); int anyKind(); void traffic(); void resolveCarCollisions(); bool enter(Car&c,float from,float to); void police(); void dollStep(int i,bool pull); void onFoot(const Body&k,const float3*from,float3*out,float3*toe) const; void seated(const Body&k,float3*out) const;
     Input pursueCity(int i);
+    Input cruiseCity(int i);
     bool sendPatrol(int slot);
     void roadblock(bool contact);
     void resetStunts();
