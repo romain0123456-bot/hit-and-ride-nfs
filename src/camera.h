@@ -6,6 +6,7 @@ enum CamMode { CHASE, SIDE, FRONT, EYES, ROADSIDE, ORBIT, DRONE, LOW, CRASH, GRI
 struct CamRig { float yaw=0, fov=60, roll=0, h=0; float3 off=v3(0,0,0); bool fresh=true; float3 post=v3(0,0,0), eye=v3(0,0,0), look=v3(0,0,0), aim=v3(0,0,0); float postS=-1e9f, back=0; bool crash=false; };
 inline Camera cameraFor(const Race&r,int who,int mode,CamRig&m,float dt,float t){
     const Track&T=*r.trk; const Body&b=r.b[who]; float3 pos=v3(b.x,b.y,b.z), f=v3(sinf(b.yaw),0,cosf(b.yaw)), rt=v3(cosf(b.yaw),0,-sinf(b.yaw)); Camera c; float v=b.speed; auto k=[&](float rate){ return m.fresh||dt<=0?1.f:1-expf(-dt*rate); };
+    if(mode==EYES&&m.crash){ m.crash=false; m.back=0; m.fresh=true; }          // back on the bike and into his own eyes: a clean cut, a glide would sweep down over his own arms
     if(mode!=CRASH&&m.crash){ m.crash=false; m.back=1; m.off=m.eye-pos; m.yaw=atan2f(m.look.x-m.eye.x,m.look.z-m.eye.z); }
     if(mode==CHASE){
         float ahead=(r.openCity()||r.openDrag())?0.f:remainderf(atan2f(T.at(b.s+8+v*.55f,0).x-T.at(b.s,0).x,T.at(b.s+8+v*.55f,0).z-T.at(b.s,0).z)-b.yaw,6.2831853f); if(fabsf(ahead)>1.2f) ahead=0;
