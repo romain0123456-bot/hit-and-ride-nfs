@@ -54,6 +54,17 @@ def lidar(x, z, order=1):
     lx, ly = to_l93(x, z)
     return ndimage.map_coordinates(_dem, [(ly - DY) / 2 - .5, (lx - DX) / 2 - .5], order=order, mode='nearest')
 sea_l93 = (_dem < .45)
+# the harbour: the LiDAR sees the decks and pontoons of the boats, so its basins are taken from the map, with their straight quays
+for f in load('surface_hydrographique'):
+    if f['properties'].get('nature') != 'Retenue-bassin portuaire' or not f['geometry']: continue
+    g = f['geometry']
+    for rings in (g['coordinates'] if g['type'] == 'MultiPolygon' else [g['coordinates']]):
+        q = Polygon([c[:2] for c in rings[0]], [[c[:2] for c in r] for r in rings[1:]])
+        a, b, c, d = q.bounds
+        i0, i1 = max(0, int((a - DX) / 2)), min(_dem.shape[1], int((c - DX) / 2) + 2); j0, j1 = max(0, int((b - DY) / 2)), min(_dem.shape[0], int((d - DY) / 2) + 2)
+        if i1 <= i0 or j1 <= j0: continue
+        ex, ny = np.meshgrid(DX + (np.arange(i0, i1) + .5) * 2, DY + (np.arange(j0, j1) + .5) * 2); shapely.prepare(q)
+        sea_l93[j0:j1, i0:i1] |= shapely.contains_xy(q, ex, ny)
 lab, _ = ndimage.label(sea_l93); big = np.bincount(lab.ravel()); big[0] = 0
 sea_l93 = ndimage.binary_closing(np.isin(lab, np.nonzero(big > 3000)[0]), iterations=2)
 log('sea', round(sea_l93.sum() * 4e-6, 2), 'km2')

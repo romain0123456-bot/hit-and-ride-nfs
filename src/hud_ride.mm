@@ -397,6 +397,13 @@ void Game::drawKeys(UI&u,float a){
 static void rideDial(UI& u,const Race& race,float cx,float cy,float R,float t,bool eyes);
 
 void Game::drawHud(UI&u){
+    if(postcard()){                                  // nothing over the view but its name along the bottom
+        const float in=smooth01((race.clock+vue::WAIT-.4f)*1.6f)*smooth01((vue::LOOK-race.clock)*3);
+        u.box(0,u.H-150,u.W,150,UG_DARK(.55f*in),0);
+        u.text(viewOf()->place,72,u.H-88,44,W(in),BLACK_I,0,1.5f);
+        u.text(std::string(missionList()[size_t(runningMission)].title)+"   ·   "+dayClockText(),74,u.H-40,26,UG_CYAN(in),BOLD_I);
+        return;
+    }
     const Body&me=race.b[0]; const float hud=smooth01((race.clock+3.0f)*2);
     drawKeys(u,smooth01((race.clock+5.2f)*2)*smooth01((4-(race.clock-(race.roam?3:0)))*2));          // gone after 4 s of riding
     if(hud<=0){
