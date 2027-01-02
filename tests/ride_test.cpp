@@ -2006,7 +2006,7 @@ static void niceRidersTest(Track& c){
     }
     roam.say("bikers in town"); CHECK(roam.n>2500&&roam.way/roam.n>9&&roam.off*50<roam.n&&roam.against*200<roam.n&&roam.left*100<roam.n&&roam.down*30<roam.n);
     duel.say("bikers in a duel"); CHECK(duel.way/duel.n>11&&duel.off*25<duel.n&&duel.against*50<duel.n&&duel.down*5<duel.n);
-    Manners race,cars; for(int i:{missionIndex("m01"),missionIndex("m06"),missionIndex("m17")}){
+    Manners race,cars; for(int i:{missionIndex("m01"),missionIndex("m02"),missionIndex("m06"),missionIndex("m17")}){
         const auto& m=missionList()[size_t(i)]; c.reroute(m.route); Race r; Person person; r.trafficHour=18; r.startMode(c,m.mode,m.rivals+1,3,38,uint32_t(7+i),m.distOrLaps,m.startS); r.prepareRivals(i);
         for(int q=0;q<120*100&&!r.b[0].done;q++){ r.step(person.press(r)); r.events.clear(); if(q%30||r.clock<2) continue;
             for(int k=1;k<r.fieldSize();k++) if(!r.b[k].done) race.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING);
@@ -2164,9 +2164,20 @@ static void realNiceTest(){
             if(!strcmp(m.route,"alban")) CHECK(up<60&&fabsf(down-heights::FORT_H)<8&&to<c.turnBack-20&&to>c.turnBack-90&&hypotf(q.x-heights::FORT_X,q.z-heights::FORT_Z)<80);
             else if(!strcmp(m.route,"cimiez")) CHECK(up>105&&down<15&&hypotf(p.x-heights::ABBEY_X,p.z-heights::ABBEY_Z)<60&&hypotf(q.x-290.f,q.z+190.f)<150);          // from the monastery to Place Masséna
             else CHECK(up>360&&down<12&&from>c.turnBack&&hypotf(p.x-heights::DOME_X,p.z-heights::DOME_Z)<80&&G.streetName(q.x,q.z)=="PROMENADE DES ANGLAIS"); }
-        if(std::string(m.route)=="rossetti"){                        // the second one finishes on Place Rossetti, before the cathedral
-            const float at=c.project(814.8f,-205.5f,-1).s; std::printf("Place Rossetti at %.0f m of %.0f\n",at,c.len);
-            CHECK(fabsf(m.startS+m.distOrLaps-at)<25.f&&c.carsTo<at-300.f); }
+        if(std::string(m.route)=="vieux"){                           // the second one stays on the big roads and ends beside the old town, near the cathedral
+            const float3 q=c.at(m.startS+m.distOrLaps,0); std::printf("%s ends at %.0f %.0f of %.0f m, on %s\n",m.id,q.x,q.z,c.len,G.streetName(q.x,q.z).c_str());
+            CHECK(hypotf(q.x-814.8f,q.z+205.5f)<160.f&&G.streetName(q.x,q.z)=="BOULEVARD JEAN JAURÈS"); }
+        // no race goes along a pedestrian street: crossing the mouth of one is all it may do. The market, the station forecourt and Avenue Jean
+        // Médecin are closed to cars on purpose, and the viaduct of the voie Mathis runs over whatever lies below
+        if(way!="saleya"&&way!="medecin"&&way!="gare"&&way!="mathis"&&m.mode!=MODE_STUNT){
+            const bool laps=m.mode==MODE_CIRCUIT||m.mode==MODE_OUTRUN; float run=0,most=0;          // circuits and duels go all the way round
+            for(float s=laps?0:m.startS;s<(laps?c.len:std::min(m.startS+m.distOrLaps,c.len));s+=4){
+                const float2 p=c.p[size_t(c.wrap(int(s/c.ds)))]; float ped=1e9f,open=1e9f;
+                for(const auto& e:G.edges){ if(p.x<e.minX-15||p.x>e.maxX+15||p.y<e.minZ-15||p.y>e.maxZ+15) continue;
+                    for(size_t k=1;k<e.pts.size();k++){ const float2 ab=e.pts[k]-e.pts[k-1]; const float u=std::clamp(simd_dot(p-e.pts[k-1],ab)/std::max(1e-6f,simd_dot(ab,ab)),0.f,1.f), d=simd_distance(p,e.pts[k-1]+ab*u)-e.halfW; float& to=e.pedestrian?ped:open; to=std::min(to,d); } }
+                run=ped<.5f&&open>3.f?run+4:0; most=std::max(most,run); }
+            if(most>24) std::fprintf(stderr,"%s: %.0f m along a pedestrian street\n",m.id,most);
+            CHECK(most<=24); }
     }
     c.reroute(""); CHECK(fabsf(c.len-lap)<1.f);
     niceRidersTest(c); stuntShowTest(c);
