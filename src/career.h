@@ -148,6 +148,7 @@ struct MissionSpec {
     float back=0;                             // a mission in two legs: after a halt at the far end, the metres of the race home (0 = one leg)
 };
 const std::vector<MissionSpec>& missionList();
+int missionIndex(const char* id);          // its rank in the list, -1 if there is none
 int missionRematchCash(const MissionSpec& m); // reduced rematch purse when replaying an already-cleared mission
 int missionRematchRep(const MissionSpec& m);
 

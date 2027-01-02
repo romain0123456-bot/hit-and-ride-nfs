@@ -424,7 +424,7 @@ void Game::enterPoi(int poiIdx){
         pubCrew=std::clamp(p.param,0,CREW_COUNT-1); pubJobs=false;
         go([this]{ open(PUB); });
     } else if(p.kind==POI_MISSION){
-        if(p.param==1){ launchMission(storyStage()==4?nextMission():(missionsDoneCount()>=16?(nextMission()<0?int(missionList().size())-1:nextMission()):3)); }        // Départ Place Masséna (m04 / Finale m20)
+        if(p.param==1){ launchMission(storyStage()==4?nextMission():(missionsDoneCount()>=int(missionList().size())-4?(nextMission()<0?int(missionList().size())-1:nextMission()):missionIndex("m04"))); }        // Départ Place Masséna (m04 / Finale m20)
         else if(p.param==2){ launchMission(6); }                              // Drag 1000m Ligne Droite (m07)
         else if(storyStage()==3){ launchMission(nextMission()); }                         // Ch.4 Soirée sur la Promenade (m02)
         else if(activeMission>=0&&activeMission<int(missionList().size())) launchMission(activeMission);
@@ -545,7 +545,7 @@ void Game::grantRewards(bool won, int place, bool isOutrun){
                 baseCash=rCash+5*lastStyleRep; baseRep=rRep+lastStyleRep;
                 lastRankUp="REVANCHE GAGNÉE · PRIME DE REMATCH";
             }
-            // Auto-select next incomplete mission (-1 once all 20 missions are complete)
+            // Auto-select next incomplete mission (-1 once every mission is complete)
             activeMission=nextMission();
         }
     }

@@ -389,8 +389,8 @@ static void rivalTest(){
     r.startMode(t,MODE_SPRINT,4,0,0,8,2400,220);
     r.prepareRivals(0);
     CHECK(!r.rivalSetup(1)&&r.b[1].tanks==1&&r.b[0].tanks==4);
-    r.startMode(t,missionList()[19].mode,8,0,0,8);
-    r.prepareRivals(19);
+    r.startMode(t,missionList()[size_t(missionIndex("m20"))].mode,8,0,0,8);
+    r.prepareRivals(missionIndex("m20"));
     r.enablePatrol();
     CHECK(!r.rivalSetup(0)&&!r.rivalSetup(COP()));
     CHECK(r.rivalSetup(1)&&r.rivalSetup(4)&&r.b[1].tanks==3);
@@ -400,7 +400,7 @@ static void rivalTest(){
     CHECK(r.b[0].tanks==4&&r.playerTune.level[UP_TURBO]==3);
     r.startMode(t,MODE_DRAG,2,0,0,8);
     CHECK(!r.preparation&&r.b[1].tanks==1);
-    r.prepareRivals(6);
+    r.prepareRivals(missionIndex("m07"));
     CHECK(r.b[1].tanks==2);
     r.clock=5;
     Body& diesel=r.b[1];
@@ -426,7 +426,7 @@ static void rivalTest(){
     r.clock+=6;
     CHECK(r.rival(1).nitro);
     r.startMode(t,MODE_ROAM,2,0,0,8);
-    r.prepareRivals(19);
+    r.prepareRivals(missionIndex("m20"));
     CHECK(!r.preparation&&!r.rival(1).nitro);
     const int edge=cityGrid().a8Edges.front();
     float x,z,yaw;
@@ -1995,7 +1995,7 @@ static void niceRidersTest(Track& c){
     }
     roam.say("bikers in town"); CHECK(roam.n>2500&&roam.way/roam.n>9&&roam.off*50<roam.n&&roam.against*200<roam.n&&roam.left*100<roam.n&&roam.down*30<roam.n);
     duel.say("bikers in a duel"); CHECK(duel.way/duel.n>11&&duel.off*25<duel.n&&duel.against*50<duel.n&&duel.down*5<duel.n);
-    Manners race,cars; for(int i:{0,5,16}){
+    Manners race,cars; for(int i:{missionIndex("m01"),missionIndex("m06"),missionIndex("m17")}){
         const auto& m=missionList()[size_t(i)]; c.reroute(m.route); Race r; Person person; r.trafficHour=18; r.startMode(c,m.mode,m.rivals+1,3,38,uint32_t(7+i),m.distOrLaps,m.startS); r.prepareRivals(i);
         for(int q=0;q<120*100&&!r.b[0].done;q++){ r.step(person.press(r)); r.events.clear(); if(q%30||r.clock<2) continue;
             for(int k=1;k<r.fieldSize();k++) if(!r.b[k].done) race.look(G,r.b[k].x,r.b[k].z,r.b[k].yaw,r.b[k].speed,r.b[k].state==RIDING);
@@ -2004,9 +2004,24 @@ static void niceRidersTest(Track& c){
     race.say("bikers in the races"); CHECK(race.n>1500&&race.way/race.n>20&&race.off*40<race.n&&race.against*100<race.n&&race.down*12<race.n&&race.still*40<race.n);          // nobody left behind a car in a narrow street
     cars.say("cars in the races"); CHECK(cars.n>2000&&cars.off*100<cars.n&&cars.against*200<cars.n&&cars.left*100<cars.n&&cars.still*5<cars.n);
 }
+// one mission on each of the four original circuits: ranked between the town missions, on a road long enough, and raced to the end
+static void circuitMissionsTest(){
+    const char* tracks[4]={"coast","desert","alpine","city"}; const char* after[4]={"m07","m11","m15","m19"};
+    CHECK(missionList().size()==24&&std::string(missionList().back().id)=="m20");
+    for(int q=0;q<4;q++){
+        const std::string id="c0"+std::to_string(q+1); const int i=missionIndex(id.c_str()); CHECK(i>0&&i==missionIndex(after[q])+1); if(i<0) continue;
+        const auto& m=missionList()[size_t(i)]; CHECK(std::string(m.trackId)==tracks[q]&&!*m.route);
+        Track t; for(const auto& d:trackList()) if(d.id==m.trackId) t.build(trackAtTime(d,m.tod),"",nullptr);
+        Race r; Person person; person.fights=false; r.trafficHour=todToHour(m.tod); r.startMode(t,m.mode,m.rivals+1,3,38,uint32_t(11+q),m.distOrLaps,m.startS); r.prepareRivals(i);
+        int falls=0; for(int k=0;k<120*400&&!r.b[0].done;k++){ Input flat{}; flat.throttle=1; r.step(r.openDrag()?flat:person.press(r));          // the drag strip of the old town is a straight of its own: throttle open
+            for(const auto& e:r.events) falls+=e.kind==FELL&&e.rider==0; r.events.clear(); }
+        std::printf("%s on %s: %.0f s, place %d, %d falls, %.0f m of road\n",m.id,m.trackId,r.b[0].done,r.b[0].place,falls,t.len);
+        CHECK(r.b[0].done>0);
+    }
+}
 // the stunt show of mission 8: on Place Masséna, figures score there and nowhere else, different ones multiply, and the clock ends it
 static void stuntShowTest(Track& c){
-    const auto& m=missionList()[7]; CHECK(m.mode==MODE_STUNT&&m.distOrLaps>0);
+    const auto& m=missionList()[size_t(missionIndex("m08"))]; CHECK(m.mode==MODE_STUNT&&m.distOrLaps>0);
     c.reroute(m.route); Race r; r.startMode(c,m.mode,m.rivals+1,0,38,8,m.distOrLaps,m.startS);
     CHECK(r.fieldSize()==1&&r.car.empty()&&r.openCity()&&r.driftTarget==m.distOrLaps&&stunt::outside(r.b[0].x,r.b[0].z)<0);
     r.clock=1; r.b[0].speed=4; r.wheelie=.3f; r.slowLift=1; for(int i=0;i<120;i++) r.stuntStep();
@@ -2109,6 +2124,7 @@ static void realNiceTest(){
     Track c; for(const auto& d:trackList()) if(d.id=="nice") c.outline(d);
     const float lap=c.len;
     for(const auto& m:missionList()){
+        if(m.id[0]=='c') continue;          // the four on the original circuits: circuitMissionsTest
         CHECK(std::string(m.trackId)=="nice");
         c.reroute(m.route);
         int tight=0; for(int i=0;i<c.n;i++) tight+=!c.roomL.empty()&&c.roomL[size_t(i)]+c.roomR[size_t(i)]<1.f;
@@ -2172,6 +2188,7 @@ static void testFastRoads(){
 int main(){
     motorcycleAudio();
     realNiceTest(); testFastRoads(); enterCity("city");
+    circuitMissionsTest();
     promenadeTest();
     niceStreetsTest();
     tramTest();

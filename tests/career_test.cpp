@@ -246,6 +246,13 @@ struct CareerTest {
             CHECK(reloaded.ownsBike(secondBike)&&reloaded.save.get("career_complete")>.5f);
             fs::remove_all(tmpDir);
         }
+        // A career saved before the circuit missions keeps everything it won; the first of them simply becomes the next race.
+        {
+            Game old(renderer,"");
+            for(int i=1;i<=10;i++) old.save.n["mis_m"+std::string(i<10?"0":"")+std::to_string(i)]=1;
+            CHECK(old.missionsDoneCount()==10&&old.nextMission()==missionIndex("c01"));
+            CHECK(old.missionDone(missionIndex("m10"))&&!old.missionDone(missionIndex("m11")));
+        }
 
         // Free ride lends every bike; a new career owns the smallest one alone, whatever was ridden before.
         {

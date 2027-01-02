@@ -377,7 +377,7 @@ void Race::prepareRivals(int mission){
        mode==MODE_ROAM||mode==MODE_DRIFT||mode==MODE_CHRONO||fieldSize()<2) return;
     // Match the mission groups in career.cpp, not the current save. Replaying
     // the opening race should never pit a stock bike against the final grid.
-    const int tier=mission>=12?3:mission>=6?2:mission>=1?1:0;
+    const int tier=mission>=missionIndex("m13")?3:mission>=missionIndex("m07")?2:mission>=1?1:0;
     if(tier==0) return;
     auto builds=std::make_shared<std::vector<RivalSetup>>();
     const int count=fieldSize();
