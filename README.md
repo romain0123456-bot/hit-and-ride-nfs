@@ -107,7 +107,7 @@ clang++ -std=c++20 -O2 -fblocks -ffunction-sections -Wl,--gc-sections -include l
 | `Up` / `W` | Throttle |
 | `Down` / `S` | **Front Brake** / Reverse |
 | `Space` / `B` | **Rear Brake** (trail-brake & wheelie control) |
-| `Shift` | **Clutch** (hold + rev + release to pop a **Wheelie**!) |
+| `Shift` | **Clutch**: on the move the engine flies up the revs, with or without `Up`; release it to pop a **Wheelie** (keep `Up` held to carry it) |
 | `Left` / `Right` (`A` / `D`) | Steer & lean |
 | `X` / `Z` (or `E` / `Q` in Manual) | **Shift Up / Shift Down** (Manual Gearbox & Drag) |
 | `Tab` | Open **Full-Screen World Map & GPS** |
@@ -140,7 +140,7 @@ Releasing the throttle (or the brake, in a stoppie) brings the wheel back down.
 |---|---|---|
 | `RT` / `LT` | `R2` / `L2` | Throttle / **Front Brake** |
 | `B` | `Circle` | **Rear Brake** |
-| `LB` | `L1` | **Clutch** (rev + release for **Wheelie**) |
+| `LB` | `L1` | **Clutch** (the engine revs up; release for a **Wheelie**) |
 | `RB` / `X` | `R1` / `Square` | **Shift Up / Shift Down** (Manual Gearbox & Drag) |
 | Left stick | Left stick | Steer & lean |
 | `A` | `Cross` | Fire NOS |

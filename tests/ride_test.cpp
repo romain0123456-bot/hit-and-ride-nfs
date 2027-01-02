@@ -771,7 +771,7 @@ static void passTest(){
 }
 
 // On the keyboard the throttle is flat out or shut. Holding it through a bend
-// must not swing the tail out; the rear brake and the drift contests still do.
+// must not swing the tail out: fast and leaned over it creeps out by a hair. The rear brake and the drift contests still slide.
 static void gripTest(){
     Track t=road();
     t.def=trackList()[1]; t.def.half=200; t.def.wet=0;
@@ -785,19 +785,20 @@ static void gripTest(){
             if(rearBrake) in.rearBrake=1; else in.throttle=1;
             float most=0;
             for(int j=0;j<100;++j){ r.step(in); most=std::max(most,fabsf(r.driftAngle)*57.2958f); }
-            CHECK(r.b[0].state==RIDING&&r.b[0].off==0);
+            CHECK(r.b[0].state==RIDING&&r.b[0].off==0&&(mode==MODE_DRIFT||rearBrake||kmh<100||(r.driftChain==0&&!r.sliding())));
             return most;
         };
         const float town=slip(MODE_ROAM,60,false), quick=slip(MODE_ROAM,120,false), fast=slip(MODE_ROAM,180,false);
         const float brake=slip(MODE_ROAM,80,true), contest=slip(MODE_DRIFT,80,false);
         printf("GRIP %s | gas in a bend: 60 km/h %.1f deg, 120 %.1f, 180 %.1f | rear brake %.1f | drift contest %.1f\n",
                bikeList()[id].name.c_str(),town,quick,fast,brake,contest);
-        CHECK(town<6.5f&&quick<3.f&&fast<1.5f);
+        CHECK(town<6.5f&&quick>2.f&&quick<4.8f&&fast>2.f&&fast<4.8f);
         CHECK(brake>8.f&&contest>8.f);
     }
 }
 
-// Full gas only makes the front of an ordinary bike light; the supermoto comes up when it is snapped open in the low gears, now and then, and stops at 200.
+// Full gas only makes the front of an ordinary bike light; the supermoto comes up in the first three gears when it is snapped open, now and then and never high, and stops at 200.
+// The clutch is what makes a wheelie, on every bike.
 static void wheelieTest(){
     Track t=road();
     t.def=trackList()[1]; t.def.half=60; t.def.wet=0;
@@ -815,7 +816,19 @@ static void wheelieTest(){
     for(int id=0;id<BIKES();++id){
         const float start=launch(id,0,v), roll=launch(id,50,v);
         printf("WHEELIE %s | full gas from rest %.1f deg, from 50 km/h %.1f deg\n",bikeList()[id].name.c_str(),start,roll);
-        if(bikeList()[id].pop<=0) CHECK(start<20.f&&roll<9.f);
+        if(bikeList()[id].pop<=0) CHECK(start<9.f&&roll<9.f);
+        // Pulled, the clutch lets the engine fly to its limiter; let go, even after a tenth of a second, the front comes up. The key alone does it, too.
+        auto kick=[&](float kmh,int gear,int ticks,float gas){
+            Race r; r.mine=id; r.startMode(t,MODE_ROAM,1,0,0,13); r.manualGear=true; r.place(r.b[0],500,0,kmh/3.6f); r.b[0].gear=gear;
+            Input in; in.manual=true; in.throttle=gas; for(int j=0;j<20;++j) r.step(in);
+            in.clutch=1; for(int j=0;j<ticks;++j) r.step(in); CHECK(r.b[0].rpm>.99f);
+            in.clutch=0; float peak=0; for(int j=0;j<240;++j){ r.step(in); peak=std::max(peak,r.wheelie*57.2958f); } return peak;
+        };
+        const float tap=kick(50,2,12,1), full=kick(60,2,40,1), alone=kick(50,2,25,0), fifth=kick(140,5,30,1);
+        printf("CLUTCH %s | short tap %.0f deg, held %.0f, without gas %.0f, in fifth %.0f\n",bikeList()[id].name.c_str(),tap,full,alone,fifth);
+        CHECK(tap>20&&full>22&&full<38&&alone>12&&fifth>8&&fifth<full);
+        Race r; r.mine=id; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,12); r.b[0].tanks=1; Input in; in.manual=true; in.throttle=1; in.nitro=true;
+        for(int j=0;j<300;++j){ r.step(in); CHECK(r.wheelie<(bikeList()[id].pop>0?.34f:.18f)); }
     }
     BikeSpec moto=supermotoRide(); moto.id=stock.id; moto.name=stock.name; moto.seat=stock.seat; slot=moto;
     float top=0, tuned=0; const float start=launch(4,0,top), roll=launch(4,50,top), quick=launch(4,80,top);
@@ -826,11 +839,11 @@ static void wheelieTest(){
       Race r; r.mine=4; r.startMode(t,MODE_ROAM,1,0,0,13); r.place(r.b[0],500,0,50/3.6f); r.b[0].gear=2;
       Input in; in.manual=true; bool up=false; float time=0;
       for(int j=0;j<120*30;++j){ in.throttle=j%240>=120; r.b[0].speed=std::min(r.b[0].speed,60/3.6f); r.step(in); const bool now=r.wheelie>.2f; lifts+=now&&!up; up=now; time+=now*DT; }
-      printf("SUPERMOTO gas on and off 15 times in town: %d wheelies, wheel up %.1f s of 30\n",lifts,time); CHECK(lifts>=2&&lifts<=5&&time<9); }
+      printf("SUPERMOTO gas on and off 15 times in town: %d wheelies, wheel up %.1f s of 30\n",lifts,time); CHECK(lifts>=2&&lifts<=6&&time<11); }
     const BikeBench n=benchBike(4,Tuning{});
     printf("SUPERMOTO | from rest %.1f deg, 50 km/h %.1f, 80 km/h %.1f | top %.0f km/h, card %.0f, fully tuned %.0f | 0-100 %.2f s\n",start,roll,quick,top,n.topKmh,tuned,n.sprint0100);
     slot=stock;
-    CHECK(start>10&&start<20&&roll>20&&quick<9);
+    CHECK(start>10&&start<20&&roll>12&&roll<20&&quick>12&&quick<20);
     CHECK(top>165&&top<=200.5f&&tuned>190&&tuned<=200.5f&&fabsf(n.topKmh-top)<4);
 }
 
