@@ -213,6 +213,7 @@ inline void between(const Race&a,const Race&b,float u,Race&o){
     o.wheelie=a.wheelie+(b.wheelie-a.wheelie)*u;
     o.stoppie=a.stoppie+(b.stoppie-a.stoppie)*u;
     o.burnout=a.burnout+(b.burnout-a.burnout)*u;
+    o.shift=a.shift+(b.shift-a.shift)*u; o.fork=a.fork+(b.fork-a.fork)*u; o.shock=a.shock+(b.shock-a.shock)*u;
     o.popFlash=a.popFlash+(b.popFlash-a.popFlash)*u;
     o.pursuit.escape=a.pursuit.escape+(b.pursuit.escape-a.pursuit.escape)*u;
     o.outrunGap=a.outrunGap+(b.outrunGap-a.outrunGap)*u;

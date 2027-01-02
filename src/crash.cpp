@@ -155,7 +155,7 @@ void Race::write(FILE*f,const std::vector<Event>&ev,int version) const {
     if(version>=6){
         RideFrameExtV2 ext;
         ext.rainWet=rainWet; ext.trafficHour=trafficHour; ext.pursuitEscape=pursuit.escape;
-        ext.wheelie=wheelie; ext.stoppie=stoppie; ext.driftAngle=driftAngle; ext.burnout=burnout; ext.popFlash=popFlash;
+        ext.wheelie=wheelie; ext.stoppie=stoppie; ext.driftAngle=driftAngle; ext.burnout=burnout; ext.popFlash=popFlash; ext.shift=shift; ext.fork=fork; ext.shock=shock;
         ext.driftScore=driftScore; ext.outrunGap=outrunGap; ext.fuel=fuel;
         ext.pursuitHeat=int32_t(pursuit.heat); ext.chronoSector=int32_t(chronoSector); ext.outrunRival=int32_t(outrunRival);
         ext.carSignals=int32_t(car.size());
@@ -178,7 +178,7 @@ bool Race::read(FILE*f,int body,bool items,int version,size_t extSize){         
         for(size_t skip=sizeof ext;skip<extSize;skip++) if(fgetc(f)==EOF) return false;
         if(ext.carSignals<0||ext.carSignals>400) return false;
         rainWet=ext.rainWet; trafficHour=ext.trafficHour; pursuit.escape=ext.pursuitEscape;
-        wheelie=ext.wheelie; stoppie=ext.stoppie; driftAngle=ext.driftAngle; burnout=ext.burnout; popFlash=ext.popFlash;
+        wheelie=ext.wheelie; stoppie=ext.stoppie; driftAngle=ext.driftAngle; burnout=ext.burnout; popFlash=ext.popFlash; shift=ext.shift; fork=ext.fork; shock=ext.shock;
         driftScore=ext.driftScore; outrunGap=ext.outrunGap; fuel=ext.fuel;
         pursuit.heat=ext.pursuitHeat; chronoSector=ext.chronoSector; outrunRival=ext.outrunRival;
         if(ext.carSignals>0){

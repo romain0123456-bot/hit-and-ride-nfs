@@ -573,7 +573,7 @@ void Game::drawHud(UI&u){
         u.text(s,gx+gw/2,gy+76,60,W(),BLACK_I,1);
         u.text(race.usesManualGears()?"MANUEL":"AUTO",gx+gw/2,gy+96,15,race.usesManualGears()?GOLD():CYAN(),BLACK_I,1,1.5f);
     }
-    // Live Front Brake / Rear Brake / Clutch Micro-Bars
+    // Live Front Brake / Rear Brake / Clutch Micro-Bars, and where the rider has his weight
     {
         struct Tel { const char* lbl; float val; float4 col; };
         const Tel tel[3]={
@@ -582,13 +582,18 @@ void Game::drawHud(UI&u){
             {"EMB.",race.clutchSlip,    rgb(0xB84CFF,.95f)}
         };
         for(int i=0;i<3;i++){
-            const float ty=cy+22+i*36;
-            u.box(gx,ty,gw,28,K(.76f),5);
-            u.text(tel[i].lbl,gx+8,ty+19,15,W(.78f),BOLD_I);
+            const float ty=cy+18+i*28;
+            u.box(gx,ty,gw,24,K(.76f),5);
+            u.text(tel[i].lbl,gx+8,ty+17,15,W(.78f),BOLD_I);
             const float bx=gx+52, bw=gw-58;
-            u.box(bx,ty+9,bw,10,W(.15f),2);
-            if(tel[i].val>.02f) u.box(bx,ty+9,bw*std::clamp(tel[i].val,0.f,1.f),10,tel[i].col,2);
+            u.box(bx,ty+7,bw,10,W(.15f),2);
+            if(tel[i].val>.02f) u.box(bx,ty+7,bw*std::clamp(tel[i].val,0.f,1.f),10,tel[i].col,2);
         }
+        // from the middle to the right he leans forward, to the left he hangs back
+        const float ty=cy+18+3*28, bx=gx+52, bw=gw-58, mid=bx+bw/2, go=std::clamp(race.shift,-1.f,1.f)*bw/2;
+        u.box(gx,ty,gw,24,K(.76f),5); u.text("POIDS",gx+8,ty+17,13,W(.78f),BOLD_I); u.box(bx,ty+7,bw,10,W(.15f),2);
+        if(fabsf(go)>1) u.box(std::min(mid,mid+go),ty+7,fabsf(go),10,CYAN(.95f),2);
+        u.box(mid-1,ty+5,2,14,W(.70f),1);
     }
 }
 
