@@ -68,9 +68,12 @@ static void canopy(const CityGrid&G,CityGeo&O){
     const NiceMap&M=*G.real; int n=0;
     for(size_t i=0;i<M.trees.size();i++){ const auto&t=M.trees[i]; if(t.kind<0||t.kind==2||t.kind>3||!M.onCoast(t.x,t.z)) continue; const float r=h01(int(i),71),s=t.kind==3?.82f+.3f*r:.62f+.72f*r; const bool pine=t.kind==1,alone=M.street(t.x,t.z,nullptr,nullptr)<150; const bool thin=t.z>1562&&!alone; if(thin&&(i&1)) continue;          // behind the town one crown stands for two
         const float R=(pine?2.5f:2.1f)*s*(alone?1.f:thin?2.7f:2.1f),H=(pine?.85f:1.6f)*s*(alone?1.f:1.5f),y=G.elevation(t.x,t.z)+(pine?7.5f:4.9f)*s*(alone?1.f:.85f); Geo&g=O.bPlain[size_t(farBlock(simd_make_float2(t.x,t.z)))]; const u8x4 top=pine?u8x4{74,96,52,255}:u8x4{92,112,60,255},low=dim(top,.58f);
-        const uint32_t k=uint32_t(g.v.size()); auto add=[&](float3 q,float3 nn,u8x4 c){ Vtx v={}; v.p={q.x,q.y,q.z}; nn=normalize(nn); v.n={nn.x,nn.y,nn.z}; v.col=c; v.mr={0,226,0,0}; g.v.push_back(v); }; const float3 c=v3(t.x,y,t.z); add(c+v3(0,H,0),v3(0,1,0),top); add(c-v3(0,H*.8f,0),v3(0,-.3f,1),low);
-        for(int j=0;j<5;j++){ const float a=j*1.2566f+r*6,w=R*(.82f+.36f*h01(int(i),j)); const float3 d=v3(cosf(a),0,sinf(a)); add(c+d*w,d+v3(0,.35f,0),mixed(low,top,.55f)); }
-        for(uint32_t j=0;j<5;j++){ const uint32_t p=k+2+j,q=k+2+(j+1)%5; for(uint32_t e:{k,p,q,k+1,q,p}) g.i.push_back(e); } n++; }
+        const uint32_t k=uint32_t(g.v.size()); auto add=[&](float3 q,float3 nn,u8x4 c){ Vtx v={}; v.p={q.x,q.y,q.z}; nn=normalize(nn); v.n={nn.x,nn.y,nn.z}; v.col=c; v.mr={0,226,0,0}; g.v.push_back(v); }; const float3 c=v3(t.x,y,t.z);
+        const bool high=heights::above(t.x,t.z); const float ground=y-(pine?7.5f:4.9f)*s*(alone?1.f:.85f),rim=alone?lerpf(ground,y,pine?.6f:.4f):ground+.6f;          // seen from the heights beyond the reach of the leaves: a cone down to the trunk, or to the ground far from any street, so that no crown floats
+        add(c+v3(0,H,0),v3(0,1,0),top); if(!high) add(c-v3(0,H*.8f,0),v3(0,-.3f,1),low);
+        const uint32_t first=high?k+1:k+2;
+        for(int j=0;j<5;j++){ const float a=j*1.2566f+r*6,w=R*(.82f+.36f*h01(int(i),j)); const float3 d=v3(cosf(a),0,sinf(a)); add(high?v3(c.x+d.x*w,rim,c.z+d.z*w):c+d*w,d+v3(0,.35f,0),mixed(low,top,high?.4f:.55f)); }
+        for(uint32_t j=0;j<5;j++){ const uint32_t p=first+j,q=first+(j+1)%5; for(uint32_t e:{k,p,q}) g.i.push_back(e); if(!high) for(uint32_t e:{k+1,q,p}) g.i.push_back(e); } n++; }
     printf("nice: %d crowns on the slopes of the coast\n",n);
 }
 
