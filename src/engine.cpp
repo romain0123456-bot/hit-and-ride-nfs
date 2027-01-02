@@ -18,7 +18,7 @@ bool loadVoice(const std::string&file){
     FILE*f=fopen(file.c_str(),"rb"); if(!f) return false;
     auto v=std::make_unique<Voice>(); char tag[4]; uint32_t n=0; bool ok=fread(tag,4,1,f)==1&&!memcmp(tag,"VOI2",4)&&fread(&n,4,1,f)==1&&n>=1&&n<=32;
     for(uint32_t k=0;ok&&k<n;k++){
-        uint32_t h[2]; ok=fread(h,4,2,f)==2&&h[0]>=4096&&h[0]<=4u<<20&&h[1]>=3&&h[1]<=512; if(!ok) break;
+        uint32_t h[2]; ok=fread(h,4,2,f)==2&&h[0]>=4096&&h[0]<=4u<<20&&h[1]>=3&&v->cycle.size()+h[1]<=Voice::MOST; if(!ok) break;
         std::vector<float> m(h[1]); std::vector<int16_t> s(h[0]); ok=fread(m.data(),4,h[1],f)==h[1]&&fread(s.data(),2,h[0],f)==h[0]; const float from=float(v->d.size()); const int first=int(v->cycle.size());
         for(uint32_t i=0;ok&&i<h[1];i++){ const float len=i+1<h[1]?m[i+1]-m[i]:m[i]-m[i-1]; ok=len>150&&len<4000&&m[i]>=len&&m[i]+len<h[0]; v->cycle.push_back({from+m[i],len,i+1<h[1]?first+int(i)+1:-1}); }
         for(int16_t x:s) v->d.push_back(x/32768.f); }
@@ -28,7 +28,7 @@ bool loadVoice(const std::string&file){
     v->like.assign(size_t(c)*c,-1); for(int i=0;i<c;i++){ const auto&q=v->cycle[i]; const float step=q.len/P; float w[P], e=1e-9f; for(int p=0;p<P;p++){ w[p]=low[size_t(q.at-p*step)]; e+=w[p]*w[p]; }
         for(int j=0;j<c;j++){ const auto&z=v->cycle[j]; if(z.len>q.len*1.45f||z.len<q.len*.69f) continue; float s=0,g=1e-9f; for(int p=0;p<P;p++){ const float at=z.at-p*step; const float y=at>0?low[size_t(at)]:0; s+=w[p]*y; g+=y*y; } v->like[size_t(i)*c+j]=s/sqrtf(e*g); } }
     VOICE=v.release(); return true; }
-void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); voice=bike==RECORDED?VOICE.load():nullptr; cut=1; period=0; blend=1; here=there=run=0; if(voice) used.assign(voice->cycle.size(),0); shut.set(2200,.8f); closedTime=cutPhase=0; r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760);
+void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); voice=bike==RECORDED?VOICE.load():nullptr; cut=1; period=0; blend=1; here=there=run=0; std::fill(std::begin(used),std::end(used),0.f); shut.set(2200,.8f); closedTime=cutPhase=0; r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760);
     if(voice){ smooth.set(14000); soft.set(9000); } }          // a recording needs no rounding off
 // Two turns of the crank lie between one mark and the next. The recording runs on past the first mark and fades into its run-up to the
 // second, always at its own pitch, so that the exhaust keeps its real resonance; only the distance between the marks follows the engine.
