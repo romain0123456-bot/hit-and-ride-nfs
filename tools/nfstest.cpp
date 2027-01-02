@@ -319,7 +319,8 @@ int main() {
         CHECK(todSeen[TOD_NIGHT] > 0 && todSeen[TOD_SUNSET] > 0 && todSeen[TOD_DAY] > 0,
               "missions must cover Night/Sunset/Day (%d/%d/%d)", todSeen[0], todSeen[1], todSeen[2]);
         CHECK(modeSeen[MODE_DRIFT] >= 2, "expected >=2 Drift missions, got %d", modeSeen[MODE_DRIFT]);
-        CHECK(modeSeen[MODE_DRAG] >= 3, "expected >=3 Drag 1000m missions, got %d", modeSeen[MODE_DRAG]);
+        CHECK(modeSeen[MODE_DRAG] >= 2, "expected >=2 Drag 1000m missions, got %d", modeSeen[MODE_DRAG]);
+        CHECK(modeSeen[MODE_STUNT] == 1, "expected the stunt show of mission 8, got %d", modeSeen[MODE_STUNT]);
         for (int c = 0; c < CREW_COUNT; c++) CHECK(crewSeen[c] >= 3, "crew %d has too few missions (%d)", c, crewSeen[c]);
         printf("[8] Crews=%zu, Missions=%zu (Night=%d Sunset=%d Day=%d Drift=%d Drag=%d)\n",
                crews.size(), missions.size(), todSeen[0], todSeen[1], todSeen[2], modeSeen[MODE_DRIFT], modeSeen[MODE_DRAG]);

@@ -187,7 +187,7 @@ void Game::drawFreeRide(UI&u){
     if(freeIsRace){
         const float mx=sx+sw-720, my=sy+14, mw=320, mh=40;
         const bool ov=over(mx,my,mw,mh), sel=(freeRow==rMode);
-        if(ov){ freeRow=rMode; if(click){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; sound.play(Sound::CLICK); } }
+        if(ov){ freeRow=rMode; if(click){ gameMode=(gameMode+1)%MODE_COUNT; while(gameMode==MODE_ROAM||gameMode==MODE_STUNT) gameMode=(gameMode+1)%MODE_COUNT; sound.play(Sound::CLICK); } }
         ugFrame(u,mx,my,mw,mh,in,8,sel?GOLD(1):UG_CYAN(.75f),sel?UG_SEL(1):UG_DARK(1));
         u.text("MODE : <  "+std::string(modeName(gameMode))+"  >",mx+mw/2,my+27,20,sel?W(in):GOLD(in),BLACK_I,1,1);
     }
@@ -569,9 +569,9 @@ void Game::drawResult(UI&u){
     float in=smooth01((pageT-.4f)/.6f), x=96-(1-in)*80; auto&T=R.w->trk; const Body&b=race.b[0]; u.fade(0,0,u.W*.76f,u.H,UG_DARK(.90f*in),K(0)); if(in<=0) return; const int n=field(); bool bust=race.busted;
     u.text(T.def.name+"  ·  "+modeName(race.mode)+"  ·  "+todName(tod),x,126,32,UG_CYAN(in),BOLD_I,0,2);
     if(bust){ bool f=sinf(t*15)>0; u.box(x,156,26,110,f?BLUE(in):BLUE(.25f*in),4); u.text("ARRÊTÉ",x+48,252,120,W(in),BLACK_I); u.text("Intercepté après "+clockText(bustAt),x+4,308,30,W(.85f*in),SEMI); }
-    else if(race.mode==MODE_DRIFT){
+    else if(race.mode==MODE_DRIFT||race.mode==MODE_STUNT){
         const bool passed=race.driftScore>=race.driftTarget;
-        u.text(passed?"DRIFT RÉUSSI !":"DRIFT MANQUÉ",x,238,76,passed?UG_CYAN(in):W(in),BLACK_I);
+        u.text(race.mode==MODE_STUNT?(passed?"SHOW RÉUSSI !":"SHOW MANQUÉ"):passed?"DRIFT RÉUSSI !":"DRIFT MANQUÉ",x,238,76,passed?UG_CYAN(in):W(in),BLACK_I);
         char score[80];
         snprintf(score,sizeof score,"%.0f / %.0f POINTS",race.driftScore,race.driftTarget);
         u.text(score,x+4,286,32,W(in),BOLD_I);

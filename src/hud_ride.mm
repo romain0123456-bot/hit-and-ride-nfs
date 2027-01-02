@@ -1,5 +1,6 @@
 // In-ride HUD: rider tags, GPS guidance, mode banners, helmet dash, analog tachometer & speedometer.
 #include "hud_common.h"
+#include "stunt.h"
 #include "hud_dash.h"
 
 // ================================================================ WHILE RIDING (PURE NFSU2 HUD — ANALOG GAUGES, GPS, FUEL, SHOPS, GAS & BIKE MEET)
@@ -251,13 +252,18 @@ void Game::drawModeHud(UI&u,float a){
     }
 
     // Keep the combo by the instruments in roam so it never covers the GPS.
-    if(race.mode==MODE_DRIFT){
+    if(race.mode==MODE_DRIFT||race.mode==MODE_STUNT){
         char sb[72]; snprintf(sb,sizeof sb,"DRIFT  %.0f  /  %.0f PTS",race.driftScore,race.driftTarget);
+        if(race.mode==MODE_STUNT){ const int left=int(ceilf(stunt::TIME-std::clamp(race.clock,0.f,stunt::TIME))); snprintf(sb,sizeof sb,"%d:%02d   ·   SCORE  %.0f  /  %.0f",left/60,left%60,race.driftScore,race.driftTarget); }
         const bool met=race.driftScore>=race.driftTarget;
         const float pw=u.width(sb,30,BLACK_I)+44;
         u.box(u.W/2-pw/2,182,pw,44,K(.74f*a),7,0,0,-.12f);
         u.box(u.W/2-pw/2,182,pw,44,met?GREEN(.9f*a):rgb(0xFF4FBF,.9f*a),7,0,2.f,-.12f);
         u.text(sb,u.W/2,214,30,met?GREEN(a):W(a),BLACK_I,1);
+        if(race.mode==MODE_STUNT&&race.clock>=0&&!race.b[0].done){
+            if(stunt::outside(race.b[0].x,race.b[0].z)>0) shade(u,"REVIENS SUR LA PLACE",u.W/2,268,34,RED(a),BLACK_I,1);
+            else if(race.stuntFigure) shade(u,stunt::pays(race.stuntTired[race.stuntFigure])<.5f?"CHANGE DE FIGURE !":stunt::name(race.stuntFigure),u.W/2,268,34,UG_CYAN(a),BLACK_I,1);
+        }
     }
     if(race.driftChain>40.f&&shown!=EYES){
         char cb[96];
@@ -438,13 +444,14 @@ void Game::drawHud(UI&u){
         const int n=field(); const std::string pos=std::to_string(me.place)+" / "+std::to_string(n);
         if(race.mode==MODE_ROAM){ sideBand(u,52,62,"CASH:",moneyText(cash()),hud); sideBand(u,126,62,"TEMPS:",now,hud); }
         else if(race.mode==MODE_CIRCUIT){ sideBand(u,52,62,"POS:",pos,hud); sideBand(u,126,62,"TOUR:",std::to_string(std::min(me.lap+1,race.laps))+" / "+std::to_string(race.laps),hud); sideBand(u,200,40,"TEMPS:",now,hud); }
+        else if(race.mode==MODE_STUNT){ sideBand(u,52,62,"SCORE:",std::to_string(int(race.driftScore)),hud); sideBand(u,126,62,"TEMPS:",clockText(std::max(.001f,stunt::TIME-std::max(0.f,race.clock))),hud); }
         else if(n>1){ sideBand(u,52,62,"POS:",pos,hud); sideBand(u,126,62,"TEMPS:",now,hud); }
         else { sideBand(u,52,62,"TEMPS:",now,hud); sideBand(u,126,62,"RECORD:",clockText(best0),hud); }
         if(!cop&&deltaT>0&&haveDelta){ char d[24]; snprintf(d,sizeof d,"%+.2f",delta); const float a=std::min(1.f,deltaT*2); shade(u,d,64,292,42,delta<=0?ICE(a):GOLD(a),BLACK_I); }
     }
     // Top-right clock + Cash/Style
     else { float rx=u.W-76; u.fade(u.W-560,0,560,250,K(0),K(.30f*hud));
-      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":race.mode==MODE_CHRONO?"CHRONO":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
+      std::string hdr=race.mode==MODE_ROAM?"BALADE LIBRE   "+moneyText(cash()):race.mode==MODE_SPRINT?"SPRINT":race.mode==MODE_DRAG?"DRAG 1000M":race.mode==MODE_OUTRUN?"OUTRUN 1V1":race.mode==MODE_DRIFT?"STREET X DRIFT":race.mode==MODE_STUNT?"STUNT SHOW":race.mode==MODE_CHRONO?"CHRONO":"TOUR "+std::to_string(std::min(me.lap+1,race.laps))+"/"+std::to_string(race.laps);
       u.text(hdr,rx,72,32,CYAN(.92f*hud),BOLD_I,2,2); u.text(now,rx+2,144,76,rgb(0,.4f*hud),BLACK_I,2); u.text(now,rx,140,76,W(hud),BLACK_I,2);
       if(race.passChain>0){
           char label[80];
@@ -469,22 +476,22 @@ void Game::drawHud(UI&u){
     // Live badge: burnout, wheelie, stoppie, slides, drift points, clean passes
     if(helmet){
         const float right=cx-R-48, y=cy-92, join=cx-R-30; char big[48];
-        if(race.burnout>.04f){ snprintf(big,sizeof big,"%.0f %%",race.burnout*100.f); snprintf(s,sizeof s,"BURNOUT · %.0f°C",race.tireTemp); comboBadge(u,right,y,join,big,s,UG_FIRE()); }
+        if(race.burnout>.04f){ snprintf(big,sizeof big,"%.0f %%",race.burnout*100.f); snprintf(s,sizeof s,"%s · %.0f°C",race.trick()==TRICK_SPIN?"ROTATION":"BURNOUT",race.tireTemp); comboBadge(u,right,y,join,big,s,UG_FIRE()); }
         else if(race.burnArm>.25f&&race.clutchSlip>.5f) comboBadge(u,right,y,join,"PRÊT BURN","LÂCHE L’EMBRAYAGE",GOLD());
         else if(race.wheelie>.08f||race.stoppie>.08f){
             const bool frontUp=race.wheelie>race.stoppie;
             const float angle=frontUp?race.wheelie:race.stoppie;
-            const auto& zone=frontUp?Race::frontLift:Race::rearLift;
+            const auto& zone=frontUp?race.frontZone():race.rearZone();
             const char* cue=race.highLift()?(frontUp?" · FREIN AR.":" · RELÂCHE"):race.balanced()?" · NOS ×1,5":"";
             snprintf(big,sizeof big,"%.0f°",angle*57.2958f);
-            comboBadge(u,right,y,join,big,std::string(frontUp?"WHEELIE":"STOPPIE")+cue,race.highLift()?RED():race.balanced()?GREEN():GOLD(),angle/zone.limit,race.balanced()?GREEN():race.highLift()?RED():UG_CYAN(1));
+            comboBadge(u,right,y,join,big,std::string(frontUp?(race.slowLift>.5f?"WHEELIE LENT":"WHEELIE"):"STOPPIE")+cue,race.highLift()?RED():race.balanced()?GREEN():GOLD(),angle/zone.limit,race.balanced()?GREEN():race.highLift()?RED():UG_CYAN(1));
         }
-        else if(race.driftChain>40.f){ snprintf(s,sizeof s,"DRIFT ×%.1f%s",race.driftMul,race.controlledDrift()?" · MAÎTRISE":race.driftWallBonus?" · BORD":""); comboBadge(u,right,y,join,points(race.driftChain),s,GOLD(),race.driftHoldT/Race::driftWindow); }
-        else if(race.sliding()){ snprintf(big,sizeof big,"%.0f°",fabsf(race.driftAngle)*57.2958f); comboBadge(u,right,y,join,big,race.powerSlide>=race.rearSlide?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",GOLD()); }
+        else if(race.driftChain>40.f){ snprintf(s,sizeof s,"%s ×%.1f%s",race.mode==MODE_STUNT?"SHOW":"DRIFT",race.driftMul,race.controlledDrift()?" · MAÎTRISE":race.driftWallBonus?" · BORD":""); comboBadge(u,right,y,join,points(race.driftChain),s,GOLD(),race.driftHoldT/Race::driftWindow); }
+        else if(race.sliding()){ snprintf(big,sizeof big,"%.0f°",fabsf(race.driftAngle)*57.2958f); comboBadge(u,right,y,join,big,race.trick()==TRICK_CIRCLE?"GLISSE EN ROND":race.powerSlide>=race.rearSlide?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",GOLD()); }
         else if(race.passChain>0){ snprintf(big,sizeof big,"SÉRIE %d",race.passChain); snprintf(s,sizeof s,"SPEED COMBO · NOS ×%.2f",race.nosMultiplier()); comboBadge(u,right,y,join,big,s,GOLD(),race.passTime/Race::passWindow); }
     } else {
     if(race.burnout>.04f){
-        snprintf(s,sizeof s,"BURNOUT  %.0f%%  ·  %.0f°C",race.burnout*100.f,race.tireTemp);
+        snprintf(s,sizeof s,"%s  %.0f%%  ·  %.0f°C",race.trick()==TRICK_SPIN?"ROTATION":"BURNOUT",race.burnout*100.f,race.tireTemp);
         const float ww=u.width(s,24,BLACK_I)+32;
         u.box(cx-ww/2,cy-R-58,ww,38,rgb(0xFF5A10,.96f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,W(),BLACK_I,1);
@@ -496,11 +503,11 @@ void Game::drawHud(UI&u){
     } else if(race.wheelie>.08f||race.stoppie>.08f){
         const bool frontUp=race.wheelie>race.stoppie;
         const float angle=frontUp?race.wheelie:race.stoppie;
-        const auto& zone=frontUp?Race::frontLift:Race::rearLift;
+        const auto& zone=frontUp?race.frontZone():race.rearZone();
         const float lo=zone.low/zone.limit, hi=zone.high/zone.limit;
         const float4 accent=race.highLift()?RED():race.balanced()?GREEN():frontUp?GOLD():CYAN();
         const char* cue=race.highLift()?(frontUp?"FREIN AR.":"RELÂCHE"):race.balanced()?"NOS ×1,5":"";
-        snprintf(s,sizeof s,"%s  %.0f°  %s",frontUp?"WHEELIE":"STOPPIE",angle*57.2958f,cue);
+        snprintf(s,sizeof s,"%s  %.0f°  %s",frontUp?(race.slowLift>.5f?"WHEELIE LENT":"WHEELIE"):"STOPPIE",angle*57.2958f,cue);
         const float x=cx-148,y=cy-R-59;
         u.box(x,y,296,49,K(.85f),7);
         u.text(s,cx,y+23,21,accent,BLACK_I,1);
@@ -509,7 +516,7 @@ void Game::drawHud(UI&u){
         u.box(x+10+272*std::clamp(angle/zone.limit,0.f,1.f),y+28,4,15,accent,2);
     } else if(race.sliding()){
         const bool pwr=(race.powerSlide>=race.rearSlide);
-        snprintf(s,sizeof s,"%s  %.0f°",pwr?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",fabsf(race.driftAngle)*57.2958f);
+        snprintf(s,sizeof s,"%s  %.0f°",race.trick()==TRICK_CIRCLE?"GLISSE EN ROND":pwr?"DRIFT PUISSANCE":"GLISSE ARRIÈRE",fabsf(race.driftAngle)*57.2958f);
         const float ww=u.width(s,24,BLACK_I)+32;
         u.box(cx-ww/2,cy-R-58,ww,38,pwr?CYAN(.94f):rgb(0xFF7B00,.94f),7,0,0,-.14f);
         u.text(s,cx,cy-R-31,24,K(),BLACK_I,1);

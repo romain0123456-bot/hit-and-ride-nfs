@@ -8,7 +8,7 @@
 #include <cmath>
 
 // ---------------------------------------------------------------- game modes (no Road Rash combat)
-enum RaceMode { MODE_ROAM=0, MODE_CIRCUIT=1, MODE_SPRINT=2, MODE_DRAG=3, MODE_OUTRUN=4, MODE_DRIFT=5, MODE_CHRONO=6, MODE_COUNT=7 };
+enum RaceMode { MODE_ROAM=0, MODE_CIRCUIT=1, MODE_SPRINT=2, MODE_DRAG=3, MODE_OUTRUN=4, MODE_DRIFT=5, MODE_CHRONO=6, MODE_STUNT=7, MODE_COUNT=8 };
 const char* modeName(int mode);
 const char* modeDesc(int mode);
 

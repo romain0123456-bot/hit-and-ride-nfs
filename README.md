@@ -121,6 +121,19 @@ clang++ -std=c++20 -O2 -fblocks -ffunction-sections -Wl,--gc-sections -include l
 | `F` | Toggle Fullscreen / Window |
 | `Esc` | Pause / Back |
 
+### Stunts at low speed
+
+They only come when they are asked for, on every bike; ordinary riding is the same as before.
+
+| Figure | Keyboard | PlayStation controller |
+|---|---|---|
+| **Slow wheelie** | Pop a wheelie (`Shift` + `Up`, release `Shift`), then hold `Up` + `Space`; steer to turn in circles | Pop it with `L1` + `R2`, then hold `R2` + `Circle`: the throttle sets the height |
+| **Rolling stoppie** | Below 65 km/h, hold `Down` + `Shift` without throttle; steer at the end to swing the rear round | `L2` + `L1`: the brake sets the height |
+| **Burnout, then spin on the spot** | `Down` + `Shift` + `Up`, release `Shift`, then steer | `L2` + `L1` + `R2`, release `L1`, then steer |
+| **Circle slide** | Below 50 km/h, lean into a bend with throttle on and flick `Shift`; or release `Down` at the end of a spin. Steer the other way for a figure of eight | Same with `L1`, or release `L2` |
+
+Releasing the throttle (or the brake, in a stoppie) brings the wheel back down.
+
 ### Controller (Xbox / DualShock 4 / DualSense)
 
 | Xbox | PlayStation | Action |

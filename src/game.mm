@@ -253,9 +253,9 @@ void Game::ride(){
         nRiders=5;                                       // player + 4 roaming crew riders around the city!
         if(returnS>=0.f&&R.w->trk.def.biome==CITY&&!hasReturnPos){ atS=returnS; returnS=-1.f; }
     } else if(useMode==MODE_DRAG||useMode==MODE_OUTRUN){ nRiders=2; }
-    else if(useMode==MODE_DRIFT||useMode==MODE_CHRONO){ nRiders=1; }
+    else if(useMode==MODE_DRIFT||useMode==MODE_CHRONO||useMode==MODE_STUNT){ nRiders=1; }
     const vue::Vue*V=viewOf(); if(V){ dayTime=V->hour; tod=hourToTod(dayTime); }
-    const float waitT=V?vue::WAIT:(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT||useMode==MODE_CHRONO)?4.2f:5.4f);
+    const float waitT=V?vue::WAIT:(useMode==MODE_ROAM||useMode==MODE_OUTRUN)?0.f:((useMode==MODE_DRAG||useMode==MODE_DRIFT||useMode==MODE_CHRONO||useMode==MODE_STUNT)?4.2f:5.4f);
     race.manualGear=manualGear;
     race.fuelEnabled=(demo==ME&&!wait&&!freeBike);
     race.trafficHour=dayTime;
@@ -263,7 +263,7 @@ void Game::ride(){
     race.startMode(R.w->trk,useMode,nRiders,waitT,vehicles(),seed?seed:uint32_t(arc4random()|1),distOrLaps,atS);
     if(runningMission>=0) race.prepareRivals(runningMission);
     if((runningMission>0&&(useMode==MODE_CIRCUIT||useMode==MODE_SPRINT))||
-       (race.openCity()&&!freeBike&&demo==ME&&!wait)) race.enablePatrol();
+       (race.roam&&race.openCity()&&!freeBike&&demo==ME&&!wait)) race.enablePatrol();
     if(race.openDrag()) looks[1]=looks[race.b[1].who];
     if(useMode==MODE_ROAM&&R.w->trk.def.biome==CITY&&hasReturnPos&&returnTown==R.w->trk.def.id&&!race.b.empty()){
         race.placeAt(race.b[0],returnX,returnZ,returnYaw,0.f);
@@ -366,6 +366,8 @@ void Game::update(float dt,const Keys&k){
         tod=hourToTod(dayTime);
     }
     if(!busy&&!rideOverlay&&(page==RIDE||page==HOME||page==SHED)) weatherCycle.advance(dt,cycleMode);
+    if(held&&held->rain>0){ weatherCycle.rain=held->rain; weatherCycle.wetness=std::min(.92f,held->rain*1.05f); weatherCycle.haze=1.f+.55f*held->rain; rainHeld=true; }          // and its weather
+    else if(rainHeld){ weatherCycle.advance(0.f,cycleMode,true); rainHeld=false; }
     show.fx.models=&R.models; show.fx.renderTime=t; show.fx.hour=dayTime;
     if(page==HOME&&!busy) homePage(k,dt);
     if(page==SHED){ shedPage(k,dt,busy); return; }
@@ -592,7 +594,7 @@ void Game::happened(const Event&e){
     }
     if(e.kind==LAP){ lapList.push_back(e.power); haveDelta=best0>0; delta=e.power-best0; deltaT=4.5f; if(best0<=0||e.power<best0){ bool first=best0<=0; best0=e.power; record=true; save.n["best_"+id]=e.power; for(int k=0;k<2;k++) save.n["s"+std::to_string(k)+"_"+id]=split[k]; save.store(); say((first?"PREMIER TOUR  ":"RECORD DU TOUR  ")+clockText(e.power),3.2f,!first); sound.play(Sound::CHIME); } else if(race.b[0].lap<race.laps) say(race.b[0].lap==race.laps-1?"DERNIER TOUR":"TOUR "+std::to_string(race.b[0].lap+1)); }
     if(e.kind==FINISH){
-        const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.mode==MODE_DRIFT)?(race.driftScore>=race.driftTarget):(race.mode==MODE_CHRONO)?(race.chronoMedalNow()>=1):(race.b[0].place==1);
+        const bool won=(race.mode==MODE_OUTRUN)?(race.outrunResult==1):(race.mode==MODE_DRIFT||race.mode==MODE_STUNT)?(race.driftScore>=race.driftTarget):(race.mode==MODE_CHRONO)?(race.chronoMedalNow()>=1):(race.b[0].place==1);
         if(demo==ME&&!replay) grantRewards(won,race.b[0].place,race.mode==MODE_OUTRUN);
         page=RESULT; pageT=0; lastShot=-1; slowT=0; toastT=0; if(tape) tail=170;
         std::string key="place_"+id; if(!save.n.count(key)||race.b[0].place<save.n[key]) save.n[key]=float(race.b[0].place); save.store();
@@ -659,6 +661,7 @@ void Game::startLamps(const Race&race){ glow.clear(); lamps.clear(); if((page!=R
     }
     bool green=race.clock>=0; int on=green?5:race.clock>=-1?5:race.clock>=-2?3:race.clock>=-3?1:0; static const int order[5]={2,1,3,0,4}; float3 col=green?v3(.10f,1,.25f):v3(1,.06f,.02f); for(int k=0;k<on;k++){ float3 p=c+rt*(-1.6f+order[k]*.8f)+fw*-.46f+v3(0,5.15f,0); glow.push_back({make_float4(p,.95f),make_float4(col*1.5f,1),simd_make_float4(0,1,0,0)}); glow.push_back({make_float4(p,.24f),make_float4(col*9+v3(.6f,.6f,.6f),1),simd_make_float4(0,1,0,0)}); } if(on) lamps.push_back({make_float4(v3(c.x,c.y+4.9f,c.z)-fw*1.2f,17),make_float4(col*(green?16.f:4.f*on),0),simd_make_float4(0,0,0,-1)}); }
 
+static constexpr float SPOT=55.f;
 void Game::poiBeacons(){
     if(page!=RIDE||!R.w||race.b.empty()) return;
     // Outrun double headlight flash beam when pressing H!
@@ -669,6 +672,10 @@ void Game::poiBeacons(){
         const float3 hp=v3(b0.x,b0.y+.95f,b0.z)+fw*1.05f;
         glow.push_back({make_float4(hp,1.25f*pulse),make_float4(v3(1.f,.97f,.88f)*4.2f*pulse,1),simd_make_float4(0,1,0,0)});
         lamps.push_back({make_float4(hp,85.f),make_float4(v3(1.f,.96f,.86f)*1200.f*pulse,0),make_float4(normalize(fw+v3(0,-.06f,0)),.78f)});
+    }
+    if(race.mode==MODE_STUNT){          // the follow spot of the show: from above and behind, so that the rider is never a black shape
+        const Body& b0=race.b[0]; const float3 at=v3(b0.x,b0.y+.8f,b0.z),head=at-v3(sinf(b0.yaw),0,cosf(b0.yaw))*3.2f+v3(0,3.4f,0);
+        lamps.push_back({make_float4(head,14.f),make_float4(v3(1.f,.93f,.82f)*SPOT,0),make_float4(normalize(at-head),.55f)});
     }
     if(R.w->trk.def.biome!=CITY||race.mode!=MODE_ROAM) return;
     const CityGrid& G=cityGrid(); const auto&PL=cityPoiList();
@@ -931,14 +938,14 @@ bool Game::freeRideNav(const Keys&k){
     if(hit(K_DOWN,1)){ freeRow=(freeRow+1)%rows; sound.play(Sound::CLICK); }
     if(hit(K_LEFT,0)){
         if(freeRow==0) pick=(pick+nTracks-1)%nTracks;
-        else if(freeRow==rMode){ gameMode=(gameMode+MODE_COUNT-1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CHRONO; }
+        else if(freeRow==rMode){ gameMode=(gameMode+MODE_COUNT-1)%MODE_COUNT; while(gameMode==MODE_ROAM||gameMode==MODE_STUNT) gameMode=(gameMode+MODE_COUNT-1)%MODE_COUNT; }          // the stunt show only comes with its mission
         else if(freeRow==rTod) setTod(tod+TOD_COUNT-1);
         else if(freeRow==rBike) freeBikeIdx=(freeBikeIdx+nBikes-1)%nBikes;
         sound.play(Sound::CLICK);
     }
     if(hit(K_RIGHT,2)){
         if(freeRow==0) pick=(pick+1)%nTracks;
-        else if(freeRow==rMode){ gameMode=(gameMode+1)%MODE_COUNT; if(gameMode==MODE_ROAM) gameMode=MODE_CIRCUIT; }
+        else if(freeRow==rMode){ gameMode=(gameMode+1)%MODE_COUNT; while(gameMode==MODE_ROAM||gameMode==MODE_STUNT) gameMode=(gameMode+1)%MODE_COUNT; }
         else if(freeRow==rTod) setTod(tod+1);
         else if(freeRow==rBike) freeBikeIdx=(freeBikeIdx+1)%nBikes;
         sound.play(Sound::CLICK);
