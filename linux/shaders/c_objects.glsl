@@ -199,13 +199,6 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
             N=normalize(N+float3(0,fade*(ridges-.5f)*.7f,0));
         }
     }
-    if(ob.kind==6 && surfaceTag==161){          // roofs of clay tiles: rows down the slope near by, and from afar old and new patches, lichen and dust
-        float2 down=length(N.xz)>.02f?normalize(N.xz):float2(.8f,.6f), q=float2(dot(v.w.xz,float2(-down.y,down.x)),dot(v.w.xz,down)); float px=max(fwidth(q.x),fwidth(q.y)), near_=1.f-smoothstep(.05f,.16f,px);
-        float old=vnoise(q.x*.31f,q.y*.19f), spot=vnoise(q.x*1.7f+5.f,q.y*1.1f), lichen=smoothstep(.55f,.80f,vnoise(v.w.x*.13f,v.w.z*.13f)*.6f+spot*.4f);
-        c*=(.74f+.42f*old+.20f*(spot-.5f)); c=mix(c,float3(lum(c))*float3(1.02f,.99f,.86f),.34f*lichen); c=mix(float3(lum(c)),c,.84f)*.94f;
-        float tile=h01(int(floor(q.x/.24f)),int(floor(q.y/.38f))); c*=mix(1.f,(.80f+.36f*tile)*(.62f+.38f*smoothstep(.02f,.16f,fract(q.y/.38f))),near_);
-        float3 side=float3(-down.y,0,down.x); N=normalize(N+side*(cos(q.x/.24f*6.2831853f)*.42f*near_)); rough=.86f;
-    }
     if(ob.kind==6 && surfaceTag==151){
         float u=abs(N.x)>abs(N.z)?v.w.z:v.w.x;
         float grain=vnoise(1.8f*u,42.f*v.w.y+vnoise(u,v.w.y)*4.f);
@@ -240,6 +233,13 @@ GB mesh_fs(VO v){ const Obj ob=C1_(SB(1)).ob_;
         coat=.12f+.78f*smoothstep(-.25f,1.f,cos(v.w.x*1.15f-FRAME.eye.w*3.f));
     }
     // Nice landmarks: window glass that lights up after dusk (154) and floodlit stone (155).
+    if(ob.kind==6 && surfaceTag==161){          // roofs of clay tiles: rows down the slope near by, and from afar old and new patches, lichen and dust
+        float2 down=length(N.xz)>.02f?normalize(N.xz):float2(.8f,.6f), q=float2(dot(v.w.xz,float2(-down.y,down.x)),dot(v.w.xz,down)); float px=max(fwidth(q.x),fwidth(q.y)), near_=1.f-smoothstep(.05f,.16f,px);
+        float old=vnoise(q.x*.31f,q.y*.19f), spot=vnoise(q.x*1.7f+5.f,q.y*1.1f), lichen=smoothstep(.55f,.80f,vnoise(v.w.x*.13f,v.w.z*.13f)*.6f+spot*.4f);
+        c*=(.74f+.42f*old+.20f*(spot-.5f)); c=mix(c,float3(lum(c))*float3(1.02f,.99f,.86f),.34f*lichen); c=mix(float3(lum(c)),c,.84f)*.94f;
+        float tile=h01(int(floor(q.x/.24f)),int(floor(q.y/.38f))); c*=mix(1.f,(.80f+.36f*tile)*(.62f+.38f*smoothstep(.02f,.16f,fract(q.y/.38f))),near_);
+        float3 side=float3(-down.y,0,down.x); N=normalize(N+side*(cos(q.x/.24f*6.2831853f)*.42f*near_)); rough=.86f;
+    }
     if(ob.kind==6 && surfaceTag==154){
         if(FRAME.sunCol.w>.25f){ type=1.f; coat=v.mr.z*smoothstep(.25f,.9f,FRAME.sunCol.w); }
         else { c=c*.07f+float3(.016f,.024f,.036f); rough=.07f; metal=.25f; }
