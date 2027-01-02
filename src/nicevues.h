@@ -16,6 +16,10 @@ static const Vue ALL[]={
     {"m10",21.5f, 1165,173,7.0f,  1122,205,5,  64, "PLACE GARIBALDI"},
     {"m11",23.5f,  975,165,34.f,  1035,350,10, 66, "PROMENADE DES ARTS  ·  LE MUSÉE SOUS LA PLUIE", .88f},
     {"m12", 9.0f,  648,-358,10.f,  760,-382,1,  62, "COURS SALEYA  ·  LE MARCHÉ"},
+    {"m13",23.0f,  214,60,6.0f,   140,222,3,  62, "AVENUE JEAN MÉDECIN  ·  LES ARCHES DE LUMIÈRE"},
+    {"m14",16.5f, -992,470,3.5f, -976,539,9,  62, "CATHÉDRALE RUSSE  ·  L'ALLÉE DES CYPRÈS"},
+    {"m15",23.0f,-1120,168,17.f, -930,290,16, 66, "VOIE MATHIS  ·  AU-DESSUS DES TOITS", .9f},
+    {"m16",19.2f, -345,550,11.f, -280,600,2,  62, "GARE THIERS  ·  LE PARVIS"},
 };
 inline const Vue* of(const char* mission){ for(const auto&v:ALL) if(!strcmp(v.mission,mission)) return &v; return nullptr; }
 constexpr float WAIT=7.4f, LOOK=-3.2f;          // the countdown of such a mission, and the moment on it when the camera returns to the rider

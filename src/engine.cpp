@@ -13,9 +13,12 @@ const EngineSpec& engineSpec(int b){ static const EngineSpec L[]={
     {2,{0,.4375f,0,0},850,5500,.95f,.34f,.55f,.22f,.12f,1.0f} };          // big touring V-twin: recorded too
     return L[std::clamp(b,0,6)]; }
 
+// How a recording is played: pace = how much of the change of revs is heard (the old V-twin of the touring bike was only recorded up to 2400 a minute, and three times as fast it is no longer that engine),
+// colour = how much is done to its sound with the throttle
+struct Played { const char*file; float pace, colour; }; static const Played PLAYED[std::size(RECORDED)]={{"supermoto",1,1},{"bagger",.33f,0}};
 static std::atomic<const Voice*> VOICE[std::size(RECORDED)];          // read once, never freed: the sound thread may be using them
 static int voiceOf(int bike){ for(int i=0;i<int(std::size(RECORDED));i++) if(RECORDED[i]==bike) return i; return -1; }
-void loadVoices(const std::string&root){ loadVoice(root+"/assets/moto/supermoto.voice",RECORDED[0]); loadVoice(root+"/assets/moto/bagger.voice",RECORDED[1]); }
+void loadVoices(const std::string&root){ for(size_t i=0;i<std::size(RECORDED);i++) loadVoice(root+"/assets/moto/"+PLAYED[i].file+".voice",RECORDED[i]); }
 bool loadVoice(const std::string&file,int bike){
     const int slot=voiceOf(bike); if(slot<0) return false; if(VOICE[slot]) return true;
     FILE*f=fopen(file.c_str(),"rb"); if(!f) return false;
@@ -30,15 +33,15 @@ bool loadVoice(const std::string&file,int bike){
     const int c=int(v->cycle.size()), P=96; std::vector<float> low(v->d.size()); float a=0,b=0; for(size_t i=0;i<low.size();i++){ a+=(v->d[i]-a)*.16f; b+=(a-b)*.16f; low[i]=b; }
     v->like.assign(size_t(c)*c,-1); for(int i=0;i<c;i++){ const auto&q=v->cycle[i]; const float step=q.len/P; float w[P], e=1e-9f; for(int p=0;p<P;p++){ w[p]=low[size_t(q.at-p*step)]; e+=w[p]*w[p]; }
         for(int j=0;j<c;j++){ const auto&z=v->cycle[j]; if(z.len>q.len*1.45f||z.len<q.len*.69f) continue; float s=0,g=1e-9f; for(int p=0;p<P;p++){ const float at=z.at-p*step; const float y=at>0?low[size_t(at)]:0; s+=w[p]*y; g+=y*y; } v->like[size_t(i)*c+j]=s/sqrtf(e*g); } }
-    VOICE[slot]=v.release(); return true; }
+    v->pace=PLAYED[slot].pace; v->colour=PLAYED[slot].colour; VOICE[slot]=v.release(); return true; }
 void Engine::set(int bike,uint32_t seed){ e=engineSpec(bike); voice=voiceOf(bike)>=0?VOICE[voiceOf(bike)].load():nullptr; cut=1; period=0; blend=1; here=there=run=0; std::fill(std::begin(used),std::end(used),0.f); shut.set(2200,.8f); closedTime=cutPhase=0; r=Dice(seed); smooth.set(7200); soft.set(4200); body.set(82+48*(1-e.depth),1.25f); intake.set(215+115*(1-e.depth),1.85f); edge.set(1350,0.85f); al.set(1500); tl.set(3100); for(int c=0;c<4;c++) hl[c].set(2600+r.n()*260); for(auto&b:bl) b.set(2100); gust.set(760);
-    if(voice){ smooth.set(14000); soft.set(9000); } }          // a recording needs no rounding off
+    if(voice){ smooth.set(voice->colour>0?14000:20000); soft.set(voice->colour>0?9000:18000); } }          // a recording needs no rounding off
 // Two turns of the crank lie between one mark and the next. The recording runs on past the first mark and fades into its run-up to the
 // second, always at its own pitch, so that the exhaust keeps its real resonance; only the distance between the marks follows the engine.
 // As long as the speed fits, the cycles follow each other as they were recorded. Otherwise the best match takes over, one not heard lately.
 float Engine::recorded(float revs,float gas,float tune,bool limiter){
     const auto&C=voice->cycle; const int n=int(C.size()); tune=std::clamp(tune,0.f,1.f); load+=(gas-load)*.0026f;
-    const float hi=std::clamp((revs-e.idle)/(e.redline-e.idle),0.f,1.05f);
+    const float hi=std::clamp((revs-e.idle)/(e.redline-e.idle),0.f,1.05f), colour=voice->colour; if(revs>e.idle) revs=e.idle+(revs-e.idle)*voice->pace;
     if(limiter){ cutPhase+=12.5f/SR; cutPhase-=floorf(cutPhase); } else cutPhase=0;
     turn+=revs/120/SR/(1+period);
     if(turn>=1||run==0){ if(turn>=1) turn-=1; here=there; const float want=Voice::RATE*120/std::max(revs,300.f); const int next=C[here].next; for(float&u:used) u*=.985f; used[here]=1;
@@ -54,8 +57,8 @@ float Engine::recorded(float revs,float gas,float tune,bool limiter){
     float y=(read(C[here].at+u*len)*(1-w)+read(C[there].at-(1-u)*len)*w)/sqrtf(1-2*w*(1-w)*(1-blend));          // two strangers together are quieter than one
     cut+=((limiter&&cutPhase<.39f?.10f:1.f)-cut)*.012f; y*=cut;
     shut(y); edge(y); const float open=std::clamp(load*1.25f,0.f,1.f);          // throttle open: the exhaust gets its edge, most of all at high revs
-    y=shut.lp+(y-shut.lp)*(1+open*(.7f+2.6f*hi*hi))+edge.bp*(open*(.35f+.65f*hi)+tune*(.20f+.55f*open));
-    const float drive=1.7f+.9f*load; y=tanhf(y*drive)/(drive*.86f);
+    y=shut.lp+(y-shut.lp)*(1+colour*open*(.7f+2.6f*hi*hi))+edge.bp*(colour*open*(.35f+.65f*hi)+tune*(.20f+.55f*open));
+    const float drive=.8f+colour*(.9f+.9f*load); y=tanhf(y*drive)/(drive*.86f);
     return soft(smooth(rumble(y)*(.33f+1.15f*load+.50f*hi))); }
 float Engine::tick(float revs,float gas,float tune,bool limiter){
     if(voice) return recorded(revs,gas,tune,limiter);

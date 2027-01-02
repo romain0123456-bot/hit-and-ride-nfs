@@ -6,6 +6,7 @@
 #include "career.h"
 #include "nicesaleyaway.h"
 #include "stunt.h"
+#include "nicefastway.h"
 
 namespace nicetown {
 static bool garageAt(float2 mid);
@@ -152,7 +153,7 @@ static void leafyTree(Grown&T,int l,float foot,float3 bend,float3 top,float thic
 }
 static size_t palmKind=0;                                  // which of the grown kinds is the palm, for those planted later
 // Is the tree in the way of the view which opens a mission (see nicevues.h)? A wedge from the camera: wide = half width at the camera, open = how fast it widens.
-static bool inSight(float x,float z){ static const struct { float2 from,to; float reach,wide,open; } V[2]={{{385,-226},{500,-180},75,7,.35f},{{1165,173},{1122,205},48,5,.3f}};          // the water mirror (mission 9), Place Garibaldi (10)
+static bool inSight(float x,float z){ static const struct { float2 from,to; float reach,wide,open; } V[3]={{{385,-226},{500,-180},75,7,.35f},{{1165,173},{1122,205},48,5,.3f},{{-998,425},{-976,525},100,7,.06f}};          // the water mirror (mission 9), Place Garibaldi (10), the cathedral (14)
     for(const auto&v:V){ const float2 d=simd_normalize(v.to-v.from),p=simd_make_float2(x,z)-v.from; const float s=simd_dot(p,d); if(s>-3&&s<v.reach&&fabsf(p.x*d.y-p.y*d.x)<v.wide+std::max(0.f,s)*v.open) return true; } return false; }
 static void plants(const CityGrid& G,CityGeo& O){
     const size_t g0=O.grown.size(); O.grown.resize(g0+4); auto*tree=&O.grown[g0]; palmKind=g0+2;
@@ -179,6 +180,7 @@ static void plants(const CityGrid& G,CityGeo& O){
 #include "niceport.h"
 #include "nicefront.h"
 #include "nicecentre.h"
+#include "nicefastdecor.h"
 static bool byThePort(float2 p){ return p.x>1300&&p.y>-520&&port::away(p)<95.f; }
 }
 #include "garagefront.h"
@@ -186,7 +188,7 @@ namespace nicetown {
 static void build(const CityGrid& G,CityGeo& O){
     const size_t n=size_t(FAR_N*FAR_N+NEAR_N*NEAR_N); O.bPlain.assign(n,{}); O.bFront.assign(n,{}); O.bNeon.assign(n,{}); O.bReach.assign(n,1e9f); for(size_t i=size_t(FAR_N*FAR_N);i<n;i++) O.bReach[i]=300.f;
     cityPoisOf("nice"); garages(G,O);          // the four garages, on the walls their places stand in front of
-    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); hillStairs(G,O); harbour(G,O); rauba(G,O); beaches(G,O); centre::market(G,O); centre::show(G,O); centre::garibaldi(G,O); centre::mamac(G,O); centre::carousel(G,O); centre::theatre(G,O);
+    houses(G,O); lampsAlong(G,O); signals(G,O); barriersAt(G,O); plants(G,O); promenade(G,O); strollers(G,O); figures(G,O); monuments(G,O); green::build(G,O); rossettiSquare(G,O); fastRoads(G,O); barFronts(G,O); hillTop(G,O); hillStairs(G,O); harbour(G,O); rauba(G,O); beaches(G,O); centre::market(G,O); centre::show(G,O); centre::garibaldi(G,O); centre::mamac(G,O); centre::carousel(G,O); centre::theatre(G,O); fast::avenue(G,O); fast::garden(G,O); fast::gantries(G,O); fast::parvis(G,O);
     size_t a=0,b=0; for(size_t i=0;i<n;i++) (i<size_t(FAR_N*FAR_N)?a:b)+=(O.bPlain[i].i.size()+O.bFront[i].i.size()+O.bNeon[i].i.size())/3; printf("nice: %zu k triangles of walls and roofs, %zu k of details, %zu lamps, %zu trees\n",a/1000,b/1000,O.lamps.size(),G.real->trees.size());
 }
 }

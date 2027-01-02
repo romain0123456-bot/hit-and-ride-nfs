@@ -97,8 +97,10 @@ void Track::outline(const TrackDef&d){
 }
 void Track::reroute(const std::string&to){
     if(!nice()||!town||!town->real||def.route==to) return;
-    def.route=to; finish(town->raceLoop(to),to=="rossetti"||to=="saleya"?2:9); y.resize(n); bank.assign(n,0.f);
+    def.route=to; finish(town->raceLoop(to),to=="rossetti"||to=="saleya"||to=="medecin"||to=="gare"||to=="russe"?2:9); y.resize(n); bank.assign(n,0.f);
     for(int i=0;i<n;i++) y[i]=town->elevation(p[i].x,p[i].y)+0.036f;
+    aloft=to=="mathis"&&niceWays();          // on the viaduct the height is that of the road one has been following, not of the town below
+    if(aloft){ const NiceWays*W=niceWays(); NiceWays::Hit h; float z=town->elevation(p[0].x,p[0].y); if(W->find(p[0].x,p[0].y,z,60,60,h)) z=h.h; for(int i=0;i<n;i++){ z=town->surface(p[i].x,p[i].y,z); y[i]=z+0.036f; } }
     rail.assign(n,0); measureStreets();
     racingLine();
     carsTo=1e9f; if(to=="rossetti"){ const float s=project(372.f,-431.5f,-1).s; carsTo=std::min(s,len-s); }           // they stay on the Promenade and the quay
@@ -107,6 +109,7 @@ void Track::reroute(const std::string&to){
 // The streets are often narrower than the road of a race, and the line cuts their corners: measure the tarmac, so nobody aims for a pavement, and find our side of the road
 void Track::measureStreets(){
     for(auto*v:{&roomL,&roomR,&kerbL,&kerbR,&own,&lane}) v->clear(); narrow.clear(); turnBack=0; if(!nice()||!town||!town->real) return;
+    if(aloft){ const float half=3.7f-.6f; for(auto*v:{&roomL,&roomR,&kerbL,&kerbR}) v->assign(n,half); own.assign(n,-half); lane.assign(n,1.6f); return; }          // between the parapets: one way, two lanes
     { int same=0,all=0; for(int i=n/20;i<n*9/20;i+=5,all++) same+=simd_distance(p[i],p[n-i])<7.f; if(same>all*4/5) turnBack=len/2; }
     constexpr float STEP=.25f, EDGE=.55f, CAR=.95f; const float reach=def.half-.75f, far=def.half+1.75f;
     std::vector<float> wl(n),wr(n),l(n),r(n),o(n,-99.f),c(n,0.f); std::vector<uint8_t> known(n,0);
@@ -310,7 +313,7 @@ float Track::ground(float x,float z,const Proj&q,float from) const {
 }
 float3 Track::at(float s,float d) const {
     s=wrapS(s); float f=s/ds; int i=wrap(int(f)),j=wrap(i+1); float u=f-int(f); float2 c=lerp2(p[i],p[j],u), r=rightOf(simd_normalize(lerp2(t[i],t[j],u)));
-    if(def.biome==CITY){ float cx=c.x+r.x*d, cz=c.y+r.y*d; return simd_make_float3(cx,streets().elevation(cx,cz)+0.036f,cz); }
+    if(def.biome==CITY){ float cx=c.x+r.x*d, cz=c.y+r.y*d; return simd_make_float3(cx,aloft?lerpf(y[i],y[j],u):streets().elevation(cx,cz)+0.036f,cz); }
     return simd_make_float3(c.x+r.x*d,lerpf(y[i],y[j],u)+lerpf(bank[i],bank[j],u)*std::clamp(d,-7.f,7.f),c.y+r.y*d);
 }
 

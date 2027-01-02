@@ -1092,7 +1092,7 @@ void Race::resolveCarCollisions(){
             }
 
             // Keep bike synchronized with street/building boundaries & track projection after car push-out!
-            if(isCity){ float2 bn; float bpen; cityGrid().collide(k.x,k.z,.65f,bn,bpen); }
+            if(isCity){ float2 bn; float bpen; cityGrid().collide(k.x,k.z,k.y,.65f,bn,bpen); }
             auto np=T.project(k.x,k.z,k.hint);
             k.d=np.d; k.hint=np.i;
             if(!open) k.s=np.s;
