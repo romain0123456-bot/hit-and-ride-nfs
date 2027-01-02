@@ -1348,6 +1348,27 @@ int main() {
                 printf("[16h] Wind of speed: %.1f dB at 290 km/h\n", before);
             }
 
+            // The bike against things: the recorded knocks are heard, and rubbing along does not repeat them
+            {
+                const std::string bank = (std::filesystem::path(__FILE__).parent_path().parent_path() / "assets/moto/hits.pcm").string();
+                CHECK(hitBank.load(bank), "The knocks cannot be read: %s", bank.c_str());
+                Race hit; hit.trk = &cityNight; hit.b.resize(1); hit.t = 5.f;
+                auto heard = [&](Sound& s) { std::vector<float> L(9600), R(9600); s.render(L.data(), R.data(), nullptr, nullptr, 9600); double e = 0; for (float v : L) e += double(v) * v; return float(10 * log10(e / 9600 + 1e-12)); };
+                // the engine idles all along: a knock must stand well above it
+                auto idling = [&](Sound& s) { s.musicOn = 0.f; s.listen(hit, v3(0, 2, 0), v3(0, 2, 10), 1/60.f, 1.f, 0.f, 0.f, true); for (int i = 0; i < 10; ++i) heard(s); return heard(s); };
+                for (int kind : {HIT_RAIL, CLIP, BUMP, HIT_CAR, FELL}) {
+                    Sound s; const float before = idling(s);
+                    Event e{}; e.kind = kind; e.rider = 0; e.power = .8f; s.impact(hit, e, 1.f, 0.f);
+                    const float dB = heard(s); CHECK(dB > before + 4.f, "Impact %d is not heard: %.1f dB over an engine at %.1f dB", kind, dB, before);
+                }
+                Sound s; const float before = idling(s);
+                Event e{}; e.kind = BUMP; e.rider = 0; e.power = .5f; s.impact(hit, e, 1.f, 0.f);
+                for (int i = 0; i < 12; ++i) heard(s);
+                hit.t += .1f; s.impact(hit, e, 1.f, 0.f);
+                CHECK(heard(s) < before + 2.f, "The same rub is heard again at once");
+                printf("[16i] Knocks against things are heard\n");
+            }
+
             // Radio crossfade smoothness & playlist BPM progression
             Sound snd;
             snd.fxOn = 0.f; snd.musicOn = 1.f;

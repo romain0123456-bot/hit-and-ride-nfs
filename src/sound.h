@@ -1,6 +1,7 @@
 // Everything the player hears: engines, wind, tyres, crashes, surroundings, music. Calculated 48,000 times a second.
 #pragma once
 #include "dsp.h"
+#include "hits.h"
 #include "moto_fx.h"
 #include "music.h"
 #include "race.h"
@@ -43,16 +44,20 @@ struct OpenAir{ snd::Dice d{131}; int k=0,w=0;
     snd::Filter waveL{300,.6f},waveR{300,.6f},farL{320,.6f},farR{300,.6f},stoneL{2900,1.3f},stoneR{3500,1.3f};
     void wind(float breeze,float&outL,float&outR); void sea(float surf,float swell,float&outL,float&outR); };
 struct Sound {
-    enum { HIT=1, CLUNK, THUD, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CRASH, SWISH, PICK, BLAST, BACKFIRE, BOV, UPSHIFT, DOWNSHIFT };
+    enum { HIT=1, CLUNK, THUD, BEEP, GO, CLICK, CHIME, WHOOSH, HORN, SIREN, CRASH, SWISH, PICK, BLAST, BACKFIRE, BOV, UPSHIFT, DOWNSHIFT, KNOCK };
     ~Sound(){ stop(); collectSongs(); delete comingList.exchange(nullptr); }
     void collectSongs(){ delete retiredList.exchange(nullptr); }
     void start(); void stop();                                                // live through the loudspeakers
     void render(float*l,float*r,float*fxL,float*fxR,int n);                   // the next n samples; fx = the same without music
     void listen(const Race&g,simd_float3 eye,simd_float3 at,float dt,float world,float muffle,float music,bool cut,int only=-1,bool turboOn=false,bool inTunnel=false,bool rainOn=false);      // where the ear is, how loud the world is, how far away the music sounds; only = every other engine is off
-    void play(int what,float power=1,float pan=0,int engine=0,float rpm=.75f,int mode=1); void song(std::shared_ptr<Tune> t); void songs(std::vector<std::shared_ptr<Tune>> list); void rewind(){ back=true; }
+    void play(int what,float power=1,float pan=0,int engine=0,float rpm=.75f,int mode=1);
+    void impact(const Race&g,const Event&e,float near,float pan);                  // the bike hits something: what it was and how hard decide what is heard; near = 1 for the rider himself
+    void knock(int kind,float power,float pan,float delay=0);                    // one recorded blow (hits.h)
+    void song(std::shared_ptr<Tune> t); void songs(std::vector<std::shared_ptr<Tune>> list); void rewind(){ back=true; }
     std::atomic<float> musicOn{1}, fxOn{1}, beat{0}, songBpm{120};
 private:
-    void*live=nullptr; Scene slot[4]; std::atomic<int> newest{0}; struct Shot{ int what; float power,pan; int age; uint32_t seed; moto::Transient transient; }; Shot queue[32]; std::atomic<uint32_t> put{0},got{0}; std::vector<Shot> playing;
+    void*live=nullptr; Scene slot[4]; std::atomic<int> newest{0}; struct Shot{ int what; float power,pan; int age; uint32_t seed; moto::Transient transient; const HitBank::Clip*clip=nullptr; float rate=1; }; Shot queue[32]; std::atomic<uint32_t> put{0},got{0}; std::vector<Shot> playing;
+    struct Struck { float when=-10,power=0; } struck[64]; int turn[HIT_KINDS]={}; float slideAt=0;          // when each rider was last heard to hit something, and which sound of a kind comes next
     Rush rush;
     std::atomic<std::vector<std::shared_ptr<Tune>>*> comingList{nullptr},retiredList{nullptr}; std::vector<std::shared_ptr<Tune>> playlist; size_t trackIdx=0; std::shared_ptr<Tune> tune, prevTune; std::atomic<bool> back{false}; int at=0, prevAt=0; float fade=0, xfade=0, tuneStatic=0;
     float bangDuck=0; Engine eng[6]; Heard ear[6]; bool have[6]={}; Scene s; snd::Dice r{7}; snd::Filter wind1,wind2,gravel1,gravel2,sea1,skid1,skid2,pad1,pad2,scrub1,mufL,mufR,ins,rain1,rain2,turbo1,turbo2,jet{240,.84f},spray{2600,.76f},injection{2150,.84f},radioF; float dropE=0; snd::Low1 gusts{.7f},waves{.13f},roll1{260},farL[6],skidLfo{105.f},subL{135},subR{135}; float gustV=0,waveV=0,phIns=0,rotorPh=0,skidMod=0,prevTurbo=0,prevGas=0,bovCd=0,whistle=0,whistle2=0,waver=0,limit=1; snd::Hall room{.55f,.9f,4200}, tunHall{1.15f,2.05f,2850,3}; std::vector<float> lastDist,cutT; std::vector<int> lastGear; int who[6]={-1,-1,-1,-1,-1,-1}, cwho[3]={-1,-1,-1}; std::vector<float> lastCar; float lastCop=-1; Scene::Pass carS[3]; snd::Filter tyre[3],hum_[3],scr1,scr2,scr3; float carPh[3]={},sirPh=0,sirLfo=0,scrE=0; simd_float3 lastEye{}; bool ready=false; float musG=0,worG=0;

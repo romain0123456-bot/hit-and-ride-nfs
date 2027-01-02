@@ -28,4 +28,11 @@ int main(int c,char**v){
             for(int i=0;i<=n;i++){ const float x=f.tick(i/SR); CHECK(std::isfinite(x)); split(x); if(fabsf(x)>peak){ peak=fabsf(x); at=i; } if(i<960){ all+=x*x; high+=split.hp*split.hp; } last=x; }
             CHECK(peak>.4f&&peak<1.1f); CHECK(at<SR*.02f); CHECK(high>all*.08); CHECK(fabsf(last)<.02f); }
     }
+    {   // The knocks of the bike against things: several of each kind, heard at once, no click at the end, and a slide that goes round without one
+        const int b=0; CHECK(hitBank.load(root+"/assets/moto/hits.pcm"));
+        for(int k=0;k<HIT_KINDS&&hitBank.ready();k++){ CHECK(k==HIT_SLIDE||hitBank.clip[k].size()>=2);
+            for(const auto&c:hitBank.clip[k]){ float peak=0; int first=c.n; for(int i=0;i<c.n;i++){ const float x=fabsf(hitBank.d[size_t(c.at+i)]); peak=std::max(peak,x); if(x>.05f&&i<first) first=i; }
+                CHECK(peak>.4f&&peak<=1.f);
+                if(k==HIT_SLIDE){ float step=0; for(int i=1;i<c.n;i++) step=std::max(step,fabsf(hitBank.d[size_t(c.at+i)]-hitBank.d[size_t(c.at+i-1)])); CHECK(fabsf(hitBank.d[size_t(c.at)]-hitBank.d[size_t(c.at+c.n-1)])<=step); }
+                else { CHECK(first<SR*(k==HIT_GRAZE?.25f:.06f)); CHECK(fabsf(hitBank.d[size_t(c.at+c.n-1)])<.02f); } } } }
     printf(bad?"%d checks failed\n":"the voices are fine\n",bad); return bad?1:0; }

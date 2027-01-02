@@ -21,7 +21,7 @@ const EngineSpec& engineSpec(int b){ static const EngineSpec L[]={
 struct Played { const char*file; float base, pace, colour, hold; }; static const Played PLAYED[std::size(RECORDED)]={{"supermoto",0,1,1,0},{"bagger",0,.33f,0,0},{"triple",1200,.95f,.3f,.3f},{"four",1420,1,.4f,.3f},{"cruiser",830,.84f,.5f,.25f},{"scrambler",1420,.68f,.4f,.3f},{"single",1510,.60f,.4f,.3f}};
 static std::atomic<const Voice*> VOICE[std::size(RECORDED)];          // read once, never freed: the sound thread may be using them
 static int voiceOf(int bike){ for(int i=0;i<int(std::size(RECORDED));i++) if(RECORDED[i]==bike) return i; return -1; }
-void loadVoices(const std::string&root){ bangBank.load(root+"/assets/moto/bangs.pcm"); for(size_t i=0;i<std::size(RECORDED);i++) loadVoice(root+"/assets/moto/"+PLAYED[i].file+".voice",RECORDED[i]); }
+void loadVoices(const std::string&root){ bangBank.load(root+"/assets/moto/bangs.pcm"); hitBank.load(root+"/assets/moto/hits.pcm"); for(size_t i=0;i<std::size(RECORDED);i++) loadVoice(root+"/assets/moto/"+PLAYED[i].file+".voice",RECORDED[i]); }
 bool loadVoice(const std::string&file,int bike){
     const int slot=voiceOf(bike); if(slot<0) return false; if(VOICE[slot]) return true;
     FILE*f=fopen(file.c_str(),"rb"); if(!f) return false;

@@ -99,6 +99,15 @@ bool CityGrid::collide(float& x, float& z, float y, float radius, float2& n, flo
     bool aloft; float2 m; float p; const bool hit = w->collide(x, z, y, radius, m, p, aloft); if (aloft) { n = m; pen = p; return hit; }
     const bool town = collide(x, z, radius, n, pen); if (hit && (!town || p > pen)) { n = m; pen = p; } return hit || town;
 }
+// The bike has just been pushed clear of what it struck, so look a little further round than it is wide
+int CityGrid::matter(float x, float z, float y) const {
+    if (!real) return MATTER_STONE;
+    constexpr float R = 1.5f; float2 n; float pen = -1.f; int what = MATTER_STONE;
+    if (const NiceWays* w = niceWays()) { float a = x, b = z, p; bool aloft; if (w->collide(a, b, y, R, n, p, aloft)) pen = p; if (aloft) return MATTER_STONE; }          // concrete parapets and tunnel walls
+    { float a = x, b = z, p = 0; int m = MATTER_STONE; if (real->collide(a, b, R, n, p, &m) && p > pen) { pen = p; what = m; } }
+    for (const auto* list : {&staticSolids, &parapets}) for (const auto& s : *list) { float a = x, b = z, p = 0.f; if (resolveObb(a, b, R, s, n, p) && p > pen) { pen = p; what = list == &parapets && std::min(s.hx, s.hz) <= .21f ? MATTER_METAL : MATTER_STONE; } }          // the thin ones are handrails and bollards
+    return what;
+}
 bool CityGrid::fastRoadPose(float& x, float& z, float y, float& yaw) const {
     const NiceWays* w = real ? niceWays() : nullptr; NiceWays::Hit h; if (!w || !w->on(x, z, y, &h)) return false;
     x -= h.dir.y * h.side; z += h.dir.x * h.side; yaw = atan2f(h.dir.x, h.dir.y); return true;
