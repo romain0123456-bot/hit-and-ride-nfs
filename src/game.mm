@@ -455,7 +455,7 @@ void Game::update(float dt,const Keys&k){
         if(page==HOME) race.b[0].safe=1e9f;
         if(tape&&(page==RIDE||tail>0)){ unsaved.insert(unsaved.end(),race.events.begin()+had,race.events.end()); if(steps%2==0){ tape->add(race,unsaved); if(onStep) onStep(unsaved); unsaved.clear(); if(tail>0&&--tail==0){ tape->stop(); tv.cut(tape,R.w,5,wait&&!getenv("PUMP")); } } }
     }
-    for(auto&e:race.events){ if(!onTv()) hear(race,e); if(e.kind==RESET&&e.rider==0&&!onTv()){ cut=true; rig.fresh=true; } if(page==RIDE) happened(e); }
+    for(auto&e:race.events){ if(!onTv()) hear(race,e); if(e.kind==RESET&&e.rider==0&&!onTv()){ cut=true; rig.fresh=true; rig.around={}; } if(page==RIDE) happened(e); }
     if(page==RIDE&&demo==ME&&!replay) score(save.n,race,dt*pace);
     if(page==RIDE&&!replay) stepContract();
     if(page==RIDE){ watch(dt*pace); const Body&b=race.b[0]; if(b.state==RIDING&&(race.clock>0||race.burnout>.05f)){ const float slip=std::max(race.rearSlide,race.powerSlide); shake[1]=std::max(shake[1],std::min(.40f,b.off*fabsf(b.speed)*.014f+slip*.16f+race.burnout*.32f)); if(b.nitro>0) shake[0]=std::max(shake[0],.28f); } }
@@ -470,6 +470,7 @@ void Game::update(float dt,const Keys&k){
     const bool inTunNow=!view.b.empty()&&(R.w->trk.def.biome==CITY?
         cityGrid().inTunnel(view.b[0].x,view.b[0].z):R.w->trk.roofed(view.b[0].s));
     const float visRain=weatherCycle.visibleRain(inTunNow);
+    if(page==RIDE){ if(race.b[0].state!=RIDING||race.clock<-3.1f) rig.around={}; else rig.around.step(k.camX,k.camY,race.b[0].speed,cam==EYES,dt); }          // the right stick looks round, in real time even in slow motion
     shown=mode; shot=cameraFor(view,0,mode,rig,dt*pace,t);
     if(vista()&&onSquare()){                               // from the top of Place Rossetti: the terraces, the fountain, the cathedral and its bell tower
         const float a=sinf(pageT*.10f); const float ground=cityGrid().elevation(812.f,-208.f); shot.eye=v3(841.5f-1.5f*a,ground+4.6f,-194.5f-1.2f*a); shot.at=v3(812.f,ground+8.5f,-208.5f+2.5f*a); shot.fov=66; shot.roll=0; if(!wasVista) cut=true; }
