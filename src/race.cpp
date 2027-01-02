@@ -551,7 +551,7 @@ void Race::move(int i,Input in){
     const float brkDecel=i==0&&in.manual?frontStop+rearStop:(in.manual?(frontBrakeNow*.78f+rearBrakeNow*.40f)*ARC.brake:k.brake)*B.brake*wetBrk;
     float hold_=brkDecel*(1-.5f*soft)+B.drag*(1-.35f*kick)*v*v+.25f+(1-k.throttle)*(1-kick)*(in.manual?ARC.coast*box.engineBrake*(.45f+.90f*std::min(r,1.f))*leverage*driveEngage:.9f)*std::min(1.f,av/6)+(in.manual?ARC.scrub*sstep(.25f,1.f,fabsf(k.steer))*sstep(14,42,av):0.f)+soft*(.20f*av+.5f)*(in.manual?.8f:1.f);
     if(burnStage||(burningNow&&fb>.70f)){ k.stuck=0; k.speed*=expf(-14.f*DT); }
-    else if(in.manual&&!clutchHeld&&(fb>.5f||rb>.5f)&&in.throttle<.1f&&v<.35f){ k.stuck+=DT; if(k.stuck>.22f||v<-.05f) k.speed=std::max(-4.2f,v-3.0f*DT); else k.speed=std::max(0.f,v-6*DT); k.brake=mix(k.brake,0,ease(30)); }
+    else if(in.manual&&!clutchHeld&&(fb>.5f||rb>.5f)&&in.throttle<.1f&&v<.35f&&(i||stoppie<=0)){ k.stuck+=DT; if(k.stuck>.22f||v<-.05f) k.speed=std::max(-4.2f,v-3.0f*DT); else k.speed=std::max(0.f,v-6*DT); k.brake=mix(k.brake,0,ease(30)); }
     else { if(in.manual) k.stuck=0; float acc=push-sinf(k.grade)*G*(av>.5f||push>0?1.f:0.f)-dir*hold_; float nv=v+acc*DT; if(push<=.01f&&nv*v<=0) nv=0; k.speed=in.manual?nv:std::max(0.f,nv); if(in.manual&&v<0&&in.throttle>.1f) k.speed=std::min(k.speed+6*DT,v+9*DT); }
 
     if(i==0&&in.manual){
@@ -656,7 +656,7 @@ void Race::move(int i,Input in){
         if(k.air||wheelie>.02f||k.off>.18f||(noseLift<=0&&(v<4.5f||fabsf(carve)>.30f))){
             forkLoad=mix(forkLoad,0.f,ease(14.f));
             if(stoppie>.001f){
-                stoppieVel=(stoppieVel+EASY*poise.nose(stoppie,0)*DT)*expf(-1.1f*DT);
+                stoppieVel=(stoppieVel+std::min(EASY*poise.nose(stoppie,0),-2.4f)*DT)*expf(-1.1f*DT);          // he sits back: past the balance point too the rear comes down
                 stoppie+=stoppieVel*DT;
                 if(stoppie<=0.f){ if(stoppieVel<-.45f){ shockVel+=std::min(1.3f,-stoppieVel*.62f); k.shake=std::min(1.f,k.shake+.14f); } stoppie=0.f; stoppieVel=0.f; }
             } else { stoppie=0.f; stoppieVel=0.f; }

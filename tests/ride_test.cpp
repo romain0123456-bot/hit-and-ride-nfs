@@ -1109,6 +1109,10 @@ static void riderWeightTest(){
         // A wheelie comes down when he goes forward, sooner than when he only stays.
         if(!heavy){ reset(40,1); go(1.2f,back); CHECK(r.wheelie>.3f); Race stays=r; Input sit=gas; sit.manual=true; fwd.manual=true; for(int j=0;j<84;++j){ r.step(fwd); stays.step(sit); } CHECK(r.wheelie<stays.wheelie-.05f); }
 
+        // On the front wheel until the bike stands, the lever still held: the rear comes down before anything else, and the bike never goes over.
+        for(float kmh:{24.f,30.f,45.f,60.f,100.f}){ reset(kmh,3); ahead.frontBrake=1; go(.1f,ahead); float top=nose; for(int j=0;j<20*120;++j){ ahead.manual=true; r.step(ahead); top=std::max(top,r.stoppie); CHECK(r.stoppie<.1f||r.b[0].speed>-.3f); }
+            CHECK(top<Race::noseZone.limit&&r.stoppie==0); if(kmh>35) CHECK(top>.5f); }
+
         // Springs: the front sinks under the brake and comes back without bouncing for long; the back sinks under the gas.
         reset(90,3); go(1,none); Input stop; stop.frontBrake=.8f; go(.8f,stop); const float sunk=dive; go(.4f,stop); CHECK(sunk>.030f&&r.loadF>1.3f&&r.loadR<.7f);
         go(1.5f,none); CHECK(fabsf(r.fork)<.012f&&fabsf(r.shock)<.012f);
