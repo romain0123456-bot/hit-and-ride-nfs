@@ -251,6 +251,7 @@ layout(location=0) out float3 o_w;
 void main(){ TO o=water_vs(uint(gl_VertexIndex)); gl_Position=o.pos; o_w=o.w; }
 #endif
 float2 waveAt(texture2D Wv,float2 p,float t,float an,float size,float2 drift){ const float2 k=float2(cos(an),sin(an)), q=float2(p.x*k.x-p.y*k.y,p.x*k.y+p.y*k.x), s=texture(sampler2D(Wv,smpR),q/size+drift*t).xy; return float2(s.x*k.x+s.y*k.y,s.y*k.x-s.x*k.y); }
+float2 ripple(texture2D Wv,float2 p,float t,float an,float size,float speed){ const float2 k=float2(cos(an),sin(an)), q=float2(p.x*k.x+p.y*k.y,(p.y*k.x-p.x*k.y)/2.6f)/size+float2(-t*speed/size,0), s=texture(sampler2D(Wv,smpR),float2(q.x*.765f-q.y*.644f,q.x*.644f+q.y*.765f)).xy; const float u=s.x*.765f+s.y*.644f, v=(s.y*.765f-s.x*.644f)/2.6f; return float2(u*k.x-v*k.y,u*k.y+v*k.x); }          // the same waves drawn out along their crests, travelling towards the shore
 #ifdef E_water_fs
 GB water_fs(TO v){
     float3 w=v.w; float dist=distance(w,FRAME.eye.xyz), t=FRAME.eye.w, calm=(int(FRAME.roadc.z)==COAST||int(FRAME.roadc.z)==CITY)?.82f:.45f; float2 p=w.xz;
@@ -265,17 +266,21 @@ GB water_fs(TO v){
     float3 deepC    = (int(FRAME.roadc.z)==CITY) ? float3(.007,.065,.175) : float3(.0045,.020,.032);
     float3 c=mix(shallowC,deepC,saturate(deep/8.5f));
     if(fract(FRAME.roadc.z)>.25f){          // the bay of the real Nice: swell, white horses, breakers, calm lanes and meadows of sea grass
-        const float px=dist*dist/max(FRAME.eye.y,2.f)*FRAME.inres.w*1.1f, lane=texture(sampler2D(TEX(2),smpR),float2(p.x*.80f+p.y*.60f,(p.y*.80f-p.x*.60f)*3.4f)/1500+t*.0004f).g, slick=smoothstep(.56f,.68f,lane)*smoothstep(60.f,180.f,dist);
-        const float2 off=fabs((p-FRAME.map.xy)*FRAME.map.z-.5f); float shore=max(0.f,(deep-.7f)/.09f); if(p.x>-2100&&p.x<1000) shore=max(shore,promKerb(p.x)-p.y-95); shore=mix(shore,150.f,smoothstep(.485f,.497f,max(off.x,off.y)));          // no shoals out in the bay, whatever the boats did to the height map
-        const float rough_=smoothstep(.75f,1.35f,gust)*(1-slick)*smoothstep(30.f,90.f,shore);
-        float2 br=float2(0.f); if(shore<75&&dist<3200){ const float2 e=float2(6,0), up=float2(landH(TEX(0),p+e.xy,1)-landH(TEX(0),p-e.xy,1),landH(TEX(0),p+e.yx,1)-landH(TEX(0),p-e.yx,1)); const float l=length(up); if(l>1e-4f){ const float2 in_=up/l; br=breakers(shore,dot(p,float2(in_.y,-in_.x)),t,n,n2); g+=in_*br.y*.55f*smoothstep(2600.f,900.f,dist); } }
-        foam=max(br.x*mix(1.f,.50f,smoothstep(500.f,1900.f,dist)),whiteHorses(p,t,rough_,n2*.6f+n*.4f,px)*.9f); g*=1-.60f*slick; N=normalize(float3(-g.x,1,-g.y));
-        const float bed=smoothstep(.47f,.60f,texture(sampler2D(TEX(2),smpR),p/210).r*.7f+texture(sampler2D(TEX(2),smpR),p/47).g*.3f)*smoothstep(28.f,60.f,shore)*smoothstep(150.f,95.f,shore);
-        c=mix(float3(.085,.34,.36),mix(float3(.020,.190,.285),float3(.0055,.058,.150),smoothstep(20.f,140.f,shore)),smoothstep(0.f,26.f,shore)); c*=1-.50f*bed;
-        c*=1+.55f*clamp(dot(g,FRAME.sun.xz)*1.6f,-.55f,1.f)+.35f*slick; c+=float3(.02f,.10f,.10f)*max(br.y,0.f)*smoothstep(30.f,6.f,shore);          // light shines through the side of a wave
+        const float px=max(dist/900.f,dist*dist/max(FRAME.eye.y,2.f)*FRAME.inres.w*1.1f), storm=FRAME.weather.w;
+        const float2 off=fabs((p-FRAME.map.xy)*FRAME.map.z-.5f); float shore=max(0.f,(deep-.7f)/.09f), d=max(0.f,deep-.7f)+min(deep,.7f)*.5f; if(p.x>-2100&&p.x<1000){ const float out_=promKerb(p.x)-p.y-95, k=smoothstep(1000.f,720.f,p.x); shore=mix(shore,max(shore,out_),k); d=mix(d,max(d,out_*.075f),k); } const float rim=smoothstep(.485f,.497f,max(off.x,off.y)); shore=mix(shore,400.f,rim); d=mix(d,26.f,rim);          // no shoals out in the bay, whatever the boats did to the height map
+        // long low swell, wavelets with long crests and a fine ripple, in lanes of ruffled and of smooth water
+        const float lane=texture(sampler2D(TEX(2),smpR),float2(p.x*.92f+p.y*.39f,(p.y*.92f-p.x*.39f)*4.2f)/1300+t*.0005f).g*.62f+texture(sampler2D(TEX(2),smpR),float2(p.x*.95f-p.y*.31f,(p.y*.95f+p.x*.31f)*3.1f)/370-t*.0012f).r*.38f, ruffle=mix(.55f,1.45f,smoothstep(.40f,.60f,lane))*(1+1.1f*storm)*mix(.55f,1.f,smoothstep(2.f,40.f,shore));
+        g=ripple(TEX(1),p,t,1.38f,64,1.5f)*.20f+ripple(TEX(1),p,t,1.72f,21,1.15f)*.25f+ripple(TEX(1),p,t,1.15f,7.6f,.75f)*.27f*smoothstep(900.f,250.f,dist)+ripple(TEX(1),p,t,1.95f,2.9f,.50f)*.24f*smoothstep(170.f,40.f,dist)+ripple(TEX(1),p,t,.62f,13.f,.95f)*.13f; g*=ruffle;
+        float2 br=float2(0.f); if(shore<42&&dist<2600){ const float2 e=float2(5,0), up=float2(landH(TEX(0),p+e.xy,1)-landH(TEX(0),p-e.xy,1),landH(TEX(0),p+e.yx,1)-landH(TEX(0),p-e.yx,1)); const float l=length(up); if(l>1e-4f){ const float2 in_=up/l; br=breakers(shore+min(deep,.7f)*5.7f,dot(p,float2(in_.y,-in_.x)),t,n,n2); g+=in_*br.y*.34f*smoothstep(1200.f,400.f,dist); } }
+        foam=max(br.x*mix(1.f,.45f,smoothstep(350.f,1500.f,dist)),whiteHorses(p,t,saturate(storm*.9f+.06f*smoothstep(.54f,.66f,lane)*smoothstep(220.f,420.f,dist))*smoothstep(40.f,160.f,shore),n2*.6f+n*.4f,px)*.9f);
+        { const float2 to=normalize(FRAME.eye.xz-p); N=normalize(float3(-g.x+to.x*.11f*far,1,-g.y+to.y*.11f*far)); }
+        // and through it, bent by the surface, the floor
+        const float3 look=normalize(w-FRAME.eye.xyz), in3=refract(look,normalize(float3(-g.x*.8f,1,-g.y*.8f)),.75f); const float2 q=p+in3.xz/max(-in3.y,.3f)*min(d,9.f); const float sunIn=sqrt(1-.5625f*(1-FRAME.sun.y*FRAME.sun.y));
+        float3 floor_=seaFloor(q,shore,px); if(d<7&&dist<260) floor_*=1+(sunWeb(q,t)*1.9f-.30f)*smoothstep(7.f,1.f,d)*smoothstep(.05f,.6f,d)*smoothstep(260.f,90.f,dist)*saturate(FRAME.sun.y*2)*(1-FRAME.sunCol.w);
+        float3 body=seaBody(floor_,d,-in3.y,sunIn); body*=1+.9f*clamp(dot(g,FRAME.sun.xz),-.35f,.5f); c=body*.90f+float3(.0f,.045f,.045f)*max(br.y,0.f)*smoothstep(16.f,3.f,shore);
     }
-    c=mix(c,float3(.78,.82,.84),foam*.82f);
-    return GB(float4(sqrt(c),1),float4(N,mix(clamp(.055f+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w));
+    c=mix(c,float3(.78,.82,.84),foam*.82f); const float blur_=fract(FRAME.roadc.z)>.25f?.05f*smoothstep(150.f,900.f,dist):0.f;
+    return GB(float4(sqrt(c),1),float4(N,mix(clamp(.055f+blur_+dist*.00016f,.055f,.34f),.8f,foam)),float4(0,0,0,.5f),motion(w,w));
 }
 layout(location=0) in float3 i_w; layout(location=0) out float4 c0; layout(location=1) out float4 c1; layout(location=2) out float4 c2; layout(location=3) out float2 c3; layout(location=4) out float4 c4;
 void main(){ TO v; v.pos=gl_FragCoord; v.w=i_w; GB r=water_fs(v); c0=r.albedo; c1=r.normal; c2=r.mat; c3=r.vel; c4=float4(0); }
