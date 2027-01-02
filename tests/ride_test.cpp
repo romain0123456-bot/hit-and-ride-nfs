@@ -643,7 +643,7 @@ static void viewTest(){
         CHECK(helmFov[0]<helmFov[1]&&helmFov[1]<helmFov[2]);
         CHECK(gaze[0]>gaze[1]&&gaze[1]>gaze[2]&&gaze[2]>=2.20f&&gaze[0]<=2.43f);
     }
-    // S1.13: Rider posture IK (hands on grips, feet on pegs) & wheel contact on slopes / wheelie / stoppie across all 5 bikes.
+    // S1.13: Rider posture IK (hands on grips, feet on pegs) & wheel contact on slopes / wheelie / stoppie across all bikes.
     for(int id=0;id<BIKES();++id){
         const Seat& st=bikeList()[id].seat;
         float3 J[15]{};
@@ -951,7 +951,7 @@ static void tireTest(){
     // all other parts constant across tire levels 0..3 on dry and wet surfaces.
     constexpr float temp=65.f, entryV=25.f, brakeV=100.f/3.6f;
     struct Sample { float lean, radius, stop, drift; };
-    Sample res[2][6][4]{};
+    Sample res[2][7][4]{};
     const float wets[2]={0.f, .90f};
     for(int w=0;w<2;++w){
         Track pad=road();
@@ -1161,7 +1161,7 @@ static void overtakeTest(){
 }
 
 static void gearAndOutrunTest(){
-    // 1. Final drive ratio (-1 short/drag, 0 stock, +1 long/highway) across all 5 bikes:
+    // 1. Final drive ratio (-1 short/drag, 0 stock, +1 long/highway) across all bikes:
     // short gives faster launch/roll-on & lower Vmax; long trades launch for genuinely higher Vmax.
     Track flat=road();
     flat.def=trackList()[1]; flat.def.half=60.f; flat.def.wet=0.f;

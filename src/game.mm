@@ -147,7 +147,7 @@ void Game::start(){
     const float volMusic=std::clamp(save.get("vol_music",4.f),0.f,4.f)*.25f;
     sound.fxOn=volFx;
     sound.musicOn=(radioIdx!=RADIO_OFF_IDX()&&save.get("music",1)>.5f)?volMusic:0.f;
-    loadVoice(root+"/assets/moto/supermoto.voice");
+    loadVoices(root);
     if(!wait) sound.start();
     looks.clear();
     for(size_t i=0;i<riderList().size();i++){
@@ -319,7 +319,7 @@ void Game::update(float dt,const Keys&k){
         else if(page!=SHED&&!qeIsShift&&(hit(K_Q)||hit(K_E))){ setRadio(radioIdx+(hit(K_E)?1:-1),true); }
     }
     const bool rideOverlay=(page==RIDE&&(panel==WORLDMAP||panel==PUB||panel==MEET));
-    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ const bool turb=(g.tuningOf(g.bike).level[UP_TURBO]>=1||g.bike>=5); const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.weatherCycle.rain>.15f); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
+    struct Ear{ Game&g; float dt; bool soft; ~Ear(){ const bool turb=(g.tuningOf(g.bike).level[UP_TURBO]>=1||g.bike==5); const bool inTun=(g.R.w&&g.R.w->trk.def.biome==CITY&&!g.seen().b.empty()&&cityGrid().inTunnel(g.seen().b[0].x,g.seen().b[0].z)); const bool rainOn=(g.weatherCycle.rain>.15f); if(g.page==SHED) g.sound.listen(g.race,g.shot.eye,g.shot.at,dt,1,.12f,.68f,g.cut,g.bike,turb,false,false); else if(!g.seen().b.empty()) g.sound.listen(g.seen(),g.shot.eye,g.shot.at,dt,g.page==HOME?.32f:(g.page==PAUSED||soft)?0:1,g.page==HOME?.35f:(g.page==PAUSED||soft)?.70f:g.slowT>.2f||(g.onTv()&&g.tv.pace()<.6f)?.35f:0,(g.page==PAUSED||soft)?.65f:1,g.cut,-1,turb,inTun,rainOn); } } ear{*this,dt,rideOverlay};
     if(ready){
         std::shared_ptr<World> w; int lt=asked, ltod=askedTod;
         { std::lock_guard<std::mutex> lk(nextMu); w=std::move(next); lt=nextTrack; ltod=nextTod; ready=false; }

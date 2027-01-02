@@ -10,9 +10,9 @@
 // An engine is a row of small explosions pushed through pipes. Which bike you hear depends mostly on when each cylinder fires.
 struct EngineSpec { int cyl; float fire[4]; float idle,redline; float pipe,muffler,bark,howl,whine,depth; };      // firing moments (0..1 of two turns), revs a minute, metres of pipe, tone
 const EngineSpec& engineSpec(int bike);
-// One bike, the supermoto, is not calculated but recorded: a real V-twin revved up and down, with a mark at the same moment of every working cycle (tools/engine_voice.py)
+// Two bikes, the supermoto and the bagger, are not calculated but recorded: a real V-twin each, revved up and down, with a mark at the same moment of every working cycle (tools/engine_voice.py)
 struct Voice { struct Cycle { float at=0, len=0; int next=-1; }; std::vector<float> d; std::vector<Cycle> cycle; std::vector<float> like; static constexpr int RATE=32000, MOST=512; };          // like[a*n+b]: how well b can stand in for a
-bool loadVoice(const std::string&file); constexpr int RECORDED=5;          // without the file this engine is calculated like the others
+constexpr int RECORDED[]={5,6}; bool loadVoice(const std::string&file,int bike); void loadVoices(const std::string&root);          // without its file an engine is calculated like the others
 
 struct Engine {
     void set(int bike,uint32_t seed); float tick(float revs,float gas,float tune=0.f,bool limiter=false);      // revs a minute, throttle (0..1), upgrade timbre (0=stock..1=stage3)

@@ -1140,13 +1140,17 @@ int main() {
             CHECK(peakWet < peakDry * 0.45f, "Wet road did not realistically suppress stoppie (wet=%.3f dry=%.3f)", peakWet, peakDry);
         }
 
-        // 16d. Motorcycle Engine DSP stability across all 6 bike classes (idle, cruise, redline, overrun decel)
+        // 16d. Motorcycle Engine DSP stability across all 7 bike classes (idle, cruise, redline, overrun decel)
         {
-            const std::string voice = (std::filesystem::path(__FILE__).parent_path().parent_path() / "assets/moto/supermoto.voice").string();
-            CHECK(loadVoice(voice), "The supermoto's recorded engine cannot be read: %s", voice.c_str());
+            const char* const name[] = {"supermoto", "bagger"};
+            static_assert(std::size(name) == std::size(RECORDED));
+            for (int i = 0; i < int(std::size(RECORDED)); i++) {
+                const std::string voice = (std::filesystem::path(__FILE__).parent_path().parent_path() / "assets/moto" / (std::string(name[i]) + ".voice")).string();
+                CHECK(loadVoice(voice, RECORDED[i]), "A recorded engine cannot be read: %s", voice.c_str());
+            }
             float maxPeak = 0.f;
             bool allFinite = true;
-            for (int bk = 0; bk <= RECORDED; bk++) {
+            for (int bk = 0; bk < BIKES(); bk++) {
                 Engine eng;
                 eng.set(bk, 100 + bk);
                 const EngineSpec& es = engineSpec(bk);
@@ -1160,7 +1164,7 @@ int main() {
                     }
                 }
             }
-            printf("[16d] Motorcycle Engine DSP (6 bikes x 4 regimes): finite=%d, maxPeak=%.3f\n", int(allFinite), maxPeak);
+            printf("[16d] Motorcycle Engine DSP (7 bikes x 4 regimes): finite=%d, maxPeak=%.3f\n", int(allFinite), maxPeak);
             CHECK(allFinite && maxPeak > 0.05f && maxPeak < 3.5f, "Engine DSP output abnormal (finite=%d peak=%.3f)", int(allFinite), maxPeak);
         }
 
@@ -1299,7 +1303,7 @@ int main() {
 
         // 16h. Evolving Engine Timbre (Stock vs Stage 3) & Smooth Radio Crossfade / BPM Sync
         {
-            for (int bIdx = 0; bIdx <= RECORDED; ++bIdx) {
+            for (int bIdx = 0; bIdx < BIKES(); ++bIdx) {
                 Engine eStock, eTuned;
                 eStock.set(bIdx, 42);
                 eTuned.set(bIdx, 42);
@@ -1355,7 +1359,7 @@ int main() {
             // Advance past S2A (4800 frames) -> playlist automatically rolls to S2B (150 BPM).
             snd.render(L.data(), R.data(), nullptr, nullptr, 4800);
             CHECK(fabsf(snd.songBpm.load() - 150.f) < .5f, "Playlist rollover BPM mismatch: %.1f", snd.songBpm.load());
-            printf("[16h] Audio: 5-bike Stage 3 timbre & smooth FM crossfade/BPM sync OK (step=%.4f peak=%.3f)\n", maxStep, maxAbs);
+            printf("[16h] Audio: 7-bike Stage 3 timbre & smooth FM crossfade/BPM sync OK (step=%.4f peak=%.3f)\n", maxStep, maxAbs);
         }
     }
 
